@@ -1,14 +1,14 @@
 {
   "samples": [
     {
-      "npi": "1124216833",
-      "display_name": "MCDADE, DANA",
-      "ndh_state": "TX",
+      "npi": "1861504425",
+      "display_name": "MELTON, MARK",
+      "ndh_state": "MI",
       "leie_state": "MI",
-      "exclusion_type": "1128a1",
-      "exclusion_date": "20090618",
+      "exclusion_type": "1128b4",
+      "exclusion_date": "20100120",
       "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1124216833"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1861504425"
     },
     {
       "npi": "1619188695",
@@ -21,6 +21,16 @@
       "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1619188695"
     },
     {
+      "npi": "1366510752",
+      "display_name": "SUNDQUIST, CHRISTOPH",
+      "ndh_state": "",
+      "leie_state": "ID",
+      "exclusion_type": "1128b4",
+      "exclusion_date": "20100120",
+      "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1366510752"
+    },
+    {
       "npi": "1144368911",
       "display_name": "HARIHAN, THOMAS",
       "ndh_state": "NC",
@@ -29,46 +39,6 @@
       "exclusion_date": "20110620",
       "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
       "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1144368911"
-    },
-    {
-      "npi": "1891769063",
-      "display_name": "BOLYARD, TIMOTHY",
-      "ndh_state": "WV",
-      "leie_state": "NJ",
-      "exclusion_type": "1128a4",
-      "exclusion_date": "20100720",
-      "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1891769063"
-    },
-    {
-      "npi": "1144376732",
-      "display_name": "BRAGG, BILLY",
-      "ndh_state": "WV",
-      "leie_state": "WV",
-      "exclusion_type": "1128b4",
-      "exclusion_date": "20100819",
-      "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1144376732"
-    },
-    {
-      "npi": "1578732210",
-      "display_name": "COUSIN, KLAVA",
-      "ndh_state": "",
-      "leie_state": "CA",
-      "exclusion_type": "1128a1",
-      "exclusion_date": "20110320",
-      "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1578732210"
-    },
-    {
-      "npi": "1548481914",
-      "display_name": "ESQUERRA, JEF",
-      "ndh_state": "UT",
-      "leie_state": "UT",
-      "exclusion_type": "1128b4",
-      "exclusion_date": "20080918",
-      "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1548481914"
     },
     {
       "npi": "1952387425",
@@ -81,24 +51,54 @@
       "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1952387425"
     },
     {
-      "npi": "1306973581",
-      "display_name": "MAZUREK, BRIDGETTE",
-      "ndh_state": "MT",
-      "leie_state": "MT",
+      "npi": "1356519953",
+      "display_name": "COX, SUSAN",
+      "ndh_state": "",
+      "leie_state": "CA",
       "exclusion_type": "1128b4",
-      "exclusion_date": "20091220",
+      "exclusion_date": "20110818",
       "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1306973581"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1356519953"
     },
     {
-      "npi": "1154442275",
-      "display_name": "LAGGNER, ALFRED",
+      "npi": "1578732210",
+      "display_name": "COUSIN, KLAVA",
       "ndh_state": "",
-      "leie_state": "WA",
-      "exclusion_type": "1128b4",
-      "exclusion_date": "20090618",
+      "leie_state": "CA",
+      "exclusion_type": "1128a1",
+      "exclusion_date": "20110320",
       "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1154442275"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1578732210"
+    },
+    {
+      "npi": "1861425696",
+      "display_name": "VINCENT, NEIL",
+      "ndh_state": "CA",
+      "leie_state": "CA",
+      "exclusion_type": "1128b4",
+      "exclusion_date": "20100120",
+      "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1861425696"
+    },
+    {
+      "npi": "1942345129",
+      "display_name": "KHAYAT, MARWAN",
+      "ndh_state": "MD",
+      "leie_state": "DC",
+      "exclusion_type": "1128b4",
+      "exclusion_date": "20100520",
+      "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1942345129"
+    },
+    {
+      "npi": "1104096692",
+      "display_name": "WALTHALL, ANNA",
+      "ndh_state": "AR",
+      "leie_state": "AR",
+      "exclusion_type": "1128a1",
+      "exclusion_date": "20090120",
+      "leie_lookup_url": "https://exclusions.oig.hhs.gov/",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1104096692"
     }
   ],
   "state_breakdown": [
