@@ -51,7 +51,7 @@ FHIR IQ works on healthcare interoperability: HL7 FHIR implementation, provider 
 
 It maintains AINPI (ainpi.dev), a public-interest audit of the CMS National Provider Directory. AINPI registers each measurement before computing the numbers, publishes the compute scripts, and issues a correction when a source changes underneath a claim.
 
-Listings from this provider are healthcare directory data and the tools to read it. The first is an archive of every published release of the federal provider directory, including the releases CMS no longer serves. It ships as Delta tables partitioned by release, so one query can compare two versions. Later listings cover crosswalks derived from it and an MCP server that answers audit questions for an agent.
+Listings from this provider are healthcare directory data and the tools to read it. The first is an archive of past releases of the federal provider directory, which CMS no longer serves. It ships as Delta tables partitioned by release, so one query can compare two versions. Later listings cover crosswalks derived from it and an MCP server that answers audit questions for an agent.
 
 The underlying federal files are US government works and carry no copyright. The extraction code is Apache-2.0.
 
@@ -82,19 +82,19 @@ CMS National Provider Directory: Release Archive
 The cap is 120, measured. A 144-character first draft was rejected outright,
 which is the good failure; the category drop above is the bad one.
 
-Every release of the federal provider directory, including the ones CMS no
-longer serves. Diff them in one query.
+Past releases of the federal provider directory that CMS no longer serves.
+Diff them in one query.
 
 ### Long description
 
 CMS publishes the National Provider Directory as a bulk FHIR export and serves
 only the current version. When a new release lands, the previous one is gone
-from the source. This archive keeps them.
+from the source. This archive keeps the ones we captured.
 
 That is the entire product, and it is free.
 
-**What is in it.** Three releases so far, 2026-05-08, 2026-08-20 and
-2026-10-07, 78,924,582 rows across six tables: Practitioner, PractitionerRole, Organization,
+**What is in it.** Four releases so far, 2026-05-08, 2026-08-20, 2026-10-07
+and 2026-11-03, 104,064,528 rows across six tables: Practitioner, PractitionerRole, Organization,
 OrganizationAffiliation, Location and Endpoint. Every row carries the untouched
 FHIR resource JSON, plus flattened columns so ordinary questions do not require
 JSON parsing. Every release is extracted by the same code, so comparing them is
