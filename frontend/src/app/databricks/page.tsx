@@ -230,11 +230,14 @@ df = delta_sharing.load_as_pandas(url, limit=1000)`}
         <section className="mt-12">
           <h2 className="text-2xl mb-2">Read this before you write a diff</h2>
           <p className="measure text-ink/80">
-            CMS regenerates <code className="font-mono text-[0.95em]">Endpoint</code>{' '}
+            CMS regenerated every <code className="font-mono text-[0.95em]">Endpoint</code>{' '}
             and <code className="font-mono text-[0.95em]">Location</code> resource
-            ids on every export. Join two releases on id and you get 100% churn
-            every time, which is an artifact of id minting rather than anything
-            that happened in the world.
+            id in the 2026-05-08 and 2026-08-20 releases, so joining either of
+            those to the release before it on id reports 100% churn, an
+            artifact of id minting rather than anything that happened in the
+            world. From 2026-08-20 to 2026-10-07 most ids carried over (87.2% of
+            endpoints, 91.5% of locations), and nothing guarantees the next
+            release will do the same.
           </p>
           <ul className="mt-4 space-y-2 measure text-ink/80 list-disc pl-5">
             <li>
@@ -244,8 +247,8 @@ df = delta_sharing.load_as_pandas(url, limit=1000)`}
               releases, zero were byte-identical.
             </li>
             <li>
-              <strong>Endpoint rejoins on address</strong> at 100.0%. Use that,
-              not the id.
+              <strong>Endpoint rejoins on address</strong>: 100.0% from
+              April to May, when every id changed. Use that, not the id.
             </li>
             <li>
               <strong>Location has no reliable cross-release key.</strong> The
@@ -266,10 +269,10 @@ df = delta_sharing.load_as_pandas(url, limit=1000)`}
             <div>
               <dt className="font-semibold text-ink">Current quarter</dt>
               <dd className="mt-1">
-                Archive live with two releases over OpenSharing. MCP server
-                submitted for Marketplace validation. Account allow-listed as a
-                public provider on 2026-08-31, so the archive listing moves from
-                private to public.
+                Archive live with four releases (2026-05-08, 2026-08-20,
+                2026-10-07 and 2026-11-03) over OpenSharing. The archive
+                listing has been public on Databricks Marketplace since
+                2026-09-15. MCP server submitted for Marketplace validation.
               </dd>
             </div>
             <div>
