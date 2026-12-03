@@ -39,13 +39,13 @@ SHARE = "ainpi-ndh-archive"
 # Measured, not assumed: the API rejects a subtitle over 120 characters. The
 # first draft was 144 and the create failed on it.
 ARCHIVE_SUBTITLE = (
-    "Every release of the federal provider directory, including the ones CMS "
-    "no longer serves. Diff them in one query."
+    "Past releases of the federal provider directory that CMS no longer serves. "
+    "Diff them in one query."
 )
 
-ARCHIVE_DESCRIPTION = """CMS publishes the National Provider Directory as a bulk FHIR export and serves only the current version. When a new release lands, the previous one is gone from the source. This archive keeps them. That is the entire product, and it is free.
+ARCHIVE_DESCRIPTION = """CMS publishes the National Provider Directory as a bulk FHIR export and serves only the current version. When a new release lands, the previous one is gone from the source. This archive keeps the ones we captured. That is the entire product, and it is free.
 
-WHAT IS IN IT. Three releases so far, 2026-05-08, 2026-08-20 and 2026-10-07, 78,924,582 rows across six tables: Practitioner, PractitionerRole, Organization, OrganizationAffiliation, Location and Endpoint. Every row carries the untouched FHIR resource JSON, plus flattened columns so ordinary questions do not require JSON parsing. Every release is extracted by the same code, so comparing them is not comparing two parsers. Each table is partitioned by release_date, which makes a cross-release comparison a WHERE clause rather than a download.
+WHAT IS IN IT. Four releases so far, 2026-05-08, 2026-08-20, 2026-10-07 and 2026-11-03, 104,064,528 rows across six tables: Practitioner, PractitionerRole, Organization, OrganizationAffiliation, Location and Endpoint. Every row carries the untouched FHIR resource JSON, plus flattened columns so ordinary questions do not require JSON parsing. Every release is extracted by the same code, so comparing them is not comparing two parsers. Each table is partitioned by release_date, which makes a cross-release comparison a WHERE clause rather than a download.
 
 ORGANIZATION TO ENDPOINT. Two further tables, org_endpoint and org_endpoint_summary, map FHIR endpoint URLs to organization NPIs and to the EHR vendor behind them, where either source says so. A source column says where each row came from: the directory's own managingOrganization, or the public endpoint files of eight EHR vendors. The vendor rows are each vendor's own claim; CMS has not checked them. Where the two sources name different organizations for one URL, both rows are kept. 40,005 of the 68,888 vendor rows name an organization without an NPI.
 
