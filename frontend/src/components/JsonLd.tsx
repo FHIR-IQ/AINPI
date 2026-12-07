@@ -148,6 +148,12 @@ const SOURCE_CATALOG: Record<string, SourceEntry> = {
     // licence. It is a CMS work product either way.
     license: US_PUBLIC_DOMAIN,
   },
+  'https://github.com/ftrotter-gov/CMSPayerEndpointSeed': {
+    description:
+      'CMS seed data for payer, health plan and endpoint records to be published through the National Provider Directory, one file per payer, labelled beta.',
+    creator: CMS,
+    license: 'https://creativecommons.org/publicdomain/zero/1.0/',
+  },
   'https://providerdirectory-api.capbluecross.com/r4': {
     description:
       'A payer provider-directory FHIR R4 API published under the CMS Interoperability and Patient Access rule (CMS-9115-F).',
