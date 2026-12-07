@@ -23,6 +23,7 @@ const NON_NDH_SLUGS = [
   'state-medicaid-directory-coverage',
   'payer-affiliation-gap',
   'role-gap-composition',
+  'payer-seed-coverage',
 ];
 
 describe('finding provenance (schema.org isBasedOn)', () => {

@@ -517,6 +517,43 @@ export const FINDINGS: Finding[] = [
     ],
   },
   {
+    slug: 'payer-seed-coverage',
+    hypotheses: ['H56'],
+    basedOn: [
+      {
+        name: 'CMS Payer Endpoint Seed (beta, CC0)',
+        url: 'https://github.com/ftrotter-gov/CMSPayerEndpointSeed',
+      },
+      {
+        name: 'CMS National Provider Directory public use files',
+        url: 'https://directory.cms.gov/',
+      },
+    ],
+    title: 'CMS payer endpoint seed: how much reaches the NDH, and how much answers',
+    summary:
+      'CMS now curates the payer data it plans to publish through the National Provider Directory in a public seed repository: one file per payer, with its Medicare Advantage contracts and plans and, for each group of plans, the endpoints a client should call. H49 found that the bulk release names payers and lists some payer directories without connecting the two. H56 uses the seed as the stated intent and measures how much of it reaches the bulk release, whether what arrives is attached to the payer it serves, and whether the listed provider directory endpoints answer an unauthenticated request. Registered on 2026-11-03 after a first look at the data, which is disclosed here: at seed commit d3e8cdf, 784 payer files, 489 of them with at least one endpoint and 419 with a provider directory URL, 772 distinct directory URLs, and at least 45 of those present in the 2026-10-07 Endpoint file. The seed covers Medicare Advantage only at registration.',
+    nullHypothesis:
+      'The payer endpoints CMS curates in its own seed repository reach the NDH bulk release attached to the payer organization or health plan they serve, and the provider directory endpoints among them answer an unauthenticated request.',
+    denominator:
+      'Distinct endpoint URLs in the seed at a recorded commit, and separately the seed’s Medicare Advantage contract IDs and plans. Payer files that are redirect stubs are excluded. The NDH side is the hl7-fhir-rest Endpoint resources, InsurancePlan resources and payer-typed Organization resources of the pinned release.',
+    dataSource:
+      'github.com/ftrotter-gov/CMSPayerEndpointSeed (CC0, labelled beta), cloned at a recorded commit, and the pinned NDH release’s Endpoint, InsurancePlan and Organization NDJSON streamed directly. Compute script: analysis/h56_payer_seed_coverage.py, with the seed flattened by analysis/payer_seed.py. Each distinct directory URL is probed with curl and no credentials, at most two requests in flight per host.',
+    status: 'pre-registered',
+    updated: '2026-11-03',
+    implications: [
+      {
+        audience: 'CMS publishing the data',
+        takeaway:
+          'The seed already holds the payer-to-endpoint link the bulk release lacks. The measurement here shows how much of it survives into the release and in what form, and lists the seed entries that are not usable as listed.',
+      },
+      {
+        audience: 'Methodology readers',
+        takeaway:
+          'The seed’s EIN identifiers are not read or republished. Endpoints on staging or test hosts are flagged and probed, not dropped. A URL’s shape (API or bulk file) is taken from the URL, not from the key it is listed under, because some keys for an API hold a web page or a zip file.',
+      },
+    ],
+  },
+  {
     slug: 'endpoint-org-linkage',
     hypotheses: ['H50'],
     title: 'Endpoint-to-organization linkage',
