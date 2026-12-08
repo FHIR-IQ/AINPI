@@ -1,0 +1,183 @@
+{
+  "slug": "cms-4214-element-fitness",
+  "title": "What one NDH release can verify, element by element",
+  "status": "exploratory",
+  "not_preregistered": "The question comes from CMS-4214-P, which asks which CMS-maintained sources could verify which provider directory elements. AINPI findings register a hypothesis before the numbers exist; this did not, so it is published as exploratory rather than as a finding.",
+  "release_date": "2026-12-02",
+  "generated_at": "2026-12-08T13:58:44.933614+00:00",
+  "methodology_version": "0.7.3-draft",
+  "commit_sha": "af95c20e2ed2122892d0c73fb31c4deceacd76a1",
+  "headline": "In the 2026-12-02 release, 1,005 of 7,569 health plans can be traced from plan to network to practitioner role. The accepting-new-patients extension is on 6,359,187 active role records with 1 distinct code(s), and 0 of 2,680,919 locations carry any extension.",
+  "source": {
+    "files": "NDH bulk export NDJSON (directory.cms.gov/downloads), read in full",
+    "script": "analysis/cms_4214_element_fitness.py",
+    "run_doc": "docs/methodology/runs/2026-12-08-cms-4214-element-fitness.md"
+  },
+  "insurance_plan": {
+    "plans": 7569,
+    "plans_naming_a_network": 1019,
+    "distinct_plan_network_orgs": 863,
+    "plans_with_endpoint": 5925,
+    "distinct_plan_endpoint_refs": 749,
+    "plan_endpoint_refs_resolving": 749,
+    "plan_endpoint_refs_fhir_rest": 749,
+    "plans_with_payer_directory_endpoint": 4661,
+    "distinct_contract_ids": 962
+  },
+  "location": {
+    "locations": 2680919,
+    "with_address": 2680919,
+    "with_telecom": 1898519,
+    "with_phone": 1885733,
+    "with_any_extension": 0,
+    "mentioning_accessibility": 0,
+    "containing_virtual": 78,
+    "containing_telehealth": 3
+  },
+  "healthcare_service": {
+    "services": 553662,
+    "with_name": 169492,
+    "with_type": 0,
+    "with_category": 0,
+    "with_specialty": 205705,
+    "with_location": 499349,
+    "with_network_reference": 396204
+  },
+  "network_participation": {
+    "active_roles": 20286618,
+    "active_roles_naming_a_network": 12848057,
+    "distinct_role_network_orgs": 1038,
+    "role_network_orgs_also_plan_networks": 677,
+    "plans_whose_network_is_named_by_roles": 1005,
+    "network_orgs_total": 1224,
+    "network_orgs_resolving_to_an_organization": 1224,
+    "network_orgs_with_a_type_code": 0,
+    "network_org_type_codes": {}
+  },
+  "accepting_new_patients": {
+    "active_roles": 20286618,
+    "active_roles_with_extension": 6359187,
+    "distinct_codes": 1,
+    "codes": {
+      "newpt": 6359187
+    },
+    "all_roles": 23674719,
+    "all_roles_with_extension": 9747288,
+    "all_roles_codes": {
+      "newpt": 9747288
+    }
+  },
+  "contact": {
+    "active_practitioners": 7563962,
+    "phone_on_practitioner": 7399153,
+    "phone_any_path": 7405845,
+    "phone_any_path_pct": 97.91,
+    "no_phone_any_path": 158117
+  },
+  "specialty": {
+    "practitioner_qualification_taxonomy_codes": 14232083,
+    "practitioner_qualification_valid_nucc": 14232083,
+    "practitioner_qualification_valid_pct": 100.0,
+    "role_specialty_taxonomy_codes": 3271491,
+    "role_specialty_valid_nucc": 3271491,
+    "role_specialty_valid_pct": 100.0,
+    "nucc_version": "261",
+    "organizations": 2084901,
+    "organizations_with_nucc_format_code": 5,
+    "control_practitioners_sampled": 100000,
+    "control_practitioners_with_nucc_format_code": 99514
+  },
+  "verification_status": {
+    "organizations": 2084901,
+    "with_extension": 2084881,
+    "codes": {
+      "complete": 2084881
+    }
+  },
+  "payer": {
+    "payer_typed_organizations": 784,
+    "payer_organizations_with_endpoint": 489,
+    "fhir_rest_endpoints": 122627,
+    "payer_directory_endpoints_floor": 620,
+    "by_signal": {
+      "path_only": 61,
+      "host_only": 501,
+      "both": 58
+    },
+    "directory_endpoints_with_managing_org": 0,
+    "endpoints_with_managing_org_total": 18876
+  },
+  "meta_last_updated": {
+    "InsurancePlan": {
+      "records": 7569,
+      "distinct_values": 1,
+      "most_common_value": "2026-12-01T20:02:43.573309Z",
+      "most_common_count": 7569
+    },
+    "Endpoint": {
+      "records": 1280683,
+      "distinct_values": 1,
+      "most_common_value": "2026-12-01T19:59:54.924565Z",
+      "most_common_count": 1280683
+    },
+    "Organization": {
+      "records": 2084901,
+      "distinct_values": 8,
+      "most_common_value": "2026-12-01T20:22:20.781557Z",
+      "most_common_count": 1999007
+    },
+    "Location": {
+      "records": 2680919,
+      "distinct_values": 1,
+      "most_common_value": "2026-12-01T20:23:16.012087Z",
+      "most_common_count": 2680919
+    },
+    "HealthcareService": {
+      "records": 553662,
+      "distinct_values": 1,
+      "most_common_value": "2026-12-01T20:23:18.481705Z",
+      "most_common_count": 553662
+    },
+    "PractitionerRole": {
+      "records": 23674719,
+      "distinct_values": 2,
+      "most_common_value": "2026-12-01T19:53:08.703257Z",
+      "most_common_count": 12848057
+    },
+    "Practitioner": {
+      "records": 7563962,
+      "distinct_values": 1,
+      "most_common_value": "2026-12-01T20:24:06.049482Z",
+      "most_common_count": 7563962
+    }
+  },
+  "notes": "Presence is measured, not correctness: a value being present says nothing about whether it is right. Phone on any path follows H43: Practitioner.telecom, PractitionerRole.telecom on active roles, and Location.telecom reached through an active role's location reference, intersected with active practitioners. Taxonomy validity counts codings under either recognised taxonomy system URL whose code is in the NUCC release named in nucc_version, which can differ from the release used by npi-taxonomy-correctness. The payer directory count is a floor from analysis/payer_directory.py, the same rules as H49. Accessibility, virtual and telehealth are raw text searches of each Location record, so they over-count rather than miss.",
+  "id_carry_over": {
+    "previous_release": "2026-11-03",
+    "endpoint_ids_as_published": {
+      "previous": 1269382,
+      "carried_over": 0,
+      "pct": 0.0
+    },
+    "endpoint_ids_type_prefix_removed": {
+      "previous": 1269382,
+      "carried_over": 1269286,
+      "pct": 100.0
+    },
+    "location_ids_as_published": {
+      "previous": 2569108,
+      "carried_over": 0,
+      "pct": 0.0
+    },
+    "location_ids_type_prefix_removed": {
+      "previous": 2569108,
+      "carried_over": 2568959,
+      "pct": 100.0
+    },
+    "fhir_rest_endpoint_addresses": {
+      "previous": 111245,
+      "carried_over": 111239,
+      "pct": 100.0
+    }
+  }
+}
