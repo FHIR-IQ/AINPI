@@ -110,8 +110,11 @@ GROUP BY p._state
 ORDER BY active_practitioners DESC;
 ```
 
-AINPI's published PA figure (H54, `role-coverage-pa`) counts any role, not only
-active ones, so this query can read slightly lower.
+On 2026-10-07 this gives 227,917 active practitioners in PA and 100,379 with an
+active role (44.0%), the same as AINPI's published H54 figure. The largest
+group in the result has no state at all: 1,173,300 of 7,481,907 active
+practitioners carry no `_state` on 2026-10-07. Report them as a separate row,
+never drop them silently.
 
 FHIR REST endpoints that persisted from one release to the next, joined on
 address:
@@ -149,16 +152,18 @@ GROUP BY ALL
 ORDER BY `Release`;
 ```
 
-FHIR endpoints for one organization, by source:
+FHIR endpoints for one organization, by source. `org_endpoint` holds one
+release only, 2026-08-20, so filter on that date; a later date returns nothing.
 
 ```sql
 SELECT base_url, vendor, source, in_ndh
 FROM workspace.ainpi.org_endpoint
-WHERE release_date = '2026-10-07' AND org_npi = '1234567893';
+WHERE release_date = '2026-08-20' AND org_npi = '1588157424';
 ```
 
-These queries were checked against the table schemas, not run. Check row counts
-against a published finding before relying on a new query.
+These queries were run against the archive on 2026-12-08. The role-coverage
+query and the metric views reproduce AINPI's published H54, H28 and H50 counts.
+Check row counts against a published finding before relying on a new query.
 
 ## What MCP results mean
 
