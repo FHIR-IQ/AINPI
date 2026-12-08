@@ -1,0 +1,102 @@
+# Metric view: workspace.ainpi.measure_series
+# The AINPI measure series as governed definitions. One source row per
+# measure (slug) and release_date, exactly as published from a committed
+# finding file (analysis/measures.py -> analysis/measures_parquet.py).
+#
+# Group by `Measure` and `Release` before reading any value: summing a share
+# across measures or releases means nothing, and the measures below only
+# return a published number when each group holds one row.
+version: 1.1
+comment: >-
+  AINPI measure series over the CMS National Provider Directory releases.
+  Curated by AINPI, not a CMS file, and not reviewed or endorsed by CMS.
+  One row per measure and release as published; a missing row is a point the
+  generator refused to publish (for example a zero with no positive control),
+  never a zero, and must not be filled with one. Definitions:
+  https://ainpi.dev/api/v1/measures.json and https://ainpi.dev/methodology.
+source: workspace.ainpi.measures
+
+dimensions:
+  - name: Measure
+    expr: slug
+    comment: Measure identifier, as in measures.json (for example role-coverage-pa).
+    synonyms: [slug, metric, measure id]
+  - name: Question
+    expr: question
+    comment: The question the measure answers, in plain words.
+  - name: Unit
+    expr: unit
+    comment: ratio (value = numerator / denominator) or count (value = numerator).
+  - name: Release
+    expr: release_date
+    comment: >-
+      NDH release date, a STRING (YYYY-MM-DD) like every partition column in
+      the share. Releases are complete snapshots, not increments.
+    synonyms: [release date, NDH release, snapshot]
+  - name: Definition Version
+    expr: definition_version
+    comment: >-
+      Version of the numerator and denominator definition the point was
+      measured under. A change of version is a definition break.
+  - name: Comparable To Previous
+    expr: comparable_to_previous
+    comment: >-
+      true, false (a definition break), unreviewed (a move larger than the
+      declared ordinary move, not yet reviewed) or NULL for the first point.
+      Only a pair reading true should be drawn as a line.
+  - name: Restated
+    expr: restated
+    comment: >-
+      true when the point was corrected after first publication. Value is
+      then the current reading; As Published Value is the original.
+  - name: Measure Source
+    expr: measure_source
+    comment: Where the measure is computed from (for example the H54 join).
+  - name: Source File
+    expr: source_file
+    comment: Committed file the value was read from, with Source Field and Source Commit.
+  - name: Source Field
+    expr: source_field
+    comment: Field path inside Source File.
+  - name: Source Commit
+    expr: source_commit
+    comment: Git commit of Source File in github.com/FHIR-IQ/AINPI.
+
+measures:
+  - name: Published Value
+    expr: MAX(value)
+    comment: >-
+      The value as published (definition: measures.json, field series[].value;
+      source per row in Source File). Meaningful only grouped by Measure and
+      Release, where each group is one row. NULL when no row exists, which
+      means the point was refused, not zero.
+    display_name: Published value
+    synonyms: [value, share, rate]
+  - name: Numerator
+    expr: SUM(numerator)
+    comment: >-
+      Published numerator (measures.json series[].numerator). Group by Measure
+      and Release; never add numerators across releases, each is a full count.
+  - name: Denominator
+    expr: SUM(denominator)
+    comment: >-
+      Published denominator (measures.json series[].denominator). Group by
+      Measure and Release.
+  - name: Ratio From Counts
+    expr: SUM(numerator) / NULLIF(SUM(denominator), 0)
+    comment: >-
+      Numerator over denominator, recomputed. Equals Published Value for ratio
+      measures; a check, not a second definition. NULL for count measures.
+  - name: As Published Value
+    expr: MAX(as_published_value)
+    comment: >-
+      The value first published, before a restatement (measures.json
+      series[].restatements). NULL when the point was never restated.
+  - name: Published Points
+    expr: COUNT(1)
+    comment: >-
+      Number of published points in the group. Grouped by Measure, the number
+      of releases the generator published; releases it refused have no row.
+  - name: Restated Points
+    expr: COUNT_IF(restated)
+    comment: Points corrected after first publication.
