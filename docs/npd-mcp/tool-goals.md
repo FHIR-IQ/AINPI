@@ -44,7 +44,7 @@ The tools available today run on the AINPI MCP server at `https://ainpi.dev/api/
 
 ### The report sandbox
 
-The sandbox follows the [proposal](https://github.com/ftrotter-gov/CMSPayerEndpointSeed/blob/main/docs/npd-how-did-it-go-api.md): the same body, issue vocabulary, timestamp rules, retries and error format. It differs in one place, the reporter reference on the receipt (below). It exists so that requesters and responders can test the proposed format now. No NPD-hosted service exists. Where the proposal leaves a choice open or the sandbox has to differ, it does this:
+The sandbox follows the [proposal](https://github.com/ftrotter-gov/CMSPayerEndpointSeed/blob/main/docs/npd-how-did-it-go-api.md): the same body, issue vocabulary, timestamp rules, retries and error format. It differs in one place, the reporter reference on the receipt (below). It exists so that requesters and responders can try the format from an MCP client. It is not the CMS service: the CMS NPD team presents its own Endpoint Feedback API at the December 2026 connectathon ([agenda](https://github.com/ftrotter-gov/cms_hte_connectathon_npd_repo_dec_2026)), and reports meant for CMS go there. Reports sent to the sandbox do not reach CMS. Where the proposal leaves a choice open or the sandbox has to differ, it does this:
 
 - The reporting organization is the working-group participant the key was issued to. The receipt names it as `NpdMcpParticipant/<id>`, because the sandbox has no NPD Organization record for it.
 - A report with a property the proposal does not define is rejected, so free-form data cannot ride along.
