@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620" role="img" aria-labelledby="t d">
+<title id="t">Pennsylvania practitioners who reach a FHIR endpoint, as sources are added</title>
+<desc id="d">Of 227,917 active Pennsylvania practitioners, the national directory alone connects 1,907 (0.8%) to a FHIR endpoint. Adding vendor files, vendor lists, name matching and CMS enrollment raises it to 50,880 (22.3%). Only 6,555 (2.9%) are connected by an exact, published attribution.</desc>
+<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#171310" stroke-width="1" stroke-opacity="0.35"/></pattern></defs>
+<style>.serif{font-family:Georgia,'Times New Roman',serif}.sans{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif}.ink{fill:#171310}.muted{fill:#5c544c}</style>
+<rect width="1200" height="620" fill="#faf8f5"/>
+<text x="40" y="58" class="serif ink" font-size="30" letter-spacing="-0.5">Each source you add connects more clinicians, with less certainty</text>
+<text x="40" y="88" class="sans muted" font-size="16">Pennsylvania practitioners whose records reach a FHIR endpoint, as sources are added. Release 2026-10-07.</text>
+<text x="40" y="174" class="sans ink" font-size="15">The national directory alone</text>
+<rect x="420.0" y="150" width="23.4" height="36" fill="#08519c"/>
+<text x="453.4" y="174" class="sans ink" font-size="15"><tspan font-weight="bold">0.8%</tspan>  <tspan class="muted">1,907</tspan></text>
+<text x="40" y="240" class="sans ink" font-size="15">+ EHR vendor files naming this NPI</text>
+<rect x="420.0" y="216" width="23.4" height="36" fill="#08519c"/>
+<rect x="443.4" y="216" width="57.1" height="36" fill="#3182bd"/>
+<text x="510.5" y="240" class="sans ink" font-size="15"><tspan font-weight="bold">2.9%</tspan>  <tspan class="muted">6,555</tspan></text>
+<text x="40" y="306" class="sans ink" font-size="15">+ vendor lists of more than 10 NPIs</text>
+<rect x="420.0" y="282" width="23.4" height="36" fill="#08519c"/>
+<rect x="443.4" y="282" width="57.1" height="36" fill="#3182bd"/>
+<rect x="500.5" y="282" width="110.2" height="36" fill="#6baed6"/>
+<text x="620.7" y="306" class="sans ink" font-size="15"><tspan font-weight="bold">6.8%</tspan>  <tspan class="muted">15,522</tspan></text>
+<text x="40" y="372" class="sans ink" font-size="15">+ matching by alias, name or brand</text>
+<rect x="420.0" y="348" width="23.4" height="36" fill="#08519c"/>
+<rect x="443.4" y="348" width="57.1" height="36" fill="#3182bd"/>
+<rect x="500.5" y="348" width="110.2" height="36" fill="#6baed6"/>
+<rect x="610.7" y="348" width="335.2" height="36" fill="#9ecae1"/>
+<rect x="610.7" y="348" width="335.2" height="36" fill="url(#hatch)"/>
+<text x="955.9" y="372" class="sans ink" font-size="15"><tspan font-weight="bold">18.8%</tspan>  <tspan class="muted">42,807</tspan></text>
+<text x="40" y="438" class="sans ink" font-size="15">+ the CMS-enrolled group's endpoint</text>
+<rect x="420.0" y="414" width="23.4" height="36" fill="#08519c"/>
+<rect x="443.4" y="414" width="57.1" height="36" fill="#3182bd"/>
+<rect x="500.5" y="414" width="110.2" height="36" fill="#6baed6"/>
+<rect x="610.7" y="414" width="335.2" height="36" fill="#9ecae1"/>
+<rect x="610.7" y="414" width="335.2" height="36" fill="url(#hatch)"/>
+<rect x="945.9" y="414" width="99.2" height="36" fill="#c6dbef"/>
+<rect x="945.9" y="414" width="99.2" height="36" fill="url(#hatch)"/>
+<text x="1055.1" y="438" class="sans ink" font-size="15"><tspan font-weight="bold">22.3%</tspan>  <tspan class="muted">50,880</tspan></text>
+<line x1="420" y1="472" x2="500.5" y2="472" stroke="#a8321c" stroke-width="2"/>
+<line x1="420" y1="466" x2="420" y2="478" stroke="#a8321c" stroke-width="2"/>
+<line x1="500.5" y1="466" x2="500.5" y2="478" stroke="#a8321c" stroke-width="2"/>
+<text x="420" y="498" class="sans" font-size="14" fill="#a8321c">Exact, published attribution: 6,555 (2.9%). Everything to the right of this is a list or a match.</text>
+<rect x="40" y="530" width="16" height="16" fill="#08519c"/>
+<text x="62" y="543" class="sans ink" font-size="13">Directory's own link</text>
+<rect x="268" y="530" width="16" height="16" fill="#3182bd"/>
+<text x="290" y="543" class="sans ink" font-size="13">Vendor names this NPI</text>
+<rect x="496" y="530" width="16" height="16" fill="#6baed6"/>
+<text x="518" y="543" class="sans ink" font-size="13">Vendor list (over 10 NPIs)</text>
+<rect x="724" y="530" width="16" height="16" fill="#9ecae1"/>
+<rect x="724" y="530" width="16" height="16" fill="url(#hatch)"/>
+<text x="746" y="543" class="sans ink" font-size="13">Matched by name (inference)</text>
+<rect x="952" y="530" width="16" height="16" fill="#c6dbef"/>
+<rect x="952" y="530" width="16" height="16" fill="url(#hatch)"/>
+<text x="974" y="543" class="sans ink" font-size="13">Via enrolled group (inference)</text>
+<text x="40" y="582" class="sans muted" font-size="13">Denominator: 227,917 active Pennsylvania practitioners. 133,824 of them (58.7%) reach no organization at all along this chain, so no route to an endpoint.</text>
+<text x="40" y="604" class="sans muted" font-size="13">Source: ainpi.dev/states/pa/connectivity, CMS National Provider Directory release 2026-10-07 with public EHR vendor files and CMS enrollment files. ainpi.dev · independent research</text>
+</svg>
