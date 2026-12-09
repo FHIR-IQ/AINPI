@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760" role="img" aria-labelledby="t d">
+  <title id="t">What a provider record is made of, and who knows each part first</title>
+  <desc id="d">Five linked parts of a provider record: clinician, role, organization, location and FHIR endpoint. Under each, the source that knows it first, and what the CMS National Provider Directory release of 2026-10-07 carries for it.</desc>
+  <style>
+    .serif{font-family:Georgia,'Times New Roman',serif}
+    .sans{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif}
+    .mono{font-family:Menlo,Consolas,monospace}
+    .ink{fill:#171310}.muted{fill:#5c544c}.blue{fill:#08519c}.signal{fill:#a8321c}
+  </style>
+  <rect width="1200" height="760" fill="#faf8f5"/>
+
+  <text x="40" y="58" class="serif ink" font-size="30" letter-spacing="-0.5">One provider record is five linked facts with different owners</text>
+  <text x="40" y="88" class="sans muted" font-size="16">Top: the parts. Middle: who knows each part first. Bottom: what the national directory carries (release 2026-10-07).</text>
+
+  <!-- links -->
+  <g stroke="#171310" stroke-width="1.5" fill="none">
+    <line x1="215" y1="185" x2="255" y2="185"/>
+    <line x1="445" y1="185" x2="485" y2="185"/>
+    <line x1="675" y1="185" x2="715" y2="185"/>
+    <line x1="905" y1="185" x2="945" y2="185"/>
+  </g>
+  <g class="sans muted" font-size="12" text-anchor="middle">
+    <text x="235" y="128">works as</text>
+    <text x="465" y="128">at</text>
+    <text x="695" y="128">sits at</text>
+    <text x="925" y="128">reached at</text>
+  </g>
+  <g stroke="#a39a90" stroke-width="1">
+    <line x1="235" y1="133" x2="235" y2="183"/>
+    <line x1="465" y1="133" x2="465" y2="183"/>
+    <line x1="695" y1="133" x2="695" y2="183"/>
+    <line x1="925" y1="133" x2="925" y2="183"/>
+  </g>
+
+  <!-- nodes -->
+  <g stroke="#171310" stroke-width="1.5" fill="#ffffff">
+    <rect x="35" y="140" width="180" height="90" rx="3"/>
+    <rect x="255" y="140" width="190" height="90" rx="3"/>
+    <rect x="485" y="140" width="190" height="90" rx="3"/>
+    <rect x="715" y="140" width="190" height="90" rx="3"/>
+    <rect x="945" y="140" width="220" height="90" rx="3"/>
+  </g>
+  <g class="serif ink" font-size="21" text-anchor="middle">
+    <text x="125" y="180">Clinician</text>
+    <text x="350" y="180">Role</text>
+    <text x="580" y="180">Organization</text>
+    <text x="810" y="180">Location</text>
+    <text x="1055" y="180">FHIR endpoint</text>
+  </g>
+  <g class="sans muted" font-size="13" text-anchor="middle">
+    <text x="125" y="206">a person, one NPI</text>
+    <text x="350" y="206">who works where, as what</text>
+    <text x="580" y="206">a practice, group or system</text>
+    <text x="810" y="206">where care happens</text>
+    <text x="1055" y="206">web address for records</text>
+  </g>
+
+  <!-- band: who knows first -->
+  <text x="40" y="285" class="sans ink" font-size="13" font-weight="bold" letter-spacing="1">WHO KNOWS IT FIRST</text>
+  <line x1="40" y1="295" x2="1165" y2="295" stroke="#d8d2ca" stroke-width="1"/>
+  <g class="sans ink" font-size="14">
+    <text x="40" y="322">NPPES: name, NPI,</text>
+    <text x="40" y="341">specialty code</text>
+    <text x="40" y="365">State boards: license</text>
+    <text x="40" y="389">OIG and SAM.gov:</text>
+    <text x="40" y="408">exclusions</text>
+
+    <text x="260" y="322">The practice and its</text>
+    <text x="260" y="341">payers (credentialing)</text>
+    <text x="260" y="365">CMS enrollment:</text>
+    <text x="260" y="384">who bills through</text>
+    <text x="260" y="403">which group</text>
+
+    <text x="490" y="322">NPPES: identity,</text>
+    <text x="490" y="341">kind (taxonomy),</text>
+    <text x="490" y="360">parent organization</text>
+    <text x="490" y="384">Ownership filings:</text>
+    <text x="490" y="403">which system owns it</text>
+
+    <text x="720" y="322">NPPES and CMS</text>
+    <text x="720" y="341">enrollment: practice</text>
+    <text x="720" y="360">address, separate</text>
+    <text x="720" y="379">from mailing address</text>
+
+    <text x="950" y="322">EHR vendors: public</text>
+    <text x="950" y="341">endpoint lists naming</text>
+    <text x="950" y="360">the organization</text>
+    <text x="950" y="384">Health plans: their</text>
+    <text x="950" y="403">own directory APIs</text>
+  </g>
+
+  <!-- band: what the directory carries -->
+  <text x="40" y="470" class="sans ink" font-size="13" font-weight="bold" letter-spacing="1">WHAT THE NATIONAL DIRECTORY CARRIES</text>
+  <line x1="40" y1="480" x2="1165" y2="480" stroke="#d8d2ca" stroke-width="1"/>
+
+  <g class="serif" font-size="30" letter-spacing="-0.5">
+    <text x="40" y="525" class="blue">7.48M</text>
+    <text x="260" y="525" class="signal">44.0%</text>
+    <text x="490" y="525" class="signal">0</text>
+    <text x="720" y="525" class="signal">63,194</text>
+    <text x="950" y="525" class="signal">14.6%</text>
+  </g>
+  <g class="sans ink" font-size="14">
+    <text x="40" y="551">practitioner records,</text>
+    <text x="40" y="570">one per NPI: the</text>
+    <text x="40" y="589">part it carries best</text>
+
+    <text x="260" y="551">of Pennsylvania</text>
+    <text x="260" y="570">practitioners have</text>
+    <text x="260" y="589">any role at all</text>
+    <text x="260" y="608" class="muted">100,379 of 227,917</text>
+
+    <text x="490" y="551">of 2,058,500</text>
+    <text x="490" y="570">organization records</text>
+    <text x="490" y="589">carry a pharmacy code,</text>
+    <text x="490" y="608">though 108,637</text>
+    <text x="490" y="627">pharmacies are listed</text>
+
+    <text x="720" y="551">organizations change</text>
+    <text x="720" y="570">state when you read</text>
+    <text x="720" y="589">the physical address,</text>
+    <text x="720" y="608">not the first one</text>
+    <text x="720" y="627">(often for billing)</text>
+
+    <text x="950" y="551">of 111,259 FHIR</text>
+    <text x="950" y="570">endpoints name their</text>
+    <text x="950" y="589">organization; vendor</text>
+    <text x="950" y="608">files name 61,161 of</text>
+    <text x="950" y="627">the other 95,012</text>
+  </g>
+
+  <line x1="40" y1="668" x2="1165" y2="668" stroke="#d8d2ca" stroke-width="1"/>
+  <text x="40" y="694" class="sans muted" font-size="13">Not in the picture, and not in the directory either: 997 health-plan organizations and 7,575 plans are listed, and none carries an endpoint.</text>
+  <text x="40" y="718" class="sans muted" font-size="13">Source: AINPI measurements of the CMS National Provider Directory, release 2026-10-07. Pennsylvania figures from ainpi.dev/states/pa/connectivity.</text>
+  <text x="40" y="740" class="sans muted" font-size="13">The 63,194 count compares the two address rules, measured when AINPI switched to the physical address (2026-10-26). ainpi.dev · independent research</text>
+</svg>
