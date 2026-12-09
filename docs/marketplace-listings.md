@@ -297,13 +297,12 @@ check rather than assert.
 
 ---
 
-## Listing 4: agent skills (drafted, not published)
+## Listing 4: agent skills (drafted, not published; publish from the console)
 
-**Type:** to be confirmed. The Marketplace enumerates asset types such as data
-tables, MCP servers, notebooks, Git repositories, apps and models; a scan of the
-first 100 consumer listings found no listing that carries Unity Catalog skills,
-and the API offers no skills asset type we could find. Asked of our Databricks
-solutions architect on 2026-12-08. Do not publish until the type is known.
+**Type:** Agent skills. The provider console's New listing form offers
+"Agent skills" as an asset type on step 2 (seen 2026-12-08); the share picker lists
+`ainpi-agent-skills`. The marketplace API scan that found no skills asset type
+predates this and was wrong for the console.
 **Share:** `ainpi-agent-skills`, holding the eight `SKILL` objects in
 `ainpi_skills.provider_data`. The catalog sits on customer S3
 (`s3://ainpi-uc-006559867352/ainpi_skills`), because a skill on Databricks
