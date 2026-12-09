@@ -523,6 +523,27 @@ export default function DeveloperPage() {
               .
             </p>
           </div>
+          <div id="skills" className="border border-gray-200 rounded-lg p-4 mb-4 scroll-mt-20">
+            <p className="text-sm font-semibold text-gray-900 mb-1">Agent skills</p>
+            <pre className="text-xs bg-gray-900 text-gray-100 rounded p-3 overflow-x-auto mb-2">
+              <code>{'/plugin marketplace add FHIR-IQ/AINPI\n/plugin install provider-data-skills@ainpi'}</code>
+            </pre>
+            <p className="text-xs text-gray-600">
+              Eight skills in the agentskills.io format that teach an agent how to work with
+              provider data and the tools above: querying the NDH archive, grounded answers,
+              data-quality audits, entity resolution, roster reconciliation, FHIR endpoint
+              assessment, healthcare data analysis, and provider master data management. Each
+              rule cites the paper, federal report or AINPI finding it rests on. Install them in
+              Claude Code with the two commands above, or copy the folders from{' '}
+              <a
+                href="https://github.com/FHIR-IQ/AINPI/tree/main/databricks/skills"
+                className="text-primary-600 hover:underline"
+              >
+                databricks/skills
+              </a>{' '}
+              into any agent that reads SKILL.md files. Apache-2.0.
+            </p>
+          </div>
           <ul className="text-sm text-gray-700 space-y-2 mb-4">
             <li>
               <strong>Discovery:</strong>{' '}
