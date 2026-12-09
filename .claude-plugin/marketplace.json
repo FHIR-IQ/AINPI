@@ -1,0 +1,19 @@
+{
+  "name": "ainpi",
+  "owner": {
+    "name": "FHIR IQ",
+    "url": "https://ainpi.dev"
+  },
+  "metadata": {
+    "description": "Agent skills for provider directory, healthcare and FHIR data from AINPI, independent research on the CMS National Provider Directory. Not produced, reviewed or endorsed by CMS."
+  },
+  "plugins": [
+    {
+      "name": "provider-data-skills",
+      "source": "./databricks",
+      "description": "Eight agent skills for provider and healthcare data: querying the CMS NDH archive, grounded answers, data quality audits, entity resolution, roster reconciliation, FHIR endpoint assessment, healthcare data analysis, and provider master data management.",
+      "homepage": "https://ainpi.dev/developer#skills",
+      "license": "Apache-2.0"
+    }
+  ]
+}

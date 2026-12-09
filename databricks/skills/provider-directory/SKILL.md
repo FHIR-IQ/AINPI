@@ -10,6 +10,13 @@ National Provider Directory (NDH) and publishes measured findings at
 https://ainpi.dev. Nothing here is produced, reviewed or endorsed by CMS or the
 NPD team. Say so when you report a result to someone who might assume otherwise.
 
+Related skills: `provider-data-answers` (how to ground and report any
+answer), `provider-data-quality` (auditing accuracy), `provider-entity-resolution`
+(matching across sources), `provider-roster-reconciliation` (checking a
+roster), `fhir-endpoint-assessment` (endpoint reach), `healthcare-data-analyst`
+(analysis craft on healthcare and FHIR data), `provider-data-mdm` (provider
+master data for credentialing, directories and quality measurement).
+
 ## Pick the right path
 
 | Question | Use |
@@ -28,6 +35,20 @@ NPD team. Say so when you report a result to someone who might assume otherwise.
 Prefer a published number to a recomputed one. If you recompute, say which
 release you used and how your definition differs from the published one.
 
+## Where the data and tools come from
+
+- **The archive.** The examples below use `workspace.ainpi`, the catalog name
+  on AINPI's own workspace. If you installed the archive from Databricks
+  Marketplace ("CMS National Provider Directory: Release Archive"), the same
+  tables sit under the catalog name you chose at install. Replace
+  `workspace.ainpi` with it.
+- **Metric views are not shared.** `measure_series`,
+  `practitioner_role_coverage` and `endpoint_coverage` exist only on AINPI's
+  workspace. A consumer reads the same series from the shared `measures` table.
+- **The MCP server** is https://ainpi.dev/api/mcp, also listed on Marketplace
+  as "AINPI Provider Directory Audit (MCP)". It works without a key; an AINPI
+  API key raises the limits and is required for `verify_roster`.
+
 ## The archive
 
 Tables in `workspace.ainpi`, one per FHIR resource, each partitioned by
@@ -42,7 +63,7 @@ measured.
 - `org_endpoint`, `org_endpoint_summary`: organization NPI to FHIR base URL.
 - `measures`: the AINPI measure series, one row per measure and release.
 
-Metric views (when created): `measure_series`, `practitioner_role_coverage`,
+Metric views (AINPI's workspace only): `measure_series`, `practitioner_role_coverage`,
 `endpoint_coverage`. Query them with `MEASURE()`; `SELECT *` does not work on a
 metric view.
 
@@ -150,6 +171,16 @@ FROM workspace.ainpi.measure_series
 WHERE `Measure` = 'fhir-rest-endpoint-share'
 GROUP BY ALL
 ORDER BY `Release`;
+```
+
+The same series from the shared `measures` table, for a Marketplace consumer
+(replace the catalog name with yours):
+
+```sql
+SELECT release_date, value, numerator, denominator, restated, as_published_value
+FROM workspace.ainpi.measures
+WHERE slug = 'fhir-rest-endpoint-share'
+ORDER BY release_date;
 ```
 
 FHIR endpoints for one organization, by source. `org_endpoint` holds one
