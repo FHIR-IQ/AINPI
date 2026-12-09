@@ -297,6 +297,78 @@ check rather than assert.
 
 ---
 
+## Listing 4: agent skills (drafted, not published)
+
+**Type:** to be confirmed. The Marketplace enumerates asset types such as data
+tables, MCP servers, notebooks, Git repositories, apps and models; a scan of the
+first 100 consumer listings found no listing that carries Unity Catalog skills,
+and the API offers no skills asset type we could find. Asked of our Databricks
+solutions architect on 2026-12-08. Do not publish until the type is known.
+**Share:** `ainpi-agent-skills`, holding the eight `SKILL` objects in
+`ainpi_skills.provider_data`. The catalog sits on customer S3
+(`s3://ainpi-uc-006559867352/ainpi_skills`), because a skill on Databricks
+default storage cannot be uploaded (501 `FILES_API_OPERATION_NOT_SUPPORTED_FOR_STORAGE`).
+**Access:** Databricks-to-Databricks recipients only. Skills are a preview
+feature, so a consumer workspace needs the Unity Gateway skills preview turned
+on before a shared skill is usable. Say so in the listing.
+**Product category:** `AI`
+**Subject categories:** `HEALTH`, `PUBLIC_SECTOR`
+
+### Name
+
+AINPI Provider Data Skills
+
+### Subtitle (must fit 120 characters)
+
+Eight agent skills for provider directory data: audits, matching, roster checks,
+FHIR endpoints and analysis.
+
+### Long description
+
+Eight agent skills that teach an agent how to work with provider data: what to
+check, which traps to avoid and how to report a number so someone can verify it.
+They pair with the AINPI release archive (Listing 1) and the AINPI
+MCP server (Listing 2). `provider-directory` and `provider-roster-reconciliation`
+are specific to the AINPI archive and MCP tools; the other six apply to any
+provider dataset. AINPI is independent research. These skills are not produced,
+reviewed or endorsed by CMS or Databricks.
+
+**The skills.**
+`provider-directory` queries the archive of the CMS National Provider Directory
+and calls the MCP tools.
+`provider-data-quality` audits a directory for accuracy, completeness and
+currency, and adds a positive control to any check that can return zero.
+`provider-entity-resolution` matches practitioners and organizations across
+sources and states its match rate.
+`provider-roster-reconciliation` sorts roster rows into act now, review and
+confirmed against the directory, NPPES and the OIG and SAM exclusion lists.
+`fhir-endpoint-assessment` separates an endpoint that is listed from one that
+responds and one that can be used.
+`provider-data-answers` keeps SQL and tool answers grounded, and abstains when
+the data cannot support an answer.
+`healthcare-data-analyst` covers analysis of directory, claims, enrollment,
+quality and FHIR data from question to result.
+`provider-data-mdm` covers provider master data for credentialing, directories
+and quality measurement.
+
+**Where the guidance comes from.** Measured failures in this project's own
+audit of the federal directory, and published research on directory accuracy,
+record linkage and grounded question answering. Seven of the eight skills list their sources; `provider-directory`
+points to the AINPI findings it takes its definitions from.
+
+**What the skills do not do.** They contain instructions, not data or code that
+runs on its own. A flag they help produce is a reason to check a primary source,
+not a finding about a provider.
+
+**Requirements.** A Databricks workspace with the Unity Gateway skills preview
+enabled. The same skills install in Claude Code from the public repository:
+`/plugin marketplace add FHIR-IQ/AINPI`, then
+`/plugin install provider-data-skills@ainpi`.
+
+**Licence.** Apache-2.0. Terms at https://ainpi.dev/terms
+
+---
+
 ## Notes for whoever publishes these
 
 Marketplace consumer identity is coarse for open sharing: a single shared
