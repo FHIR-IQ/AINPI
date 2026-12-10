@@ -1,0 +1,74 @@
+{
+  "slug": "endpoint-linkage-both-directions",
+  "title": "Endpoint linkage counted in both directions",
+  "status": "exploratory",
+  "not_preregistered": "H50 registered Endpoint.managingOrganization as the link. A reader pointed out that NDH also lets other resources list an Endpoint, so this counts both directions. It answers a question about an existing finding and was not registered beforehand.",
+  "release_date": "2026-12-09",
+  "generated_at": "2026-12-10T17:16:46+00:00",
+  "commit_sha": "926ea61",
+  "headline": "Counting Endpoint references in both directions on the 2026-12-09 NDH release, 37,234 of 122,621 FHIR REST endpoints (30.4%) are linked to some record, but only 20,079 (16.4%) lead to an organization that exists in the release, against 19,167 (15.6%) through Endpoint.managingOrganization alone.",
+  "numerator": 20079,
+  "denominator": 122621,
+  "method": "Streams the NDH bulk files. An endpoint is linked backward when its managingOrganization resolves to an Organization in the release. It is linked forward when an Organization lists it, or when a Location (managingOrganization), PractitionerRole (organization), HealthcareService (providedBy) or OrganizationAffiliation (organization or participatingOrganization) lists it and that record points at an Organization in the release. FHIR REST endpoints only.",
+  "by_release": [
+    {
+      "dir": "frontend/data/cms-npd-2026-10-07",
+      "fhir_rest_endpoints": 111259,
+      "managing_org_present": 16353,
+      "managing_org_resolves": 16247,
+      "referenced_by": {
+        "Organization": 16381,
+        "Location": 0,
+        "HealthcareService": 0,
+        "PractitionerRole": 31201,
+        "OrganizationAffiliation": 0
+      },
+      "referenced_by_resource_leading_to_existing_org": {
+        "Organization": 16381,
+        "Location": 0,
+        "HealthcareService": 0,
+        "PractitionerRole": 12087,
+        "OrganizationAffiliation": 0
+      },
+      "referenced_by_any": 33479,
+      "linked_to_existing_org_either_direction": 16381,
+      "linked_any_way": 33512,
+      "forward_refs_to_missing_endpoints": {},
+      "pct_managing_org_resolves": 14.6,
+      "pct_linked_to_existing_org_either_direction": 14.7,
+      "pct_linked_any_way": 30.1,
+      "practitioner_role_to_org_not_on_an_organization": 0,
+      "release_date": "2026-10-07"
+    },
+    {
+      "dir": "frontend/data/cms-npd-2026-12-09",
+      "fhir_rest_endpoints": 122621,
+      "managing_org_present": 19287,
+      "managing_org_resolves": 19167,
+      "referenced_by": {
+        "Organization": 20079,
+        "Location": 0,
+        "HealthcareService": 0,
+        "PractitionerRole": 33606,
+        "OrganizationAffiliation": 0
+      },
+      "referenced_by_resource_leading_to_existing_org": {
+        "Organization": 20079,
+        "Location": 0,
+        "HealthcareService": 0,
+        "PractitionerRole": 14481,
+        "OrganizationAffiliation": 0
+      },
+      "referenced_by_any": 37194,
+      "linked_to_existing_org_either_direction": 20079,
+      "linked_any_way": 37234,
+      "forward_refs_to_missing_endpoints": {},
+      "pct_managing_org_resolves": 15.6,
+      "pct_linked_to_existing_org_either_direction": 16.4,
+      "pct_linked_any_way": 30.4,
+      "practitioner_role_to_org_not_on_an_organization": 0,
+      "release_date": "2026-12-09"
+    }
+  ],
+  "source": "analysis/endpoint_linkage_both_directions.py"
+}

@@ -9,7 +9,7 @@
   "generated_at": "2026-10-27T03:30:00+00:00",
   "methodology_version": "0.7.2-draft",
   "commit_sha": "8fcfade",
-  "headline": "Of 111,259 FHIR REST endpoints in the 2026-10-07 NDH release, 16,247 (14.6%) resolve to a managing organization. The remaining 95,012 are URLs with no owner in the directory. Every endpoint that does resolve reaches an organization carrying an NPI, so the link yields a usable base-URL-to-NPI crosswalk for 16,247 endpoints across 15,928 organizations.",
+  "headline": "Of 111,259 FHIR REST endpoints in the 2026-10-07 NDH release, 16,247 (14.6%) resolve to a managing organization. The remaining 95,012 are URLs with no owner in the directory. Every endpoint that does resolve reaches an organization carrying an NPI, so the link yields a usable base-URL-to-NPI crosswalk for 16,247 endpoints across 15,928 organizations. Counting references in both directions on the 2026-12-09 release, 20,079 of 122,621 (16.4%) lead to an organization that exists.",
   "numerator": 16247,
   "denominator": 111259,
   "chart": {
@@ -26,7 +26,7 @@
       }
     ]
   },
-  "notes": "Presence and resolvability are reported separately because a reference can exist and point at nothing. In this release they are identical: 841 of the managingOrganization references across both connection types dangle. The gap is absence, not breakage, which matters because absence is fixed by populating a field and breakage would be fixed by repairing referential integrity.\n\nHost is not a substitute for the organization link. EHR vendors host thousands of tenants on one domain, so a host identifies the vendor and never the practice. The rate is bimodal rather than uniformly low. Of the 23 hosts carrying at least 100 endpoints, 13 publish no organization link on any of them, covering 43,601 endpoints; others attribute most of theirs. That is a publishing-behaviour difference between vendors rather than one systemic cause, and it means the fix is per-vendor: a host sitting at 0% is not partially populated, it has never populated the field at all.\n\nDirect Trust addresses are excluded from the crosswalk. They are messaging addresses rather than callable base URLs (H28), though their linkage rate is reported in the chart for completeness. The crosswalk covers the FHIR REST subset only, which is the right denominator for anything that resolves a base URL.",
+  "notes": "Presence and resolvability are reported separately because a reference can exist and point at nothing. In this release they are identical: 841 of the managingOrganization references across both connection types dangle. The gap is absence, not breakage, which matters because absence is fixed by populating a field and breakage would be fixed by repairing referential integrity.\n\nHost is not a substitute for the organization link. EHR vendors host thousands of tenants on one domain, so a host identifies the vendor and never the practice. The rate is bimodal rather than uniformly low. Of the 23 hosts carrying at least 100 endpoints, 13 publish no organization link on any of them, covering 43,601 endpoints; others attribute most of theirs. That is a publishing-behaviour difference between vendors rather than one systemic cause, and it means the fix is per-vendor: a host sitting at 0% is not partially populated, it has never populated the field at all.\n\nDirect Trust addresses are excluded from the crosswalk. They are messaging addresses rather than callable base URLs (H28), though their linkage rate is reported in the chart for completeness. The crosswalk covers the FHIR REST subset only, which is the right denominator for anything that resolves a base URL.\n\nBoth directions (added 2026-12-10, release 2026-12-09). The count above reads only Endpoint.managingOrganization. NDH also lets Organization, Location, PractitionerRole, HealthcareService and OrganizationAffiliation list an endpoint in their own endpoint element. Counting those as well on the 2026-12-09 release, 37,234 of 122,621 FHIR REST endpoints (30.4%) are linked to some record, but only 20,079 (16.4%) lead to an organization that exists in the release, against 19,167 (15.6%) through managingOrganization alone. PractitionerRole lists 33,606 endpoints; 14,481 of them come from roles whose organization exists, and every one of those is also listed by an Organization record. Location, HealthcareService, OrganizationAffiliation list none. The same count on 2026-10-07 gives 16,381 of 111,259 (14.7%). The first sentence of the headline, the crosswalk and the measure series stay on 2026-10-07 until the warehouse is reloaded. Detail: /api/v1/exploratory/endpoint-linkage-both-directions.json.",
   "detail": {
     "by_connection_type": [
       {
@@ -193,6 +193,21 @@
     ],
     "hosts_scored": 23,
     "hosts_with_zero_linkage": 13,
-    "endpoints_on_zero_linkage_hosts": 43601
+    "endpoints_on_zero_linkage_hosts": 43601,
+    "both_directions": {
+      "release_date": "2026-12-09",
+      "fhir_rest_endpoints": 122621,
+      "managing_org_resolves": 19167,
+      "linked_any_way": 37234,
+      "linked_to_existing_org_either_direction": 20079,
+      "referenced_by": {
+        "Organization": 20079,
+        "Location": 0,
+        "HealthcareService": 0,
+        "PractitionerRole": 33606,
+        "OrganizationAffiliation": 0
+      },
+      "url": "/api/v1/exploratory/endpoint-linkage-both-directions.json"
+    }
   }
 }
