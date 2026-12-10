@@ -5,10 +5,10 @@ description: Build, check and send interaction reports to the proposed NPD Endpo
 
 # NPD endpoint feedback
 
-This skill helps an agent file reports to the NPD Endpoint Feedback API. A
+This skill helps an agent file reports to the proposed NPD Endpoint Feedback API. A
 report records how one FHIR exchange with another organization went: whether it
 worked, and where it failed if it did not. The API is a proposal (version 0.2,
-in beta at the December 2026 NPD connectathon), not an existing NPD API
+with beta reporter keys), not an existing NPD API
 contract. The contract is in
 https://github.com/ftrotter-gov/NPD_EndpointFeedbackAPI (`README.md` and
 `ClientImplementation.md`). If this skill and that repository disagree, the
@@ -128,7 +128,7 @@ open.
 ### 4. Send it, only after the user says yes
 
 A stored report is filed under the user's organization, can name another
-organization, and cannot be deleted. Show the user the full JSON and wait for
+organization, and the proposal defines no way to delete or amend it. Show the user the full JSON and wait for
 an explicit yes. Then:
 
 ```bash
@@ -149,7 +149,7 @@ python3 scripts/npd_feedback.py send npd-report-<id>.json --confirm  # sends
 
 Retries resend the same bytes with the same `reportId`. After a timeout or a
 5xx, the script first sends a GET for the `reportId`, because the first POST
-may have been stored, and resends only if the GET returns 404. Errors come back
+may have been stored, and resends unless the GET returns 200 with the stored receipt. Errors come back
 as RFC 9457 problem+json and never echo your field values.
 
 ### 5. Read a report back

@@ -347,7 +347,7 @@ def send_report(body: bytes, report_id: str, key: str, attempts: int = 5,
 
     429: wait Retry-After (or back off exponentially) and resend. Transport
     failure or 5xx: GET the reportId first, because the first POST may have
-    been stored; only resend if the GET says 404.
+    been stored; resend unless the GET returns the stored receipt (200).
     """
     url = f"{feedback_base()}{REPORTS_PATH}"
     delay = 2.0
@@ -484,8 +484,8 @@ def cmd_send(args) -> int:
         print("not sent")
         return 1
     if not args.confirm:
-        print("Dry run. This report would be filed under your organization and cannot be "
-              "deleted. Re-run with --confirm to send it.")
+        print("Dry run. This report would be filed under your organization, and the proposal "
+              "defines no way to delete or amend it. Re-run with --confirm to send it.")
         return 0
     key = api_key()
     status, headers, data = send_report(raw, report["reportId"], key)
@@ -522,8 +522,10 @@ def conformance_report(now: dt.datetime) -> dict:
 
 def cmd_conformance(args) -> int:
     if not args.confirm:
-        print("This stores one test report under your organization (it cannot be deleted) "
-              "and sends six more requests that should be rejected. Re-run with --confirm.")
+        print("This stores at least one test report under your organization (the proposal "
+              "defines no way to delete it) and sends seven more requests: an identical retry "
+              "and a GET that should return 200, four that should be rejected, and one with an "
+              "unknown property, which may store a second report. Re-run with --confirm.")
         return 0
     key = api_key()
     url = f"{feedback_base()}{REPORTS_PATH}"
