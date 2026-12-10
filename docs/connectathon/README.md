@@ -10,9 +10,9 @@ Thursday track for the proposed NPD Endpoint Feedback API. A tester reports how
 a FHIR exchange with another organization in the National Provider Directory
 went: whether it worked, and where it failed if it did not.
 
-Most testers send these reports from Postman. This page covers another option:
-an agent skill that lets Claude Code, or a similar AI agent, look up the
-organizations, write the report, check it and send it from a plain-language
+The track's own walkthrough sends the requests by hand. This page covers another
+option: an agent skill that lets Claude Code, or another agent that reads
+`SKILL.md` files and runs local commands, look up the organizations, write the report, check it and send it from a plain-language
 description.
 
 **Watch the one-minute walkthrough:**
@@ -22,12 +22,11 @@ description.
 ## Is this an accepted way to take part?
 
 Ron Urwongse of H1 announced the track on LinkedIn as a way for anybody to give
-feedback on which endpoints work. His post links a
+feedback on which endpoints work or do not work. His post links a
 [walk-through of two test cases](https://www.youtube.com/watch?v=5HdKg_cqq2w)
 and the [connectathon registration](https://scgcorp.zoom.us/meeting/register/GykYKfWlSS-Ex55gu2xdBg#/registration).
-Fred Trotter of the CMS NPD team and Ron Urwongse have both said that an agent
-skill like this one is an optional way to take part in the track, aimed at
-people who would rather not use Postman or write requests by hand.
+Fred Trotter of the CMS NPD team and Ron Urwongse have both said that using an
+agent skill is an optional way to take part in the track.
 
 That is a statement about the track, not about AINPI. This skill is
 independent work from AINPI. CMS, the NPD team, H1 and HTE did not produce,
@@ -36,11 +35,12 @@ review or endorse it.
 ## What you need
 
 - **Claude Code**, or another agent that reads `SKILL.md` files and can run
-  commands on your computer. You do not write code yourself, but the agent runs
+  commands on your computer. You do not write the requests yourself, but the agent runs
   a small Python script, so the agent has to be one that can run local
   commands. Chat-only assistants in a browser cannot use it.
-- **Python 3.9 or later and curl.** Both come with macOS and most Linux
-  systems.
+- **Python 3.9 or later and curl.** curl comes with macOS and most Linux
+  systems. On macOS, Python 3 comes with Apple's Command Line Tools
+  (`xcode-select --install`).
 - **A beta reporter key, only for sending.** Looking up organizations and
   writing and checking reports work without one. The proposal's
   [client guide](https://github.com/ftrotter-gov/NPD_EndpointFeedbackAPI/blob/main/ClientImplementation.md)
@@ -81,8 +81,9 @@ Describe what happened, in your own words. For example:
 
 The agent finds the Organization and Endpoint references in the public NPD
 FHIR API, writes the report using the proposal's issue codes, and checks it
-against the published rules. It then shows you the JSON and a dry run. It
-sends the report only after you say yes.
+against the proposal's version 0.2 rules. It then shows you the JSON and a dry run. The
+skill tells the agent to send only after you say yes, and the script does not
+send without `--confirm`.
 
 ## Before you send
 
