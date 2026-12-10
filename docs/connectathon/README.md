@@ -116,6 +116,43 @@ against the live NPD FHIR API at `directory.cms.gov/fhir`. The walkthrough
 video shows a real Claude Code session using the installed skill. Its report
 is sample input and was not sent.
 
+## Async test run results, 10 December 2026
+
+After the live sessions we used the skill and our beta key to do what the
+track asks: find an organization in the NPD, try an exchange with the endpoint
+it lists, and report back how it went.
+
+We drew 40 FHIR REST endpoints at random from those an NPD Organization lists
+in the 2026-12-09 release, at most two per host, and confirmed each endpoint
+and organization id on the live NPD FHIR API. For each one we sent a single
+unauthenticated `GET <address>/metadata`, then sent one interaction report to
+the Feedback API. All 40 reports were stored (HTTP 201) and read back.
+
+- **28 succeeded**: the server returned a FHIR 4.0.1 CapabilityStatement. One
+  of the 28 answered only on a retry after its first request timed out at 20
+  seconds, and its report says so as a warning.
+- **12 failed, and all 12 for the same reason.** The NPD types the endpoint
+  as `hl7-fhir-rest`, but the address is a Medicare Advantage provider
+  directory index file (a JSON file that lists per-resource files), not a FHIR
+  base URL. All 12 are listed by Medicare Advantage plan organizations. A client that trusts
+  the connection type and asks the server for its capabilities gets a file
+  back. We reported these as `directory-discovery / directory-data-mismatch`.
+  One host also refuses `Accept: application/fhir+json` with 406 and serves
+  the same file to `application/json`.
+- **How common this is:** in the whole 2026-12-09 file, 481 of the 122,621
+  FHIR REST endpoints have an address ending in `.json`, `.ndjson`, `.zip` or
+  `.gz`, across 115 hosts. That is a floor: some index files sit at a path
+  with no extension. The sample capped each host at two endpoints, so its 12 of
+  40 is not a rate.
+
+The fix we would suggest is a distinct connection type, or one of the types
+in the NPD endpoint type file, for these index files, so a client can tell a
+directory download from a FHIR server before calling it.
+
+Per-endpoint results (ids, address, status, outcome, issue codes):
+[async-run-2026-12-10.json](https://ainpi.dev/connectathon/async-run-2026-12-10.json).
+The reports themselves went only to the NPD, as the proposal specifies.
+
 ## Links
 
 - Skill: [databricks/skills/npd-endpoint-feedback](https://github.com/FHIR-IQ/AINPI/tree/main/databricks/skills/npd-endpoint-feedback)

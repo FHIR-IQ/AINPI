@@ -1,0 +1,483 @@
+{
+ "run_date": "2026-12-10",
+ "ndh_release": "2026-12-09",
+ "reporter": "FHIR IQ (AINPI), beta key issued by NPD staff",
+ "method": "Random sample of 40 FHIR REST endpoints that an NPD Organization lists in the 2026-12-09 bulk file, at most two per host (seed 20261210). Each endpoint and organization id was confirmed on the live NPD FHIR API. One unauthenticated GET of <address>/metadata per endpoint with curl, Accept application/fhir+json, 20-second timeout; addresses ending in a file extension were fetched directly. One interaction report per endpoint was sent to the Endpoint Feedback API (proposal v0.2) at directory.cms.gov with reporterRole requester; all 40 returned 201.",
+ "summary": {
+  "sampled": 40,
+  "success": 28,
+  "success_after_retry": 1,
+  "failure_directory_data_mismatch": 12,
+  "fhir_rest_endpoints_2026_12_09": 122621,
+  "fhir_rest_endpoints_with_file_address_2026_12_09": 481,
+  "hosts_serving_them": 115
+ },
+ "endpoints": [
+  {
+   "endpoint": "Endpoint/3629a242-c6b1-4183-8c56-2227a5cf5ddf",
+   "organization": "Organization/3682967808127321179",
+   "organization_name": "FAMILY MEDICINE SPECIAL",
+   "address": "https://api.platform.athenahealth.com/14507/brand/1/csg/1/fhir/r4",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/d313d340-136b-4ab3-b02d-5c7a33670609",
+   "organization": "Organization/1578763207",
+   "organization_name": "BENEVOLENCE INDUSTRIES INCORPORATED",
+   "address": "https://fhir4.healow.com/fhir/r4/BAFBCA",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/3d3acef3-79b3-4e5d-b488-9d34ab0f3044",
+   "organization": "Organization/1356600431",
+   "organization_name": "CASS RIVER HEALTH PLAZA",
+   "address": "https://api.platform.athenahealth.com/15125/brand/1/csg/1/fhir/r4",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/e4435505-fd2a-4331-80ee-18158b0a794c",
+   "organization": "Organization/1942419569",
+   "organization_name": "ESOLUTIONS INC",
+   "address": "https://fhir-api.fhirprod.aws.greenwayhealth.com/fhir/R4/2.16.840.1.113883.3.140.73586",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/c874309e-ccbd-4343-8bda-157dfb365917",
+   "organization": "Organization/1740653591",
+   "organization_name": "ASSOCIATED FOOT SURGEONS",
+   "address": "https://fhir4.healow.com/fhir/r4/FIBADD",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/50f86b0b-0f9d-4434-983d-d99d55cb771b",
+   "organization": "Organization/1063579787",
+   "organization_name": "SHOALS UROLOGICAL ASSOCIATES PC",
+   "address": "https://app.meldrx.com/api/fhir/uc30232_shoalsurologicalassociatespc",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/b1be27a6-2afa-4e1f-88c9-868923313e42",
+   "organization": "Organization/1982763124",
+   "organization_name": "STARER RIZZO RUFFINI OPHTHALMIC ASSOCIATES",
+   "address": "https://app.meldrx.com/api/fhir/dj22km59",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/52474c38-5851-41f6-a82a-52b42cbf0b98",
+   "organization": "Organization/4321b5af-766f-54ac-9fd5-90e4e2377af4",
+   "organization_name": "AETNA BETTER HEALTH OF WASHINGTON, INC.",
+   "address": "https://www.aetna.com/interoperability/2027/H3748/index.json",
+   "http_status": 200,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/d029236d-2a2b-4e06-bf1f-e1658802e182",
+   "organization": "Organization/1033390356",
+   "organization_name": "PARAMOUNT CARE PHYSICIANS",
+   "address": "https://fhir.fhirpoint.open.allscripts.com/fhirroute/open/10036785",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/30e35e8e-ec1b-49ae-a1b0-453e70580cc2",
+   "organization": "Organization/27f83aa5-14a8-50c5-bbc6-2140c39905be",
+   "organization_name": "ALIGNMENT HEALTH INSURANCE COMPANY OF ARIZONA INC",
+   "address": "https://mpf.alignmenthealth.com/mpf-provider-directory/H5472-cms-data-index.json",
+   "http_status": 200,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/52ce6582-d05b-4535-965a-be082da5403f",
+   "organization": "Organization/9483948041686417261",
+   "organization_name": "OPTIMUM THERAPY INC",
+   "address": "https://providerapi.advancedmd.com/v1/r4/40673",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/2212ffa2-c1c6-42f8-8bcc-932e97c1a818",
+   "organization": "Organization/1619906765",
+   "organization_name": "LIFECARE HOSPITALS INC",
+   "address": "https://fhir-usa.unify.chbase.com/org/lifedal-1e8e0513",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/f72726da-1802-4efe-babb-f9e901e35c6f",
+   "organization": "Organization/1043757750",
+   "organization_name": "ONE TO ONE PHYSICAL THERAPY",
+   "address": "https://providerapi.advancedmd.com/v1/r4/56311",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/1cf87968-bb00-45aa-be3b-d0a9d78482e6",
+   "organization": "Organization/1821225616",
+   "organization_name": "EXODUS RECOVERY",
+   "address": "https://api.qualifacts.org/api/fhir/exodusrecovery/r4/",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/9a7a19bc-4827-4166-ac87-61e49247c09f",
+   "organization": "Organization/1003108440",
+   "organization_name": "COMMUNITY HEALTHCARE SYSTEM INC",
+   "address": "https://fhir-myrecord.cerner.com/r4/5d5c0d2d-0eb7-48af-8536-161bb1a08f58/",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/301420d2-678a-4d14-92cc-5f934a9a6675",
+   "organization": "Organization/1104835545",
+   "organization_name": "JEFF PAN MD PC",
+   "address": "https://fhir-myrecord.cerner.com/r4/021ccf32-cac0-4b15-95d2-1f0aa35704ca/",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/dcb1e5c3-5ae3-4b2b-98b6-e0c0e3521e27",
+   "organization": "Organization/14651958025431392484",
+   "organization_name": "INTEGRATED SERVICES FOR BEHAVIORAL HEALTH",
+   "address": "https://api.qualifacts.org/api/fhir/isaoh/r4/",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/3eea80e4-39e0-4d3a-8489-6d13dea1397f",
+   "organization": "Organization/1457569741",
+   "organization_name": "TOMBALL REGIONAL INTERNAL MED",
+   "address": "https://fhir-api.fhirprod.aws.greenwayhealth.com/fhir/R4/2.16.840.1.113883.3.140.70505",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/b35445b2-4985-46f9-8232-4587e9eddc08",
+   "organization": "Organization/1619029550",
+   "organization_name": "INDEPENDENT EYE CARE",
+   "address": "https://independenteyecareincdanvers.ef.prod.fhir.ema-api.com/fhir/r4/",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/6735c21c-bf67-42d6-989c-3a9d6b26d939",
+   "organization": "Organization/5674dcd3-81a7-5b24-80d0-79f3372f9e6e",
+   "organization_name": "BLUE CROSS OF CALIFORNIA PARTNERSHIP PLAN, INC.",
+   "address": "https://totalview.healthos.anthem.com/cms/H4471/index.json",
+   "http_status": 200,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/1eaede12-6a47-48bb-8b38-2fa80c1916a6",
+   "organization": "Organization/bf53b386-343f-5483-a4c1-e83f9027bc80",
+   "organization_name": "SAPPHIRE EDGE, INC.",
+   "address": "https://cms.healthsparq.com/mpf/v1/H3170/2027/H3170-2027-index.json",
+   "http_status": 200,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/bfa79b57-d5f8-44e0-a4c2-7501e4fe3b4d",
+   "organization": "Organization/d887d34b-5509-51a2-b57d-1ae20a8cb800",
+   "organization_name": "FREEDOM HEALTH, INC.",
+   "address": "https://stgwus2connectprdsa001.blob.core.windows.net/freedom-providerdirectory-2027/index.json",
+   "http_status": 200,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/8acf1b9b-3900-4acb-9df0-1093ca86697d",
+   "organization": "Organization/1912950585",
+   "organization_name": "GASTROINTESTINAL ASSOC",
+   "address": "https://ff23a4b4-465d-44fa-a7d8-99a59a9660e5.gastro.prod.fhir.ema-api.com/fhir/r4/",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [
+    "connection/timeout"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/3b8b87f3-fe51-4525-a933-a828ca4412a7",
+   "organization": "Organization/79eb93d9-1e50-50a2-bc9a-d1d1a2190748",
+   "organization_name": "Anthem HP, LLC",
+   "address": "https://totalview.healthos.anthem.com/cms/H6988/index.json",
+   "http_status": 200,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/2d04ffc5-5ea4-4440-9bc4-789df7d121f7",
+   "organization": "Organization/2fd928a9-9d9a-52d4-83ce-692b6ac8dd1c",
+   "organization_name": "HUMANA REGIONAL HEALTH PLAN, INC.",
+   "address": "https://provider.humana.com/mpf-directory/2027/H4623/index.json",
+   "http_status": 200,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/296aadbf-a6d8-403c-86df-a1bc9fbf0734",
+   "organization": "Organization/1073065173",
+   "organization_name": "VCU",
+   "address": "https://epicproxy.et1200.epichosted.com/OAuth2-PRD/api/FHIR/R4/",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/935ee055-192d-4f75-87ae-86af6e39eea1",
+   "organization": "Organization/d6799be6-ce1d-58d0-b114-8d4711e7d92d",
+   "organization_name": "AETNA BETTER HEALTH OF OKLAHOMA INC.",
+   "address": "https://www.aetna.com/interoperability/2027/H4835/index.json",
+   "http_status": 200,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/faa9882f-8b4b-468b-bf96-ee4868aa40c9",
+   "organization": "Organization/9073142553572219479",
+   "organization_name": "ORTHOPAEDIC ASSOCIATES OF CENTRAL TX PA",
+   "address": "https://fhir.fhirpoint.open.allscripts.com/fhirroute/open/10480845",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/f5bc784b-4246-4c7b-9e0c-f7bcd1525888",
+   "organization": "Organization/1bb307a6-c023-59af-9a93-1b5ede7f0542",
+   "organization_name": "HUMANA BENEFIT PLAN OF ILLINOIS, INC.",
+   "address": "https://provider.humana.com/mpf-directory/2027/H5525/index.json",
+   "http_status": 200,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/f4f0fb2d-289c-47dc-8cb9-9863cac60772",
+   "organization": "Organization/12994619317267156606",
+   "organization_name": "EAST HUDSON RADIOLOGIST",
+   "address": "https://ehrlivefhir.corp.communitycare.com/R4/open-R4",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/24cfc0ea-2819-42b0-aa62-79f0f657823c",
+   "organization": "Organization/1457475568",
+   "organization_name": "DOUGLAS J RAMOS MD PC",
+   "address": "https://drchrono-fhirpresentation.everhealthsoftware.com/fhir/drchrono/498410/r4",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/5f6b9e44-b71f-4f29-9234-b134fd2d5a2c",
+   "organization": "Organization/1154789238",
+   "organization_name": "COOK CHILDREN'S HEALTH CARE SYSTEM",
+   "address": "https://cookicfg.cookchildrens.org/CookFHIR/api/FHIR/R4/",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/492d4585-7d48-4217-a03d-dfb064193ca1",
+   "organization": "Organization/1467682567",
+   "organization_name": "LONGVIEW REGIONAL MEDICAL CENTER",
+   "address": "https://fhir.yourcareuniverse.net/tenant/697ce05a-14fb-422b-8a1e-7988118c8f36",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/4327716b-4445-4487-af05-0cc945738ac8",
+   "organization": "Organization/1194002261",
+   "organization_name": "HOSP DIST 1 RICE CTYPROF FEE",
+   "address": "https://fhir-usa.unify.chbase.com/org/hdrice-422a8bc7",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/8688b600-74d2-4817-8f1f-4d811fceecb6",
+   "organization": "Organization/1144484056",
+   "organization_name": "SUNY UPSTATE MEDICAL UNIVERSITY",
+   "address": "https://epicedge.upstate.edu/fhir/api/FHIR/R4/",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/67a18d64-adcb-4183-9dff-264bbf5616ba",
+   "organization": "Organization/6a3cf7dd-b7f2-5441-a18f-a895a61ef187",
+   "organization_name": "HOME STATE HEALTH PLAN, INC.",
+   "address": "https://api.centene.com/medicare/reference/H1664index.json",
+   "http_status": 406,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/038db3bd-83a4-4e4c-96dd-f5061873a10f",
+   "organization": "Organization/1720422306",
+   "organization_name": "STORMONT VAIL HEALTH",
+   "address": "https://epicsoap.stormontvail.org/FHIRproxy/HOME/api/FHIR/R4",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/9c3d5e4d-1c36-48e7-8b29-a1528392bd39",
+   "organization": "Organization/1073652053",
+   "organization_name": "UNION GENERAL HOSPITAL",
+   "address": "https://fhir.yourcareuniverse.net/tenant/85ef055c-e6f4-4b87-9d73-a1f2cb924d5e",
+   "http_status": 200,
+   "fhir_version": "4.0.1",
+   "outcome": "success",
+   "issues": [],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/a0e6b139-a9b5-48b9-8819-a58f539544c5",
+   "organization": "Organization/3e758bc9-6dec-5be8-b4a1-7147b5ebab41",
+   "organization_name": "DEVOTED HEALTH INSURANCE COMPANY OF UTAH, INC.",
+   "address": "https://fhir.devoted.com/H4473/2027",
+   "http_status": 404,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  },
+  {
+   "endpoint": "Endpoint/a8c4c1cd-5ba6-4802-960a-9c570d73e0a0",
+   "organization": "Organization/d5568d7e-fe22-572b-9e58-444a992d906d",
+   "organization_name": "ABSOLUTE TOTAL CARE, INC.",
+   "address": "https://api.centene.com/medicare/reference/H5272index.json",
+   "http_status": 406,
+   "fhir_version": null,
+   "outcome": "failure",
+   "issues": [
+    "directory-discovery/directory-data-mismatch"
+   ],
+   "report_sent": "201"
+  }
+ ]
+}
