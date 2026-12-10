@@ -100,8 +100,18 @@ send without `--confirm`.
 
 ## How far it has been tested
 
-The script was tested against a local mock built from the published proposal
-(35 automated tests, including the proposal's own examples), and its lookups
+On 10 December 2026 the skill's contract check ran against the live Feedback
+API at `directory.cms.gov` with a beta key. All seven checks returned what the
+proposal says they should: 201 with a `Location` header for a new report, 200
+with the same `receivedAt` for an identical retry, 200 for reading the report
+back, 409 for a reused `reportId` with different content, 401 without a key,
+400 without `schemaVersion`, and 404 for an unknown `reportId`. The proposal
+does not say how the server treats an unknown property; the live API answered
+400. The run stored one test report, marked as a conformance test and naming
+no counterparty.
+
+The script also has 35 automated tests against a local mock built from the
+proposal, including the proposal's own examples, and its lookups were run
 against the live NPD FHIR API at `directory.cms.gov/fhir`. The walkthrough
 video shows a real Claude Code session using the installed skill. Its report
 is sample input and was not sent.
