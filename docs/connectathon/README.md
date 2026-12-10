@@ -118,15 +118,39 @@ is sample input and was not sent.
 
 ## Async test run results, 10 December 2026
 
-After the live sessions we used the skill and our beta key to do what the
-track asks: find an organization in the NPD, try an exchange with the endpoint
-it lists, and report back how it went.
+AINPI has audited and evaluated the National Provider Directory since its
+first public release in April 2026. We were glad to take part in this
+connectathon, and to send what we found back to the NPD team through the
+directory's own feedback channel.
+
+### What the track asked for, and what we did
+
+The track repository describes the loop: entity A finds entity B and its
+endpoint in the NPD, tries a FHIR exchange with B, and reports to the NPD
+how it went. Ron Urwongse's walkthrough video runs it as six steps (search the
+NPD for FHIR endpoints, read an organization, find its FHIR endpoints, check
+the endpoint's CapabilityStatement, submit feedback, read the receipt back)
+and two test cases:
+
+1. **An organization with a working endpoint.** Ron finds Johns Hopkins,
+   checks its CapabilityStatement and reports a success.
+2. **An organization with no usable endpoint.** Ron searches for Inova Fairfax
+   Hospital, finds 12 Organization records and none with a linked FHIR
+   endpoint, and reports a failure with `directory-discovery /
+   endpoint-missing`.
+
+After the live sessions we ran both cases at scale with the skill and our
+beta key, reporting as the requester. All 52 reports were stored (HTTP 201),
+and we read all 52 receipts back (HTTP 200). The reports went only to the
+NPD, as the proposal specifies. We did not test the responder side, because
+FHIR IQ does not operate an endpoint listed in the NPD.
+
+### Test case 1 at scale: 40 endpoints the directory lists
 
 We drew 40 FHIR REST endpoints at random from those an NPD Organization lists
 in the 2026-12-09 release, at most two per host, and confirmed each endpoint
 and organization id on the live NPD FHIR API. For each one we sent a single
-unauthenticated `GET <address>/metadata`, then sent one interaction report to
-the Feedback API. All 40 reports were stored (HTTP 201) and read back.
+unauthenticated `GET <address>/metadata`.
 
 - **28 succeeded**: the server returned a FHIR 4.0.1 CapabilityStatement. One
   of the 28 answered only on a retry after its first request timed out at 20
@@ -134,24 +158,54 @@ the Feedback API. All 40 reports were stored (HTTP 201) and read back.
 - **12 failed, and all 12 for the same reason.** The NPD types the endpoint
   as `hl7-fhir-rest`, but the address is a Medicare Advantage provider
   directory index file (a JSON file that lists per-resource files), not a FHIR
-  base URL. All 12 are listed by Medicare Advantage plan organizations. A client that trusts
-  the connection type and asks the server for its capabilities gets a file
-  back. We reported these as `directory-discovery / directory-data-mismatch`.
-  One host also refuses `Accept: application/fhir+json` with 406 and serves
-  the same file to `application/json`.
+  base URL. All 12 are listed by Medicare Advantage plan organizations. A
+  client that trusts the connection type and asks the server for its
+  capabilities gets a file back. We reported these as `directory-discovery /
+  directory-data-mismatch`. One host also refuses
+  `Accept: application/fhir+json` with 406 and serves the same file to
+  `application/json`.
 - **How common this is:** in the whole 2026-12-09 file, 481 of the 122,621
   FHIR REST endpoints have an address ending in `.json`, `.ndjson`, `.zip` or
   `.gz`, across 115 hosts. That is a floor: some index files sit at a path
   with no extension. The sample capped each host at two endpoints, so its 12 of
   40 is not a rate.
 
-The fix we would suggest is a distinct connection type, or one of the types
-in the NPD endpoint type file, for these index files, so a client can tell a
-directory download from a FHIR server before calling it.
+### Test case 2 at scale: 12 hospitals, searched by name
 
-Per-endpoint results (ids, address, status, outcome, issue codes):
+We drew 12 acute care hospitals at random from the CMS Hospital General
+Information file and searched the live NPD for each by name, with a city or
+state filter, the way Ron searched for Inova Fairfax. NPD name search matches
+from the start of the name, and CMS facility names often differ from NPD
+names, so we refined one query per hospital by hand and recorded it. We
+checked every Organization record returned for a linked FHIR endpoint in both
+directions.
+
+- **1 hospital reached a working endpoint**: Crystal Clinic Orthopaedic
+  Center, whose record links a Cerner endpoint that returned a FHIR 4.0.1
+  CapabilityStatement.
+- **10 hospitals had records but no linked FHIR endpoint**
+  (`endpoint-missing`), between 1 and 47 records each. In two of them the
+  search did turn up an endpoint, but on another record: a sister hospital's
+  in one case and the hospital's pharmacy, a DSTU2 base, in the other.
+- **1 hospital was not found** (`organization-not-found`): no NPD
+  Organization record matched Saint Camillus Medical Center in Texas.
+
+Twelve hospitals is a small sample, so this does not estimate a rate. It
+matches what the bulk files show: on the 2026-12-09 release only 37,194 of
+122,621 FHIR REST endpoints are listed by any Organization or role record (see
+the [endpoint linkage update](https://ainpi.dev/findings/endpoint-org-linkage)).
+
+### What we would suggest
+
+- Give Medicare Advantage directory index files a connection type of their
+  own, or one of the types in the NPD endpoint type file, so a client can tell
+  a file download from a FHIR server before calling it.
+- Link hospital Organization records to the FHIR endpoints their EHR vendors
+  already publish. Most hospitals in our sample have one or more records and
+  no endpoint on any of them.
+
+Per-endpoint and per-hospital results, with the queries used:
 [async-run-2026-12-10.json](https://ainpi.dev/connectathon/async-run-2026-12-10.json).
-The reports themselves went only to the NPD, as the proposal specifies.
 
 ## Links
 

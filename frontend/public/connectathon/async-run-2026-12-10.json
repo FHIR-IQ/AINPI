@@ -2,7 +2,7 @@
  "run_date": "2026-12-10",
  "ndh_release": "2026-12-09",
  "reporter": "FHIR IQ (AINPI), beta key issued by NPD staff",
- "method": "Random sample of 40 FHIR REST endpoints that an NPD Organization lists in the 2026-12-09 bulk file, at most two per host (seed 20261210). Each endpoint and organization id was confirmed on the live NPD FHIR API. One unauthenticated GET of <address>/metadata per endpoint with curl, Accept application/fhir+json, 20-second timeout; addresses ending in a file extension were fetched directly. One interaction report per endpoint was sent to the Endpoint Feedback API (proposal v0.2) at directory.cms.gov with reporterRole requester; all 40 returned 201.",
+ "method": "Random sample of 40 FHIR REST endpoints that an NPD Organization lists in the 2026-12-09 bulk file, at most two per host (seed 20261210). Each endpoint and organization id was confirmed on the live NPD FHIR API. One unauthenticated GET of <address>/metadata per endpoint with curl, Accept application/fhir+json, 20-second timeout; addresses ending in a file extension were fetched directly. One interaction report per endpoint was sent to the Endpoint Feedback API (proposal v0.2) at directory.cms.gov with reporterRole requester; all 40 returned 201 and were read back.",
  "summary": {
   "sampled": 40,
   "success": 28,
@@ -479,5 +479,148 @@
    ],
    "report_sent": "201"
   }
- ]
+ ],
+ "test_case_2_hospitals": {
+  "method": "Random sample of 12 acute care hospitals from the CMS Hospital General Information file (seed 20261210). Each was searched on the live NPD FHIR API by name with a city or state filter, refined once by hand where the CMS facility name did not match the NPD name; the query used is recorded. Every Organization record returned was checked for a linked hl7-fhir-rest Endpoint in both directions (Organization.endpoint and Endpoint?organization). A hospital counts as reached only through a record for that hospital, not a sister facility or a pharmacy. One report per hospital was sent and read back (all 201).",
+  "summary": {
+   "hospitals": 12,
+   "success": 1,
+   "endpoint_missing": 10,
+   "organization_not_found": 1
+  },
+  "hospitals": [
+   {
+    "hospital": "PRESENCE ST MARYS HOSPITAL",
+    "city": "KANKAKEE",
+    "state": "IL",
+    "npd_query": {
+     "name": "ST MARYS HOSPITAL",
+     "address-city": "KANKAKEE"
+    },
+    "organization_records": 4,
+    "result": "endpoint-missing"
+   },
+   {
+    "hospital": "WELLSTAR DOUGLAS MEDICAL CENTER",
+    "city": "DOUGLASVILLE",
+    "state": "GA",
+    "npd_query": {
+     "name": "WELLSTAR DOUGLASVILLE",
+     "address-state": "GA"
+    },
+    "organization_records": 3,
+    "result": "endpoint-missing"
+   },
+   {
+    "hospital": "BAPTIST MEMORIAL HOSPITAL",
+    "city": "MEMPHIS",
+    "state": "TN",
+    "npd_query": {
+     "name": "BAPTIST MEMORIAL HOSPITAL",
+     "address-city": "MEMPHIS"
+    },
+    "organization_records": 47,
+    "result": "endpoint-missing"
+   },
+   {
+    "hospital": "WILLIAMSON MEMORIAL INC",
+    "city": "WILLIAMSON",
+    "state": "WV",
+    "npd_query": {
+     "name": "WILLIAMSON MEMORIAL",
+     "address-state": "WV"
+    },
+    "organization_records": 6,
+    "result": "endpoint-missing"
+   },
+   {
+    "hospital": "HOSPITAL SAN CARLOS BORROMEO",
+    "city": "MOCA",
+    "state": "PR",
+    "npd_query": {
+     "name": "HOSPITAL SAN CARLOS"
+    },
+    "organization_records": 3,
+    "result": "endpoint-missing"
+   },
+   {
+    "hospital": "ST ANTHONYS HOSPITAL",
+    "city": "SAINT PETERSBURG",
+    "state": "FL",
+    "npd_query": {
+     "name": "ST ANTHONYS HOSPITAL",
+     "address-state": "FL"
+    },
+    "organization_records": 2,
+    "result": "endpoint-missing"
+   },
+   {
+    "hospital": "CHRISTUS MOTHER FRANCES HOSPITAL",
+    "city": "TYLER",
+    "state": "TX",
+    "npd_query": {
+     "name": "CHRISTUS MOTHER FRANCES HOSPITAL",
+     "address-city": "TYLER"
+    },
+    "organization_records": 2,
+    "result": "endpoint-missing"
+   },
+   {
+    "hospital": "MEMORIAL HOSPITAL",
+    "city": "BELLEVILLE",
+    "state": "IL",
+    "npd_query": {
+     "name": "MEMORIAL HOSPITAL",
+     "address-city": "BELLEVILLE",
+     "address-state": "IL"
+    },
+    "organization_records": 6,
+    "result": "endpoint-missing"
+   },
+   {
+    "hospital": "KAISER FOUNDATION HOSPITAL - REDWOOD CITY",
+    "city": "REDWOOD CITY",
+    "state": "CA",
+    "npd_query": {
+     "name": "KAISER FOUNDATION HOSPITAL REDWOOD CITY"
+    },
+    "organization_records": 1,
+    "result": "endpoint-missing"
+   },
+   {
+    "hospital": "CRYSTAL CLINIC ORTHOPAEDIC CENTER",
+    "city": "AKRON",
+    "state": "OH",
+    "npd_query": {
+     "name": "CRYSTAL CLINIC",
+     "address-city": "AKRON"
+    },
+    "organization_records": 21,
+    "result": "success"
+   },
+   {
+    "hospital": "SAINT CAMILLUS MEDICAL CENTER",
+    "city": "HURST",
+    "state": "TX",
+    "npd_query": {
+     "name": "SAINT CAMILLUS",
+     "address-state": "TX"
+    },
+    "organization_records": 0,
+    "result": "organization-not-found"
+   },
+   {
+    "hospital": "ATMORE COMMUNITY HOSPITAL",
+    "city": "ATMORE",
+    "state": "AL",
+    "npd_query": {
+     "name": "ATMORE COMMUNITY HOSPITAL",
+     "address-state": "AL"
+    },
+    "organization_records": 3,
+    "result": "endpoint-missing"
+   }
+  ]
+ },
+ "receipts_read_back": 52
 }
