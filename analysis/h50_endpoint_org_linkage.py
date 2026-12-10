@@ -203,6 +203,12 @@ def main() -> int:
             "endpoints_on_zero_linkage_hosts": zero_endpoints,
         },
     }
+    # Carry the both-directions update (exploratory, computed from the bulk
+    # files by endpoint_linkage_both_directions.py) so a regeneration keeps it.
+    from endpoint_linkage_both_directions import apply_h50_update, load_update
+    both = load_update()
+    if both:
+        payload = apply_h50_update(payload, both)
     (OUT_DIR / f"{SLUG}.json").write_text(json.dumps(payload, indent=2) + "\n")
 
     print("\n" + headline)
