@@ -22,6 +22,11 @@ by CMS or the NPD team.
 | `provider-data-mdm` | designing provider master data for credentialing, directories and quality measurement |
 | `npd-endpoint-feedback` | testing the proposed NPD Endpoint Feedback API: finding references in the public NPD FHIR API, then building, checking and sending reports (a beta key is needed to send) |
 
+For the December 2026 NPD connectathon, the Endpoint Feedback track
+instructions and a one-minute walkthrough video are at
+[ainpi.dev/connectathon](https://ainpi.dev/connectathon) and in
+[docs/connectathon](../../docs/connectathon/README.md).
+
 ## Install
 
 **Claude Code**, as a plugin from this repository:
