@@ -1,0 +1,93 @@
+[
+ {
+  "schemaVersion": "1.0",
+  "reportId": "984fc279-674a-4f06-8a59-98135df762ca",
+  "reporterRole": "requester",
+  "counterpartyReference": "Organization/org-b",
+  "counterpartyFpi": "13e068e1-cd54-5baa-b7e3-79761afe7afc",
+  "endpointReference": "Endpoint/endpoint-b",
+  "interaction": {
+   "startedAt": "2026-10-29T14:00:00Z",
+   "endedAt": "2026-10-29T14:00:02Z",
+   "fhirVersion": "4.0.1",
+   "operation": "search-type",
+   "resourceType": "Organization",
+   "httpMethod": "GET",
+   "httpStatus": 401
+  },
+  "outcome": "failure",
+  "rating": 2,
+  "issues": [
+   {
+    "stage": "authentication",
+    "code": "credentials-rejected",
+    "severity": "error",
+    "description": "The endpoint rejected the presented credentials."
+   }
+  ]
+ },
+ {
+  "schemaVersion": "1.0",
+  "reportId": "0f1f0e6c-2a44-4b63-9a7e-6f1a2c3d4e5f",
+  "reporterRole": "requester",
+  "counterpartyReference": "Organization/org-b",
+  "counterpartyFpi": "13e068e1-cd54-5baa-b7e3-79761afe7afc",
+  "endpointReference": "Endpoint/endpoint-b",
+  "interaction": {
+   "startedAt": "2026-10-29T15:10:00Z",
+   "endedAt": "2026-10-29T15:10:01Z",
+   "fhirVersion": "4.0.1",
+   "operation": "search-type",
+   "resourceType": "Organization",
+   "httpMethod": "GET",
+   "httpStatus": 200
+  },
+  "outcome": "success",
+  "rating": 5,
+  "issues": []
+ },
+ {
+  "schemaVersion": "1.0",
+  "reportId": "c3a7b1e2-5d48-4f90-8c21-7b6e9d0a4f33",
+  "reporterRole": "responder",
+  "counterpartyReference": "Organization/org-a",
+  "endpointReference": "Endpoint/endpoint-b",
+  "interaction": {
+   "startedAt": "2026-10-29T14:00:00Z",
+   "endedAt": "2026-10-29T14:00:02Z",
+   "fhirVersion": "4.0.1",
+   "operation": "search-type",
+   "resourceType": "Organization",
+   "httpMethod": "GET",
+   "httpStatus": 401
+  },
+  "outcome": "success",
+  "issues": [
+   {
+    "stage": "authentication",
+    "code": "credentials-rejected",
+    "severity": "information",
+    "description": "Presented credentials were not recognized, so the request was rejected as designed."
+   }
+  ]
+ },
+ {
+  "schemaVersion": "1.0",
+  "reportId": "7b2d9c40-8e13-4a55-b6f7-1c2d3e4f5a6b",
+  "reporterRole": "requester",
+  "counterpartyFpi": "5e4c4d18-0725-58ce-9477-d8482ea11016",
+  "interaction": {
+   "startedAt": "2026-10-29T16:20:00Z",
+   "endedAt": "2026-10-29T16:20:00Z"
+  },
+  "outcome": "failure",
+  "issues": [
+   {
+    "stage": "directory-discovery",
+    "code": "endpoint-missing",
+    "severity": "error",
+    "description": "The organization was located but no active endpoint record was published."
+   }
+  ]
+ }
+]
