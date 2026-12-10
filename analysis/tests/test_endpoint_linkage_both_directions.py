@@ -86,6 +86,10 @@ def test_compute(release: Path):
     assert out["linked_any_way"] == 5  # e1..e5
     assert out["practitioner_role_to_org_not_on_an_organization"] == 1  # e3
     assert out["forward_refs_to_missing_endpoints"] == {"PractitionerRole": 1}
+    mo = out["managing_org"]
+    assert mo["resolves"] == 1 and mo["distinct_targets"] == 1
+    # e1's managingOrganization o2 does not list e1
+    assert mo["target_is_an_organization_listing_the_endpoint"] == 0
 
 
 def _exp(release_date: str = "2026-12-09") -> dict:
@@ -95,14 +99,19 @@ def _exp(release_date: str = "2026-12-09") -> dict:
          "pct_linked_to_existing_org_either_direction": 12.0,
          "referenced_by": {"Organization": 12, "Location": 0, "PractitionerRole": 25},
          "referenced_by_resource_leading_to_existing_org": {"Organization": 12, "PractitionerRole": 8},
-         "practitioner_role_to_org_not_on_an_organization": 0}
+         "practitioner_role_to_org_not_on_an_organization": 0,
+         "referenced_by_any": 30, "pct_referenced_by_any": 30.0,
+         "managing_org": {"resolves": 10, "distinct_targets": 10, "max_endpoints_per_target": 1,
+                          "targets_with_more_than_10_endpoints": 0,
+                          "target_is_an_organization_listing_the_endpoint": 10}}
     return eb.build_payload([r], "abc1234", "2026-12-10T00:00:00+00:00")
 
 
 def test_payload_shape():
     p = _exp()
     assert p["status"] == "exploratory" and p["not_preregistered"]
-    assert (p["numerator"], p["denominator"], p["release_date"]) == (12, 100, "2026-12-09")
+    assert (p["numerator"], p["denominator"], p["release_date"]) == (30, 100, "2026-12-09")
+    assert "names the practice, not a hosting vendor" in p["headline"]
 
 
 def test_apply_h50_update_is_idempotent_and_keeps_counts():
@@ -111,12 +120,12 @@ def test_apply_h50_update_is_idempotent_and_keeps_counts():
     once = eb.apply_h50_update(json.loads(json.dumps(doc)), _exp())
     twice = eb.apply_h50_update(json.loads(json.dumps(once)), _exp())
     assert once == twice
-    assert once["headline"].startswith("Base headline. Counting references in both directions")
+    assert once["headline"].startswith("Base headline. On the 2026-12-09 release, counting the records")
     assert once["notes"].startswith("Base notes.\n\nBoth directions (")
     assert (once["numerator"], once["denominator"], once["release_date"]) == (1, 2, "2026-10-07")
     assert once["detail"]["x"] == 1 and once["detail"]["both_directions"]["release_date"] == "2026-12-09"
     assert "stay on 2026-10-07" in once["notes"]
-    assert "every one of those is also listed by an Organization record" in once["notes"]
+    assert "every one of them is also listed by an Organization" in once["notes"]
     assert "Location list none" in once["notes"]
 
 
@@ -124,3 +133,18 @@ def test_release_sentence_dropped_when_finding_catches_up():
     doc = {"release_date": "2026-12-09", "headline": "H.", "notes": "N."}
     out = eb.apply_h50_update(doc, _exp())
     assert "stay on" not in out["notes"]
+
+
+def test_old_headline_sentence_is_replaced():
+    doc = {"release_date": "2026-10-07", "notes": "N.",
+           "headline": "Base. Counting references in both directions on the 2026-12-09 release, x."}
+    out = eb.apply_h50_update(doc, _exp())
+    assert out["headline"].startswith("Base. On the 2026-12-09 release")
+    assert "Counting references" not in out["headline"]
+
+
+def test_mo_sentence_falls_back_when_vendor_like():
+    cur = {"managing_org": {"resolves": 100, "distinct_targets": 2, "max_endpoints_per_target": 90,
+                            "targets_with_more_than_10_endpoints": 1,
+                            "target_is_an_organization_listing_the_endpoint": 5}}
+    assert "hosting vendor" not in eb.mo_sentence(cur)
