@@ -11,7 +11,7 @@
     {
       "name": "provider-data-skills",
       "source": "./databricks",
-      "description": "Eight agent skills for provider and healthcare data: querying the CMS NDH archive, grounded answers, data quality audits, entity resolution, roster reconciliation, FHIR endpoint assessment, healthcare data analysis, and provider master data management.",
+      "description": "Nine agent skills for provider and healthcare data: querying the CMS NDH archive, grounded answers, data quality audits, entity resolution, roster reconciliation, FHIR endpoint assessment, healthcare data analysis, provider master data management, and reporting to the proposed NPD Endpoint Feedback API.",
       "homepage": "https://ainpi.dev/developer#skills",
       "license": "Apache-2.0"
     }
