@@ -175,6 +175,18 @@ def export_resource(name: str, table: str, extractor, src_dir: pathlib.Path, out
     writer.close()
     proc.wait()
 
+    # A failed decompress used to leave a 0-row parquet and a 0 exit code. On
+    # 2026-12-13 iCloud evicted four source files mid-export ("dataless"),
+    # zstdcat printed "error 37 : Read error", and four empty tables would
+    # have been uploaded as a release. Refuse both cases here.
+    if proc.returncode != 0 or n == 0:
+        out_path.unlink(missing_ok=True)
+        raise SystemExit(
+            f"{name}: zstdcat exit {proc.returncode}, {n:,} rows from {zst}. "
+            "If the file shows 'dataless' in `ls -lO`, iCloud evicted it: "
+            "re-download it outside ~/Documents and export from there."
+        )
+
     mb = out_path.stat().st_size / 1e6
     print(f"  {name}: {n:,} rows -> {out_path.name} ({mb:,.0f} MB, {errors} errors, {time.time() - t0:,.0f}s)")
     return n

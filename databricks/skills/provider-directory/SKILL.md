@@ -53,9 +53,11 @@ release you used and how your definition differs from the published one.
 
 Tables in `workspace.ainpi`, one per FHIR resource, each partitioned by
 `release_date` (a STRING such as `'2026-10-07'`). The archive holds
-`2026-05-08`, `2026-08-20`, `2026-10-07` and `2026-11-03`. The published AINPI
-numbers are computed on `2026-10-07`; `2026-11-03` is archived but not yet
-measured.
+`2026-05-08`, `2026-08-20`, `2026-10-07`, `2026-11-03` and `2026-12-10`. The
+published AINPI numbers are computed on `2026-10-07`; the two later releases
+are archived but not yet measured. List the releases with
+`SELECT DISTINCT release_date FROM <catalog>.ainpi.practitioner` rather than
+trusting this list.
 
 - `practitioner`, `organization`, `location`, `endpoint`, `practitioner_role`,
   `organization_affiliation`: the full FHIR resource in `resource`, plus
@@ -183,16 +185,19 @@ WHERE slug = 'fhir-rest-endpoint-share'
 ORDER BY release_date;
 ```
 
-FHIR endpoints for one organization, by source. `org_endpoint` holds one
-release only, 2026-08-20, so filter on that date; a later date returns nothing.
+FHIR endpoints for one organization, by source. `org_endpoint` holds two
+builds, `2026-08-20` and `2026-12-10`, so always filter on one. Do not compare
+the two by exact URL: between them athenahealth moved most of its published
+practice URLs from `/brand/1/` to `/brand/0/` while the NDH kept the old form,
+and both forms answer. Compare on organization NPI instead.
 
 ```sql
 SELECT base_url, vendor, source, in_ndh
 FROM workspace.ainpi.org_endpoint
-WHERE release_date = '2026-08-20' AND org_npi = '1588157424';
+WHERE release_date = '2026-12-10' AND org_npi = '1588157424';
 ```
 
-These queries were run against the archive on 2026-12-08. The role-coverage
+These queries were run against the archive on 2026-12-08; the `org_endpoint` query was rerun on the 2026-12-10 build on 2026-12-13. The role-coverage
 query and the metric views reproduce AINPI's published H54, H28 and H50 counts.
 Check row counts against a published finding before relying on a new query.
 
