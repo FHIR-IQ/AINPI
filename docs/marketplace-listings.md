@@ -93,8 +93,8 @@ from the source. This archive keeps the ones we captured.
 
 That is the entire product, and it is free.
 
-**What is in it.** Four releases so far, 2026-05-08, 2026-08-20, 2026-10-07
-and 2026-11-03, 104,064,528 rows across six tables: Practitioner, PractitionerRole, Organization,
+**What is in it.** Five releases so far, 2026-05-08, 2026-08-20, 2026-10-07,
+2026-11-03 and 2026-12-10, 147,649,880 rows across six tables: Practitioner, PractitionerRole, Organization,
 OrganizationAffiliation, Location and Endpoint. Every row carries the untouched
 FHIR resource JSON, plus flattened columns so ordinary questions do not require
 JSON parsing. Every release is extracted by the same code, so comparing them is
