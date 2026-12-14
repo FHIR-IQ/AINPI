@@ -179,13 +179,12 @@ _SUPERSEDED_NAME_USES = ("old", "maiden")
 def picked_name(names):
     """The HumanName the flattened `_family_name` / `_given_name` read.
 
-    `Practitioner.name` is 0..*, and the NDH does not put the current name
-    first: on 2026-04-09 one record listed HOUSTON (official), REY (usual,
-    a maiden name with period.start 2019-07-01), HOUSTON (official), and
-    later releases displayed REY. Rule: the first name whose use is
+    `Practitioner.name` is 0..*, and the NDH does not guarantee the official
+    name comes first. Rule: the first name whose use is
     `official`, else the first not marked `old` or `maiden`, else the first
-    object. Mirrored by `picked_name_sql()` in backfill_flattened_columns.py;
-    change both together. Never raises.
+    object. It follows the record's `use` codes and cannot fix a record that
+    marks a former name official. Mirrored by `picked_name_sql()` in
+    backfill_flattened_columns.py; change both together. Never raises.
     """
     if isinstance(names, dict):
         names = [names]
