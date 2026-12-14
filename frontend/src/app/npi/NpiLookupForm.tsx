@@ -4,16 +4,19 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 /**
- * Navigates to /npi/<npi>. Records outside the pre-rendered cohort return
- * the 404 page (by design: no runtime lookups); the index page explains
- * that and points at /npd search for everything else.
+ * Report cards exist only for the pre-rendered high-risk cohort (by design:
+ * no runtime lookups on /npi). A HEAD request to the static page tells us
+ * whether this NPI has one; if not, send the user to the directory profile
+ * at /npd?npi=<npi> instead of a 404. The HEAD is served by the CDN, so it
+ * touches no lambda and no warehouse.
  */
 export default function NpiLookupForm() {
   const router = useRouter();
   const [npi, setNpi] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     const clean = npi.replace(/\D/g, '');
     if (clean.length !== 10) {
@@ -21,7 +24,15 @@ export default function NpiLookupForm() {
       return;
     }
     setErr(null);
-    router.push(`/npi/${clean}`);
+    setBusy(true);
+    let hasCard = false;
+    try {
+      const res = await fetch(`/npi/${clean}`, { method: 'HEAD' });
+      hasCard = res.ok;
+    } catch {
+      hasCard = false;
+    }
+    router.push(hasCard ? `/npi/${clean}` : `/npd?npi=${clean}`);
   }
 
   return (
@@ -37,9 +48,10 @@ export default function NpiLookupForm() {
       />
       <button
         type="submit"
+        disabled={busy}
         className="px-4 py-2 text-sm font-medium bg-primary-600 text-white rounded-md hover:bg-primary-700"
       >
-        Look up
+        {busy ? 'Checking…' : 'Look up'}
       </button>
       {err && <p className="w-full text-xs text-red-600">{err}</p>}
     </form>
