@@ -7,7 +7,7 @@
  *   claude mcp add --transport http ainpi https://ainpi.dev/api/mcp
  */
 import type { NextRequest } from 'next/server';
-import { buildMcpHandler, guarded } from '@/lib/mcp-server';
+import { buildMcpHandler, guarded, headNotAllowed } from '@/lib/mcp-server';
 
 const handler = buildMcpHandler('/api') as unknown as (r: NextRequest) => Promise<Response>;
 
@@ -19,4 +19,8 @@ export async function POST(req: NextRequest) {
 }
 export async function DELETE(req: NextRequest) {
   return guarded(req, handler);
+}
+/** See headNotAllowed: without this, HEAD ran GET and hung until the 300 s limit. */
+export function HEAD() {
+  return headNotAllowed();
 }
