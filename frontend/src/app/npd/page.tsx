@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import Navbar from '@/components/Navbar';
 import ShareButtons from '@/components/ShareButtons';
 import type { ApiV1Stats } from '@/lib/api-v1-types';
+import type { CrossCheck, NppesDetail } from '@/lib/nppes-crosscheck';
+import NppesCrossCheck from '@/components/npd/NppesCrossCheck';
+import DataSources, { formatUtc } from '@/components/DataSources';
 
 const HERO_FINDING_CARDS: {
   slug: string;
@@ -90,7 +93,11 @@ interface ProviderProfile {
     addresses_json?: string;
     telecom_json?: string;
     qualification_json?: string;
+    names_json?: string;
+    record_last_updated?: string | null;
   }) | null;
+  nppes?: NppesDetail;
+  cross_check?: CrossCheck;
   roles: Array<{
     _specialty_code: string;
     _specialty_display: string;
@@ -626,6 +633,10 @@ export default function NpdSearchPage() {
               )}
             </div>
 
+            {profile.practitioner && profile.cross_check && profile.nppes && (
+              <NppesCrossCheck check={profile.cross_check} nppes={profile.nppes} />
+            )}
+
             {/* Specialties grouped view (dedup of raw roles) */}
             {profile.specialties && profile.specialties.length > 0 && (
               <div className="card">
@@ -690,9 +701,50 @@ export default function NpdSearchPage() {
               </div>
             )}
 
-            <p className="text-xs text-gray-400 text-right">
-              Source: CMS National Provider Directory &middot; Release: {results?.release_date}
-            </p>
+            {profile.practitioner && (
+              <DataSources
+                sources={[
+                  {
+                    name: 'CMS National Provider Directory',
+                    asOf: `Release ${results?.release_date ?? 'unknown'}`,
+                    provides:
+                      'Everything in the profile, specialty and endpoint sections: name, gender, addresses, phone and ' +
+                      'licenses from the Practitioner record' +
+                      (profile.practitioner.record_last_updated
+                        ? ` (last updated by CMS ${profile.practitioner.record_last_updated.slice(0, 10)})`
+                        : '') +
+                      ', specialties and organizations from PractitionerRole, and endpoints from the Endpoint ' +
+                      'records of those organizations. Bulk public-use file, downloaded and loaded as published.',
+                    href: 'https://directory.cms.gov/',
+                    hrefLabel: 'directory.cms.gov',
+                  },
+                  {
+                    name: 'NPPES NPI Registry',
+                    asOf: profile.nppes?.checked
+                      ? `Fetched live ${formatUtc(profile.nppes.fetched_at)}`
+                      : 'Not reached on this lookup',
+                    provides:
+                      'The current and former names, practice location and primary taxonomy in the cross-check, read ' +
+                      'from the public registry API when this page loaded' +
+                      (profile.nppes?.checked && profile.nppes.found && profile.nppes.last_updated
+                        ? ` (record last updated by the provider ${profile.nppes.last_updated})`
+                        : '') +
+                      '. Used only for the comparison; nothing in the directory sections comes from it.',
+                    href: `https://npiregistry.cms.hhs.gov/provider-view/${profile.practitioner.npi}`,
+                    hrefLabel: 'NPPES record',
+                  },
+                  {
+                    name: 'AINPI',
+                    provides:
+                      'Changes no values. Where the record lists several names, the profile shows the first one CMS ' +
+                      'marks official; every name is listed in the cross-check. Earlier releases are archived for ' +
+                      'comparison.',
+                    href: '/data-sources',
+                    hrefLabel: 'All data sources',
+                  },
+                ]}
+              />
+            )}
           </div>
         )}
 

@@ -32,6 +32,27 @@ const COHORT_JSON = path.join(
   'public', 'api', 'v1', 'findings', 'high-risk-cohort.json',
 );
 
+export interface CohortProvenance {
+  release_date: string | null;
+  generated_at: string | null;
+  methodology_version: string | null;
+}
+
+/** Release and build dates of the committed cohort payload, for the report cards' sources panel. */
+export function cohortProvenance(file: string = COHORT_JSON): CohortProvenance {
+  try {
+    const d = JSON.parse(fs.readFileSync(file, 'utf8')) ?? {};
+    const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+    return {
+      release_date: s(d.release_date),
+      generated_at: s(d.generated_at),
+      methodology_version: s(d.methodology_version),
+    };
+  } catch {
+    return { release_date: null, generated_at: null, methodology_version: null };
+  }
+}
+
 /** `suppressed_rows` recorded in the committed cohort payload (0 if absent). */
 export function committedSuppressedRows(file: string = COHORT_JSON): number {
   try {

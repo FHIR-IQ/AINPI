@@ -313,7 +313,10 @@ export function buildMcpHandler(basePath: string) {
     server.tool(
       'lookup_npi',
       'Look up a provider record by 10-digit NPI in the federal NDH bulk export ' +
-        '(name, state, city, active flag, roles). Wraps the public /api/npd/search route.',
+        '(names, addresses, phone, active flag, roles), with a live NPPES cross-check: ' +
+        'nppes holds the registry record and cross_check compares name, practice location ' +
+        'and primary taxonomy (cross_check.name.verdict is match, former_name, differs, ' +
+        'not_in_nppes or not_checked). Wraps the public /api/npd/search route.',
       { npi: z.string().regex(/^\d{10}$/).describe('10-digit NPI') },
       async ({ npi }) => {
         if ((await getSuppressedNpis()).has(npi)) {
