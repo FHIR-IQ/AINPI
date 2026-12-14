@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 import pathlib
 import subprocess
 import sys
@@ -232,17 +233,58 @@ def check_databricks(r: Result) -> None:
               else f"{len(budgets)} budget(s) but every one is filtered to a "
                    f"product tag, so total spend is uncapped.")
 
-    # Recipient tokens expire. A silently expired token looks like a broken
-    # share; a never-expiring one is a standing credential.
-    rc, out = run(["databricks", "recipients", "list"])
-    if rc == 0:
-        try:
-            recips = json.loads(out or "[]")
-        except json.JSONDecodeError:
-            recips = []
-        r.add("Databricks", "sharing recipients", True,
-              f"{len(recips)} recipient(s): " + ", ".join(
-                  x.get("name", "?") for x in recips) if recips else "none")
+    # Recipient tokens expire, and nothing else says so: ainpi-public lapsed on
+    # 2026-11-21 and the open-sharing link was dead for three weeks before
+    # anyone looked. `recipients list` omits tokens, so read each one.
+    rc, out = run(["databricks", "recipients", "list", "-o", "json"])
+    if rc != 0:
+        r.add("Databricks", "recipient tokens", None, "recipients list failed")
+        return
+    try:
+        recips = json.loads(out[out.index("["):] if "[" in out else "[]")
+    except json.JSONDecodeError:
+        recips = []
+    details = []
+    for x in recips:
+        if x.get("authentication_type") != "TOKEN":
+            continue  # Databricks-to-Databricks and Marketplace recipients carry no bearer token
+        rc, got = run(["databricks", "recipients", "get", x["name"], "-o", "json"])
+        if rc == 0 and "{" in got:
+            try:
+                details.append(json.loads(got[got.index("{"):]))
+            except json.JSONDecodeError:
+                pass
+    ok, detail = recipient_token_status(details, int(time.time() * 1000))
+    r.add("Databricks", "recipient tokens", ok, detail)
+
+
+TOKEN_WARN_DAYS = 14
+
+
+def recipient_token_status(recipients: list[dict], now_ms: int,
+                           warn_days: int = TOKEN_WARN_DAYS) -> tuple[bool, str]:
+    """Fail when an open-sharing recipient's newest token is expired or close.
+
+    An expired token drops out of `tokens`, so a TOKEN recipient with no token
+    left is expired, not tokenless. The newest expiry counts, because a
+    rotation leaves the old token in place until it lapses.
+    """
+    horizon = now_ms + warn_days * 86_400_000
+    bad, good = [], []
+    for rec in recipients:
+        name = rec.get("name", "?")
+        exps = [t["expiration_time"] for t in rec.get("tokens") or [] if t.get("expiration_time")]
+        newest = max(exps) if exps else None
+        if newest is None or newest <= now_ms:
+            bad.append(f"{name} expired")
+        elif newest <= horizon:
+            bad.append(f"{name} expires in {(newest - now_ms) // 86_400_000} day(s)")
+        else:
+            good.append(name)
+    if bad:
+        return False, ("; ".join(bad) + ". Rotate with `databricks recipients rotate-token <name>`, "
+                       "or delete the recipient if its access has ended.")
+    return True, f"{len(good)} open-sharing recipient(s), none expiring within {warn_days} days"
 
 
 def check_repo(r: Result) -> None:
