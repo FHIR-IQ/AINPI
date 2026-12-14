@@ -32,6 +32,7 @@ from fast_ingest_ndh import (  # noqa: E402
     extract_practitioner_role,
     first_address,
     physical_address,
+    picked_name,
 )
 
 ALL_EXTRACTORS = [
@@ -295,6 +296,48 @@ class TestSpecialty:
         })
         assert out["_specialty_codes"] == "A|B"
         assert "_specialty_displays" not in out
+
+
+def _nm(family, use=None, given=("LEAH", "C")):
+    n = {"family": family, "given": list(given)}
+    if use is not None:
+        n["use"] = use
+    return n
+
+
+class TestPractitionerName:
+    """Practitioner.name is 0..* and the NDH does not put the current name
+    first. On 2026-04-09 NPI 1275768103's record listed HOUSTON (official),
+    REY (usual, a maiden name), HOUSTON (official); later releases displayed
+    REY because the column read name[0]."""
+
+    def test_official_beats_an_earlier_usual(self):
+        r = extract_practitioner({"id": "P", "name": [_nm("REY", "usual"), _nm("HOUSTON", "official")]})
+        assert (r["_family_name"], r["_given_name"]) == ("HOUSTON", "LEAH")
+
+    def test_first_official_wins_among_several(self):
+        assert picked_name([_nm("A", "official"), _nm("B", "official")])["family"] == "A"
+
+    def test_without_official_skip_old_and_maiden(self):
+        names = [_nm("OLDNAME", "old"), _nm("MAIDEN", "maiden"), _nm("CURRENT", "usual")]
+        assert picked_name(names)["family"] == "CURRENT"
+
+    def test_no_use_at_all_keeps_first_entry(self):
+        assert picked_name([_nm("FIRST"), _nm("SECOND")])["family"] == "FIRST"
+
+    def test_only_superseded_names_fall_back_to_first(self):
+        assert picked_name([_nm("A", "old"), _nm("B", "maiden")])["family"] == "A"
+
+    def test_given_comes_from_the_same_name_as_family(self):
+        r = extract_practitioner({"id": "P", "name": [
+            _nm("REY", "usual", given=("MAIDENGIVEN",)), _nm("HOUSTON", "official", given=("LEAH",))]})
+        assert r["_given_name"] == "LEAH"
+
+    def test_bare_object_and_junk_degrade(self):
+        assert picked_name(_nm("SOLO"))["family"] == "SOLO"
+        assert picked_name("x") == {} and picked_name(None) == {} and picked_name([None, 3]) == {}
+        r = extract_practitioner({"id": "P", "name": [{"use": "official", "family": 5, "given": "LEAH"}]})
+        assert r["_family_name"] is None and r["_given_name"] is None
 
 
 @pytest.mark.parametrize("extractor", ALL_EXTRACTORS, ids=lambda f: f.__name__)
