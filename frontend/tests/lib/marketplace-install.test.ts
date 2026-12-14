@@ -125,3 +125,16 @@ describe('buildInstallWelcome', () => {
     }
   });
 });
+
+describe('buildInstallWelcome copy', () => {
+  it('states the current archive shape and points to the paid services', async () => {
+    const { buildInstallWelcome } = await import('@/lib/marketplace-install');
+    const w = buildInstallWelcome({ email: 'a@example.com', installedBy: 'Alex Rivera', listing: 'CMS National Provider Directory: Release Archive' } as never);
+    for (const body of [w.text, w.html]) {
+      expect(body).toContain('nine tables');
+      expect(body).not.toContain('six tables');
+      expect(body).not.toContain('both releases');
+      expect(body).toContain('/trial');
+    }
+  });
+});

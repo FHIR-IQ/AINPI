@@ -92,6 +92,11 @@ describe('buildInstallQuery', () => {
     expect(q.parameters).toEqual([{ name: 'lookback_days', value: '30', type: 'INT' }]);
   });
 
+  it('welcomes archive installers only, never another listing', () => {
+    const q = buildInstallQuery(30).statement;
+    expect(q).toMatch(/listing_name\s+ILIKE\s+'%Release Archive%'/);
+  });
+
   it('aggregates to one row per address so repeat events cannot crowd out new installers', () => {
     const q = buildInstallQuery(30).statement;
     expect(q).toMatch(/GROUP BY\s+lower\(trim\(consumer_email\)\)/i);
