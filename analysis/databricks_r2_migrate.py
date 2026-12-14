@@ -48,6 +48,11 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from databricks_publish import CATALOG, SCHEMA, SHARE, TABLES, TABLE_COMMENTS, sh, sql  # noqa: E402
 
+# Every table in the share, not only the six resource tables: org_endpoint,
+# org_endpoint_summary and measures are shared too, and anything left on S3
+# keeps billing egress. Checked against `databricks shares get` on 2026-12-13.
+TABLES = list(TABLES) + ["org_endpoint", "org_endpoint_summary", "measures"]
+
 R2_CATALOG = "ainpi_r2"
 R2_SCHEMA = "ainpi"
 CREDENTIAL = "ainpi-r2-credential"
@@ -163,6 +168,9 @@ def do_reshare() -> None:
                 "data_object_type": "TABLE",
                 "shared_as": f"{SCHEMA}.{t}",
                 "comment": TABLE_COMMENTS.get(t, ""),
+                # Every table is shared with history today; an ADD without
+                # this field would silently change what consumers can read.
+                "history_data_sharing_status": "ENABLED",
             }}]
         })], capture_output=True, text=True)
         print(f"  {t}: {'repointed at R2' if r.returncode == 0 else 'FAILED ' + r.stderr.strip()[:160]}")
