@@ -48,11 +48,11 @@ export default async function NpiIndexPage() {
           <NpiLookupForm />
           <p className="text-xs text-gray-500 mt-3">
             Report cards exist for the {n.toLocaleString()} cohort records today. An
-            NPI outside the cohort returns a not-found page; for those, the{' '}
+            NPI outside the cohort opens its{' '}
             <Link href="/npd" className="underline">
-              directory search
+              directory profile
             </Link>{' '}
-            covers all 7.4M records. Full-directory report cards are on the roadmap.
+            instead. Directory profiles cover all 7.4M practitioner records.
           </p>
         </section>
 

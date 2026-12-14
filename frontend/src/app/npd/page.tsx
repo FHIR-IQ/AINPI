@@ -141,18 +141,37 @@ export default function NpdSearchPage() {
       .catch(() => setStats(null));
   }, []);
 
+  // Deep link: /npd?npi=<10 digits> runs the NPI lookup on load. /npi sends
+  // NPIs outside the report-card cohort here instead of to a 404.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('npi')?.replace(/\D/g, '');
+    if (q && q.length === 10) {
+      setSearchType('npi');
+      setNpi(q);
+      void runSearch({ npi: q });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
+    await runSearch();
+  }
+
+  async function runSearch(override?: { npi: string }) {
     setLoading(true);
     setError(null);
     setResults(null);
 
     const params = new URLSearchParams();
-    if (searchType === 'npi' && npi) params.set('npi', npi);
-    if (searchType === 'name' && name) params.set('name', name);
-    if (searchType === 'org' && org) params.set('org', org);
-    if (state) params.set('state', state);
-    if (city) params.set('city', city);
+    if (override) params.set('npi', override.npi);
+    else if (searchType === 'npi' && npi) params.set('npi', npi);
+    if (!override) {
+      if (searchType === 'name' && name) params.set('name', name);
+      if (searchType === 'org' && org) params.set('org', org);
+      if (state) params.set('state', state);
+      if (city) params.set('city', city);
+    }
 
     try {
       const res = await fetch(`/api/npd/search?${params.toString()}`);
@@ -227,8 +246,9 @@ export default function NpdSearchPage() {
             Check any NPI against the NPD.
           </h1>
           <p className="text-gray-300 mb-4 max-w-xl mx-auto">
-            32.5M FHIR R4 records from the 2026-08-20 bulk public-use release.
-            Six pre-registered findings, reproducible from open source.
+            {stats
+              ? `${(stats.counters.resources_processed / 1e6).toFixed(1)}M FHIR R4 records from the ${stats.release_date} bulk public-use release, with ${stats.counters.findings_published} published findings reproducible from open source.`
+              : 'FHIR R4 records from the CMS bulk public-use release, with findings reproducible from open source.'}
           </p>
           <p className="text-sm text-gray-400 mb-8 max-w-xl mx-auto">
             Checking exclusion and registry signals for a specific record?{' '}
@@ -564,15 +584,14 @@ export default function NpdSearchPage() {
                     </span>
                   </div>
                   <div>
-                    <p className="text-sm text-gray-500">Location</p>
-                    <p>
-                      {profile.practitioner.city}, {profile.practitioner.state}{' '}
-                      {profile.practitioner.postal_code}
-                    </p>
+                    {/* The profile query returns addresses_json/telecom_json, not the
+                        flattened city/state/telecom columns the search rows carry. */}
+                    <p className="text-sm text-gray-500">First listed address</p>
+                    <p>{formatAddress(profile.practitioner.addresses_json)}</p>
                   </div>
                   <div>
                     <p className="text-sm text-gray-500">Phone</p>
-                    <p>{formatPhone(profile.practitioner.telecom)}</p>
+                    <p>{formatPhone(profile.practitioner.telecom_json ?? profile.practitioner.telecom)}</p>
                   </div>
                   <div className="md:col-span-2">
                     <p className="text-sm text-gray-500 mb-2">
