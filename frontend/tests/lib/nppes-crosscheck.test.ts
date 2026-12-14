@@ -2,8 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   crossCheck,
   fetchNppesDetail,
+  headlineName,
   norm,
   parseNppesDetail,
+  type CrossCheck,
+  type NameCheck,
   type NppesDetail,
   type ProfileFacts,
 } from '@/lib/nppes-crosscheck';
@@ -176,5 +179,48 @@ describe('fetchNppesDetail', () => {
     await fetchNppesDetail('1234567802');
     await fetchNppesDetail('1234567802');
     expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('headlineName', () => {
+  const base = (over: Partial<NameCheck>): CrossCheck =>
+    ({
+      name: {
+        verdict: 'former_name',
+        directory_shown: 'JANE ROE',
+        nppes_current: 'JANE Q DOE',
+        nppes_other: [],
+        directory_names: [
+          { name: 'JANE ROE', use: 'official', since: null, is_nppes_current: false },
+          { name: 'JANE Q DOE', use: 'official', since: null, is_nppes_current: true },
+        ],
+        directory_also_lists_current: true,
+        ...over,
+      },
+    }) as unknown as CrossCheck;
+
+  it('headlines the directory entry that NPPES lists as current', () => {
+    expect(headlineName('JANE ROE', base({}))).toEqual({ name: 'JANE Q DOE', source: 'nppes_match' });
+  });
+
+  it('keeps the directory pick when it already matches NPPES', () => {
+    expect(headlineName('JANE ROE', base({ verdict: 'match' }))).toEqual({ name: 'JANE ROE', source: 'directory' });
+  });
+
+  it('never shows a name the directory record does not contain', () => {
+    const check = base({
+      verdict: 'differs',
+      directory_names: [{ name: 'JANE ROE', use: 'official', since: null, is_nppes_current: false }],
+      directory_also_lists_current: false,
+    });
+    expect(headlineName('JANE ROE', check)).toEqual({ name: 'JANE ROE', source: 'directory' });
+  });
+
+  it('falls back to the directory pick without a cross-check', () => {
+    expect(headlineName('JANE ROE', undefined)).toEqual({ name: 'JANE ROE', source: 'directory' });
+    expect(headlineName('JANE ROE', base({ verdict: 'not_checked', directory_names: [] }))).toEqual({
+      name: 'JANE ROE',
+      source: 'directory',
+    });
   });
 });

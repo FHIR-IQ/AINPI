@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Navbar from '@/components/Navbar';
 import ShareButtons from '@/components/ShareButtons';
 import type { ApiV1Stats } from '@/lib/api-v1-types';
-import type { CrossCheck, NppesDetail } from '@/lib/nppes-crosscheck';
+import { headlineName, type CrossCheck, type NppesDetail } from '@/lib/nppes-crosscheck';
 import NppesCrossCheck from '@/components/npd/NppesCrossCheck';
 import DataSources, { formatUtc } from '@/components/DataSources';
 
@@ -580,9 +580,23 @@ export default function NpdSearchPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <p className="text-sm text-gray-500">Name</p>
-                    <p className="font-medium">
-                      {profile.practitioner.given_name} {profile.practitioner.family_name}
-                    </p>
+                    {(() => {
+                      const shown = [profile.practitioner.given_name, profile.practitioner.family_name]
+                        .filter(Boolean)
+                        .join(' ');
+                      const head = headlineName(shown, profile.cross_check);
+                      return (
+                        <>
+                          <p className="font-medium">{head.name}</p>
+                          {head.source === 'nppes_match' && (
+                            <p className="mt-1 text-xs text-gray-600">
+                              The name NPPES lists as current. The directory record also lists it, but leads
+                              with {shown}. See the cross-check below.
+                            </p>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                   <div>
                     <p className="text-sm text-gray-500">NPI</p>

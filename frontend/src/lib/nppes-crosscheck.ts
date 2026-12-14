@@ -268,3 +268,25 @@ export async function fetchNppesDetail(npi: string): Promise<NppesDetail> {
     clearTimeout(timer);
   }
 }
+
+export interface HeadlineName {
+  name: string;
+  /** `nppes_match`: a name from the directory record that NPPES lists as current,
+   * picked over the record's first official name. `directory`: the record's own pick. */
+  source: 'nppes_match' | 'directory';
+}
+
+/**
+ * The name to headline a profile with. The NDH record can lead with a name
+ * NPPES files as former (it marks no name `old`), so when the record also
+ * carries the NPPES current name, show that entry instead, as the CMS
+ * directory site does. Only names the record itself contains are shown.
+ */
+export function headlineName(directoryShown: string, check: CrossCheck | null | undefined): HeadlineName {
+  const n = check?.name;
+  if (n && n.verdict !== 'match') {
+    const current = n.directory_names.find((d) => d.is_nppes_current);
+    if (current) return { name: current.name, source: 'nppes_match' };
+  }
+  return { name: directoryShown, source: 'directory' };
+}
