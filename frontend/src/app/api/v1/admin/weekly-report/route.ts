@@ -21,6 +21,11 @@
  *     (src/lib/marketplace-funnel.ts). Reads "not configured" without the
  *     DATABRICKS_* env vars and "funnel unavailable: <reason>" on a
  *     Databricks error; neither stops the digest from sending.
+ *   - Archive reads: per-recipient open-share queries, GB handed out and
+ *     release_date filtering for the last 7 days, with the same flags as
+ *     analysis/share_usage.py and a 30-day positive control
+ *     (src/lib/share-usage.ts). Flagged readers are counted in the subject.
+ *     Runs alongside the funnel, so it adds no warehouse wake.
  *
  * Auth model:
  *   Vercel Cron sets the `Authorization: Bearer <CRON_SECRET>` header
@@ -35,7 +40,8 @@
  *   VERCEL_DASHBOARD_URL: optional override for the analytics deep-link
  *   DATABRICKS_HOST, DATABRICKS_TOKEN, DATABRICKS_WAREHOUSE_ID: optional,
  *     for the Marketplace funnel section (the token needs SELECT on
- *     system.marketplace.listing_funnel_events and listing_access_events)
+ *     system.marketplace.listing_funnel_events and listing_access_events,
+ *     and on system.access.audit for the archive-reads section)
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
@@ -50,6 +56,13 @@ import {
   renderFunnelText,
   type FunnelSection,
 } from '@/lib/marketplace-funnel';
+import {
+  loadShareUsage,
+  renderShareUsageHtml,
+  renderShareUsageText,
+  subjectSuffix,
+  type ShareUsageSection,
+} from '@/lib/share-usage';
 import { loadRemovalCounts, renderRemovalHtml, renderRemovalText, type RemovalCountsDb } from '@/lib/suppression-digest';
 import { loadTrialCounts, renderTrialHtml, renderTrialText, type TrialCountsDb } from '@/lib/trial-digest';
 
@@ -140,6 +153,8 @@ export async function GET(req: NextRequest) {
   // The Marketplace funnel runs alongside so the Databricks wait does not
   // stack on the Vercel listing. loadMarketplaceFunnel never throws.
   const funnelPromise: Promise<FunnelSection> = loadMarketplaceFunnel(process.env);
+  // Archive reads go to the same warehouse in the same wake. Never throws.
+  const usagePromise: Promise<ShareUsageSection> = loadShareUsage(process.env);
   let analytics: AllProjectsAnalytics;
   try {
     analytics = await fetchAllProjectsAnalytics();
@@ -153,10 +168,14 @@ export async function GET(req: NextRequest) {
     };
   }
   const funnel = await funnelPromise;
+  const usage = await usagePromise;
   const removals = await loadRemovalCounts(prisma as unknown as RemovalCountsDb, sevenDaysAgo);
   const trials = await loadTrialCounts(prisma as unknown as TrialCountsDb, sevenDaysAgo, thirtyDaysAgo, now);
   if (funnel.status === 'unavailable') {
     console.error('[weekly-report] marketplace funnel unavailable:', funnel.reason);
+  }
+  if (usage.status === 'unavailable') {
+    console.error('[weekly-report] archive usage unavailable:', usage.reason);
   }
 
   const sourceCounts: Record<string, number> = {};
@@ -169,7 +188,7 @@ export async function GET(req: NextRequest) {
   const projSuffix = analytics.ok
     ? `, ${analytics.projectsWithAnalytics.length} of ${analytics.projectsDiscovered} projects with analytics`
     : '';
-  const subject = `AINPI weekly admin report: ${fmtDate(now)} · ${subscribers.length} subscribers, ${newLast7} new, ${recentDownloads.length} downloads${projSuffix}`;
+  const subject = `AINPI weekly admin report: ${fmtDate(now)} · ${subscribers.length} subscribers, ${newLast7} new, ${recentDownloads.length} downloads${projSuffix}${subjectSuffix(usage)}`;
 
   // Plain text version.
   const text = [
@@ -188,6 +207,8 @@ export async function GET(req: NextRequest) {
     `  Last 7 days:       ${recentDownloads.length}`,
     ``,
     renderFunnelText(funnel),
+    ``,
+    renderShareUsageText(usage),
     ``,
     renderRemovalText(removals),
     ``,
@@ -297,6 +318,7 @@ export async function GET(req: NextRequest) {
       }
 
       ${renderFunnelHtml(funnel)}
+      ${renderShareUsageHtml(usage)}
       ${renderRemovalHtml(removals)}
       ${renderTrialHtml(trials)}
 
@@ -413,6 +435,13 @@ export async function GET(req: NextRequest) {
         status: funnel.status,
         listings: funnel.status === 'ok' ? funnel.listings.length : 0,
         all_time: funnel.status === 'ok' ? funnel.allTime : null,
+      },
+      share_usage: {
+        status: usage.status,
+        recipients: usage.status === 'ok' ? usage.rows.length : 0,
+        flagged: usage.status === 'ok' ? usage.flaggedCount : 0,
+        files_warning: usage.status === 'ok' ? usage.filesWarning !== null : false,
+        control_30d: usage.status === 'ok' ? usage.control30d : null,
       },
     });
   } catch (err) {
