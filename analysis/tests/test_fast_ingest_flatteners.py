@@ -306,10 +306,10 @@ def _nm(family, use=None, given=("LEAH", "C")):
 
 
 class TestPractitionerName:
-    """Practitioner.name is 0..* and the NDH does not put the current name
-    first. On 2026-04-09 NPI 1275768103's record listed HOUSTON (official),
-    REY (usual, a maiden name), HOUSTON (official); later releases displayed
-    REY because the column read name[0]."""
+    """Practitioner.name is 0..* and the NDH does not guarantee the official
+    name comes first, so the column must not read name[0]. The rule follows
+    the record's own `use` codes; it cannot correct a record that marks a
+    former name official (NPI 1275768103 on 2026-10-07)."""
 
     def test_official_beats_an_earlier_usual(self):
         r = extract_practitioner({"id": "P", "name": [_nm("REY", "usual"), _nm("HOUSTON", "official")]})
