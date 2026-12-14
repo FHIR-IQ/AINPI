@@ -1,9 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Navbar from '@/components/Navbar';
 import ShareButtons from '@/components/ShareButtons';
 import type { ApiV1Stats } from '@/lib/api-v1-types';
+import type { CrossCheck, NppesDetail } from '@/lib/nppes-crosscheck';
+import NppesCrossCheck from '@/components/npd/NppesCrossCheck';
+import DataSources, { formatUtc } from '@/components/DataSources';
 
 const HERO_FINDING_CARDS: {
   slug: string;
@@ -90,7 +93,11 @@ interface ProviderProfile {
     addresses_json?: string;
     telecom_json?: string;
     qualification_json?: string;
+    names_json?: string;
+    record_last_updated?: string | null;
   }) | null;
+  nppes?: NppesDetail;
+  cross_check?: CrossCheck;
   roles: Array<{
     _specialty_code: string;
     _specialty_display: string;
@@ -141,17 +148,29 @@ export default function NpdSearchPage() {
       .catch(() => setStats(null));
   }, []);
 
-  // Deep link: /npd?npi=<10 digits> runs the NPI lookup on load. /npi sends
-  // NPIs outside the report-card cohort here instead of to a 404.
+  // Deep link: /npd?npi=<10 digits> runs the NPI lookup on load and scrolls
+  // to the result, which otherwise renders below the hero, counters and
+  // findings (off-screen on a phone). /npi sends NPIs outside the
+  // report-card cohort here instead of to a 404.
+  const deepLinked = useRef(false);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('npi')?.replace(/\D/g, '');
     if (q && q.length === 10) {
+      deepLinked.current = true;
       setSearchType('npi');
       setNpi(q);
       void runSearch({ npi: q });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (deepLinked.current && (results || error)) {
+      deepLinked.current = false;
+      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [results, error]);
 
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -544,6 +563,8 @@ export default function NpdSearchPage() {
           </form>
         </details>
 
+        <div ref={resultsRef} className="scroll-mt-24" />
+
         {error && (
           <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
             <p className="text-red-700">{error}</p>
@@ -626,6 +647,10 @@ export default function NpdSearchPage() {
               )}
             </div>
 
+            {profile.practitioner && profile.cross_check && profile.nppes && (
+              <NppesCrossCheck check={profile.cross_check} nppes={profile.nppes} />
+            )}
+
             {/* Specialties grouped view (dedup of raw roles) */}
             {profile.specialties && profile.specialties.length > 0 && (
               <div className="card">
@@ -690,9 +715,50 @@ export default function NpdSearchPage() {
               </div>
             )}
 
-            <p className="text-xs text-gray-400 text-right">
-              Source: CMS National Provider Directory &middot; Release: {results?.release_date}
-            </p>
+            {profile.practitioner && (
+              <DataSources
+                sources={[
+                  {
+                    name: 'CMS National Provider Directory',
+                    asOf: `Release ${results?.release_date ?? 'unknown'}`,
+                    provides:
+                      'Everything in the profile, specialty and endpoint sections: name, gender, addresses, phone and ' +
+                      'licenses from the Practitioner record' +
+                      (profile.practitioner.record_last_updated
+                        ? ` (last updated by CMS ${profile.practitioner.record_last_updated.slice(0, 10)})`
+                        : '') +
+                      ', specialties and organizations from PractitionerRole, and endpoints from the Endpoint ' +
+                      'records of those organizations. Bulk public-use file, downloaded and loaded as published.',
+                    href: 'https://directory.cms.gov/',
+                    hrefLabel: 'directory.cms.gov',
+                  },
+                  {
+                    name: 'NPPES NPI Registry',
+                    asOf: profile.nppes?.checked
+                      ? `Fetched live ${formatUtc(profile.nppes.fetched_at)}`
+                      : 'Not reached on this lookup',
+                    provides:
+                      'The current and former names, practice location and primary taxonomy in the cross-check, read ' +
+                      'from the public registry API when this page loaded' +
+                      (profile.nppes?.checked && profile.nppes.found && profile.nppes.last_updated
+                        ? ` (record last updated by the provider ${profile.nppes.last_updated})`
+                        : '') +
+                      '. Used only for the comparison; nothing in the directory sections comes from it.',
+                    href: `https://npiregistry.cms.hhs.gov/provider-view/${profile.practitioner.npi}`,
+                    hrefLabel: 'NPPES record',
+                  },
+                  {
+                    name: 'AINPI',
+                    provides:
+                      'Changes no values. Where the record lists several names, the profile shows the first one CMS ' +
+                      'marks official; every name is listed in the cross-check. Earlier releases are archived for ' +
+                      'comparison.',
+                    href: '/data-sources',
+                    hrefLabel: 'All data sources',
+                  },
+                ]}
+              />
+            )}
           </div>
         )}
 

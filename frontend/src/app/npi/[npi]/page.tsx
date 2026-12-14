@@ -4,7 +4,9 @@ import { notFound } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import InlineSubscribe from '@/components/InlineSubscribe';
 import RemovalRequestLink from '@/components/RemovalRequestLink';
+import DataSources from '@/components/DataSources';
 import {
+  cohortProvenance,
   getPublishedCohortRow,
   publishedCohortNpis,
   type NpiCohortRow,
@@ -106,6 +108,7 @@ const SIGNALS: SignalDef[] = [
 export default async function NpiReportCardPage({ params }: { params: { npi: string } }) {
   const row = await getPublishedCohortRow(params.npi);
   if (!row) notFound();
+  const prov = cohortProvenance();
 
   const active = SIGNALS.filter((s) => row.reasons.includes(s.code));
   const clean = SIGNALS.filter((s) => !row.reasons.includes(s.code));
@@ -229,6 +232,61 @@ export default async function NpiReportCardPage({ params }: { params: { npi: str
           </p>
         </section>
 
+        <DataSources
+          sources={[
+            {
+              name: 'CMS National Provider Directory',
+              asOf: prov.release_date ? `Release ${prov.release_date}` : null,
+              provides:
+                'The NPI, name and state on this card, from the Practitioner record in the bulk public-use file.',
+              href: 'https://directory.cms.gov/',
+              hrefLabel: 'directory.cms.gov',
+            },
+            {
+              name: 'OIG LEIE',
+              asOf: 'Monthly file, latest at build',
+              provides: 'The OIG exclusion signal and exclusion date.',
+              href: 'https://exclusions.oig.hhs.gov/',
+              hrefLabel: 'Search the LEIE',
+            },
+            {
+              name: 'SAM.gov exclusions',
+              asOf: 'Public Extract V2, latest at build',
+              provides:
+                'The SAM.gov exclusion signal. The NPI field in SAM has a documented false-positive history, so check the name.',
+              href: 'https://sam.gov/search/?index=ex',
+              hrefLabel: 'Search SAM.gov',
+            },
+            {
+              name: 'NPPES',
+              asOf: 'Public copy in BigQuery',
+              provides:
+                'The deactivation and not-in-NPPES signals. That copy can be older than the release, so the live ' +
+                'registry is the one to trust.',
+              href: `https://npiregistry.cms.hhs.gov/provider-view/${row.npi}`,
+              hrefLabel: 'Live NPPES record',
+            },
+            {
+              name: 'AINPI',
+              asOf: prov.generated_at
+                ? `Cohort built ${prov.generated_at.slice(0, 10)}${prov.methodology_version ? `, method ${prov.methodology_version}` : ''}`
+                : null,
+              provides: 'Joins the sources by NPI and scores the signals. It changes no source values.',
+              href: '/findings/high-risk-cohort',
+              hrefLabel: 'High-risk cohort finding',
+            },
+          ]}
+          note={
+            <>
+              The directory profile for this NPI compares the directory record with the live NPPES registry:{' '}
+              <Link href={`/npd?npi=${row.npi}`} className="underline">
+                open the profile and cross-check
+              </Link>
+              .
+            </>
+          }
+        />
+
         <InlineSubscribe
           source="npi_page"
           prompt="AINPI re-runs these checks on every federal directory release. Get the updates."
@@ -236,14 +294,9 @@ export default async function NpiReportCardPage({ params }: { params: { npi: str
 
         <footer className="mt-10 pt-6 border-t text-xs text-gray-500 space-y-1">
           <p>
-            Sources: CMS National Provider Directory bulk export, OIG LEIE monthly file,
-            SAM.gov Public Extract V2, NPPES public dissemination. Methodology:{' '}
+            Methodology:{' '}
             <Link href="/methodology" className="underline">
               /methodology
-            </Link>
-            {' · '}
-            <Link href="/findings/high-risk-cohort" className="underline">
-              high-risk cohort finding
             </Link>
           </p>
           <p>

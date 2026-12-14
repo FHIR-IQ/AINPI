@@ -5,6 +5,7 @@ import { enforceRateLimit, withRateLimitHeaders } from '@/lib/rate-limit';
 import { CURRENT_RELEASE } from '@/lib/release';
 import { env } from '@/lib/env';
 import { filterSuppressed, getOrgSuppressedNpis, getSuppressedNpis } from '@/lib/suppression';
+import { crossCheck, fetchNppesDetail, type NdhName } from '@/lib/nppes-crosscheck';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -208,6 +209,33 @@ async function searchEndpoints(params: SearchParams) {
   );
 }
 
+function parseArray(v: unknown): unknown[] {
+  if (typeof v !== 'string') return [];
+  try {
+    const out = JSON.parse(v);
+    return Array.isArray(out) ? out : out && typeof out === 'object' ? [out] : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Every NUCC taxonomy code in Practitioner.qualification[].code.coding[].
+ * Credential codes (FaCeT "MD") share the array and are not taxonomies.
+ */
+function qualificationCodes(quals: unknown[]): string[] {
+  const out: string[] = [];
+  for (const q of quals) {
+    const codings = (q as { code?: { coding?: unknown } })?.code?.coding;
+    if (!Array.isArray(codings)) continue;
+    for (const c of codings) {
+      const code = (c as { code?: unknown })?.code;
+      if (typeof code === 'string' && /^[0-9A-Z]{9}X$/.test(code)) out.push(code);
+    }
+  }
+  return out;
+}
+
 async function getProviderProfile(npi: string) {
   // Find the practitioner + all their addresses (parsed from resource JSON)
   const practitioners = await runQuery(
@@ -215,7 +243,9 @@ async function getProviderProfile(npi: string) {
     '_gender AS gender, _active AS active, ' +
     'TO_JSON_STRING(JSON_EXTRACT_ARRAY(resource, "$.address")) AS addresses_json, ' +
     'TO_JSON_STRING(JSON_EXTRACT_ARRAY(resource, "$.telecom")) AS telecom_json, ' +
-    'TO_JSON_STRING(JSON_EXTRACT_ARRAY(resource, "$.qualification")) AS qualification_json ' +
+    'TO_JSON_STRING(JSON_EXTRACT_ARRAY(resource, "$.qualification")) AS qualification_json, ' +
+    'TO_JSON_STRING(JSON_QUERY(resource, "$.name")) AS names_json, ' +
+    'JSON_VALUE(resource, "$.meta.lastUpdated") AS record_last_updated ' +
     'FROM ' + tbl('practitioner') + ' WHERE _npi = @npi LIMIT 1',
     { npi }
   ) as Array<Record<string, unknown>>;
@@ -226,7 +256,9 @@ async function getProviderProfile(npi: string) {
 
   const practitionerRef = 'Practitioner/' + practitioners[0]._id;
 
-  const [rawRoles, endpoints] = await Promise.all([
+  // Live NPPES lookup runs alongside the two warehouse queries. The caller
+  // has already ruled out suppressed NPIs, which are never sent to NPPES.
+  const [rawRoles, endpoints, nppes] = await Promise.all([
     runQuery(
       'SELECT _practitioner_id, _org_id, _specialty_code, _specialty_display, _active ' +
       'FROM ' + tbl('practitioner_role') + ' WHERE _practitioner_id = @ref LIMIT 200',
@@ -241,12 +273,26 @@ async function getProviderProfile(npi: string) {
       'WHERE pr._practitioner_id = @ref LIMIT 20',
       { ref: practitionerRef }
     ),
+    fetchNppesDetail(npi),
   ]);
 
   const specialties = groupRolesBySpecialty(rawRoles);
+  const p = practitioners[0];
 
   return {
-    practitioner: practitioners[0],
+    practitioner: p,
+    nppes,
+    cross_check: crossCheck(
+      {
+        shownFamily: (p.family_name as string | null) ?? null,
+        shownGiven: (p.given_name as string | null) ?? null,
+        names: parseArray(p.names_json) as NdhName[],
+        addresses: parseArray(p.addresses_json) as { line?: unknown; postalCode?: unknown }[],
+        taxonomyCodes: qualificationCodes(parseArray(p.qualification_json)),
+        recordLastUpdated: (p.record_last_updated as string | null) ?? null,
+      },
+      nppes,
+    ),
     roles: rawRoles,           // raw list (for debugging / API consumers)
     specialties,               // grouped view (for UI)
     endpoints,

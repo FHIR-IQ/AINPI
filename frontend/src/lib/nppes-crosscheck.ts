@@ -1,0 +1,270 @@
+/**
+ * Live NPPES cross-check for one practitioner profile on /npd.
+ *
+ * The directory (NDH) and NPPES are both CMS data, but they disagree, and
+ * the disagreement is what a provider needs to see. The case that prompted
+ * this: on 2026-10-07 the NDH record for NPI 1275768103 marks the provider's
+ * former name official and lists her current name last, while NPPES has
+ * carried the current name since 2015 with the former one under
+ * "other names".
+ *
+ * Pure functions (parse, compare) are exported for tests. The fetch is the
+ * same free public registry API roster verification uses, cached for six
+ * hours, with a short timeout: a slow or failed registry call reads "not
+ * checked", never "not in NPPES". Callers must never pass a suppressed NPI.
+ */
+
+const NPPES_API = 'https://npiregistry.cms.hhs.gov/api/?version=2.1&number=';
+const NPPES_PAGE = 'https://npiregistry.cms.hhs.gov/provider-view/';
+const TIMEOUT_MS = 4000;
+const TTL_MS = 6 * 60 * 60 * 1000;
+const CACHE_MAX = 5_000;
+
+export interface NppesName {
+  first: string | null;
+  middle: string | null;
+  last: string | null;
+  /** NPPES label, e.g. "Former Name"; null for the current name. */
+  type: string | null;
+}
+
+export interface NppesAddress {
+  line: string;
+  city: string | null;
+  state: string | null;
+  postal_code: string | null;
+  phone: string | null;
+}
+
+export type NppesDetail =
+  | { checked: false; fetched_at: string; page_url: string }
+  | { checked: true; found: false; fetched_at: string; page_url: string }
+  | {
+      checked: true;
+      found: true;
+      fetched_at: string;
+      page_url: string;
+      enumeration_type: string;
+      status: string | null;
+      name: NppesName;
+      credential: string | null;
+      other_names: NppesName[];
+      enumeration_date: string | null;
+      last_updated: string | null;
+      practice_location: NppesAddress | null;
+      primary_taxonomy: { code: string; desc: string | null; state: string | null } | null;
+    };
+
+/** One HumanName from the NDH record, as stored. */
+export interface NdhName {
+  family?: unknown;
+  given?: unknown;
+  use?: unknown;
+  period?: { start?: unknown; end?: unknown } | null;
+}
+
+export type NameVerdict = 'match' | 'former_name' | 'differs' | 'not_in_nppes' | 'not_checked';
+
+export interface NameCheck {
+  verdict: NameVerdict;
+  /** Name the profile shows (the picked NDH name). */
+  directory_shown: string;
+  nppes_current: string | null;
+  nppes_other: { name: string; type: string | null }[];
+  /** Every name in the NDH record, in source order, with its use code. */
+  directory_names: { name: string; use: string | null; since: string | null; is_nppes_current: boolean }[];
+  /** True when the NPPES current name appears anywhere in the NDH record. */
+  directory_also_lists_current: boolean;
+}
+
+export interface CrossCheck {
+  name: NameCheck;
+  practice_location: {
+    verdict: 'listed' | 'not_listed' | 'not_checked';
+    nppes: NppesAddress | null;
+    directory_address_count: number;
+  };
+  taxonomy: {
+    verdict: 'listed' | 'not_listed' | 'not_checked';
+    nppes_primary: { code: string; desc: string | null } | null;
+    directory_codes: string[];
+  };
+  nppes_last_updated: string | null;
+  directory_last_updated: string | null;
+}
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+/** Upper-case letters and digits only, so "Rey," and "REY" compare equal. */
+export function norm(s: string | null | undefined): string {
+  return (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function joinName(first: string | null, middle: string | null, last: string | null): string {
+  return [first, middle, last].filter(Boolean).join(' ');
+}
+
+/** Parse one registry API response. Never throws. */
+export function parseNppesDetail(body: unknown, npi: string, fetchedAt: string): NppesDetail {
+  const page_url = NPPES_PAGE + npi;
+  const b = body as { result_count?: unknown; results?: unknown; Errors?: unknown } | null;
+  if (!b || typeof b !== 'object' || b.Errors || typeof b.result_count !== 'number') {
+    return { checked: false, fetched_at: fetchedAt, page_url };
+  }
+  const results = Array.isArray(b.results) ? b.results : [];
+  if (b.result_count === 0 || results.length === 0 || typeof results[0] !== 'object' || !results[0]) {
+    return { checked: true, found: false, fetched_at: fetchedAt, page_url };
+  }
+  const r = results[0] as Record<string, unknown>;
+  const basic = (r.basic && typeof r.basic === 'object' ? r.basic : {}) as Record<string, unknown>;
+  const others = Array.isArray(r.other_names) ? r.other_names : [];
+  const addrs = Array.isArray(r.addresses) ? r.addresses : [];
+  const taxes = Array.isArray(r.taxonomies) ? r.taxonomies : [];
+  const loc = addrs.find(
+    (a) => a && typeof a === 'object' && (a as Record<string, unknown>).address_purpose === 'LOCATION',
+  ) as Record<string, unknown> | undefined;
+  const tax = (taxes.find((t) => t && typeof t === 'object' && (t as Record<string, unknown>).primary === true) ??
+    taxes.find((t) => t && typeof t === 'object')) as Record<string, unknown> | undefined;
+  return {
+    checked: true,
+    found: true,
+    fetched_at: fetchedAt,
+    page_url,
+    enumeration_type: str(r.enumeration_type) ?? 'unknown',
+    status: str(basic.status),
+    name: { first: str(basic.first_name), middle: str(basic.middle_name), last: str(basic.last_name), type: null },
+    credential: str(basic.credential),
+    other_names: others
+      .filter((o): o is Record<string, unknown> => !!o && typeof o === 'object')
+      .map((o) => ({ first: str(o.first_name), middle: str(o.middle_name), last: str(o.last_name), type: str(o.type) }))
+      .filter((o) => o.first || o.last),
+    enumeration_date: str(basic.enumeration_date),
+    last_updated: str(basic.last_updated),
+    practice_location: loc
+      ? {
+          line: [str(loc.address_1), str(loc.address_2)].filter(Boolean).join(', '),
+          city: str(loc.city),
+          state: str(loc.state),
+          postal_code: str(loc.postal_code),
+          phone: str(loc.telephone_number),
+        }
+      : null,
+    primary_taxonomy: tax && str(tax.code)
+      ? { code: str(tax.code)!, desc: str(tax.desc), state: str(tax.state) }
+      : null,
+  };
+}
+
+function ndhGiven(n: NdhName): string[] {
+  return Array.isArray(n.given) ? n.given.filter((g): g is string => typeof g === 'string' && !!g.trim()) : [];
+}
+
+function ndhLabel(n: NdhName): string {
+  return [...ndhGiven(n), str(n.family)].filter(Boolean).join(' ');
+}
+
+/** Same person-name test both ways: family equal and first given equal. */
+function sameName(family: unknown, given: string[], other: NppesName): boolean {
+  return (
+    !!norm(str(family)) &&
+    norm(str(family)) === norm(other.last) &&
+    norm(given[0]) === norm(other.first)
+  );
+}
+
+export interface ProfileFacts {
+  /** The family/given the profile shows (the flattened, picked name). */
+  shownFamily: string | null;
+  shownGiven: string | null;
+  names: NdhName[];
+  addresses: { line?: unknown; postalCode?: unknown }[];
+  taxonomyCodes: string[];
+  recordLastUpdated: string | null;
+}
+
+/** Compare the directory profile with the NPPES record. Pure; never throws. */
+export function crossCheck(facts: ProfileFacts, nppes: NppesDetail): CrossCheck {
+  const names = (Array.isArray(facts.names) ? facts.names : []).filter(
+    (n): n is NdhName => !!n && typeof n === 'object',
+  );
+  const shown = [facts.shownGiven, facts.shownFamily].filter(Boolean).join(' ');
+  const found = nppes.checked && nppes.found ? nppes : null;
+  const current = found ? found.name : null;
+
+  const directory_names = names.map((n) => ({
+    name: ndhLabel(n),
+    use: str(n.use),
+    since: str(n.period?.start)?.slice(0, 10) ?? null,
+    is_nppes_current: !!current && sameName(n.family, ndhGiven(n), current),
+  }));
+
+  let verdict: NameVerdict;
+  if (!nppes.checked) verdict = 'not_checked';
+  else if (!found) verdict = 'not_in_nppes';
+  else if (sameName(facts.shownFamily, facts.shownGiven ? [facts.shownGiven] : [], found.name)) verdict = 'match';
+  else if (found.other_names.some((o) => sameName(facts.shownFamily, facts.shownGiven ? [facts.shownGiven] : [], o)))
+    verdict = 'former_name';
+  else verdict = 'differs';
+
+  const addresses = Array.isArray(facts.addresses) ? facts.addresses : [];
+  const loc = found?.practice_location ?? null;
+  const addrKey = (line: string | null, zip: string | null) => norm(line).slice(0, 12) + '|' + norm(zip).slice(0, 5);
+  const locKey = loc ? addrKey(loc.line.split(',')[0] ?? null, loc.postal_code) : null;
+  const listed =
+    !!locKey &&
+    addresses.some((a) => {
+      const first = Array.isArray(a?.line) && typeof a.line[0] === 'string' ? a.line[0] : null;
+      return addrKey(first, str(a?.postalCode)) === locKey;
+    });
+
+  const primary = found?.primary_taxonomy ?? null;
+  const codes = Array.from(new Set((facts.taxonomyCodes ?? []).filter((c) => typeof c === 'string' && c)));
+
+  return {
+    name: {
+      verdict,
+      directory_shown: shown,
+      nppes_current: current ? joinName(current.first, current.middle, current.last) : null,
+      nppes_other: (found?.other_names ?? []).map((o) => ({ name: joinName(o.first, o.middle, o.last), type: o.type })),
+      directory_names,
+      directory_also_lists_current: directory_names.some((n) => n.is_nppes_current),
+    },
+    practice_location: {
+      verdict: !found ? 'not_checked' : listed ? 'listed' : 'not_listed',
+      nppes: loc,
+      directory_address_count: addresses.length,
+    },
+    taxonomy: {
+      verdict: !found || !primary ? 'not_checked' : codes.includes(primary.code) ? 'listed' : 'not_listed',
+      nppes_primary: primary ? { code: primary.code, desc: primary.desc } : null,
+      directory_codes: codes,
+    },
+    nppes_last_updated: found?.last_updated ?? null,
+    directory_last_updated: facts.recordLastUpdated,
+  };
+}
+
+const cache = new Map<string, { at: number; value: NppesDetail }>();
+
+/** Live registry lookup. Never throws; a failure reads "not checked" and is not cached. */
+export async function fetchNppesDetail(npi: string): Promise<NppesDetail> {
+  const hit = cache.get(npi);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
+  const fetchedAt = new Date().toISOString();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(NPPES_API + npi, { signal: ctrl.signal, headers: { accept: 'application/json' } });
+    if (!res.ok) return { checked: false, fetched_at: fetchedAt, page_url: NPPES_PAGE + npi };
+    const value = parseNppesDetail(await res.json(), npi, fetchedAt);
+    if (value.checked) {
+      if (cache.size >= CACHE_MAX) cache.clear();
+      cache.set(npi, { at: Date.now(), value });
+    }
+    return value;
+  } catch {
+    return { checked: false, fetched_at: fetchedAt, page_url: NPPES_PAGE + npi };
+  } finally {
+    clearTimeout(timer);
+  }
+}

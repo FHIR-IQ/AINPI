@@ -6,6 +6,7 @@ import { render, screen } from '@testing-library/react';
 vi.mock('@/components/Navbar', () => ({ default: () => <nav /> }));
 vi.mock('@/components/InlineSubscribe', () => ({ default: () => <div /> }));
 vi.mock('@/lib/load-npi-cohort', () => ({
+  cohortProvenance: () => ({ release_date: '2026-10-07', generated_at: '2026-11-30T22:22:13+00:00', methodology_version: '0.4.0' }),
   publishedCohortNpis: async () => ['1234567893'],
   getPublishedCohortRow: async (npi: string) =>
     npi === '1234567893'
