@@ -116,15 +116,16 @@ export function buildInstallWelcome(n: InstallNotice): {
     'Databricks Marketplace, so here is what it is and how not to trip on it.',
     '',
     'CMS keeps only the newest export of the directory. The archive keeps',
-    'every release since May, six tables, split by release_date. Filter on',
-    'that column or you will read both releases at once.',
+    'every release since May, nine tables, partitioned by release_date.',
+    'Filter on that column, or every query reads every release.',
     '',
-    'Endpoint and Location ids are regenerated every export. Diff them on',
-    'address, not id. Practitioner ids embed the NPI and are stable.',
+    'CMS has regenerated Endpoint and Location ids between some exports.',
+    'Diff endpoints on address, not id. Practitioner ids embed the NPI.',
     '',
     'Worked example: the notebook attached to the listing.',
     `What we have measured: ${SITE}/findings`,
     `Free API and MCP server: ${SITE}/developer`,
+    `Paid roster verification and checks on your own provider data: ${SITE}/trial`,
     '',
     'We publish an update when a release lands and when a number changes.',
     `If you want those, subscribe here: ${SITE}/subscribe`,
@@ -142,9 +143,9 @@ export function buildInstallWelcome(n: InstallNotice): {
 <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px 20px;color:#171310;background:#faf8f5;">
 ${p(`Hi ${esc(name)},`)}
 ${p('You installed the CMS National Provider Directory release archive on Databricks Marketplace, so here is what it is and how not to trip on it.')}
-${p('CMS keeps only the newest export of the directory. The archive keeps every release since May, six tables, split by <code>release_date</code>. Filter on that column or you will read both releases at once.')}
-${p('Endpoint and Location ids are regenerated every export. Diff them on address, not id. Practitioner ids embed the NPI and are stable.')}
-${p(`Worked example: the notebook attached to the listing.<br>What we have measured: ${a(`${SITE}/findings`, 'ainpi.dev/findings')}<br>Free API and MCP server: ${a(`${SITE}/developer`, 'ainpi.dev/developer')}`)}
+${p('CMS keeps only the newest export of the directory. The archive keeps every release since May, nine tables, partitioned by <code>release_date</code>. Filter on that column, or every query reads every release.')}
+${p('CMS has regenerated Endpoint and Location ids between some exports. Diff endpoints on address, not id. Practitioner ids embed the NPI.')}
+${p(`Worked example: the notebook attached to the listing.<br>What we have measured: ${a(`${SITE}/findings`, 'ainpi.dev/findings')}<br>Free API and MCP server: ${a(`${SITE}/developer`, 'ainpi.dev/developer')}<br>Paid roster verification and checks on your own provider data: ${a(`${SITE}/trial`, 'ainpi.dev/trial')}`)}
 ${p(`We publish an update when a release lands and when a number changes. If you want those, ${a(`${SITE}/subscribe`, 'subscribe here')}. We will not email you again otherwise.`)}
 ${p('Reply to this address and a person answers.')}
 ${p('Gene Vestel, FHIR IQ')}

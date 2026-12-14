@@ -91,6 +91,8 @@ SELECT lower(trim(consumer_email))                             AS consumer_email
 FROM system.marketplace.listing_access_events
 WHERE event_type = 'GET_DATA'
   AND consumer_email IS NOT NULL
+  -- The welcome describes the archive; other listings (Skills) get none.
+  AND listing_name ILIKE '%Release Archive%'
   AND event_date >= date_sub(current_date(), :lookback_days)
 GROUP BY lower(trim(consumer_email))
 ORDER BY first_seen
