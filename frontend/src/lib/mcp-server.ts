@@ -511,6 +511,23 @@ export function authChallenge(error?: 'invalid_token'): Response {
   });
 }
 
+/**
+ * Answer HEAD on an MCP endpoint without running the transport.
+ *
+ * Next.js serves HEAD from the GET handler when a route exports no HEAD, and
+ * the MCP transport never finishes a HEAD request: every one ran until the
+ * 300-second function limit and was logged as a timeout (uptime checkers and
+ * link crawlers send them). MCP clients use POST, GET and DELETE, never HEAD,
+ * so 405 with an Allow header is the accurate answer, and it costs no rate
+ * limit units and no database call.
+ */
+export function headNotAllowed(): Response {
+  return new Response(null, {
+    status: 405,
+    headers: { allow: 'GET, POST, DELETE', 'cache-control': 'no-store' },
+  });
+}
+
 export async function guarded(
   req: NextRequest,
   run: (r: NextRequest) => Promise<Response> | Response,
