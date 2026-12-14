@@ -24,6 +24,11 @@ The SQL deliberately mirrors `fast_ingest_ndh.py` field for field:
                 object. Mirrors physical_address() in fast_ingest_ndh.py.
                 Practitioner keeps address[0] for now; see the run doc
                 docs/methodology/runs/2026-10-26-fhi-84-org-physical-address.md.
+  Practitioner _family_name / _given_name
+                the first name with use official, else the first not marked
+                old or maiden, else the first object. Not name[0]: the NDH
+                can list a maiden name first. Mirrors picked_name() in
+                fast_ingest_ndh.py.
 
 Source order is pinned with WITH OFFSET ... ORDER BY offset. Without it
 BigQuery does not guarantee UNNEST ordering, and _phone could pick a different
@@ -118,6 +123,29 @@ def picked_address_sql(source: str = "resource") -> str:
     )"""
 
 
+def picked_name_sql(source: str = "resource") -> str:
+    """The HumanName `_family_name` / `_given_name` read, as a JSON value.
+
+    Mirrors `picked_name` in fast_ingest_ndh.py: first use = official, else
+    first whose use is not old or maiden, else the first object. A bare
+    object in place of the array is taken as is. Source order is pinned with
+    WITH OFFSET ... ORDER BY.
+    """
+    arr = f"JSON_QUERY_ARRAY({source}, '$.name')"
+    return f"""COALESCE(
+      (SELECT x FROM UNNEST({arr}) x WITH OFFSET o
+        WHERE JSON_VALUE(x, '$.use') = 'official' ORDER BY o LIMIT 1),
+      (SELECT x FROM UNNEST({arr}) x WITH OFFSET o
+        WHERE JSON_TYPE(x) = 'object'
+          AND COALESCE(JSON_VALUE(x, '$.use'), '') NOT IN ('old', 'maiden')
+        ORDER BY o LIMIT 1),
+      (SELECT x FROM UNNEST({arr}) x WITH OFFSET o
+        WHERE JSON_TYPE(x) = 'object' ORDER BY o LIMIT 1),
+      IF(JSON_TYPE(JSON_QUERY({source}, '$.name')) = 'object',
+         JSON_QUERY({source}, '$.name'), NULL)
+    )"""
+
+
 def org_address_select(source: str = "resource") -> str:
     """`_state, _city, _address_line` for Organization, as SELECT columns.
 
@@ -139,10 +167,17 @@ def statements() -> dict[str, str]:
         # Organization (FHI-84 measured 119,906 state changes on 2026-10-07)
         # and is held for a separate change because its _state is the
         # denominator of every per-state number. Change both together.
-        "practitioner": f"""UPDATE {t}.practitioner SET
-              _address_line = {line_sql('$.address[0].line')},
-              _phone = {phone}, _telecom = {telecom}
-            WHERE TRUE""",
+        # Names: the official name, not name[0] (see picked_name_sql).
+        # Computed once per row in a subquery and joined back on _id.
+        "practitioner": f"""UPDATE {t}.practitioner p SET
+              _address_line = {line_sql('$.address[0].line').replace('resource', 'p.resource')},
+              _phone = {phone.replace('resource', 'p.resource')},
+              _telecom = {telecom.replace('resource', 'p.resource')},
+              _family_name = NULLIF(JSON_VALUE(n.nm, '$.family'), ''),
+              _given_name = NULLIF(JSON_VALUE(n.nm, '$.given[0]'), '')
+            FROM (SELECT _id, {picked_name_sql()} AS nm
+                  FROM `{PROJECT}.{DATASET}.practitioner`) n
+            WHERE p._id = n._id""",
         # Organization reads the physical address (FHI-84). The picked
         # address is computed once per row in a subquery and joined back on
         # _id, which is unique in this table.

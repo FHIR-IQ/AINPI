@@ -172,20 +172,52 @@ def _position(r):
     )
 
 
+# HumanName.use values that name someone the person no longer is.
+_SUPERSEDED_NAME_USES = ("old", "maiden")
+
+
+def picked_name(names):
+    """The HumanName the flattened `_family_name` / `_given_name` read.
+
+    `Practitioner.name` is 0..*, and the NDH does not put the current name
+    first: on 2026-04-09 one record listed HOUSTON (official), REY (usual,
+    a maiden name with period.start 2019-07-01), HOUSTON (official), and
+    later releases displayed REY. Rule: the first name whose use is
+    `official`, else the first not marked `old` or `maiden`, else the first
+    object. Mirrored by `picked_name_sql()` in backfill_flattened_columns.py;
+    change both together. Never raises.
+    """
+    if isinstance(names, dict):
+        names = [names]
+    if not isinstance(names, list):
+        return {}
+    objs = [n for n in names if isinstance(n, dict)]
+    for n in objs:
+        if n.get("use") == "official":
+            return n
+    for n in objs:
+        if n.get("use") not in _SUPERSEDED_NAME_USES:
+            return n
+    return objs[0] if objs else {}
+
+
+def _first_given(name):
+    given = name.get("given")
+    if isinstance(given, list) and given and isinstance(given[0], str):
+        return given[0] or None
+    return None
+
+
 def extract_practitioner(r):
-    names = r.get("name") or []
-    if isinstance(names, list):
-        names = [n for n in names if isinstance(n, dict)]
-    else:
-        names = []
+    name = picked_name(r.get("name"))
     addresses = r.get("address")
     addr = first_address(addresses)
     phone, telecom = _telecom_pairs(r.get("telecom"))
     return {
         "_id": r.get("id"),
         "_npi": extract_npi(r.get("identifier")),
-        "_family_name": (names[0].get("family") if names else None) or None,
-        "_given_name": (names[0].get("given", [None])[0] if names and names[0].get("given") else None),
+        "_family_name": (name.get("family") if isinstance(name.get("family"), str) else None) or None,
+        "_given_name": _first_given(name),
         "_state": addr.get("state") or None,
         "_city": addr.get("city") or None,
         "_postal_code": addr.get("postalCode") or None,
