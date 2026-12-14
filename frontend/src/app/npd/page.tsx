@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Navbar from '@/components/Navbar';
 import ShareButtons from '@/components/ShareButtons';
 import type { ApiV1Stats } from '@/lib/api-v1-types';
@@ -148,17 +148,29 @@ export default function NpdSearchPage() {
       .catch(() => setStats(null));
   }, []);
 
-  // Deep link: /npd?npi=<10 digits> runs the NPI lookup on load. /npi sends
-  // NPIs outside the report-card cohort here instead of to a 404.
+  // Deep link: /npd?npi=<10 digits> runs the NPI lookup on load and scrolls
+  // to the result, which otherwise renders below the hero, counters and
+  // findings (off-screen on a phone). /npi sends NPIs outside the
+  // report-card cohort here instead of to a 404.
+  const deepLinked = useRef(false);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('npi')?.replace(/\D/g, '');
     if (q && q.length === 10) {
+      deepLinked.current = true;
       setSearchType('npi');
       setNpi(q);
       void runSearch({ npi: q });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (deepLinked.current && (results || error)) {
+      deepLinked.current = false;
+      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [results, error]);
 
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -550,6 +562,8 @@ export default function NpdSearchPage() {
             </button>
           </form>
         </details>
+
+        <div ref={resultsRef} className="scroll-mt-24" />
 
         {error && (
           <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
