@@ -732,6 +732,7 @@ CRON_SECRET                  Shared secret Vercel Cron injects as Bearer auth fo
 # Databricks (for /api/v1/admin/marketplace-installs-poll; all three unset = the poll is a no-op)
 DATABRICKS_HOST              Workspace URL, with or without https://
 DATABRICKS_TOKEN             Token able to run statements on the warehouse and SELECT system.marketplace.listing_access_events (and listing_funnel_events, for the weekly digest's funnel section)
+                             In production this is an OBO token for service principal `ainpi-vercel-readonly` (expires 2027-03-14), which can read only system.access.audit, listing_access_events and listing_funnel_events and use the warehouse. A new system table in the digest or poll needs its own GRANT, issued by the metastore owner (gene@fhiriq.com since 2026-12-14; it was "System user", which made system-table grants impossible). Rotate with `databricks token-management create-obo-token` + `vercel env update DATABRICKS_TOKEN --environment production`, then redeploy: env changes reach only new deployments.
 DATABRICKS_WAREHOUSE_ID      SQL warehouse id (same one as WAREHOUSE_ID in analysis/databricks_publish.py)
 DATABRICKS_POLL_LOOKBACK_DAYS  Optional, default 30, max 90. Only bounds the scan; welcomedAt is the idempotency key
 
