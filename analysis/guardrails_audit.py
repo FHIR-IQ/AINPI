@@ -26,6 +26,10 @@ import sys
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 GCP_PROJECT = "thematic-fort-453901-t7"
+GCP_PROJECT_NUMBER = "959144392292"
+KILL_SERVICE = "disable-billing-on-budget"
+KILL_REGION = "us-central1"
+KILL_SA = "kill-billing-sa@thematic-fort-453901-t7.iam.gserviceaccount.com"
 WAREHOUSE_ID = "b5bb83df437b78af"
 
 # The Maps Platform family. Billable, none of it used by this project, and the
@@ -37,7 +41,7 @@ MAPS_PATTERNS = (
 )
 
 # Warehouse settings that keep idle and runaway cost bounded.
-MAX_AUTO_STOP_MINS = 15
+MAX_AUTO_STOP_MINS = 1  # lowered from 5 on 2026-12-13: every wake was billing ~4 idle minutes
 MAX_CLUSTERS = 2
 
 
@@ -112,6 +116,17 @@ def check_gcp(r: Result) -> None:
               f"{len(budgets)} budget(s): " + ", ".join(
                   b.get("displayName", "?") for b in budgets) if budgets
               else "NO BUDGET. A project with no budget has no ceiling.")
+        # A budget with no project filter counts every project on the billing
+        # account. Until 2026-12-13 this one spanned five projects, so once the
+        # kill switch worked, spend in an unrelated project could have disabled
+        # AINPI billing. It must be scoped to this project and nothing else.
+        if budgets:
+            scoped = [b for b in budgets
+                      if (b.get("budgetFilter") or {}).get("projects") == [f"projects/{GCP_PROJECT_NUMBER}"]]
+            r.add("GCP", "budget scoped to AINPI", bool(scoped),
+                  "budget filtered to this project only" if scoped
+                  else "no budget is filtered to this project alone; an unscoped "
+                       "budget counts every project on the billing account")
 
     rc, out = run(["gcloud", "functions", "list", "--project", GCP_PROJECT, "--format", "json"])
     if rc != 0:
@@ -127,6 +142,27 @@ def check_gcp(r: Result) -> None:
         r.add("GCP", "kill-billing function", bool(active),
               "disable-billing-on-budget ACTIVE" if active
               else "the auto-disable function is missing or not ACTIVE")
+
+    # ACTIVE is not working. From at least 2026-11 to 2026-12-13 the Cloud Run
+    # service behind the function had an empty IAM policy, every budget push
+    # got a 403, and this audit reported green because it only read the state.
+    rc, out = run(["gcloud", "run", "services", "get-iam-policy", KILL_SERVICE,
+                   "--region", KILL_REGION, "--project", GCP_PROJECT, "--format", "json"])
+    if rc != 0:
+        r.add("GCP", "kill switch can be invoked", None,
+              f"could not read the service IAM policy: {out.strip()[:160]}")
+    else:
+        try:
+            policy = json.loads(out or "{}")
+        except json.JSONDecodeError:
+            policy = {}
+        want = f"serviceAccount:{KILL_SA}"
+        ok = any(b.get("role") == "roles/run.invoker" and want in b.get("members", [])
+                 for b in policy.get("bindings", []))
+        r.add("GCP", "kill switch can be invoked", ok,
+              f"{KILL_SA} holds run.invoker" if ok
+              else f"{KILL_SA} cannot invoke {KILL_SERVICE}: budget pushes get 403 "
+                   "and billing is never disabled")
 
     rc, out = run(["gcloud", "services", "list", "--enabled",
                    "--project", GCP_PROJECT, "--format", "value(config.name)"])
