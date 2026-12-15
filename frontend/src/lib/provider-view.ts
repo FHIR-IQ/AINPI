@@ -19,7 +19,7 @@ import {
 
 export { fmtPhone, fmtZip, taxonomyText } from '@/lib/provider-format';
 import { readableName } from '@/lib/readable-name';
-import { isKnown, mergeCredentials, recordCredentials, type Credential } from '@/lib/credentials';
+import { headingCredentials, mergeCredentials, recordCredentials, type Credential } from '@/lib/credentials';
 
 type Res = Record<string, unknown>;
 const isRes = (v: unknown): v is Res => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -276,10 +276,9 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     ? mergeCredentials(nppesOk?.credential, ...(person ? recordCredentials(person.resource) : []), ...(latest?.credentials ?? []))
     : [];
   // NPPES holds the credential the provider chose to go by; the rest are in the list further down.
-  // These fields also hold words such as "STUDENT", so beside the name only a coded or a known credential is shown.
-  const chosen = mergeCredentials(nppesOk?.credential).filter((c) => isKnown(c.label));
-  const onFile = mergeCredentials(...(person ? recordCredentials(person.resource, false) : []), ...(latest?.credentials ?? []).filter(isKnown));
-  const credential = individual ? (chosen.length ? chosen : onFile).map((c) => c.label).join(', ') || null : null;
+  const credential = individual
+    ? headingCredentials(nppesOk?.credential, person ? person.resource : null, latest?.credentials ?? []).map((c) => c.label).join(', ') || null
+    : null;
 
   // ---- specialty ----
   const primary = individual ? nppesOk?.primary_taxonomy ?? null : null;

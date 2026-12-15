@@ -46,6 +46,8 @@ describe('a street or a city that shares words with a removed name stays', () =>
     ['KING MARTIN', '1400 Martin Luther King Jr Blvd'],
     ['KING MARTIN', 'Dr Martin Luther King Jr Blvd'],
     ['KING MARTIN', '1400 Martin King Blvd'],
+    ['KING MARTIN', 'Dr Martin King Blvd'],
+    ['KING MARTIN', 'DR MARTIN KING JR DRIVE, STE 4'],
     ['KENNEDY, JOHN', '10 John F Kennedy Blvd'],
     ['MAIN STREET DENTAL', '12 Main Street'],
     ['MAIN STREET', '12 Main Street'],
@@ -88,6 +90,16 @@ describe('a removed name in an address line goes when it stands as a name', () =
       expect(text).not.toMatch(/\broe\b/i);
     }
   });
+  it.each([
+    ['C/O Sam Roe Ste 200', 'Ste 200'], ['ATTN SAM ROE MD PO BOX 9', 'PO BOX 9'], ['Attention Sam Roe Bldg B', 'Bldg B'], ['C/O Sam Roe 7 Left St', '7 Left St'],
+    ['C/O Roe, Sam, E Left St', 'E Left St'], ['Dr Sam Roe, Suite 5', 'Suite 5'], ['DR. SAM Q ROE M.D. 7 LEFT ST', '7 LEFT ST'],
+  ])('%s leaves %s', async (line, rest) => {
+    for (const build of Object.values(both)) {
+      const text = JSON.stringify(await build('SAM ROE', { address: at(line) }));
+      expect(text).toContain(`"line":["${rest}"]`);
+      expect(text).not.toMatch(/\broe\b/i);
+    }
+  });
   it('a business name too, as a whole line or after C/O', async () => {
     for (const line of ['MAIN STREET DENTAL', 'C/O Main Street Dental, LLC']) expect(has(await onPerson('MAIN STREET DENTAL', { address: at([line, '7 Left St']) }), line)).toBe(false);
   });
@@ -123,7 +135,7 @@ describe('the name of a practice or a place', () => {
     expect(await left('THE EYE CENTER OF TEXAS', 'THE HEART CENTER OF TEXAS')).toBe(true);
     expect(await left('NEW YORK PHYSICIANS', 'NEW YORK DENTAL GROUP')).toBe(true);
     expect(await left('MAIN STREET DENTAL PA', 'MAIN STREET PHARMACY PA')).toBe(true);
-    expect(await left('MEDICAL CENTER', 'SHOWN MEDICAL CENTER')).toBe(true);
+    for (const generic of ['MEDICAL CENTER', 'THE CLINIC']) for (const name of [generic, `SHOWN ${generic}`]) expect(await left(generic, name)).toBe(true);
     expect(await left('THE EYE CENTER OF TEXAS', 'The Eye Center of Texas, L.L.C.')).toBe(false);
     expect(await left('MAIN STREET DENTAL, INC.', 'Main-Street Dental')).toBe(false);
     // A credential says it is a person's, whatever else is in it.
@@ -198,6 +210,11 @@ describe('credentials beside the name', () => {
     expect((await page('STUDENT', [q('SURGERY'), q('MD')]))[0]).toMatch(/Jane Example, MD(?!,)/);
     expect((await page('RETIRED, M.D.', [q('PhD')]))[0]).toMatch(/Jane Example, MD(?!,)/);
     expect((await page(null, [coded('XYZQ')]))[0]).toContain('Jane Example, XYZQ');
+  });
+  it('a known one is kept when an unlisted word stands beside it', async () => {
+    expect((await page('PA-C. reg.helper', [q('PA')]))[0]).toContain('Jane Example, PA-C');
+    expect((await page('RN BSN ZZZQ'))[0]).toMatch(/Jane Example, RN, BSN(?!,)/);
+    for (const w of ['STUDENT PT', 'PT (student)', 'Will do']) expect((await page(w))[0]).not.toContain('Jane Example,');
   });
   it.each(['NON', 'NONE', 'N/A', 'SELF', 'None', 'n/a'])('%s is never shown', async (w) => {
     for (const args of [[w, []], [null, [q(w)]], [null, [coded(w)]], [null, [], [w]]] as [string | null, Res[], string[]?][]) {

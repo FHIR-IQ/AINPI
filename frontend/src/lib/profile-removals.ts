@@ -28,7 +28,7 @@ export const refIds = (v: unknown): string[] =>
 
 /** Lower-case words without accents. Dotted letters are one word: "M.D." is md. "&" is "and". */
 const words = (s: string): string[] =>
-  s.normalize('NFD').replace(/\p{M}/gu, '').replace(/&/g, ' and ').replace(/(?<![\p{L}\p{N}])(?:\p{L}\.){2,}/gu, (m) => m.replace(/\./g, '') + ' ')
+  s.normalize('NFD').replace(/\p{M}/gu, '').replace(/&/g, ' and ').replace(/(^|[^\p{L}\p{N}])((?:\p{L}\.){2,})/gu, (_m, before: string, letters: string) => `${before}${letters.replace(/\./g, '')} `)
     .toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const setOf = (s: string) => new Set(s.split(' '));
 
@@ -46,11 +46,9 @@ const BUSINESS = setOf(
     'laboratory laboratories imaging radiology rehabilitation hospice ambulance and of the',
 );
 
-/** Words of a place named in someone's honor, or of a street: "Martin Luther King Community Hospital" is not Martin King's. */
-const INSTITUTION = setOf(
-  'hospital hospitals community memorial center centers centre health healthcare system school university college county foundation institute campus library ' +
-    'street st avenue ave boulevard blvd road rd drive parkway pkwy highway hwy lane ln plaza way square',
-);
+const STREET = setOf('street st avenue ave boulevard blvd road rd drive parkway pkwy highway hwy lane ln plaza way square');
+/** Words of a place named in someone's honor: "Martin Luther King Community Hospital" is not Martin King's. */
+const HONORS = new Set([...STREET, ...setOf('hospital hospitals community memorial center centers centre health healthcare system school university college county foundation institute campus library')]);
 
 /**
  * A removed name to look for. A person's is looked for inside other text, by
@@ -88,15 +86,19 @@ const wholeName = (s: string): string => {
 function filedName(name: string): Removed {
   const w = words(name);
   const credential = w.some((x) => (CREDENTIALS.has(x) && !LEGAL.has(x)) || x === 'dr') && !w.includes('of');
+  // Generic words never count, not even as a whole name: "Medical Center" is many places.
+  if (w.every((x) => BUSINESS.has(x) || LEGAL.has(x))) return { person: false, whole: '' };
   const person = credential || !w.some((x) => BUSINESS.has(x)) ? personParts(name, credential ? BUSINESS : undefined) : null;
   return person ?? { person: false, whole: wholeName(name) };
 }
+
+const isInitial = (w: string) => /^\p{L}$/u.test(w);
 
 /** Words that may stand between a first and a last name: initials, "Jr", the middle names known, and one that is not when `unknown`. */
 function isMiddle(between: string[], middle: string[], unknown: boolean): boolean {
   let left = unknown ? 1 : 0;
   return between.every((w) => {
-    if (w.length === 1 || SUFFIXES.has(w) || middle.some((m) => m === w || (m.length === 1 && w.startsWith(m)))) return true;
+    if (isInitial(w) || SUFFIXES.has(w) || middle.some((m) => m === w || (m.length === 1 && w.startsWith(m)))) return true;
     return left-- > 0 && !NOT_A_NAME.has(w) && !BUSINESS.has(w) && !/\d/.test(w);
   });
 }
@@ -116,7 +118,7 @@ function isWholeName(s: string, r: Removed, unknown: boolean): boolean {
   if (!r.person) return !!r.whole && wholeName(s) === r.whole;
   const text = words(s);
   const at = findPerson(text, r, unknown);
-  return !!at && text.every((w, i) => (i >= at[0] && i <= at[1]) || w.length === 1 || NOT_A_NAME.has(w));
+  return !!at && text.every((w, i) => (i >= at[0] && i <= at[1]) || isInitial(w) || NOT_A_NAME.has(w));
 }
 
 /**
@@ -135,7 +137,7 @@ function spellsName(local: string, p: Extract<Removed, { person: true }>): boole
 }
 
 const EMAIL = /([^\s@<>():,;]+)@\S*/g;
-const isStreet = (s: string): boolean => /^\s*\d/.test(s) && words(s).some((w) => INSTITUTION.has(w));
+const isStreet = (s: string): boolean => /^\s*\d/.test(s) && words(s).some((w) => STREET.has(w));
 
 /** The text carries the removed name. The domain of an e-mail address does not count, and a street is not a name. */
 function carries(value: unknown, r: Removed): boolean {
@@ -144,7 +146,9 @@ function carries(value: unknown, r: Removed): boolean {
   if ([...value.matchAll(EMAIL)].some((m) => spellsName(m[1], r))) return true;
   if (isStreet(value)) return false;
   const text = words(value.replace(EMAIL, ' ; '));
-  return !!findPerson(text, r, !text.some((w) => INSTITUTION.has(w)));
+  const at = findPerson(text, r, !text.some((w) => HONORS.has(w)));
+  // "Martin King Blvd" is a street with or without a number.
+  return !!at && !STREET.has(text.slice(at[1] + 1).find((w) => !SUFFIXES.has(w)) ?? '');
 }
 
 /** Both are names of people. */
@@ -163,12 +167,19 @@ interface Screen {
 function screenFor(names: (Removed | null)[]): Screen {
   const removed = names.filter((r): r is Removed => !!r);
   const line = (s: string): string | null => {
-    const [, care, rest] = /^(\s*(?:c\s*\/\s*o|attn|attention)\b[\s:.,-]*)?([\s\S]*)$/i.exec(s)!;
-    const is = (part: string) => removed.some((r) => isWholeName(part, r, !!care));
+    const [, lead, rest] = /^(\s*(?:c\s*\/\s*o|attn|attention|dr)\b[\s:.,-]*)?([\s\S]*)$/i.exec(s)!;
+    const care = !!lead && !/^\s*dr/i.test(lead);
+    const is = (part: string) => removed.some((r) => isWholeName(part, r, care));
     if (is(rest)) return null;
-    // What follows "C/O" is a name, and a street can come after it on the same line.
-    for (const cut of care ? rest.matchAll(/[,;]+\s*|\s+(?=#?\d)/g) : []) if (is(rest.slice(0, cut.index))) return rest.slice(cut.index + cut[0].length) || null;
-    return s;
+    if (!lead) return s;
+    // The name comes first, and a suite or a street can follow it on the same line.
+    const ends = [...rest.matchAll(/[\p{L}\p{N}][\p{L}\p{N}.'’-]+/gu)].map((m) => m.index + m[0].length);
+    const end = ends.filter((e) => is(rest.slice(0, e))).pop();
+    if (end === undefined) return s;
+    const after = rest.slice(end);
+    // "Dr Martin King Blvd" is a street.
+    if (!care && words(after.split(/[,;\d]/)[0]).some((w) => STREET.has(w))) return s;
+    return after.replace(/^[\s,;:.-]+/, '') || null;
   };
   return { named: (v) => removed.some((r) => carries(v, r)), line };
 }

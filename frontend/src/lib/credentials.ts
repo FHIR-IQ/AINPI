@@ -51,7 +51,7 @@ function key(s: string): string {
 }
 
 const known = (s: string): string | undefined => KNOWN.get(key(WORDS[key(s)] ?? s));
-export const isKnown = (s: string): boolean => !!known(s) || AMBIGUOUS.has(key(s));
+const isKnown = (s: string): boolean => !!known(s) || AMBIGUOUS.has(key(s));
 /** What makes two entries the same credential. */
 const identity = (s: string): string => (AMBIGUOUS.has(key(s)) ? s.replace(/[^A-Za-z]/g, '') : key(s));
 
@@ -104,4 +104,19 @@ export function mergeCredentials(...sources: (string | Credential | null | undef
     }
   }
   return [...out.values()];
+}
+
+/**
+ * The credentials to print beside the name: from the text a person registered,
+ * or, when that has none, those CMS codes. Both also hold words such as
+ * "STUDENT", so only a known one counts, even when it stands beside others.
+ */
+export function headingCredentials(registered: string | null | undefined, resource: Res | null, archived: string[]): Credential[] {
+  const chosen = mergeCredentials(registered).flatMap(({ label }) => {
+    if (isKnown(label)) return [label];
+    if (/student|retired|intern|candidate|trainee|former/i.test(label)) return [];
+    return label.split(/\s+/).filter((w) => isKnown(w) && /[A-Z].*[A-Z]/.test(w));
+  });
+  if (chosen.length) return mergeCredentials(...chosen);
+  return mergeCredentials(...(resource ? recordCredentials(resource, false) : []), ...archived.filter(isKnown));
 }
