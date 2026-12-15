@@ -458,9 +458,15 @@ describe('a Direct secure messaging address', () => {
     }
   });
   it('a listed address that was not read is not "none"', () => {
-    expect(at({ reach: none, direct: 'unread' })).toMatchObject({ verdict: 'not_checked' });
-    expect(at({ reach: none, direct: 'unread', kind: 'organization' })).toMatchObject({ verdict: 'not_checked' });
-    expect(at({ direct: 'unread' })).toEqual(at({}));
+    expect(at({ reach: none, addresses_unread: true })).toMatchObject({ verdict: 'not_checked' });
+    expect(at({ reach: none, addresses_unread: true, kind: 'organization' })).toMatchObject({ verdict: 'not_checked' });
+    expect(at({ reach: none, direct: 'inactive', addresses_unread: true })).toMatchObject({ verdict: 'not_checked' });
+    expect(at({ addresses_unread: true })).toEqual(at({}));
+  });
+  it('listed beside one that was not read: the Direct address counts, and FHIR was not checked', () => {
+    expect(at({ reach: none, direct: 'listed', addresses_unread: true })).toMatchObject({
+      verdict: 'ok', summary: 'CMS lists a Direct secure messaging address. FHIR endpoints could not be checked.',
+    });
   });
   it('one that CMS marks inactive does not make a provider reachable', () => {
     expect(at({ reach: none, direct: 'inactive' })).toMatchObject({ verdict: 'none_found', summary: expect.stringContaining('marked inactive') });

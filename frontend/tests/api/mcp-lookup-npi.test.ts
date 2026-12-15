@@ -43,6 +43,7 @@ const profile = {
     ],
   },
   endpoints: [{ url: 'https://a.example/fhir', source: 'ndh', tier: 'deterministic' }],
+  direct_addresses: [{ address: 'jane.example@direct.example', organization: 'SHOWN CLINIC', organization_npi: null, active: true }],
 };
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -81,17 +82,18 @@ async function result(res: Response) {
 }
 
 describe('lookup_npi via /api/mcp', () => {
-  it('returns record_check, record_source, endpoints and profile_url, and only those fields', async () => {
+  it('returns record_check, record_source, endpoints, direct_addresses and profile_url, and only those fields', async () => {
     stub(() => Response.json({ type: 'provider_profile', data: profile }));
     const r = await result(await POST(callTool(NPI)));
     expect(r.isError).toBeFalsy();
     const out = JSON.parse(r.content[0].text);
     expect(Object.keys(out).sort()).toEqual(
-      ['endpoints', 'history_summary', 'kind', 'npi', 'profile_url', 'record_check', 'record_source'],
+      ['direct_addresses', 'endpoints', 'history_summary', 'kind', 'npi', 'profile_url', 'record_check', 'record_source'],
     );
     expect(out.record_check.rows).toEqual(rows);
     expect(out.profile_url).toBe(`https://ainpi.dev/provider/${NPI}`);
     expect(out.endpoints).toEqual(profile.endpoints);
+    expect(out.direct_addresses).toEqual(profile.direct_addresses);
     expect(out.history_summary).toEqual({
       first_seen: '2026-10-07', releases: 3, absent_from: ['2026-05-08'], changes: 2, last_change: '2026-11-03',
     });

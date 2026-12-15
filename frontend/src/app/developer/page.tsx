@@ -616,7 +616,8 @@ export default function DeveloperPage() {
               <code className="font-mono text-xs bg-gray-100 px-1.5 py-0.5 rounded">
                 GET /api/npd/search?npi=&lt;10-digit&gt;
               </code>{' '}: returns the provider profile (record check rows, sources with dates, endpoints). The
-              MCP <code className="font-mono">lookup_npi</code> tool returns the same record_check.
+              MCP <code className="font-mono">lookup_npi</code> tool returns the same record_check, FHIR
+              endpoints and Direct secure messaging addresses.
             </li>
             <li>
               <strong>Cross-source verification tool:</strong>{' '}

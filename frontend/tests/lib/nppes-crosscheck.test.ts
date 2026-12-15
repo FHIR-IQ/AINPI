@@ -77,6 +77,12 @@ describe('parseNppesDetail', () => {
     expect(d.page_url).toBe(`https://npiregistry.cms.hhs.gov/provider-view/${NPI}`);
   });
 
+  it('calls no taxonomy primary when the registry marks none', () => {
+    const r = REGISTRY.results[0];
+    const d = parseNppesDetail({ result_count: 1, results: [{ ...r, taxonomies: [{ code: '207P00000X', desc: 'Emergency Medicine', primary: false }] }] }, NPI, '2026-12-15T12:00:00Z');
+    expect(d).toMatchObject({ primary_taxonomy: null, taxonomies: [{ code: '207P00000X', primary: false }] });
+  });
+
   it('reads every address with its fax, every taxonomy with its license number, and sole proprietor status', () => {
     const r = REGISTRY.results[0];
     const d = parseNppesDetail(

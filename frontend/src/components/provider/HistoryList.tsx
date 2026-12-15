@@ -1,7 +1,8 @@
 import { MEDICARE_GROUP_FIRST_RELEASE, type History, type HistoryChange, type HistoryField } from '@/lib/provider-history';
-import { taxonomyTextWithCode, tidyZips } from '@/lib/provider-view';
+import { tidyZips } from '@/lib/provider-view';
+import { taxonomyTextWithCode } from '@/lib/provider-format';
 import NoBreakDates from '@/components/NoBreakDates';
-import { readableName } from '@/lib/readable-name';
+import { readableName, readableWithState } from '@/lib/readable-name';
 
 const FIELD: Record<HistoryField, string> = {
   name: 'Name',
@@ -30,8 +31,9 @@ function uniq(items: string[]): string[] {
 
 function itemText(field: HistoryField, v: string): string {
   if (field === 'specialty') return taxonomyTextWithCode(v);
-  if (field === 'address') return tidyZips(v);
-  if (field === 'affiliation' || field === 'medicare_group') return readableName(v, 'organization');
+  if (field === 'address') return tidyZips(readableWithState(v, 'address'));
+  if (field === 'medicare_group') return readableWithState(v, 'organization');
+  if (field === 'affiliation') return readableName(v, 'organization');
   return v;
 }
 

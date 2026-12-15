@@ -44,7 +44,7 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
           Not every practice in the CMS record was read, so some may be missing.
         </p>
       )}
-      {!a.medicare_read && (
+      {!a.medicare_read && !a.withheld && (
         <p className="text-sm text-gray-700 mb-2">
           The Medicare clinician file could not be read, so its groups are not shown.
         </p>
@@ -62,7 +62,7 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
                   {i.inactive && !i.file_note && <span className="text-xs text-gray-600"> (marked inactive in the record)</span>}
                   {href && (
                     <span className="text-xs text-gray-600">
-                      {' '}
+                      {i.file_note ? '; ' : ' '}
                       NPI{' '}
                       <Link href={href} prefetch={false} className="font-mono underline">
                         {i.npi}

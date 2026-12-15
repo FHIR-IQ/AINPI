@@ -251,6 +251,7 @@ interface Reach {
   direct_addresses: DirectAddress[];
   reach: RecordCheckInput['reach'];
   direct: RecordCheckInput['direct'];
+  addresses_unread: boolean;
 }
 
 async function endpointsAndReach(
@@ -263,7 +264,7 @@ async function endpointsAndReach(
   hidden: Set<string> | null,
 ): Promise<Reach> {
   const onRecord = cmsAddresses(cms);
-  const direct = onRecord.direct.some((a) => a.active) ? 'listed' : onRecord.unread ? 'unread' : onRecord.direct.length ? 'inactive' : undefined;
+  const direct = onRecord.direct.some((a) => a.active) ? 'listed' : onRecord.direct.length ? 'inactive' : undefined;
   const asOfNow = cms.fetched_at.slice(0, 10);
   const byUrl = new Map<string, { url: string; source: string; tier: EndpointTier }>();
   for (const url of onRecord.fhir) byUrl.set(url, { url, source: 'ndh', tier: 'deterministic' });
@@ -276,6 +277,7 @@ async function endpointsAndReach(
       endpoints,
       direct_addresses: onRecord.direct,
       direct,
+      addresses_unread: onRecord.unread,
       reach: best ? { tier: best.tier, source: best.source, as_of: asOf } : reach,
     };
   };
@@ -359,7 +361,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
   if (cmsNone && nppesNone && digest.checked && rows.length === 0) return { status: 'not_found' };
 
   const kind = decideKind(cms, nppes, latest);
-  const { endpoints, direct_addresses, reach, direct } = await endpointsAndReach(npi, kind, cms, digest, d, indexP, hidden);
+  const { endpoints, direct_addresses, reach, direct, addresses_unread } = await endpointsAndReach(npi, kind, cms, digest, d, indexP, hidden);
   const record_check = buildRecordCheck({
     npi,
     kind,
@@ -369,6 +371,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
     digest: digest.checked ? { checked: true, latest } : { checked: false },
     reach,
     direct,
+    addresses_unread,
     now,
   });
 

@@ -60,7 +60,7 @@ describe('a person: details on the record', () => {
       Credentials: 'MD',
       Languages: 'Spanish',
       Telehealth: 'Offered, per the Medicare clinician file',
-      'Address for mail': 'PO Box 1, Billtown, NJ 07030 (CMS directory)PO BOX 9, Testville, PA 19000 (NPPES)',
+      'Address for mail': 'PO Box 1, Billtown, NJ 07030 (CMS directory)PO Box 9, Testville, PA 19000 (NPPES)',
       'Phone numbers': '(215) 555-0100 (CMS directory and NPPES)',
       'Fax numbers': '(215) 555-0101 (CMS directory)(215) 555-0102 (NPPES)',
       'Sole proprietor': 'No, per NPPES',
@@ -134,7 +134,7 @@ describe('a person: each practice', () => {
       `Shown Clinic CMS directory role NPI ${ORG}Active; since 2019-03-01; Family Medicine (207Q00000X); phone (215) 555-0104; fax (215) 555-0105`,
       `Past Clinic CMS directory role (marked inactive in the record) NPI ${ORG_B}since 2015-01-01; until 2018-12-31`,
       'Plain Clinic CMS directory role',
-      "File Clinic CMS directory role In the 2026-12-10 CMS file, not in today's live record NPI 2000000028",
+      "File Clinic CMS directory role In the 2026-12-10 CMS file, not in today's live record; NPI 2000000028",
     ]);
     expect(li.map((l) => l.querySelector('a')?.getAttribute('href') ?? null)).toEqual([`/provider/${ORG}`, `/provider/${ORG_B}`, null, '/provider/2000000028']);
   });
@@ -228,7 +228,7 @@ describe('an organization: details on the record', () => {
       'Part of a larger organization': 'Yes, per NPPES',
       'Parent organization': 'Example Health (NPPES)',
       'Other practice addresses': '2 Test St, Testville, PA 19000 (CMS directory)8 Registry Rd, Testville, PA 19000 · (215) 555-0111 (NPPES)',
-      'Address for mail': 'PO BOX 9, Testville, PA 19000 (NPPES)',
+      'Address for mail': 'PO Box 9, Testville, PA 19000 (NPPES)',
       'Other phone numbers': '(215) 555-0111 (NPPES)(215) 555-0113 (NPPES)',
       'Fax numbers': '(215) 555-0112 (NPPES)',
       'NPI assigned': '2009-05-21, per NPPES',
@@ -272,14 +272,16 @@ describe('what the page still does not show', () => {
   it('gives the whole reason for each line, and none is a field the page shows', async () => {
     for (const [kind, gaps] of Object.entries(PARITY_GAPS)) {
       const p = await buildProfile(kind === 'individual' ? cmsPerson({}, {}) : cmsOrg());
-      const text = section(show(p), 'parity-title').textContent!;
+      const c = show(p);
+      const parity = section(c, 'parity-title');
+      const shown = Object.keys(details(c)).map((l) => l.toLowerCase());
       for (const g of gaps) {
-        expect(text).toContain(g);
+        expect(parity.textContent).toContain(g);
         expect(g).toMatch(/^[^:]+: [^:]+\.$/);
-        expect(g.split(':')[0]).not.toMatch(/^(gender|license numbers|other names|fax|taxonomy|npi)/i);
+        expect(shown).not.toContain(g.split(':')[0].toLowerCase());
       }
+      expect(parity.querySelector('a')!.getAttribute('href')).toBe(`https://directory.cms.gov/${kind === 'individual' ? `provider/${NPI}` : `organization/${ORG}`}`);
     }
     expect(PARITY_GAPS.organization).toContain('Authorized official: left out, because a removal request could not be matched to it.');
-    expect(NPI).toBeTruthy();
   });
 });

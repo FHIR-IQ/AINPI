@@ -4,8 +4,8 @@
  *
  * CMS writes a credential two ways: as a code with its full name, or, on many
  * records, as plain text with no code at all ("FNP", "PAC"). The same plain-text
- * entries also hold squashed phrases that are not credentials, so text without a
- * code counts only when it is one of the credentials known here.
+ * entries also hold phrases run together without spaces, so text without a code
+ * counts when it is a credential known here or is as short as one.
  */
 
 export interface Credential {
@@ -25,11 +25,19 @@ const KNOWN = new Map(
   (
     'MD DO DDS DMD DPM DC OD ND MBBS MPH MHA MBA MS MA MSW PhD PsyD EdD PharmD RPh DNP NP NP-C FNP FNP-C FNP-BC ANP ACNP AGNP AGACNP WHNP ' +
     'PNP CPNP PMHNP PMHNP-BC APRN ARNP CNS CRNA CNM RN LPN LVN BSN MSN PA PA-C LCSW LICSW LMSW LISW LSW LPC LPCC LCPC LMHC LMFT MFT BCBA ' +
-    'PT DPT PTA OT OTR OTR/L OTD COTA SLP CCC-SLP AuD RD RDN LD LDN LAc CNP CP LP FACS FACP'
+    'PT DPT PTA OT OTR OTR/L OTD COTA SLP CCC-SLP AuD RD RDN LD LDN CNP CP LP FACS FACP'
   )
     .split(' ')
     .map((label) => [key(label), label]),
 );
+
+/**
+ * Letters that are two different credentials, told apart only by case: LAC is a
+ * counselor and LAc an acupuncturist (MAC, DAC, CAC and RAC likewise), DPH and
+ * CPH are public health and DPh and CPh pharmacy. These keep the spelling of
+ * the source, and one is never merged with the other.
+ */
+const AMBIGUOUS = new Set(['LAC', 'MAC', 'DAC', 'CAC', 'RAC', 'DPH', 'CPH']);
 
 /** Words for a credential that CMS runs together without spaces. */
 const WORDS: Record<string, string> = {
@@ -43,12 +51,19 @@ function key(s: string): string {
 }
 
 const known = (s: string): string | undefined => KNOWN.get(key(WORDS[key(s)] ?? s));
+const isKnown = (s: string): boolean => !!known(s) || AMBIGUOUS.has(key(s));
+/** What makes two entries the same credential. */
+const identity = (s: string): string => (AMBIGUOUS.has(key(s)) ? s.replace(/[^A-Za-z]/g, '') : key(s));
+
+/** Letters like a credential's: few, in one word, and not an ordinary word or a placeholder. */
+const looksLikeOne = (s: string): boolean =>
+  /^[A-Za-z][A-Za-z./-]*$/.test(s) && key(s).length >= 2 && key(s).length <= 8 && /[A-Z].*[A-Z]/.test(s) && !['NONE', 'NA', 'OTHER', 'UNKNOWN'].includes(key(s));
 
 /** "MD, PhD" and "MD PhD" are two credentials; "Licensed Midwife" is one. */
 function split(value: string): string[] {
   return value.split(/[,;]+/).flatMap((part) => {
     const words = part.trim().split(/\s+/).filter(Boolean);
-    if (words.length > 1 && !known(part) && words.every((w) => known(w))) return words;
+    if (words.length > 1 && !known(part) && words.every(isKnown)) return words;
     return words.length ? [words.join(' ')] : [];
   });
 }
@@ -66,7 +81,7 @@ export function recordCredentials(resource: Res): Credential[] {
       if (label) out.push({ label, full: full && key(full) !== key(label) ? full : null });
     }
     const plain = codings.length ? null : text(code.text);
-    for (const part of plain ? split(plain) : []) if (known(part)) out.push({ label: part, full: null });
+    for (const part of plain ? split(plain) : []) if (isKnown(part) || looksLikeOne(part)) out.push({ label: part, full: null });
   }
   return out;
 }
@@ -78,7 +93,7 @@ export function mergeCredentials(...sources: (string | Credential | null | undef
     const entries = !s ? [] : typeof s === 'string' ? split(s).map((label) => ({ label, full: null })) : [s];
     for (const e of entries) {
       const label = known(e.label) ?? e.label;
-      const k = key(label);
+      const k = identity(label);
       if (!k) continue;
       const seen = out.get(k);
       if (!seen) out.set(k, { label, full: e.full });

@@ -4,6 +4,7 @@
  * "could not be read", never "none". CMS and NPPES text is returned as text.
  */
 import type { ProviderProfile } from '@/lib/provider-profile';
+import type { CmsRecord } from '@/lib/cms-fhir';
 import { norm, type NppesAddress, type NppesDetail } from '@/lib/nppes-crosscheck';
 import { extBool } from '@/lib/record-check';
 import { readableName } from '@/lib/readable-name';
@@ -16,6 +17,8 @@ const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : v ? [v] : []);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
 export const NOT_READ = 'Could not be read just now';
+/** The archived rows hold names, addresses, specialties, gender and credentials, and nothing else of the record. */
+export const NOT_HELD = 'Not held in the archived release';
 const CMS = 'CMS directory';
 const NPPES = 'NPPES';
 const LIST_MAX = 10;
@@ -67,18 +70,23 @@ export interface RecordFacts {
   mail: SourcedPlace[];
   otherPlaces: SourcedPlace[];
   headerPhone: string | null;
-  unread: { cms: boolean; nppes: boolean; specialty: boolean; clinician_file: boolean };
+  /** `roles` and `places` are parts of a CMS record that was read; `groups` is the group list of the clinician file. */
+  unread: { cms: boolean; nppes: boolean; roles: boolean; places: boolean; clinician_file: boolean; groups: boolean };
+  /** CMS answered that it has no current record, and an archived release is shown instead. */
+  archived: boolean;
 }
 
 const both = (sources: string[]): string => sources.join(' and ');
 const from = (text: string, sources: string[]): string => `${text} (${both(sources)})`;
 export const placeText = (p: SourcedPlace): string => from(p.phone ? `${p.address} · ${p.phone}` : p.address, p.sources);
 
+/** For the page: filed capitals become upper and lower case. The state keeps its letters. */
 export function fmtAddress(a: Res | null | undefined): string | null {
   if (!a) return null;
-  const line = arr(a.line).map(str).filter(Boolean).join(', ');
+  const line = arr(a.line).map(str).filter((l): l is string => !!l).map((l) => readableName(l, 'address')).join(', ');
+  const city = str(a.city);
   const tail = [str(a.state), fmtZip(str(a.postalCode) ?? str(a.postal_code))].filter(Boolean).join(' ');
-  return [line, str(a.city), tail].filter(Boolean).join(', ') || null;
+  return [line, city && readableName(city, 'place'), tail].filter(Boolean).join(', ') || null;
 }
 
 /** The same street, suite and five-digit ZIP, however each source writes them. */
@@ -120,6 +128,9 @@ function numbers(lists: { source: string; values: (string | null | undefined)[] 
   return [...out.values()].map((n) => from(n.text, n.sources));
 }
 
+/** Every part of a CMS record that can carry a number: the record itself, its roles and its locations. */
+const cmsParts = (cms: CmsRecord): Res[] =>
+  !(cms.checked && cms.found) ? [] : cms.kind === 'organization' ? [cms.resource, ...cms.locations.items] : [cms.resource, ...cms.roles, ...cms.locations];
 const telecom = (r: Res | null, system: string): (string | null)[] =>
   arr(r?.telecom).filter(isRes).filter((t) => t.system === system).map((t) => str(t.value));
 const nppesAddresses = (n: NppesFound | null): NppesAddress[] =>
@@ -203,29 +214,41 @@ export const specialtyText = (s: SpecialtyFact): string =>
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** How a note names a source that was not read. */
+const NAMED: Partial<Record<keyof RecordFacts['unread'], string>> = { cms: 'The CMS directory', nppes: 'NPPES', clinician_file: 'The Medicare clinician file' };
+
 export function buildDetails(f: RecordFacts): DetailRow[] {
   const { nppes, resource, unread } = f;
-  /** `sources` are the ones this fact can come from. One that was not read is named. */
-  const row = (label: string, items: string[], empty: string, sources: (keyof RecordFacts['unread'])[], max = LIST_MAX): DetailRow => {
-    const missing = sources.filter((s) => unread[s]);
-    const named: string[] = [];
-    if (missing.includes('cms')) named.push('The CMS directory');
-    if (missing.includes('nppes')) named.push('NPPES');
+  /**
+   * `sources` are the ones this fact can come from. One that was not read is
+   * named. 'record' marks a fact of the CMS record the archive does not keep.
+   */
+  const row = (label: string, items: string[], empty: string, sources: (keyof RecordFacts['unread'] | 'record')[], max = LIST_MAX): DetailRow => {
+    const missing = (['cms', 'nppes', 'clinician_file', 'groups', 'roles', 'places'] as const).filter((s) => sources.includes(s) && unread[s]);
+    const notHeld = f.archived && sources.includes('record');
+    const named = missing.flatMap((s) => NAMED[s] ?? []);
+    const parts = missing.filter((s) => s === 'roles' || s === 'places').map((s) => (s === 'roles' ? 'role' : 'location'));
+    const notes = [
+      named.length && `${named.join(' and ')} could not be read just now.`,
+      parts.length && `Not every ${parts.join(' or ')} in the CMS record was read.`,
+      notHeld && 'The archived release does not hold this.',
+    ].filter(Boolean);
     return {
       label,
       items,
       max,
-      empty: missing.length ? NOT_READ : empty,
-      note: items.length && named.length ? `${named.join(' and ')} could not be read just now.` : null,
+      empty: missing.length ? NOT_READ : notHeld ? NOT_HELD : empty,
+      note: items.length && notes.length ? notes.join(' ') : null,
     };
   };
   const one = (v: string | null | undefined): string[] => (v ? [v] : []);
   const yesNo = (v: boolean | null | undefined): string[] => (typeof v === 'boolean' ? [`${v ? 'Yes' : 'No'}, per NPPES`] : []);
   const registry = nppesAddresses(nppes);
-  const fax = row('Fax numbers', numbers([{ source: CMS, values: telecom(resource, 'fax') }, { source: NPPES, values: registry.map((a) => a.fax) }]), 'None listed', ['cms', 'nppes'], NUMBERS_MAX);
+  const ofNumbers = ['cms', 'nppes', 'roles', 'places', 'record'] as const;
+  const numbersOf = (kind: 'phone' | 'fax', skip: string | null = null) =>
+    numbers([{ source: CMS, values: cmsParts(f.profile.cms).flatMap((r) => telecom(r, kind)) }, { source: NPPES, values: registry.map((a) => a[kind]) }], skip);
+  const fax = row('Fax numbers', numbersOf('fax'), 'None listed', [...ofNumbers], NUMBERS_MAX);
   const mail = row('Address for mail', f.mail.map(placeText), 'None listed', ['cms', 'nppes']);
-  const phones = (skip: string | null) =>
-    numbers([{ source: CMS, values: telecom(resource, 'phone') }, { source: NPPES, values: registry.map((a) => a.phone) }], skip);
   const dates = [
     row('NPI assigned', one(nppes?.enumeration_date && `${nppes.enumeration_date}, per NPPES`), 'Not stated', ['nppes']),
     row('NPPES record last updated', one(nppes?.last_updated), 'Not stated', ['nppes']),
@@ -235,14 +258,14 @@ export function buildDetails(f: RecordFacts): DetailRow[] {
     const clia = cliaNumbers(resource);
     const groups = [...new Set((nppes?.taxonomies ?? []).flatMap((t) => (t.group ? [`${t.group.name} (${t.group.code}), per NPPES`] : [])))];
     return [
-      row('Other names', organizationNames(f), 'None listed', ['cms', 'nppes']),
+      row('Other names', organizationNames(f), 'None listed', ['cms', 'nppes', 'record']),
       row('Specialties', f.specialties.map(specialtyText), 'None listed', ['nppes']),
       ...(groups.length ? [row('Kind of group', groups, '', [])] : []),
       row('Part of a larger organization', yesNo(nppes?.subpart), 'Not stated', ['nppes']),
       ...(nppes?.parent_organization_name ? [row('Parent organization', [from(orgName(nppes.parent_organization_name), [NPPES])], '', [])] : []),
       row('Other practice addresses', f.otherPlaces.map(placeText), 'None listed', ['cms', 'nppes']),
       mail,
-      row('Other phone numbers', phones(f.headerPhone), 'None listed', ['cms', 'nppes'], NUMBERS_MAX),
+      row('Other phone numbers', numbersOf('phone', f.headerPhone), 'None listed', [...ofNumbers], NUMBERS_MAX),
       fax,
       ...(clia.length ? [row('CLIA number', clia.map((c) => from(c, [CMS])), '', [])] : []),
       ...dates,
@@ -254,21 +277,21 @@ export function buildDetails(f: RecordFacts): DetailRow[] {
     row('Other names', otherNames(f), 'None listed', ['cms', 'nppes']),
     // One value, so there is never more of it in a source that was not read.
     { ...row('Gender', one(f.gender && `${capital(f.gender)}, as stated by CMS`), 'Not stated', ['cms']), note: null },
-    row('Specialties', f.specialties.map(specialtyText), 'Not listed', ['specialty']),
-    row('Medicare specialty', f.medicareSpecialties.map((s) => from(readableName(s, 'place'), ['Medicare clinician file'])), 'Not listed', ['clinician_file']),
-    row('Licenses', licenses(f), 'None listed', ['cms', 'nppes']),
+    row('Specialties', f.specialties.map(specialtyText), 'Not listed', ['cms', 'nppes', 'roles']),
+    row('Medicare specialty', f.medicareSpecialties.map((s) => from(readableName(s, 'place'), ['Medicare clinician file'])), 'Not listed', ['clinician_file', 'groups']),
+    row('Licenses', licenses(f), 'None listed', ['cms', 'nppes', 'record']),
     row('Credentials', f.credentials.map((c) => (c.full ? `${c.label} (${c.full})` : c.label)), 'Not listed', ['cms', 'nppes', 'clinician_file']),
-    row('Languages', f.languages, 'No spoken language is listed in the record', ['cms']),
+    row('Languages', f.languages, 'No spoken language is listed in the record', ['cms', 'record']),
     row('Telehealth', f.telehealth === null ? [] : [`${f.telehealth ? 'Offered' : 'Not offered'}, per the Medicare clinician file`], 'Not stated', ['clinician_file']),
     mail,
-    row('Phone numbers', phones(null), 'None listed', ['cms', 'nppes'], NUMBERS_MAX),
+    row('Phone numbers', numbersOf('phone'), 'None listed', [...ofNumbers], NUMBERS_MAX),
     fax,
     row('Sole proprietor', yesNo(nppes?.sole_proprietor), 'Not stated', ['nppes']),
     row(
       'CMS-aligned data network',
       network === null ? [] : [network ? 'Takes part, as stated by CMS. The record does not name the network' : 'Does not take part, as stated by CMS'],
       'Not stated',
-      ['cms'],
+      ['cms', 'record'],
     ),
     ...dates,
   ];

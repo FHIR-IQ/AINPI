@@ -10,11 +10,10 @@ import { orgKeys, refIds } from '@/lib/profile-removals';
 import { resourceNpis } from '@/lib/cms-fhir';
 import { isValidNpi } from '@/lib/suppression';
 import { pickedName } from '@/lib/picked-name';
-import { NUCC_TAXONOMY } from '@/lib/nucc-taxonomy';
 import { crossCheck, headlineName, type NdhName } from '@/lib/nppes-crosscheck';
-import { fmtPhone, taxonomyText } from '@/lib/provider-format';
+import { fmtPhone, NUCC, taxonomyText } from '@/lib/provider-format';
 import {
-  addressKey, buildDetails, fmtAddress, mergePlaces, NOT_READ, specialtyText,
+  addressKey, buildDetails, fmtAddress, mergePlaces, NOT_HELD, NOT_READ, specialtyText,
   type DetailRow, type SourcedPlace, type SpecialtyFact,
 } from '@/lib/provider-details';
 
@@ -26,7 +25,6 @@ type Res = Record<string, unknown>;
 const isRes = (v: unknown): v is Res => !!v && typeof v === 'object' && !Array.isArray(v);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : v ? [v] : []);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
-const NUCC = /^[0-9]{3}[A-Z0-9]{6}X$/;
 
 /** An href only when the value is an https URL; anything else is shown as text. */
 export function safeHttpsUrl(v: unknown): string | null {
@@ -49,13 +47,8 @@ export function tidyZips(text: string): string {
   return text.replace(/\b(\d{5})(\d{4})\b/g, '$1-$2');
 }
 
-export function taxonomyTextWithCode(code: string): string {
-  const known = NUCC_TAXONOMY.find((t) => t.code === code)?.display;
-  return known ? `${known} (${code})` : `Taxonomy code ${code}`;
-}
-
 /** Shown for a fact whose source was not read. "Not listed" is only for one that was. */
-export { NOT_READ };
+export { NOT_HELD, NOT_READ };
 
 export interface PlaceFact {
   name: string | null;
@@ -92,6 +85,8 @@ export interface ProfileView {
     phone_label: string;
     /** A source that could hold a phone or an address was not read, so a missing one is unknown. */
     unread: boolean;
+    /** CMS has no current record and the archived release shown holds no phone and no organization type. */
+    archived: boolean;
     /** What the location shown is: an organization often lists no address of its own. */
     location_label: string;
     /** Organizations only, e.g. "Healthcare Provider"; null when not stated. */
@@ -290,10 +285,11 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   // An archived row holds codes without text: show each code, with its name when the site knows it.
   if (individual && archive) for (const c of archive.taxonomy_codes ?? []) if (!onRecord.has(c)) onRecord.set(c, { text: taxonomyText(c), license_only: false });
   const codes = [...onRecord].map(([code, t]) => ({ code, ...t }));
+  const registryFirst = primary ?? (individual ? nppesOk?.taxonomies?.[0] : null) ?? null;
   const headSpecialty =
     codes.find((s) => s.code === primary?.code)?.text ??
     (codes.find((s) => !s.license_only) ?? codes[0])?.text ??
-    (primary ? taxonomyText(primary.code, primary.desc) : null);
+    (registryFirst ? taxonomyText(registryFirst.code, registryFirst.desc) : null);
   // Only a record whose roles were all read can be said to lack a specialty.
   const wholeRecord = person?.roles_read === 'whole';
   const registryCodes = [...(nppesOk?.taxonomies ?? []), ...(primary ? [primary] : [])].filter((t, i, all) => all.findIndex((o) => o.code === t.code) === i);
@@ -410,7 +406,8 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   }
   if (person && latest?.role_orgs) {
     // The newest file can name organizations the live answer leaves out. They are listed as that file's, and nothing else here reads them.
-    const note = `In the ${latest.release_date} CMS file${person.roles_read === 'whole' ? ", not in today's live record" : "; today's live record was not read in full"}`;
+    const whole = person.roles_read === 'whole' && unreadOrgs.size === 0;
+    const note = `In the ${latest.release_date} CMS file${whole ? ", not in today's live record" : "; today's live record was not read in full"}`;
     const known = new Set<string>();
     const key = (name: string) => `name:${name.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
     for (const r of person.roles) for (const k of orgKeys(isRes(r.organization) ? r.organization.reference : null)) known.add(k);
@@ -426,12 +423,12 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   const groups = latest?.medicare_groups ?? [];
   for (const g of groups) {
     if (!g.org_name) continue;
-    const where = [g.city, g.state].filter(Boolean).join(', ');
+    const where = [g.city && readableName(g.city, 'place'), g.state].filter(Boolean).join(', ');
     items.push({
       name: readableName(g.org_name, 'organization'),
       source: 'Medicare clinician file',
       npi: null,
-      detail: [where, g.specialty].filter(Boolean).join('; ') || null,
+      detail: [where, g.specialty && readableName(g.specialty, 'place')].filter(Boolean).join('; ') || null,
       inactive: false,
       file_note: null,
     });
@@ -454,6 +451,9 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     nppes: !nppes.checked,
     clinician_file: !profile.digest.checked,
   };
+  // A row without its group list is one that could not be read or was withheld.
+  const groupsRead = profile.digest.checked && latest?.medicare_groups !== null;
+  const archived = !!archive && cms.checked;
   const phone = headerPhone(live, shown, place_label);
   const details = buildDetails({
     profile,
@@ -470,7 +470,15 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     mail,
     otherPlaces: other_places,
     headerPhone: phone.phone,
-    unread,
+    unread: {
+      cms: unread.cms,
+      nppes: unread.nppes,
+      roles: !!person && person.roles_read !== 'whole',
+      places: person ? person.locations_read !== 'whole' : !!org && !(org.locations.checked && org.locations.complete),
+      clinician_file: unread.clinician_file,
+      groups: !groupsRead,
+    },
+    archived,
   });
 
   return {
@@ -484,10 +492,11 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       // number is labelled as the record's.
       ...phone,
       unread: !cms.checked || !nppes.checked || (!!person && person.locations_read !== 'whole') || (!!org && !org.locations.checked),
+      archived,
       location_label: place_label,
       organization_type: org ? organizationType(org.resource) : null,
     },
-    affiliations: { items, unnamed_roles: unnamed, unread_orgs: unreadOrgs.size, archived_release: archive?.release_date ?? null, roles_read: rolesRead && !profile.affiliations_withheld, complete: person ? person.roles_read === 'whole' && unreadOrgs.size === 0 : rolesRead, partly_read: person?.roles_read === 'part', medicare_read: profile.digest.checked, withheld: profile.affiliations_withheld },
+    affiliations: { items, unnamed_roles: unnamed, unread_orgs: unreadOrgs.size, archived_release: archive?.release_date ?? null, roles_read: rolesRead && !profile.affiliations_withheld, complete: person ? person.roles_read === 'whole' && unreadOrgs.size === 0 : rolesRead, partly_read: person?.roles_read === 'part', medicare_read: groupsRead, withheld: profile.affiliations_withheld },
     unread,
     locations,
     locations_source,

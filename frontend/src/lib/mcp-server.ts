@@ -343,7 +343,9 @@ export function buildMcpHandler(basePath: string) {
         'result. The check is a comparison of public sources, not a CMS score. record_source says ' +
         'whether the CMS record was read live or came from an archived release. history_summary ' +
         'counts releases and changes since the record first appeared. endpoints lists FHIR ' +
-        'endpoints with their attribution tier; profile_url is the full page. An NPI that is ' +
+        'endpoints with their attribution tier; direct_addresses lists the Direct secure messaging ' +
+        'addresses on the CMS record, each with its organization and whether it is active, and is not ' +
+        'a list of FHIR endpoints; profile_url is the full page. An NPI that is ' +
         'removed on request, or that every source was checked for and none holds, returns ' +
         'found: false. A failed or rate-limited read is a tool error, never "not found". ' +
         'Wraps the public /api/npd/search route.',
@@ -367,6 +369,7 @@ export function buildMcpHandler(basePath: string) {
               record_check: profile.record_check,
               history_summary: historySummary(profile.history),
               endpoints: profile.endpoints,
+              direct_addresses: profile.direct_addresses,
               profile_url: `${BASE}/provider/${profile.npi}`,
             },
             null,

@@ -60,11 +60,10 @@ export interface RecordCheckInput {
    * person's practices, or all of them (for an organization, its own screening).
    */
   reach: { tier: 'deterministic' | 'inferred' | 'none'; source: string; as_of?: string | null } | { checked: false; cause?: 'index' | 'affiliations' | 'no_affiliations' };
-  /**
-   * Direct (secure messaging) addresses on the CMS record: at least one, only
-   * ones CMS marks inactive, or addresses the record names that were not read.
-   */
-  direct?: 'listed' | 'inactive' | 'unread';
+  /** Direct (secure messaging) addresses on the CMS record: at least one, or only ones CMS marks inactive. */
+  direct?: 'listed' | 'inactive';
+  /** The CMS record names electronic addresses that were not read. They can be of either kind. */
+  addresses_unread?: boolean;
   now: string;
 }
 
@@ -398,7 +397,7 @@ function locationRow(i: RecordCheckInput): CheckRow {
     medicare && i.digest.checked && i.digest.latest ? (i.digest.latest.medicare_groups ?? []) : [];
   const groupPlaces = groups.map((g) => place(g.state, g.zip)).filter((p): p is Place => !!p);
   const medicareMatches = groupPlaces.length === 0 || groupPlaces.some((p) => cmsKeys.has(placeKey(p)) || placeKey(p) === placeKey(np));
-  const medicareUnread = medicare && !i.digest.checked;
+  const medicareUnread = medicare && !groupsRead(i.digest);
   const detail = medicareUnread ? WORDS.location.medicareUnread : null;
 
   if (inCms && medicareMatches) {
@@ -472,13 +471,15 @@ function describeHit(h: ExclusionHit, matches: boolean | null): string {
 function exclusionsRow(i: RecordCheckInput): CheckRow {
   const ex = i.exclusions;
   const as_of = ex.checked ? day(ex.generated_at) || null : null;
+  const c = cmsFound(i.cms);
+  const flag = c ? extBool(c.resource, 'base-ext-hhs-in-exclusion-list') : null;
   const sources: SourceRef[] = [
     { name: 'OIG LEIE', as_of, url: FIX_LINKS.oig.url },
     { name: 'SAM exclusions', as_of, url: FIX_LINKS.sam.url },
+    // CMS is a source of this row only when its record carries the flag.
+    ...(flag === null ? [] : [cmsSource(i.cms)]),
   ];
   const listed = listedRow(i, sources, as_of);
-  const c = cmsFound(i.cms);
-  const flag = c ? extBool(c.resource, 'base-ext-hhs-in-exclusion-list') : null;
   if (flag === null) return listed;
   const join = (...parts: (string | null)[]) => parts.filter(Boolean).join(' ') || null;
   if (!flag) return { ...listed, detail: join(listed.detail, WORDS.exclusions.cmsClear(i.kind === 'organization')) };
@@ -506,13 +507,16 @@ function listedRow(i: RecordCheckInput, sources: SourceRef[], as_of: string | nu
   return row('exclusions', 'review', WORDS.exclusions.samReview, sources, ['sam'], detail);
 }
 
+/** A row without its group list is one that could not be read or was withheld, not one with no group. */
+const groupsRead = (d: RecordCheckInput['digest']): boolean => d.checked && d.latest?.medicare_groups !== null;
+
 function medicareRow(i: RecordCheckInput): CheckRow {
   const { cms, digest } = i;
   const sources = [cmsSource(cms), medicareSource(digest)];
   const missing: string[] = [];
   const answered: string[] = [];
   (cms.checked ? answered : missing).push(SRC.cms);
-  (digest.checked ? answered : missing).push(SRC.medicare);
+  (groupsRead(digest) ? answered : missing).push(SRC.medicare);
   if (missing.length) return notChecked('medicare', missing, answered, sources, ['pecos']);
   const c = cmsFound(cms);
   const enrolled = c ? extBool(c.resource, 'base-ext-cms_medicare_enrollment') === true : false;
@@ -536,14 +540,14 @@ function reachRow(i: RecordCheckInput): CheckRow {
   }
   // No FHIR endpoint. What the CMS record itself lists comes before "none" and before "not checked".
   const withCms = [cmsSource(i.cms), own];
-  if (i.direct === 'listed') return result('ok', 'checked' in r ? WORDS.reach.directOnly : WORDS.reach.direct, null, withCms);
+  if (i.direct === 'listed') return result('ok', 'checked' in r || i.addresses_unread ? WORDS.reach.directOnly : WORDS.reach.direct, null, withCms);
   if ('checked' in r) {
     if (r.cause === 'affiliations' || r.cause === 'no_affiliations') {
       return result('not_checked', org ? WORDS.reach.orgUnscreened : r.cause === 'affiliations' ? WORDS.reach.affiliations : WORDS.reach.noAffiliations);
     }
     return notChecked('reachable', [SRC.reach], [], [own], ['organization']);
   }
-  if (i.direct === 'unread') return result('not_checked', WORDS.reach.addressesUnread, null, withCms);
+  if (i.addresses_unread) return result('not_checked', WORDS.reach.addressesUnread, null, withCms);
   if (i.direct === 'inactive') return result('none_found', WORDS.reach.directInactive, null, withCms);
   return result('none_found', org ? WORDS.reach.orgNone : WORDS.reach.none);
 }

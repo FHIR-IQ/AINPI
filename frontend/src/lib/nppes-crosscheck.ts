@@ -178,8 +178,8 @@ export function parseNppesDetail(body: unknown, npi: string, fetchedAt: string):
   const loc = addrs.find(
     (a) => a && typeof a === 'object' && (a as Record<string, unknown>).address_purpose === 'LOCATION',
   ) as Record<string, unknown> | undefined;
-  const tax = (taxes.find((t) => t && typeof t === 'object' && (t as Record<string, unknown>).primary === true) ??
-    taxes.find((t) => t && typeof t === 'object')) as Record<string, unknown> | undefined;
+  // Only the one the registry marks. The first of an unmarked list is not a primary.
+  const tax = records(r.taxonomies).find((t) => t.primary === true);
   return {
     checked: true,
     found: true,
