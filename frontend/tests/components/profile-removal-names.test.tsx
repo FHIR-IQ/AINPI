@@ -4,7 +4,7 @@ import ProviderRecordView from '@/components/provider/ProviderRecordView';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { CmsRecord } from '@/lib/cms-fhir';
 import {
-  ORG, ORG_B, REMOVED, archived, buildProfile, cmsOrg, cmsPerson, digest, digestRow, direct, npiId, nppes, nppesOrg, place, refs, removal, role, whole, worker,
+  ORG, ORG_B, REMOVED, buildProfile, cmsOrg, cmsPerson, digest, digestRow, direct, npiId, nppes, nppesOrg, place, refs, removal, role, whole, worker,
   type Res,
 } from '../profile-fixtures';
 

@@ -352,7 +352,8 @@ describe('individual profile', () => {
     expect(container.querySelector('img')).toBeNull();
     expect(container.textContent).toContain('<img src=x onerror=alert(1)>');
     expect(container.textContent).toContain('javascript:alert(1)');
-    expect([...container.querySelectorAll('a')].some((a) => (a.getAttribute('href') ?? '').startsWith('javascript:'))).toBe(false);
+    // Only links within the site, to https pages, or to mail and phone: an allow list also stops data: and vbscript:.
+    for (const a of container.querySelectorAll('a')) expect(a.getAttribute('href')).toMatch(/^(https:\/\/|\/|#|mailto:|tel:)/);
   });
 });
 

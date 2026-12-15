@@ -349,7 +349,7 @@ class Dac:
 
 _NP_EXPR = (
     "json_extract_string(list_filter(json_transform(json_extract(r.resource,'$.extension'),'[\"JSON\"]'),"
-    " e -> json_extract_string(e,'$.url') LIKE '%" + EXT_NEWPATIENTS + "')[1],"
+    " lambda e: json_extract_string(e,'$.url') LIKE '%" + EXT_NEWPATIENTS + "')[1],"
     " '$.extension[0].valueCodeableConcept.coding[0].code')"
 )
 

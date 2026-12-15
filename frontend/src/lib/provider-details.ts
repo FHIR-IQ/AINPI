@@ -9,7 +9,7 @@ import { norm, type NppesAddress, type NppesDetail } from '@/lib/nppes-crosschec
 import { extBool } from '@/lib/record-check';
 import { readableName } from '@/lib/readable-name';
 import type { Credential } from '@/lib/credentials';
-import { fmtPhone, fmtZip, taxonomyText } from '@/lib/provider-format';
+import { fmtPhone, fmtZip } from '@/lib/provider-format';
 
 type Res = Record<string, unknown>;
 const isRes = (v: unknown): v is Res => !!v && typeof v === 'object' && !Array.isArray(v);
