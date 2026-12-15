@@ -1,8 +1,8 @@
 {
   "release_date": "2026-10-07",
-  "generated_at": "2026-12-15T06:40:31+00:00",
+  "generated_at": "2026-12-15T21:46:48+00:00",
   "methodology_version": "0.7.3-draft",
-  "commit_sha": "7778ac5",
+  "commit_sha": "a288c10",
   "counters": {
     "resources_processed": 24761939,
     "npis_checked": 9526462,

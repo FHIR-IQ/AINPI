@@ -1,8 +1,8 @@
 {
   "slug": "practitioner-phone-reachability",
   "release_date": "2026-10-07",
-  "generated_at": "2026-12-15T06:40:28+00:00",
-  "commit_sha": "7778ac5",
+  "generated_at": "2026-12-15T21:46:41+00:00",
+  "commit_sha": "a288c10",
   "denominator": 7481907,
   "per_path": {
     "practitioner_telecom_phone": 7305823,
