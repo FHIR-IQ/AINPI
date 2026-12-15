@@ -42,6 +42,8 @@ export interface NppesTaxonomy {
   license: string | null;
   state: string | null;
   primary: boolean;
+  /** The kind of group an organization files this specialty under. */
+  group?: { code: string; name: string } | null;
 }
 
 export type NppesDetail =
@@ -211,7 +213,10 @@ export function parseNppesDetail(body: unknown, npi: string, fetchedAt: string):
     other_practice_locations: records(r.practiceLocations).map(nppesAddress).filter((a): a is NppesAddress => !!a),
     taxonomies: records(r.taxonomies).flatMap((t) => {
       const code = str(t.code);
-      return code ? [{ code, desc: str(t.desc), license: licenseNumber(t.license), state: str(t.state), primary: t.primary === true }] : [];
+      const group = /^(\w{10}) - (.+)$/.exec(str(t.taxonomy_group) ?? '');
+      return code
+        ? [{ code, desc: str(t.desc), license: licenseNumber(t.license), state: str(t.state), primary: t.primary === true, group: group && { code: group[1], name: group[2] } }]
+        : [];
     }),
     organization_other_names: records(r.other_names).flatMap((o) => {
       const name = str(o.organization_name);

@@ -125,6 +125,7 @@ describe('parseNppesDetail', () => {
             authorized_official_title_or_position: 'CHIEF',
           },
           other_names: [{ type: 'Doing Business As', code: '3', organization_name: 'EXAMPLE CARE' }],
+          taxonomies: [{ code: '207Q00000X', desc: 'Family Medicine', taxonomy_group: '193400000X - Multiple Single Specialty Group', primary: true }, { code: '208D00000X', taxonomy_group: '' }],
           identifiers: [{ code: '05', desc: 'OTHER', identifier: 'HASH-1' }],
         }],
       },
@@ -133,6 +134,7 @@ describe('parseNppesDetail', () => {
     );
     expect(d).toMatchObject({
       organization_other_names: [{ name: 'EXAMPLE CARE', type: 'Doing Business As' }], subpart: true, parent_organization_name: 'EXAMPLE HEALTH', other_names: [],
+      taxonomies: [{ code: '207Q00000X', group: { code: '193400000X', name: 'Multiple Single Specialty Group' } }, { code: '208D00000X', group: null }],
     });
     expect(JSON.stringify(d)).not.toMatch(/00-000000|KIM|POE|CHIEF|5555550199|HASH|official|tin\b|ein\b/i);
   });

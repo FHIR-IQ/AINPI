@@ -233,9 +233,11 @@ export function buildDetails(f: RecordFacts): DetailRow[] {
 
   if (f.profile.kind === 'organization') {
     const clia = cliaNumbers(resource);
+    const groups = [...new Set((nppes?.taxonomies ?? []).flatMap((t) => (t.group ? [`${t.group.name} (${t.group.code}), per NPPES`] : [])))];
     return [
       row('Other names', organizationNames(f), 'None listed', ['cms', 'nppes']),
       row('Specialties', f.specialties.map(specialtyText), 'None listed', ['nppes']),
+      ...(groups.length ? [row('Kind of group', groups, '', [])] : []),
       row('Part of a larger organization', yesNo(nppes?.subpart), 'Not stated', ['nppes']),
       ...(nppes?.parent_organization_name ? [row('Parent organization', [from(orgName(nppes.parent_organization_name), [NPPES])], '', [])] : []),
       row('Other practice addresses', f.otherPlaces.map(placeText), 'None listed', ['cms', 'nppes']),

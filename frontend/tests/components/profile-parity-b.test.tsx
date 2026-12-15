@@ -236,6 +236,12 @@ describe('an organization: details on the record', () => {
     });
   });
 
+  it('names the kind of group once, when NPPES files its specialties under one', async () => {
+    const group = { code: '193400000X', name: 'Multiple Single Specialty Group' };
+    const p = await buildProfile(cmsOrg(), { fetchNppes: async () => nppesOrg({ taxonomies: [nTax('207Q00000X', 'Family Medicine', { group }), nTax('208D00000X', 'General Practice', { group })] }) });
+    expect(details(show(p))['Kind of group']).toBe('Multiple Single Specialty Group (193400000X), per NPPES');
+  });
+
   it('shows a CLIA number when the CMS record carries one as an identifier', async () => {
     for (const id of [{ system: 'urn:oid:2.16.840.1.113883.4.7', value: '00D0000000' }, { system: 'https://x.example/sid/us-clia', value: '00D0000000' }, { type: { text: 'CLIA' }, value: '00D0000000' }]) {
       expect(details(show(await buildProfile(cmsOrg({}, { identifier: [npiId(ORG), id] }))))['CLIA number']).toBe('00D0000000 (CMS directory)');
