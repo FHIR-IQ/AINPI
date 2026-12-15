@@ -125,13 +125,16 @@ const telecom = (r: Res | null, system: string): (string | null)[] =>
 const nppesAddresses = (n: NppesFound | null): NppesAddress[] =>
   [n?.practice_location, ...(n?.other_practice_locations ?? []), n?.mailing_address].filter((a): a is NppesAddress => !!a);
 
-/** Names other than the one at the top of the page, each with what its sources call it. */
+/**
+ * Names written otherwise than the one at the top of the page, each with what
+ * its sources call it. The heading leaves out a middle name, so it is here.
+ */
 function otherNames(f: RecordFacts): string[] {
   const out = new Map<string, { text: string; as: string[] }>();
   const add = (first: string | null, rest: string | null, last: string | null, as: string) => {
     const text = [first, rest, last].filter(Boolean).join(' ');
-    const key = `${norm(first)}|${norm(last)}`;
-    if (!text || norm([first, last].filter(Boolean).join(' ')) === norm(f.shownName)) return;
+    const key = norm(text);
+    if (!text || key === norm(f.shownName)) return;
     const seen = out.get(key) ?? { text: readableName(text, 'individual'), as: [] };
     if (!seen.as.includes(as)) seen.as.push(as);
     out.set(key, seen);
@@ -146,10 +149,13 @@ function otherNames(f: RecordFacts): string[] {
   return [...out.values()].map((n) => `${n.text} (${n.as.join('; ')})`);
 }
 
+/** Filed names can end in the comma that came before a suffix. */
+const orgName = (name: string): string => readableName(name, 'organization').replace(/[\s,]+$/, '');
+
 function organizationNames(f: RecordFacts): string[] {
   const out = new Map<string, string>();
   const add = (name: string | null, as: string) => {
-    if (name && norm(name) !== norm(f.shownName) && !out.has(norm(name))) out.set(norm(name), `${readableName(name, 'organization')} (${as})`);
+    if (name && norm(name) !== norm(f.shownName) && !out.has(norm(name))) out.set(norm(name), `${orgName(name)} (${as})`);
   };
   for (const a of arr(f.resource?.alias)) add(str(a), CMS);
   for (const n of f.nppes?.organization_other_names ?? []) add(n.name, n.type ? `${n.type} in NPPES` : NPPES);
@@ -231,7 +237,7 @@ export function buildDetails(f: RecordFacts): DetailRow[] {
       row('Other names', organizationNames(f), 'None listed', ['cms', 'nppes']),
       row('Specialties', f.specialties.map(specialtyText), 'None listed', ['nppes']),
       row('Part of a larger organization', yesNo(nppes?.subpart), 'Not stated', ['nppes']),
-      ...(nppes?.parent_organization_name ? [row('Parent organization', [from(readableName(nppes.parent_organization_name, 'organization'), [NPPES])], '', [])] : []),
+      ...(nppes?.parent_organization_name ? [row('Parent organization', [from(orgName(nppes.parent_organization_name), [NPPES])], '', [])] : []),
       row('Other practice addresses', f.otherPlaces.map(placeText), 'None listed', ['cms', 'nppes']),
       mail,
       row('Other phone numbers', phones(f.headerPhone), 'None listed', ['cms', 'nppes'], NUMBERS_MAX),

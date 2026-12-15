@@ -120,7 +120,7 @@ export function LocationsSection({ view, variant }: { view: ProfileView; variant
               <li key={`${l.address}-${i}`} className="py-2 text-sm text-gray-800">
                 {l.name && <span className="font-semibold text-gray-900">{l.name}: </span>}
                 {l.address}
-                {l.phone && <span className="text-gray-600"> · {l.phone}</span>}
+                {l.phone && <span className="text-gray-600"> · {[l.phone, ...l.other_phones].join(', ')}</span>}
                 {l.fax && <span className="text-gray-600"> · fax {l.fax}</span>}
                 <span className="text-xs text-gray-600">{placeStatus(l)}</span>
               </li>

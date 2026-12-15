@@ -51,7 +51,7 @@ describe('a person: details on the record', () => {
 
   it('holds every identity field, each from a named source', async () => {
     expect(details(show(await full()))).toEqual({
-      'Other names': 'Jane Former (Former Name in NPPES; old in the CMS directory)Jane Pen (Professional Name in NPPES)Jane Third (usual in the CMS directory)',
+      'Other names': 'Jane Former (Former Name in NPPES; old in the CMS directory)Jane Pen (Professional Name in NPPES)Jane Q Example (usual in the CMS directory)Jane Third (usual in the CMS directory)',
       Gender: 'Female, as stated by CMS',
       Specialties:
         'Internal Medicine (207R00000X)Family Medicine (207Q00000X), primary in NPPESClinical Social Worker (1041C0700X), named only on a licenseGeneral Practice (208D00000X), in NPPES but not in the CMS record',
@@ -68,6 +68,12 @@ describe('a person: details on the record', () => {
       'NPI assigned': '2009-05-21, per NPPES',
       'NPPES record last updated': '2025-08-26',
     });
+  });
+
+  it('a name with a middle name is listed once, with every source that writes it so', async () => {
+    const c = cmsPerson({}, { name: [{ use: 'official', family: 'EXAMPLE', given: ['JANE'] }, { use: 'official', family: 'EXAMPLE', given: ['JANE', 'QUINN'] }, { use: 'official', family: 'EXAMPLE', given: ['JANE QUINN'] }] });
+    const d = details(show(await buildProfile(c, { fetchNppes: async () => nppes({ name: { first: 'JANE', middle: 'QUINN', last: 'EXAMPLE', type: null } }) })));
+    expect(d['Other names']).toBe('Jane Quinn Example (current name in NPPES; official in the CMS directory)');
   });
 
   it('comes after locations, and the header and record check stay first', async () => {
@@ -88,7 +94,7 @@ describe('a person: details on the record', () => {
     expect(cmsDown.Specialties).not.toContain('not in the CMS record');
     const nppesDown = details(show(await buildProfile(cms(), { fetchNppes: async () => DOWN })));
     expect(nppesDown['NPI assigned']).toBe('Could not be read just now');
-    expect(nppesDown['Other names']).toBe('Jane Former (old in the CMS directory)Jane Third (usual in the CMS directory)NPPES could not be read just now.');
+    expect(nppesDown['Other names']).toBe('Jane Q Example (usual in the CMS directory)Jane Former (old in the CMS directory)Jane Third (usual in the CMS directory)NPPES could not be read just now.');
     const all = details(show(await buildProfile(CMS_DOWN, { lookupDigest: async () => ({ checked: false }), fetchNppes: async () => DOWN })));
     expect(new Set(Object.values(all))).toEqual(new Set(['Could not be read just now']));
   });
@@ -146,6 +152,16 @@ describe('a person: locations', () => {
     ]);
   });
 
+  it('every number of a place or a practice is shown, once each, and the header keeps the first', async () => {
+    const phones = [{ system: 'phone', value: '2155550104' }, { system: 'phone', value: '215-555-0104' }, { system: 'phone', value: '2155550105' }];
+    const p = await buildProfile(cmsPerson({ roles: [role(ORG, { location: refs('Location', 'l1'), telecom: phones })], organizations: [CLINIC], locations: [place('l1', '1 Test St', { telecom: phones })] }));
+    const c = show(p);
+    expect(section(c, 'locations-title').textContent).toContain('PA 19000 · (215) 555-0104, (215) 555-0105');
+    expect(section(c, 'affiliations-title').textContent).toContain('phone (215) 555-0104, (215) 555-0105');
+    expect(c.querySelector('header')!.textContent).toContain('(215) 555-0104');
+    expect(c.querySelector('header')!.textContent).not.toContain('555-0105');
+  });
+
   it('other places on the record and in NPPES are listed apart, once each, and a mail address is not one of them', async () => {
     const own = [{ type: 'physical', line: ['1 Test St'], city: 'Testville', state: 'PA', postalCode: '190001111' }, { type: 'physical', line: ['3 Own St'], city: 'Testville', state: 'PA', postalCode: '19000' }, { use: 'billing', line: ['PO Box 1'], city: 'B', state: 'NJ', postalCode: '07030' }];
     const p = await buildProfile(
@@ -196,7 +212,7 @@ describe('long lists', () => {
 describe('an organization: details on the record', () => {
   const registry = () =>
     nppesOrg({
-      organization_other_names: [{ name: 'EXAMPLE CARE', type: 'Doing Business As' }], subpart: true, parent_organization_name: 'EXAMPLE HEALTH',
+      organization_other_names: [{ name: 'EXAMPLE CARE', type: 'Doing Business As' }], subpart: true, parent_organization_name: 'EXAMPLE HEALTH,',
       enumeration_date: '2009-05-21', last_updated: '2025-08-26', practice_location: addr('8 Registry Rd', { phone: '2155550111', fax: '2155550112' }), mailing_address: addr('PO BOX 9', { phone: '2155550113' }),
       taxonomies: [nTax('261QP2300X', 'Clinic/Center, Primary Care', { primary: true }), nTax('207Q00000X', 'Family Medicine')],
     });

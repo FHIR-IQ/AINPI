@@ -61,6 +61,8 @@ export interface PlaceFact {
   name: string | null;
   address: string;
   phone: string | null;
+  /** Further numbers the place lists. */
+  other_phones: string[];
   fax: string | null;
   /** false when the record marks the location inactive. */
   active: boolean;
@@ -128,10 +130,10 @@ function streetOf(a: Res | null | undefined): string {
 const sameText = (a: string | null, b: string): boolean =>
   !!a && !!b && a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-/** The first number of a kind on a role, a location or a record. */
-function numberOf(r: Res | null | undefined, system: 'phone' | 'fax'): string | null {
-  const values = arr(r?.telecom).filter(isRes).filter((t) => t.system === system).map((t) => str(t.value));
-  return fmtPhone(values.find(Boolean));
+/** The numbers of a kind on a role, a location or a record, once each. */
+function numbersOf(r: Res, system: 'phone' | 'fax'): string[] {
+  const values = arr(r.telecom).filter(isRes).filter((t) => t.system === system).map((t) => fmtPhone(str(t.value)));
+  return [...new Set(values.filter((v): v is string => !!v))];
 }
 
 function givenOf(n: Res): string | null {
@@ -177,11 +179,13 @@ export function placeFact(l: Res): PlaceFact {
   const nm = str(l.name);
   // A name that only repeats the street, with or without its suite line, adds nothing.
   const isStreet = [streetOf(addr), str(arr(addr?.line)[0]) ?? ''].some((street) => sameText(nm, street));
+  const [phone = null, ...other_phones] = numbersOf(l, 'phone');
   return {
     name: nm && !isStreet ? readableName(nm, 'organization') : null,
     address: fmtAddress(addr) ?? '',
-    phone: numberOf(l, 'phone'),
-    fax: numberOf(l, 'fax'),
+    phone,
+    other_phones,
+    fax: numbersOf(l, 'fax').join(', ') || null,
     active: l.status !== 'inactive' && l.status !== 'suspended',
     status: str(l.status),
   };
@@ -201,7 +205,7 @@ function organizationType(resource: Res): string | null {
   return null;
 }
 
-const addressOnly = (a: Res): PlaceFact => ({ name: null, address: fmtAddress(a) ?? '', phone: null, fax: null, active: true, status: null });
+const addressOnly = (a: Res): PlaceFact => ({ name: null, address: fmtAddress(a) ?? '', phone: null, other_phones: [], fax: null, active: true, status: null });
 
 /** Which phone goes beside the location shown, and what to call it. */
 const PHONE_LABEL: Record<string, string> = {
@@ -213,7 +217,7 @@ function headerPhone(
   shown: PlaceFact | null,
   placeLabel: string,
 ): { phone: string | null; phone_label: string } {
-  const own = live ? numberOf(live.resource, 'phone') : null;
+  const own = live ? (numbersOf(live.resource, 'phone')[0] ?? null) : null;
   // An organization's own number says more than one of its locations' numbers.
   if (shown?.phone && !(own && live?.kind === 'organization')) {
     return { phone: shown.phone, phone_label: PHONE_LABEL[placeLabel] ?? 'Phone' };
@@ -225,7 +229,7 @@ function headerPhone(
 function roleDetail(role: Res): string | null {
   const period = isRes(role.period) ? role.period : {};
   const day = (v: unknown) => str(v)?.slice(0, 10);
-  const [start, end, phone, fax] = [day(period.start), day(period.end), numberOf(role, 'phone'), numberOf(role, 'fax')];
+  const [start, end, phone, fax] = [day(period.start), day(period.end), numbersOf(role, 'phone').join(', '), numbersOf(role, 'fax').join(', ')];
   const specialties = [...cmsTaxonomy({}, [role])].map(([code, t]) => specialtyText({ code, text: t.text, notes: [] }));
   const parts = [role.active === true && 'Active', start && `since ${start}`, end && `until ${end}`, ...specialties, phone && `phone ${phone}`, fax && `fax ${fax}`];
   return parts.filter(Boolean).join('; ') || null;

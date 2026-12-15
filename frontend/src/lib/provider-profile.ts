@@ -104,20 +104,23 @@ const NOT_PUBLIC = 'not in the public data this page reads.';
  */
 export const PARITY_GAPS: Record<'individual' | 'organization', string[]> = {
   individual: [
-    `Former affiliations with their dates: ${NOT_PUBLIC}`,
+    'Former affiliations with their dates: the public data this page reads gives no dates for them and does not name them all.',
     'Managing organization of an affiliation: the public record gives only an internal id for it.',
+    'Medicare specialty codes: the Medicare file this page reads gives the name and no code.',
     `Board certifications: ${NOT_PUBLIC}`,
     `License dates and federal license portability: ${NOT_PUBLIC}`,
     `Location dates: ${NOT_PUBLIC}`,
     `Attestation status and the names of data networks: ${NOT_PUBLIC}`,
     'FHIR endpoints of an affiliated organization: its public record can point to thousands, and they are not read here.',
-    'Some license states, languages, locations and phone numbers: they are on the CMS page and not in the public record.',
+    'Some license states and numbers, languages, affiliation dates and specialties, locations and phone numbers: they are on the CMS page and not in the public record.',
   ],
   organization: [
     'Authorized official: left out, because a removal request could not be matched to it.',
     `Billing affiliations: ${NOT_PUBLIC}`,
     `Last verified date and attestation status: ${NOT_PUBLIC}`,
     `Names of data networks: ${NOT_PUBLIC}`,
+    `Supplier type and its code: ${NOT_PUBLIC}`,
+    'Some phone and fax numbers: they are on the CMS page and not in the public record.',
     'CLIA certificate: shown only when the public record carries its number.',
   ],
 };

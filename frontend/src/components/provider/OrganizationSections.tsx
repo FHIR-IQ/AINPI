@@ -46,7 +46,8 @@ export default function OrganizationSections({ profile }: { profile: ProviderPro
               <li key={`${l.address}-${i}`} className="py-2 text-sm text-gray-800">
                 {l.name && <span className="font-semibold text-gray-900">{l.name}: </span>}
                 {l.address || (l.name ? 'no address listed' : 'No name or address listed')}
-                {l.phone && <span className="text-gray-600"> · {l.phone}</span>}
+                {l.phone && <span className="text-gray-600"> · {[l.phone, ...l.other_phones].join(', ')}</span>}
+                {l.fax && <span className="text-gray-600"> · fax {l.fax}</span>}
                 {!l.active && <span className="text-xs text-gray-600"> (marked inactive)</span>}
               </li>
             ))}

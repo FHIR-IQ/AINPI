@@ -109,7 +109,7 @@ const LIVE_API: Endpoint[] = [
   {
     method: 'GET',
     path: '/api/npd/search?npi=<10-digit>',
-    summary: 'Provider profile by NPI, the same record the /provider/<NPI> page shows: the live CMS directory record (or the newest archived release), NPPES, OIG LEIE and SAM exclusions, Medicare clinician file, endpoints, and a record check with one row per fact. Every source is found, not found, or not checked; a not-checked source never reads as a clean result. For a person, cms.roles_read and cms.locations_read are whole, part or unread, so an empty list next to unread is not an answer. parity_gaps names the fields that CMS\'s own page shows and this record does not. For an organization, cms.staff (people with a role there) and cms.locations (locations it manages) each carry checked, complete, total and items: checked false means the list could not be read, and when complete is false, items holds some of them (at most the first 50 people for staff) and total is the number CMS states (roles, not people, for staff) or null. An invalid NPI returns 400; an NPI that is removed or found in no source returns 200 with data null.',
+    summary: 'Provider profile by NPI, the same record the /provider/<NPI> page shows: the live CMS directory record (or the newest archived release), NPPES, OIG LEIE and SAM exclusions, Medicare clinician file, endpoints, and a record check with one row per fact. Every source is found, not found, or not checked; a not-checked source never reads as a clean result. For a person, cms.roles_read and cms.locations_read are whole, part or unread, so an empty list next to unread is not an answer. direct_addresses lists the Direct (secure messaging) addresses on the CMS record, apart from endpoints, which holds FHIR URLs. nppes carries every address, taxonomy and license number NPPES lists, and for an organization its other names and its parent\'s name. parity_gaps names each field that CMS\'s own page shows and the profile page does not, with the reason. For an organization, cms.staff (people with a role there) and cms.locations (locations it manages) each carry checked, complete, total and items: checked false means the list could not be read, and when complete is false, items holds some of them (at most the first 50 people for staff) and total is the number CMS states (roles, not people, for staff) or null. An invalid NPI returns 400; an NPI that is removed or found in no source returns 200 with data null.',
     tier: 'experimental',
     exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?npi=1306378096" | jq',
     exampleResponse: `{
@@ -121,7 +121,8 @@ const LIVE_API: Endpoint[] = [
     "cms": { ... }, "nppes": { ... }, "exclusions": { ... }, "digest": { ... },
     "history": { "releases": [...], "first_seen": "...", "entries": [...], "absent_from": [...] },
     "record_check": { "kind": "individual", "rows": [{ "fact": "identity", "verdict": "ok", "summary": "...", "sources": [...] }], "checked_at": "..." },
-    "endpoints": [{ "url": "...", "source": "ndh", "tier": "deterministic" }]
+    "endpoints": [{ "url": "...", "source": "ndh", "tier": "deterministic" }],
+    "direct_addresses": [{ "address": "...", "organization": "...", "organization_npi": "...", "active": true }]
   }
 }
 // Not found (also what a removed NPI returns): { "type": "provider_profile", "data": null, "status": "not_found", "message": "..." }`,
