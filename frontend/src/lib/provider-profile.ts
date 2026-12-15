@@ -4,7 +4,7 @@
  * a source that throws or times out is "not checked", never "not found".
  * The only throw is the suppression lookup: that fails closed.
  */
-import { cachedCmsRecord, fetchCmsRecord, resourceNpis, UNREAD_LIST, type CmsOrganization, type CmsPerson, type CmsRecord } from '@/lib/cms-fhir';
+import { cachedCmsRecord, fetchCmsRecord, resourceNpis, type CmsRecord } from '@/lib/cms-fhir';
 import { fetchNppesDetail, type NppesDetail } from '@/lib/nppes-crosscheck';
 import { DIGEST_RELEASES, lookupDigest, type DigestLookup, type DigestRow } from '@/lib/provider-digest';
 import { lookupExclusions, type ExclusionLookup } from '@/lib/exclusions-index';
@@ -18,9 +18,19 @@ import {
   type OrgIndex,
   type OrgLookupResult,
 } from '@/lib/org-lookup';
-import { getOrgSuppressedNpis, getSuppressedNpis, isValidNpi, npisIn } from '@/lib/suppression';
+import { applyRemovals, orgKeys, refIds } from '@/lib/profile-removals';
+import { getOrgSuppressedNpis, getSuppressedNpis, isValidNpi } from '@/lib/suppression';
 
 export type EndpointTier = 'deterministic' | 'inferred';
+
+export interface DirectAddress {
+  address: string;
+  /** The organization of the role that lists the address, as CMS writes it. */
+  organization: string | null;
+  organization_npi: string | null;
+  /** false when CMS marks the address, or every role that lists it, as inactive. */
+  active: boolean;
+}
 
 export interface ProviderProfile {
   npi: string;
@@ -41,7 +51,10 @@ export interface ProviderProfile {
   digest: DigestLookup;
   history: History | null;
   record_check: RecordCheck;
+  /** FHIR base URLs. Direct addresses are apart, in `direct_addresses`. */
   endpoints: { url: string; source: string; tier: string }[];
+  /** Direct (secure messaging) addresses on the person's CMS roles. */
+  direct_addresses: DirectAddress[];
   /** True when the org-suppression list could not be read, so no affiliation is shown. */
   affiliations_withheld: boolean;
   /** Fields the CMS page shows and this profile does not (spec "Parity gap"), for this kind of provider. */
@@ -115,9 +128,6 @@ export const PARITY_GAPS: Record<'individual' | 'organization', string[]> = {
 };
 
 const CMS_PAGE = 'https://directory.cms.gov';
-// The organization page path is not confirmed anywhere in this repo, so
-// organizations link to the CMS search page rather than a guessed URL.
-const CMS_ORG_PAGE = `${CMS_PAGE}/search`;
 
 /** A rejected dep is "not checked". */
 async function settle<T>(call: () => Promise<T>, fallback: T): Promise<T> {
@@ -194,6 +204,56 @@ function individualOrgNpis(cms: CmsRecord, digest: DigestLookup): { npis: string
   return null;
 }
 
+type Res = Record<string, unknown>;
+const isRes = (v: unknown): v is Res => !!v && typeof v === 'object' && !Array.isArray(v);
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+interface CmsAddresses {
+  direct: DirectAddress[];
+  /** FHIR base URLs on active roles. */
+  fhir: string[];
+  /** The record names addresses that were not read: some of a person's, or any of an organization's. */
+  unread: boolean;
+}
+
+/** The electronic addresses on the CMS record itself. An organization's are references that are not read. */
+function cmsAddresses(cms: CmsRecord): CmsAddresses {
+  const out: CmsAddresses = { direct: [], fhir: [], unread: false };
+  if (!(cms.checked && cms.found)) return out;
+  if (cms.kind === 'organization') return { ...out, unread: refIds(cms.resource.endpoint).length > 0 };
+  const read = new Set(cms.endpoints.map((e) => e.id));
+  out.unread = cms.roles.some((r) => r.active !== false && refIds(r.endpoint).some((id) => !read.has(id)));
+  for (const e of cms.endpoints) {
+    const address = text(e.address)?.replace(/^mailto:/i, '');
+    if (!address) continue;
+    const roles = cms.roles.filter((r) => refIds(r.endpoint).includes(String(e.id)));
+    const role = roles.find((r) => r.active !== false) ?? roles[0];
+    const active = !['suspended', 'error', 'off', 'entered-in-error'].includes(String(e.status)) && (!role || role.active !== false);
+    const type = (Array.isArray(e.connectionType) ? e.connectionType : [e.connectionType]).filter(isRes).map((c) => String(c.code));
+    if (type.some((c) => c.startsWith('hl7-fhir'))) {
+      if (active) out.fhir.push(address);
+      continue;
+    }
+    if (!type.some((c) => c.startsWith('direct'))) continue;
+    const owner = role && isRes(role.organization) ? role.organization : isRes(e.managingOrganization) ? e.managingOrganization : {};
+    const record = cms.organizations.find((o) => orgKeys(owner.reference).some((k) => orgKeys(o.id).includes(k)));
+    out.direct.push({
+      address,
+      organization: text(record?.name) ?? text(owner.display),
+      organization_npi: orgNpiOfRef(owner.reference) ?? (record ? resourceNpis(record)[0] : null) ?? null,
+      active,
+    });
+  }
+  return out;
+}
+
+interface Reach {
+  endpoints: ProviderProfile['endpoints'];
+  direct_addresses: DirectAddress[];
+  reach: RecordCheckInput['reach'];
+  direct: RecordCheckInput['direct'];
+}
+
 async function endpointsAndReach(
   npi: string,
   kind: 'individual' | 'organization',
@@ -202,168 +262,49 @@ async function endpointsAndReach(
   d: ProfileDeps,
   indexP: Promise<LoadedIndex | null>,
   hidden: Set<string> | null,
-): Promise<{ endpoints: ProviderProfile['endpoints']; reach: RecordCheckInput['reach'] }> {
-  const unchecked = { endpoints: [], reach: { checked: false as const, cause: 'index' as const } };
-  const notAllAffiliations = { endpoints: [], reach: { checked: false as const, cause: 'affiliations' as const } };
-  const noAffiliations = { endpoints: [], reach: { checked: false as const, cause: 'no_affiliations' as const } };
-  const found = kind === 'organization' ? { npis: [npi], incomplete: false } : individualOrgNpis(cms, digest);
-  if (!found) return noAffiliations;
-  const { npis: orgNpis, incomplete } = found;
-  const loaded = await indexP;
-  if (!loaded) return unchecked;
-  if (!hidden) return noAffiliations; // fail closed: show no organization we could not screen
-  let asOf: string | null = null;
+): Promise<Reach> {
+  const onRecord = cmsAddresses(cms);
+  const direct = onRecord.direct.some((a) => a.active) ? 'listed' : onRecord.unread ? 'unread' : onRecord.direct.length ? 'inactive' : undefined;
+  const asOfNow = cms.fetched_at.slice(0, 10);
   const byUrl = new Map<string, { url: string; source: string; tier: EndpointTier }>();
+  for (const url of onRecord.fhir) byUrl.set(url, { url, source: 'ndh', tier: 'deterministic' });
+  let asOf: string | null = byUrl.size ? asOfNow : null;
+
+  const answer = (reach: RecordCheckInput['reach']): Reach => {
+    const endpoints = [...byUrl.values()].sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
+    const best = endpoints[0];
+    return {
+      endpoints,
+      direct_addresses: onRecord.direct,
+      direct,
+      reach: best ? { tier: best.tier, source: best.source, as_of: asOf } : reach,
+    };
+  };
+
+  const found = kind === 'organization' ? { npis: [npi], incomplete: false } : individualOrgNpis(cms, digest);
+  if (!found) return answer({ checked: false, cause: 'no_affiliations' });
+  const loaded = await indexP;
+  if (!loaded) return answer({ checked: false, cause: 'index' });
+  if (!hidden) return answer({ checked: false, cause: 'no_affiliations' }); // fail closed: show no organization we could not screen
   try {
-    for (const org of orgNpis) {
+    const fromIndex = new Map(byUrl);
+    for (const org of found.npis) {
       if (hidden.has(org)) continue;
       const res = d.lookupOrg(loaded.index, org);
       asOf = asOf ?? (res.release_date || null);
       for (const e of res.endpoints) {
         const tier = tierOf(e);
-        const cur = byUrl.get(e.base_url);
-        if (!cur || TIER_RANK[tier] < TIER_RANK[cur.tier]) {
-          byUrl.set(e.base_url, { url: e.base_url, source: e.source, tier });
-        }
+        const cur = fromIndex.get(e.base_url);
+        if (!cur || TIER_RANK[tier] < TIER_RANK[cur.tier]) fromIndex.set(e.base_url, { url: e.base_url, source: e.source, tier });
       }
     }
+    for (const [url, e] of fromIndex) byUrl.set(url, e);
   } catch {
-    return unchecked;
+    return answer({ checked: false, cause: 'index' });
   }
-  const endpoints = [...byUrl.values()].sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
-  const best = endpoints[0];
   asOf = asOf ?? loaded.index.h50?.release_date ?? null;
   // Nothing found over roles we could not fully read is "not checked", never "none".
-  if (!best && incomplete) return notAllAffiliations;
-  return {
-    endpoints,
-    reach: best ? { tier: best.tier, source: best.source, as_of: asOf } : { tier: 'none', source: '', as_of: asOf },
-  };
-}
-
-/** Last path segment of a reference or id, with an `Organization-` prefix removed. */
-function orgKeys(value: unknown): string[] {
-  if (typeof value !== 'string' || !value) return [];
-  const last = value.replace(/^.*\//, '');
-  const bare = last.replace(/^Organization-/, '');
-  return bare === last ? [last] : [last, bare];
-}
-
-/**
- * Drop organizations hidden by a removal request; with no list, drop every affiliation.
- * Organization ids are a mix of NPIs and UUIDs, so an organization is hidden when its id
- * or any of its NPI identifiers is in the set, and every role pointing at one goes too.
- */
-function scrubCms(cms: CmsRecord, removed: Set<string>, hidden: Set<string> | null): CmsRecord {
-  if (!(cms.checked && cms.found)) return cms;
-  if (cms.kind === 'organization') return scrubOrganization(cms, removed, hidden ?? removed);
-  if (!hidden) return { ...cms, roles: [], organizations: [], roles_read: 'unread' };
-  const hiddenIds = new Set<string>();
-  const organizations = cms.organizations.filter((o) => {
-    const ids = orgKeys(o.id);
-    const isHidden = ids.some((k) => hidden.has(k)) || resourceNpis(o).some((n) => hidden.has(n));
-    if (isHidden) for (const k of ids) hiddenIds.add(k);
-    return !isHidden;
-  });
-  return {
-    ...cms,
-    roles: cms.roles.filter((r) => {
-      const ref = (r.organization as { reference?: unknown } | undefined)?.reference;
-      const keys = orgKeys(ref);
-      return !keys.some((k) => hidden.has(k) || hiddenIds.has(k));
-    }),
-    organizations,
-  };
-}
-
-const PEOPLE_MAX = 50;
-type Res = Record<string, unknown>;
-
-const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-
-/** Titles, suffixes and credentials, which one record of a name carries and another does not. */
-const NOT_A_NAME = new Set(
-  'dr mr mrs ms prof jr sr ii iii iv md do dds dmd dpm dc od phd psyd np fnp dnp pa rn aprn crna cnm lcsw lpc pt dpt ot slp'.split(' '),
-);
-
-/**
- * The text carries both the first and the last word of the person's name. The
- * name is tried as written and without titles and initials, because "Do" and
- * "Pa" are also surnames.
- */
-function namesPerson(value: unknown, person: string): boolean {
-  if (typeof value !== 'string') return false;
-  const has = new Set(words(value));
-  const written = words(person);
-  return [written, written.filter((w) => w.length > 1 && !NOT_A_NAME.has(w))].some(
-    (name) => name.length > 1 && has.has(name[0]) && has.has(name[name.length - 1]),
-  );
-}
-
-/** A resource without the fields, or the entries of a list field, that hold a hidden NPI. */
-function withoutNpis(resource: Res, hidden: Set<string>): Res {
-  const holds = (v: unknown) => npisIn(v).some((n) => hidden.has(n));
-  const out: Res = {};
-  for (const [k, v] of Object.entries(resource)) {
-    if (Array.isArray(v)) out[k] = v.filter((x) => !holds(x));
-    else if (!holds(v)) out[k] = v;
-  }
-  return out;
-}
-
-/**
- * An organization's record without anyone removed on request. The result must
- * look the same as if CMS had never listed that person: whole lists are
- * counted again, a longer list is cut to 50 after the removal so it is not
- * short, and a longer list that leaves nobody to show reads like one that was
- * not read. Nothing here may say that something was dropped.
- *
- * `removed` is the individual list and applies to people. `hidden` holds
- * confirmed removals only and applies to organization and location data: the
- * fields that hold such an NPI, and free text that carries the person's name.
- * The organization's own legal name stays.
- */
-function scrubOrganization(cms: CmsOrganization, removed: Set<string>, hidden: Set<string>): CmsOrganization {
-  const gone: string[] = [];
-  const confirmed: string[] = [];
-  const left: CmsPerson[] = [];
-  for (const { npis_on_record, ...person } of cms.staff.items) {
-    const on = (list: Set<string>) => [person.npi, ...(npis_on_record ?? [])].some((n) => n !== null && list.has(n));
-    if (person.name && on(hidden)) confirmed.push(person.name);
-    if (!on(removed)) left.push(person);
-    else if (person.name) gone.push(person.name);
-  }
-  // The same person can be listed again without an NPI.
-  const people = left.filter((p) => p.npi !== null || !gone.some((g) => namesPerson(p.name, g)));
-
-  const { checked, complete, total } = cms.staff;
-  const nobodyYet = checked && !complete && people.length === 0;
-  const staff = nobodyYet
-    ? UNREAD_LIST
-    : { checked, complete, total: complete ? people.length : total, items: complete ? people : people.slice(0, PEOPLE_MAX) };
-
-  const named = (v: unknown) => confirmed.some((c) => namesPerson(v, c));
-  const withoutAliases = (r: Res): Res => (Array.isArray(r.alias) ? { ...r, alias: r.alias.filter((v) => !named(v)) } : r);
-  const locations = cms.locations.items.map((l) => {
-    const out = withoutNpis(l, hidden);
-    for (const field of ['name', 'description']) if (named(out[field])) delete out[field];
-    const manager = out.managingOrganization as Res | undefined;
-    if (named(manager?.display)) {
-      const { display: _display, ...rest } = manager as Res;
-      out.managingOrganization = rest;
-    }
-    return withoutAliases(out);
-  });
-  // Contacts are named people with no NPI, so no removal could reach them. They are left out for everyone.
-  const { contact: _contact, ...resource } = withoutAliases(withoutNpis(cms.resource, hidden));
-  return { ...cms, resource, staff, locations: { ...cms.locations, items: locations }, partial: cms.partial || nobodyYet };
-}
-
-function scrubRows(rows: DigestRow[], hidden: Set<string> | null): DigestRow[] {
-  return rows.map((r) => ({
-    ...r,
-    role_orgs: !hidden ? null : r.role_orgs ? r.role_orgs.filter((o) => !(o.org_npi && hidden.has(o.org_npi))) : r.role_orgs,
-  }));
+  return answer(found.incomplete ? { checked: false, cause: 'affiliations' } : { tier: 'none', source: '', as_of: asOf });
 }
 
 function decideKind(cms: CmsRecord, nppes: NppesDetail, latest: DigestRow | null): 'individual' | 'organization' {
@@ -403,15 +344,14 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
   const cmsDown: CmsRecord = { checked: false, fetched_at: now, reason: 'network' };
   const indexP: Promise<LoadedIndex | null> = settle(() => d.loadOrgIndex(), null);
   const nppesP = settle(() => d.fetchNppes(npi), { checked: false, fetched_at: now, page_url: '' } as NppesDetail);
-  const [rawCms, nppes, rawDigest, exclusions, hidden] = await Promise.all([
+  const [rawCms, rawNppes, rawDigest, exclusions, hidden] = await Promise.all([
     settle(async () => d.cachedCms(npi) ?? d.fetchCms(npi, await organizationHint(nppesP)), cmsDown),
     nppesP,
     settle<DigestLookup>(() => d.lookupDigest(npi), { checked: false }),
     settle<ExclusionLookup>(() => d.lookupExclusions(npi), { checked: false }),
     settle<Set<string> | null>(() => d.getOrgSuppressedNpis(), null),
   ]);
-  const cms = scrubCms(rawCms, removed, hidden);
-  const digest: DigestLookup = rawDigest.checked ? { checked: true, rows: scrubRows(rawDigest.rows, hidden) } : rawDigest;
+  const { cms, nppes, digest } = applyRemovals({ cms: rawCms, nppes: rawNppes, digest: rawDigest }, removed, hidden);
 
   const rows = digest.checked ? digest.rows : [];
   const latest = rows.length ? rows[rows.length - 1] : null;
@@ -420,7 +360,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
   if (cmsNone && nppesNone && digest.checked && rows.length === 0) return { status: 'not_found' };
 
   const kind = decideKind(cms, nppes, latest);
-  const { endpoints, reach } = await endpointsAndReach(npi, kind, cms, digest, d, indexP, hidden);
+  const { endpoints, direct_addresses, reach, direct } = await endpointsAndReach(npi, kind, cms, digest, d, indexP, hidden);
   const record_check = buildRecordCheck({
     npi,
     kind,
@@ -429,6 +369,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
     exclusions,
     digest: digest.checked ? { checked: true, latest } : { checked: false },
     reach,
+    direct,
     now,
   });
 
@@ -445,9 +386,11 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
       history: rows.length ? buildHistory(rows, DIGEST_RELEASES) : null,
       record_check,
       endpoints,
+      direct_addresses,
       affiliations_withheld: hidden === null,
       parity_gaps: PARITY_GAPS[kind],
-      cms_page_url: kind === 'individual' ? `${CMS_PAGE}/provider/${npi}` : CMS_ORG_PAGE,
+      // A constant path and an NPI that passed its check digit above.
+      cms_page_url: `${CMS_PAGE}/${kind === 'individual' ? 'provider' : 'organization'}/${npi}`,
     },
   };
 }

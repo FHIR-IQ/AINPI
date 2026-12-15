@@ -406,6 +406,18 @@ function staffOf(resources: Res[]): { items: CmsPerson[]; missing: boolean } {
 }
 
 /**
+ * CMS can hold several organizations under one NPI, such as a group that lists
+ * the NPIs of all its sites. The record that carries the NPI as its id is the
+ * NPI's own; failing that, the one that lists the fewest NPIs is the closest to it.
+ */
+function ownRecord(matches: Res[], npi: string): Res | undefined {
+  return (
+    matches.find((r) => r.id === npi || r.id === `Organization-${npi}`) ??
+    [...matches].sort((a, b) => resourceNpis(a).length - resourceNpis(b).length)[0]
+  );
+}
+
+/**
  * An organization with its people and locations: three reads, and one more for
  * each list longer than a page when `withCounts` is set.
  */
@@ -414,9 +426,7 @@ async function organizationRecord(npi: string, withCounts: boolean, get: Get): P
   if (!search.ok) {
     return search.notFound ? { checked: true, found: false, fetched_at: new Date().toISOString() } : unchecked(search.reason);
   }
-  const match = bundleResources(search.body).find(
-    (r) => r.resourceType === 'Organization' && resourceNpis(r).includes(npi),
-  );
+  const match = ownRecord(bundleResources(search.body).filter((r) => r.resourceType === 'Organization' && resourceNpis(r).includes(npi)), npi);
   if (!match) return { checked: true, found: false, fetched_at: new Date().toISOString() };
   const id = typeof match.id === 'string' && SAFE_ID.test(match.id) ? match.id : null;
   const unread = { list: UNREAD_LIST, failed: true };
@@ -611,7 +621,6 @@ function practitionerName(r: Res): { display_name: string; family: string | null
 }
 
 function practitionerHit(r: Res, npi: string, searchedState: string | undefined): CmsPractitionerHit {
-
   const addresses = objects(r.address);
   const inState = addresses.find((a) => text(a.state)?.toUpperCase() === searchedState?.toUpperCase());
   const address = (searchedState ? inState : undefined) ?? addresses[0];
@@ -659,7 +668,7 @@ export async function searchCmsPractitioners(
     if (q.given) params.set('given', q.given);
     if (q.state) params.set('address-state', q.state);
     params.set('_count', String(SEARCH_COUNT));
-    const res = await cmsGet(`/Practitioner?${params.toString()}`, fetchImpl, signal);
+    const res = searchResult(await cmsGet(`/Practitioner?${params.toString()}`, fetchImpl, signal));
     if (!res.ok) return failed;
     const npis = new Set<string>();
     const practitioners: CmsPractitionerHit[] = [];

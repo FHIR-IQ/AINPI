@@ -485,8 +485,8 @@ describe('organization profile', () => {
     const note = screen.getByRole('heading', { name: 'What this page does not show' }).closest('section')!;
     expect(note.textContent).toContain('Authorized official');
     expect(note.textContent).not.toContain('License numbers');
-    // CMS's organization page is not linked, so the link must not claim to open this NPI.
-    expect(within(note).getByRole('link').textContent).toBe('Open the search page on the CMS site');
+    expect(within(note).getByRole('link').textContent).toBe('Open this NPI on the CMS site');
+    expect(within(note).getByRole('link').getAttribute('href')).toBe(`https://directory.cms.gov/organization/${ORG}`);
     expect(container.textContent?.match(/Accepting new patients|License|Medicare|Telehealth/)).toBeNull();
     expect(screen.queryByText('Request removal of this page')).toBeNull();
     expect(section(container, 'Record check').querySelectorAll('ul > li')).toHaveLength(5);

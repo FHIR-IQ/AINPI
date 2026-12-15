@@ -18,7 +18,7 @@ export default function ParityNote({ gaps, cmsPageUrl }: { gaps: string[]; cmsPa
       {href && (
         <p className="text-sm">
           <a href={href} className="underline" target="_blank" rel="noopener noreferrer">
-            {/\/\d{10}$/.test(href) ? 'Open this NPI on the CMS site' : 'Open the search page on the CMS site'}
+            Open this NPI on the CMS site
           </a>
         </p>
       )}

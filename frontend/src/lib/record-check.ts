@@ -60,6 +60,11 @@ export interface RecordCheckInput {
    * person's practices, or all of them (for an organization, its own screening).
    */
   reach: { tier: 'deterministic' | 'inferred' | 'none'; source: string; as_of?: string | null } | { checked: false; cause?: 'index' | 'affiliations' | 'no_affiliations' };
+  /**
+   * Direct (secure messaging) addresses on the CMS record: at least one, only
+   * ones CMS marks inactive, or addresses the record names that were not read.
+   */
+  direct?: 'listed' | 'inactive' | 'unread';
   now: string;
 }
 
@@ -129,6 +134,9 @@ const WORDS = {
     none: (date: string | null) => `No match in OIG LEIE or SAM${date ? ` as of ${date}` : ''}.`,
     leie: 'This NPI appears in the OIG exclusion list (LEIE).',
     samMatch: 'This NPI appears in SAM exclusions under a name that matches NPPES.',
+    cmsFlagged: 'The CMS record is flagged as on an HHS exclusion list.',
+    cmsClear: (org: boolean) => `The CMS record states that this ${org ? 'organization' : 'provider'} is not on an HHS exclusion list.`,
+    listsUnread: 'The OIG and SAM exclusion lists could not be read, so the flag was not compared with them.',
     samReview: 'This NPI appears in SAM exclusions, but the name does not match NPPES or could not be compared. It needs a manual check.',
   },
   medicare: {
@@ -148,6 +156,10 @@ const WORDS = {
     orgInferred: 'An electronic endpoint is likely available for this organization, but the link is inferred.',
     orgNone: 'No electronic endpoint was found for this organization in the sources checked.',
     orgUnscreened: 'The endpoints of this organization could not be checked just now.',
+    direct: 'CMS lists a Direct secure messaging address. No FHIR endpoint was found in the sources checked.',
+    directOnly: 'CMS lists a Direct secure messaging address. FHIR endpoints could not be checked.',
+    directInactive: 'The only electronic address CMS lists for this provider is marked inactive.',
+    addressesUnread: 'The CMS record names an electronic address that was not read, and none was found elsewhere, so this was not checked.',
   },
   patients: {
     yes: 'A record states this provider is accepting new patients.',
@@ -198,13 +210,13 @@ function notChecked(fact: Fact, missing: string[], answered: string[], sources: 
   return row(fact, 'not_checked', WORDS.unreadable(missing), sources, fix_at, WORDS.unreadableDetail(answered));
 }
 
-function extBool(resource: Res, suffix: string): boolean | null {
-  for (const e of arr(resource.extension)) {
-    if (isRes(e) && typeof e.url === 'string' && e.url.endsWith(suffix)) {
-      return typeof e.valueBoolean === 'boolean' ? e.valueBoolean : null;
-    }
-  }
-  return null;
+/** A yes or no extension; yes wins when the record carries it more than once. */
+export function extBool(resource: Res, suffix: string): boolean | null {
+  const values = arr(resource.extension)
+    .filter((e): e is Res => isRes(e) && typeof e.url === 'string' && e.url.endsWith(suffix))
+    .map((e) => e.valueBoolean)
+    .filter((v): v is boolean => typeof v === 'boolean');
+  return values.length ? values.includes(true) : null;
 }
 
 type Place = { state: string; zip: string };
@@ -464,6 +476,21 @@ function exclusionsRow(i: RecordCheckInput): CheckRow {
     { name: 'OIG LEIE', as_of, url: FIX_LINKS.oig.url },
     { name: 'SAM exclusions', as_of, url: FIX_LINKS.sam.url },
   ];
+  const listed = listedRow(i, sources, as_of);
+  const c = cmsFound(i.cms);
+  const flag = c ? extBool(c.resource, 'base-ext-hhs-in-exclusion-list') : null;
+  if (flag === null) return listed;
+  const join = (...parts: (string | null)[]) => parts.filter(Boolean).join(' ') || null;
+  if (!flag) return { ...listed, detail: join(listed.detail, WORDS.exclusions.cmsClear(i.kind === 'organization')) };
+  if (listed.verdict === 'problem') return { ...listed, detail: join(listed.detail, WORDS.exclusions.cmsFlagged) };
+  // What CMS states is at least a review, whatever our own copy of the lists says or could not say.
+  const own = ex.checked ? join(listed.summary, listed.detail) : WORDS.exclusions.listsUnread;
+  return row('exclusions', 'review', WORDS.exclusions.cmsFlagged, sources, ['oig', 'sam'], own);
+}
+
+/** The row as our own copy of the two lists has it. */
+function listedRow(i: RecordCheckInput, sources: SourceRef[], as_of: string | null): CheckRow {
+  const ex = i.exclusions;
   if (!ex.checked) return notChecked('exclusions', [SRC.exclusions], [], sources, ['oig', 'sam']);
   if (ex.hits.length === 0) return row('exclusions', 'none_found', WORDS.exclusions.none(as_of), sources, []);
 
@@ -499,18 +526,26 @@ function medicareRow(i: RecordCheckInput): CheckRow {
 function reachRow(i: RecordCheckInput): CheckRow {
   const r = i.reach;
   const org = i.kind === 'organization';
-  const sources: SourceRef[] = [{ name: 'AINPI endpoint resolution', as_of: 'checked' in r ? null : r.as_of ?? null, url: null }];
+  const own: SourceRef = { name: 'AINPI endpoint resolution', as_of: 'checked' in r ? null : r.as_of ?? null, url: null };
+  const result = (verdict: Verdict, summary: string, detail: string | null = null, sources = [own]) =>
+    row('reachable', verdict, summary, sources, ['organization'], detail);
+  if (!('checked' in r) && r.tier !== 'none') {
+    const detail = r.source ? `Source: ${r.source}.` : null;
+    if (r.tier === 'deterministic') return result('ok', org ? WORDS.reach.orgDeterministic : WORDS.reach.deterministic, detail);
+    return result('review', org ? WORDS.reach.orgInferred : WORDS.reach.inferred, detail);
+  }
+  // No FHIR endpoint. What the CMS record itself lists comes before "none" and before "not checked".
+  const withCms = [cmsSource(i.cms), own];
+  if (i.direct === 'listed') return result('ok', 'checked' in r ? WORDS.reach.directOnly : WORDS.reach.direct, null, withCms);
   if ('checked' in r) {
     if (r.cause === 'affiliations' || r.cause === 'no_affiliations') {
-      const why = org ? WORDS.reach.orgUnscreened : r.cause === 'affiliations' ? WORDS.reach.affiliations : WORDS.reach.noAffiliations;
-      return row('reachable', 'not_checked', why, sources, ['organization']);
+      return result('not_checked', org ? WORDS.reach.orgUnscreened : r.cause === 'affiliations' ? WORDS.reach.affiliations : WORDS.reach.noAffiliations);
     }
-    return notChecked('reachable', [SRC.reach], [], sources, ['organization']);
+    return notChecked('reachable', [SRC.reach], [], [own], ['organization']);
   }
-  const detail = r.source ? `Source: ${r.source}.` : null;
-  if (r.tier === 'deterministic') return row('reachable', 'ok', org ? WORDS.reach.orgDeterministic : WORDS.reach.deterministic, sources, ['organization'], detail);
-  if (r.tier === 'inferred') return row('reachable', 'review', org ? WORDS.reach.orgInferred : WORDS.reach.inferred, sources, ['organization'], detail);
-  return row('reachable', 'none_found', org ? WORDS.reach.orgNone : WORDS.reach.none, sources, ['organization']);
+  if (i.direct === 'unread') return result('not_checked', WORDS.reach.addressesUnread, null, withCms);
+  if (i.direct === 'inactive') return result('none_found', WORDS.reach.directInactive, null, withCms);
+  return result('none_found', org ? WORDS.reach.orgNone : WORDS.reach.none);
 }
 
 function newPatientsRow(i: RecordCheckInput): CheckRow {

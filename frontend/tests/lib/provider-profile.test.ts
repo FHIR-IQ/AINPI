@@ -172,11 +172,11 @@ describe('getProviderProfile', () => {
     expect(p.kind).toBe('organization');
   });
 
-  it('cms_page_url uses the NPI for individuals and the search page for organizations', async () => {
+  it('cms_page_url opens the NPI on the CMS site for both kinds', async () => {
     const p = await ok(deps({ fetchNppes: vi.fn(async () => nppesFound('NPI-1')) }));
     expect(p.cms_page_url).toBe(`https://directory.cms.gov/provider/${NPI}`);
     const o = await ok(deps({ fetchNppes: vi.fn(async () => nppesFound('NPI-2')) }), ORG);
-    expect(o.cms_page_url).toBe('https://directory.cms.gov/search');
+    expect(o.cms_page_url).toBe(`https://directory.cms.gov/organization/${ORG}`);
   });
 
   it('any other dep that throws is not checked, never a 404 or a failure', async () => {

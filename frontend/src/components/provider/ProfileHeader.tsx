@@ -72,9 +72,9 @@ export default function ProfileHeader({ profile, view }: { profile: ProviderProf
           </>
         )}
         <dt className="text-gray-600">{h.location_label}</dt>
-        <dd>{h.location ?? (!individual ? missing : view.unread.cms_locations || view.unread.nppes ? NOT_READ : 'No active location listed')}</dd>
+        <dd>{h.location ?? (h.unread ? NOT_READ : individual ? 'No active location listed' : 'Not listed')}</dd>
         <dt className="text-gray-600">{h.phone_label}</dt>
-        <dd>{h.phone ?? missing}</dd>
+        <dd>{h.phone ?? (h.unread ? NOT_READ : 'Not listed')}</dd>
         <dt className="text-gray-600">NPI</dt>
         <dd className="font-mono">{profile.npi}</dd>
         {individual && patients && (

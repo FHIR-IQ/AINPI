@@ -1,5 +1,6 @@
 import type { ProviderProfile } from '@/lib/provider-profile';
 import { NOT_READ, safeHttpsUrl, type ProfileView } from '@/lib/provider-view';
+import { readableName } from '@/lib/readable-name';
 
 export function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -41,7 +42,8 @@ export function AffiliationsSection({ view }: { view: ProfileView }) {
             <li key={`${i.source}-${i.name}-${k}`} className="py-2 text-sm text-gray-800">
               <span className="font-semibold text-gray-900">{i.name}</span>{' '}
               <span className="text-xs border border-gray-300 px-1.5 py-0.5 rounded-sm text-gray-700">{i.source}</span>
-              {i.inactive && <span className="text-xs text-gray-600"> (marked inactive in the record)</span>}
+              {i.file_note && <span className="text-xs text-gray-600"> {i.file_note}{i.inactive ? ', marked inactive' : ''}</span>}
+              {i.inactive && !i.file_note && <span className="text-xs text-gray-600"> (marked inactive in the record)</span>}
               {i.detail && <span className="block text-gray-600">{i.detail}</span>}
             </li>
           ))}
@@ -99,7 +101,7 @@ export function RecordFactsSection({ view }: { view: ProfileView }) {
       )}
       <dl className="grid gap-2 text-sm text-gray-800 sm:grid-cols-[11rem_1fr]">
         <dt className="text-gray-600">Specialties</dt>
-        <dd>{view.specialties.length ? view.specialties.join('; ') : unread.specialty ? NOT_READ : 'Not listed'}</dd>
+        <dd>{view.specialties.length ? view.specialties.map((s) => s.text).join('; ') : unread.specialty ? NOT_READ : 'Not listed'}</dd>
         <dt className="text-gray-600">License states</dt>
         <dd>
           CMS directory: {view.license_states_cms.length ? view.license_states_cms.join(', ') : unread.cms ? 'could not be read' : 'none listed'}. NPPES:{' '}
@@ -107,7 +109,7 @@ export function RecordFactsSection({ view }: { view: ProfileView }) {
           are not shown here.
         </dd>
         <dt className="text-gray-600">Credentials</dt>
-        <dd>{view.credentials.length ? view.credentials.join(', ') : unread.nppes || unread.clinician_file ? NOT_READ : 'Not listed'}</dd>
+        <dd>{view.credentials.length ? view.credentials.map((c) => (c.full ? `${c.label} (${c.full})` : c.label)).join('; ') : unread.nppes || unread.clinician_file ? NOT_READ : 'Not listed'}</dd>
         <dt className="text-gray-600">Languages</dt>
         <dd>{view.languages.length ? view.languages.join(', ') : unread.cms ? NOT_READ : 'No spoken language is listed in the record'}</dd>
         <dt className="text-gray-600">Telehealth</dt>
@@ -132,34 +134,58 @@ const SOURCE_WORDS: Record<string, string> = {
 
 export function EndpointsSection({ profile }: { profile: ProviderProfile }) {
   const reach = profile.record_check.rows.find((r) => r.fact === 'reachable');
+  const { endpoints, direct_addresses: direct } = profile;
+  // With an address to show, the row's own sentence says what was and was not found beside it.
+  const none = direct.length
+    ? reach?.summary
+    : reach?.verdict === 'not_checked'
+      ? 'Endpoints could not be checked.'
+      : 'No endpoint was found in the sources checked.';
   return (
     <Section id="endpoints-title" title="Electronic endpoints">
-      {profile.endpoints.length > 0 ? (
-        <ul className="divide-y divide-gray-200">
-          {profile.endpoints.map((e) => {
-            const href = safeHttpsUrl(e.url);
-            return (
-              <li key={e.url} className="py-2 text-sm text-gray-800">
-                <span className="font-mono break-all">
-                  {href ? (
-                    <a href={href} className="underline" target="_blank" rel="noopener noreferrer">
-                      {e.url}
-                    </a>
-                  ) : (
-                    e.url
-                  )}
-                </span>
+      {endpoints.length > 0 ? (
+        <>
+          <h3 className="text-sm font-semibold text-gray-900">FHIR endpoints</h3>
+          <ul className="divide-y divide-gray-200">
+            {endpoints.map((e) => {
+              const href = safeHttpsUrl(e.url);
+              return (
+                <li key={e.url} className="py-2 text-sm text-gray-800">
+                  <span className="font-mono break-all">
+                    {href ? (
+                      <a href={href} className="underline" target="_blank" rel="noopener noreferrer">
+                        {e.url}
+                      </a>
+                    ) : (
+                      e.url
+                    )}
+                  </span>
+                  <span className="block text-xs text-gray-600">
+                    {e.tier === 'deterministic' ? 'Direct link' : 'Inferred link'} · {SOURCE_WORDS[e.source] ?? e.source}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : (
+        <p className="text-sm text-gray-700">{none}</p>
+      )}
+      {direct.length > 0 && (
+        <>
+          <h3 className="text-sm font-semibold text-gray-900 mt-4">Direct address (secure messaging)</h3>
+          <ul className="divide-y divide-gray-200">
+            {direct.map((d, i) => (
+              <li key={`${d.address}-${i}`} className="py-2 text-sm text-gray-800">
+                <span className="font-mono break-all">{d.address}</span>
+                {!d.active && <span className="text-xs text-gray-600"> (marked inactive)</span>}
                 <span className="block text-xs text-gray-600">
-                  {e.tier === 'deterministic' ? 'Direct link' : 'Inferred link'} · {SOURCE_WORDS[e.source] ?? e.source}
+                  {d.organization ? `For ${readableName(d.organization, 'organization')} · ` : ''}CMS directory
                 </span>
               </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="text-sm text-gray-700">
-          {reach?.verdict === 'not_checked' ? 'Endpoints could not be checked.' : 'No endpoint was found in the sources checked.'}
-        </p>
+            ))}
+          </ul>
+        </>
       )}
     </Section>
   );

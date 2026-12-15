@@ -407,6 +407,25 @@ describe('fetchCmsRecord', () => {
     });
   });
 
+  describe('several organizations for one NPI', () => {
+    const npiId = (value: string) => ({ system: 'http://hl7.org/fhir/sid/us-npi', value });
+    const named = (id: string, name: string, npis: string[]) => ({ resourceType: 'Organization', id, name, identifier: npis.map(npiId) });
+    const group = named('a1b2c3d4-0000-4000-8000-000000000001', 'GROUP', [ORG, '2000000010', '2000000028']);
+    const pair = named('a1b2c3d4-0000-4000-8000-000000000002', 'PAIR', [ORG, '2000000010']);
+    const pick = async (orgs: unknown[]) => {
+      clearCmsCache();
+      const rec = await fetchCmsRecord(ORG, 'organization', mock((u) => (u.startsWith('/Organization?identifier=') ? json(bundle(orgs)) : json(bundle([])))).impl);
+      return rec.checked && rec.found ? rec.resource.name : null;
+    };
+    it.each([ORG, `Organization-${ORG}`])('takes the one whose id is %s, wherever it is listed', async (id) => {
+      expect(await pick([group, pair, named(id, 'OWN', [ORG, '2000000010', '2000000028', '2000000036'])])).toBe('OWN');
+    });
+    it('else the one that lists the fewest NPIs, else the first', async () => {
+      expect(await pick([group, pair])).toBe('PAIR');
+      expect(await pick([pair, { ...pair, name: 'SECOND' }])).toBe('PAIR');
+    });
+  });
+
   it('an organization search result with a different NPI is not a match', async () => {
     const other = { resourceType: 'Organization', identifier: [{ system: 'http://hl7.org/fhir/sid/us-npi', value: '1234567893' }] };
     const { impl } = mock((u) => (u.startsWith('/Practitioner/') ? notFound() : json(bundle([other]))));
@@ -828,6 +847,14 @@ describe('searchCmsPractitioners', () => {
     expect(await searchCmsPractitioners({ family: 'X' }, down.impl)).toEqual(none);
     const err = mock(() => json({}, 503));
     expect(await searchCmsPractitioners({ family: 'X' }, err.impl)).toEqual(none);
+  });
+
+  it('a 200 that is not a list of people is a search that was not answered, never "no matches"', async () => {
+    const none = { checked: false, npis: [], practitioners: [], more: false };
+    for (const body of [{}, { resourceType: 'CapabilityStatement' }]) {
+      expect(await searchCmsPractitioners({ family: 'X' }, mock(() => json(body)).impl)).toEqual(none);
+    }
+    expect(await searchCmsPractitioners({ family: 'X' }, mock(() => json(bundle([]))).impl)).toMatchObject({ checked: true, npis: [] });
   });
 
   const full = {

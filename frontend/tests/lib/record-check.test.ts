@@ -399,6 +399,77 @@ describe('license', () => {
   });
 });
 
+describe('the exclusion flag CMS puts on its own record', () => {
+  const flagged = (valueBoolean: boolean) =>
+    cmsInd({ extension: [{ url: 'https://directory.cms.gov/fhir/StructureDefinition/base-ext-hhs-in-exclusion-list', valueBoolean }] });
+  const FLAG = 'The CMS record is flagged as on an HHS exclusion list.';
+  const CLEAR = 'The CMS record states that this provider is not on an HHS exclusion list.';
+  const hit = { source: 'leie' as const, date: '2020-01-01', excl_type: null, sam_first: null, sam_last: null, sam_agency: null };
+  const at = (cms: CmsRecord, exclusions: ExclusionLookup = EXCL_NONE) => row({ cms, exclusions }, 'exclusions');
+
+  it('true is at least a review, also when the lists were not read', () => {
+    const read = at(flagged(true));
+    expect(read).toMatchObject({ verdict: 'review', summary: FLAG, fix_at: ['oig', 'sam'] });
+    expect(read.detail).toContain('No match in OIG LEIE or SAM as of 2026-12-01.');
+    const unread = at(flagged(true), { checked: false });
+    expect(unread).toMatchObject({ verdict: 'review', summary: FLAG });
+    expect(unread.detail).toContain('could not be read');
+  });
+  it('true does not soften a hit, and is named beside it', () => {
+    const r = at(flagged(true), { checked: true, hits: [hit], generated_at: NOW });
+    expect(r.verdict).toBe('problem');
+    expect(r.detail).toContain(FLAG);
+  });
+  it('true with an unconfirmed SAM entry stays a review and says both', () => {
+    const sam = { ...hit, source: 'sam' as const, sam_first: 'JANE', sam_last: 'JONES' };
+    const r = at(flagged(true), { checked: true, hits: [sam], generated_at: NOW });
+    expect(r.verdict).toBe('review');
+    expect(`${r.summary} ${r.detail}`).toContain(FLAG);
+    expect(`${r.summary} ${r.detail}`).toContain('needs a manual check');
+  });
+  it('false is reported as what CMS says and changes no verdict', () => {
+    expect(at(flagged(false))).toMatchObject({ verdict: 'none_found', detail: CLEAR });
+    const unread = at(flagged(false), { checked: false });
+    expect(unread.verdict).toBe('not_checked');
+    expect(unread.detail).toContain(CLEAR);
+    expect(at(flagged(false), { checked: true, hits: [hit], generated_at: NOW }).verdict).toBe('problem');
+  });
+  it('absent, or a record that was not read, says nothing', () => {
+    for (const cms of [cmsInd(), CMS_UNCHECKED, CMS_NOTFOUND]) expect(JSON.stringify(at(cms))).not.toContain('HHS');
+  });
+});
+
+describe('a Direct secure messaging address', () => {
+  const none = { tier: 'none' as const, source: '' };
+  const at = (over: Partial<RecordCheckInput>) => row(over, 'reachable');
+  it('alone is ok, and says no FHIR endpoint was found', () => {
+    expect(at({ reach: none, direct: 'listed' })).toMatchObject({
+      verdict: 'ok', summary: 'CMS lists a Direct secure messaging address. No FHIR endpoint was found in the sources checked.',
+    });
+  });
+  it('with a FHIR endpoint the row stays as it was', () => {
+    expect(at({ direct: 'listed' })).toEqual(at({}));
+  });
+  it('with a FHIR lookup that was not read, does not say none was found', () => {
+    for (const cause of ['index', 'affiliations', 'no_affiliations'] as const) {
+      const r = at({ reach: { checked: false, cause }, direct: 'listed' });
+      expect(r).toMatchObject({ verdict: 'ok', summary: 'CMS lists a Direct secure messaging address. FHIR endpoints could not be checked.' });
+      expect(JSON.stringify(r)).not.toMatch(/No FHIR|no .*found/i);
+    }
+  });
+  it('a listed address that was not read is not "none"', () => {
+    expect(at({ reach: none, direct: 'unread' })).toMatchObject({ verdict: 'not_checked' });
+    expect(at({ reach: none, direct: 'unread', kind: 'organization' })).toMatchObject({ verdict: 'not_checked' });
+    expect(at({ direct: 'unread' })).toEqual(at({}));
+  });
+  it('one that CMS marks inactive does not make a provider reachable', () => {
+    expect(at({ reach: none, direct: 'inactive' })).toMatchObject({ verdict: 'none_found', summary: expect.stringContaining('marked inactive') });
+  });
+  it('neither stays as it was', () => {
+    expect(at({ reach: none })).toMatchObject({ verdict: 'none_found', summary: 'No electronic endpoint was found for this provider in the sources checked.' });
+  });
+});
+
 describe('exclusions', () => {
   const leie = { source: 'leie' as const, date: '2020-01-01', excl_type: '1128a1', sam_first: null, sam_last: null, sam_agency: null };
   const sam = (last: string) => ({ source: 'sam' as const, date: '2021-02-02', excl_type: null, sam_first: 'JANE', sam_last: last, sam_agency: 'HHS' });
