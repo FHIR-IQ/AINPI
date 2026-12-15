@@ -52,6 +52,33 @@ describe('exclusions loader', () => {
     await expect(loaderWith({ ...FILES, '/api/v1/exclusions-index.csv': HEADER + '\n' })()).rejects.toThrow(/no rows/);
   });
 
+  it('an unknown source value rejects rather than being skipped', async () => {
+    const csv = CSV + '1234567893,oig,2020-01-01,,,,\n';
+    await expect(loaderWith({ ...FILES, '/api/v1/exclusions-index.csv': csv })()).rejects.toThrow(/source/);
+  });
+
+  it('a row with no NPI rejects', async () => {
+    const csv = CSV + ',leie,2020-01-01,1128a1,,,\n';
+    await expect(loaderWith({ ...FILES, '/api/v1/exclusions-index.csv': csv })()).rejects.toThrow(/npi/i);
+  });
+
+  it('rejects when kept rows disagree with the sidecar counts', async () => {
+    const side = JSON.stringify({ generated_at: 'x', leie_rows: 5, sam_rows: 1 });
+    await expect(loaderWith({ ...FILES, '/api/v1/exclusions-index.json': side })()).rejects.toThrow(/rows/);
+  });
+
+  it('allows for exactly suppressed_rows removed after the sidecar was written', async () => {
+    // sidecar written with 3 LEIE + 1 SAM; suppression removed 2 LEIE rows.
+    const side = JSON.stringify({ generated_at: 'x', leie_rows: 3, sam_rows: 1, suppressed_rows: 2 });
+    const idx = await loaderWith({ ...FILES, '/api/v1/exclusions-index.json': side })();
+    expect(idx.byNpi.get('1234567893')).toHaveLength(2);
+  });
+
+  it('rejects when more rows are missing than suppressed_rows explains', async () => {
+    const side = JSON.stringify({ generated_at: 'x', leie_rows: 4, sam_rows: 1, suppressed_rows: 2 });
+    await expect(loaderWith({ ...FILES, '/api/v1/exclusions-index.json': side })()).rejects.toThrow(/rows/);
+  });
+
   it('serves stale after a refresh failure, and caches within the TTL', async () => {
     let t = 0;
     let calls = 0;

@@ -45,7 +45,7 @@ interface LoadedExclusions {
 const orNull = (v: string | undefined) => (v ? v : null);
 
 function build(csv: string, sidecar: string): { byNpi: Map<string, ExclusionHit[]>; generated_at: string } {
-  let side: { generated_at?: unknown; leie_rows?: unknown };
+  let side: { generated_at?: unknown; leie_rows?: unknown; sam_rows?: unknown; suppressed_rows?: unknown };
   try {
     side = JSON.parse(sidecar);
   } catch {
@@ -62,8 +62,15 @@ function build(csv: string, sidecar: string): { byNpi: Map<string, ExclusionHit[
   const rows = parseCsv(csv);
   if (rows.length === 0) throw new ExclusionsSourceError('exclusions index has no rows');
   const byNpi = new Map<string, ExclusionHit[]>();
+  let leieKept = 0;
   for (const r of rows) {
-    if ((r.source !== 'leie' && r.source !== 'sam') || !r.npi) continue;
+    // An unknown source value means the generator changed; skipping the row
+    // would leave an empty index that reads as "checked, no hits".
+    if (r.source !== 'leie' && r.source !== 'sam') {
+      throw new ExclusionsSourceError('exclusions index has a row with an unknown source value');
+    }
+    if (!r.npi) throw new ExclusionsSourceError('exclusions index has a row with no npi');
+    if (r.source === 'leie') leieKept++;
     const hit: ExclusionHit = {
       source: r.source, date: r.date ?? '', excl_type: orNull(r.excl_type),
       sam_first: orNull(r.sam_first), sam_last: orNull(r.sam_last), sam_agency: orNull(r.sam_agency),
@@ -71,6 +78,15 @@ function build(csv: string, sidecar: string): { byNpi: Map<string, ExclusionHit[
     const list = byNpi.get(r.npi);
     if (list) list.push(hit);
     else byNpi.set(r.npi, [hit]);
+  }
+  // The sidecar counts are written with the CSV; `suppressed_rows` (added by
+  // analysis/suppression.py --apply) counts rows removed from the CSV after
+  // that, so kept rows plus suppressed rows must equal what the generator wrote.
+  const suppressed = typeof side.suppressed_rows === 'number' ? side.suppressed_rows : 0;
+  const samRows = typeof side.sam_rows === 'number' ? side.sam_rows : null;
+  if (samRows === null) throw new ExclusionsSourceError('exclusions index sidecar has no sam_rows');
+  if (rows.length + suppressed !== side.leie_rows + samRows || leieKept + suppressed < side.leie_rows) {
+    throw new ExclusionsSourceError('exclusions index rows do not agree with the sidecar counts');
   }
   return {
     byNpi,
