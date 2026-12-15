@@ -35,7 +35,7 @@ describe('exclusions loader', () => {
 
   it('miss: an NPI not in the index has no entry', async () => {
     const idx = await loaderWith(FILES)();
-    expect(idx.byNpi.get('1245319599')).toBeUndefined();
+    expect(idx.byNpi.get('2000000002')).toBeUndefined();
   });
 
   it('fetch failure rejects (lookup maps it to checked:false)', async () => {

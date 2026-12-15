@@ -8,7 +8,7 @@ import {
 } from '@/lib/cms-fhir';
 
 const IND = '1234567893';
-const ORG = '1245319599';
+const ORG = '2000000002';
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status }));

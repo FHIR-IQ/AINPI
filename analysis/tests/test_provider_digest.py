@@ -15,7 +15,7 @@ from fast_ingest_ndh import (  # noqa: E402
 from provider_digest import build, build_batches, write_digest  # noqa: E402
 
 IND = "1234567893"
-ORG = "1245319599"
+ORG = "2000000002"
 NPI_SYS = "http://terminology.hl7.org/NamingSystem/npi"
 EXT = "http://hl7.org/fhir/us/ndh/StructureDefinition/"
 
