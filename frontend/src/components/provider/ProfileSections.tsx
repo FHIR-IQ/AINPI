@@ -37,7 +37,11 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
         </p>
       )}
       {!a.roles_read && !a.withheld && (
-        <p className="text-sm text-gray-700 mb-2">The CMS practice list could not be read, so it is not shown.</p>
+        <p className="text-sm text-gray-700 mb-2">
+          {a.no_record
+            ? 'The CMS directory has no record of this provider, so it lists no practices.'
+            : 'The CMS practice list could not be read, so it is not shown.'}
+        </p>
       )}
       {a.partly_read && !a.withheld && (
         <p className="text-sm text-gray-700 mb-2">

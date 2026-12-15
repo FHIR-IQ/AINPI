@@ -3,7 +3,7 @@ import { cleanup, render } from '@testing-library/react';
 import ProviderRecordView from '@/components/provider/ProviderRecordView';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import {
-  NOW, ORG, REMOVED, archived, buildProfile, cmsOrg, cmsPerson, digest, digestRow, exclusionHit, lists, npiId, nppes, nppesOrg, OLD_LEIE, OLD_SAM, place, refs, removal, role,
+  NOW, ORG, REMOVED, archived, buildProfile, cmsOrg, cmsPerson, digest, digestRow, exclusionHit, fhirAt, lists, npiId, nppes, nppesOrg, OLD_LEIE, OLD_SAM, place, refs, removal, role,
   whole, worker, type Res,
 } from '../profile-fixtures';
 
@@ -189,5 +189,84 @@ describe('a removed person named in an address line', () => {
     const p = await buildProfile(cmsPerson({}, own), { ...sources(), fetchNppes: async () => nppes(registry) });
     expect(lines(p).nppes![0]).toBe(`${NAMED}, ${STREET}`);
     expect(lines(p).file![0]).toEqual([NAMED, STREET]);
+  });
+});
+
+const sectionText = (c: HTMLElement, id: string) => c.querySelector(`#${id}`)!.closest('section')!.textContent!;
+
+describe('no CMS record is not the same as an unread one', () => {
+  const NO_RECORD = 'The CMS directory has no record of this provider, so it lists no practices.';
+  const UNREAD = 'The CMS practice list could not be read';
+  const missing = { checked: true as const, found: false as const, fetched_at: NOW };
+
+  it.each(BOTH)('%s: CMS has no record and no archived file holds the NPI', async (variant) => {
+    const t = sectionText(show(await buildProfile(missing), variant), 'affiliations-title');
+    expect(t).toContain(NO_RECORD);
+    expect(t).not.toContain(UNREAD);
+  });
+
+  it('a CMS read that failed is still "could not be read"', async () => {
+    const t = sectionText(show(await buildProfile({ checked: false, fetched_at: NOW, reason: 'timeout' })), 'affiliations-title');
+    expect(t).toContain(UNREAD);
+    expect(t).not.toContain('has no record');
+  });
+
+  it('with the archive unread, nothing is said about what it holds', async () => {
+    const t = sectionText(show(await buildProfile(missing, { lookupDigest: async () => ({ checked: false }) })), 'affiliations-title');
+    expect(t).not.toContain(NO_RECORD);
+  });
+
+  it('with an archived file, its practices are shown and the sentence is not', async () => {
+    const t = sectionText(show(await buildProfile(missing, digest(digestRow({ role_orgs: [archived(ORG, 'EXAMPLE CLINIC')] })))), 'affiliations-title');
+    expect(t).toContain('Example Clinic');
+    expect(t).not.toContain(NO_RECORD);
+  });
+});
+
+describe('the fix list counts the rows that could not be checked', () => {
+  const fix = async (sam: boolean, over: Parameters<typeof buildProfile>[1] = {}, cms = agreeing()) =>
+    sectionText(show(await buildProfile(cms, { fetchNppes: async () => agreeingNppes(), ...digest(digestRow({})), lookupExclusions: async () => lists([], sam ? { sam: OLD_SAM } : {}), ...fhirAt('https://fhir.example.com/r4'), ...over })), 'fix-list-title');
+  const agreeing = () => cmsPerson(
+    { roles: [role(ORG, { location: refs('Location', 'l1') })], locations: [place('l1', '1 TEST ST')] },
+    { qualification: [{ code: { coding: [{ system: 'http://nucc.org/provider-taxonomy', code: '207R00000X' }] } }] },
+  );
+  const agreeingNppes = () => nppes({
+    practice_location: { line: '1 TEST ST', city: 'TESTVILLE', state: 'PA', postal_code: '19000', phone: null, fax: null },
+    primary_taxonomy: { code: '207R00000X', desc: 'Internal Medicine' } as never,
+  });
+
+  it('one row: reads well when only SAM is old', async () => {
+    expect(await fix(true)).toContain('No row that was checked needs a fix. 1 row could not be fully checked: Exclusions.');
+  });
+
+  it('none: the plain sentence', async () => {
+    const t = await fix(false);
+    expect(t).toContain('No row in the record check needs a fix.');
+    expect(t).not.toContain('could not be fully checked');
+  });
+
+  it('several, and beside rows that do need a fix', async () => {
+    const t = await fix(true, { fetchNppes: async () => ({ checked: false, fetched_at: NOW, page_url: '' }) });
+    expect(t).toMatch(/No row that was checked needs a fix\. \d rows could not be fully checked: .*, Exclusions/);
+    const other = await fix(true, { fetchNppes: async () => nppes({ ...agreeingNppes(), name: { first: 'SAM', middle: null, last: 'ROE', type: null } } as never) });
+    expect(other).toContain('does not match any name in NPPES');
+    expect(other).toContain('1 row could not be fully checked: Exclusions.');
+  });
+});
+
+describe('practice location: the rule compares ZIP codes, so the words do too', () => {
+  const at = (line: string) => nppes({ practice_location: { line, city: 'TESTVILLE', state: 'PA', postal_code: '19000', phone: null, fax: null } });
+  const cms = () => cmsPerson({ roles: [role(ORG)], locations: [place('l1', '1 TEST ST')] });
+
+  it.each(BOTH)('%s: another street in the same ZIP code is not called the same place', async (variant) => {
+    const r = rowOf(show(await buildProfile(cms(), { fetchNppes: async () => at('99 OTHER AVE') }), variant), 'Practice location').textContent!;
+    expect(r).toContain('The CMS directory lists an address in the same ZIP code as the NPPES practice location.');
+    expect(r).not.toContain('also listed by the CMS directory');
+  });
+
+  it('with the Medicare file, says what was compared for it too', async () => {
+    const group = { org_pac_id: '1', org_name: 'G', city: 'TESTVILLE', state: 'PA', zip: '19000', specialty: null };
+    const r = rowOf(show(await buildProfile(cms(), { fetchNppes: async () => at('99 OTHER AVE'), ...digest(digestRow({ medicare_groups: [group] as never })) })), 'Practice location').textContent!;
+    expect(r).toContain('The CMS directory lists an address in the same ZIP code as the NPPES practice location. An address in the Medicare clinician file shares a ZIP code with NPPES or the CMS directory.');
   });
 });

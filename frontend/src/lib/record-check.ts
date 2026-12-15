@@ -102,8 +102,9 @@ const WORDS = {
     orgDiffers: 'The organization name in the CMS directory differs from the name in NPPES.',
   },
   location: {
-    ok: 'The NPPES practice location is also listed by the CMS directory.',
-    okMedicare: 'The NPPES practice location is also listed by the CMS directory, and the Medicare clinician file agrees.',
+    // The rule compares state and ZIP code, not the street, so the words claim no more.
+    ok: 'The CMS directory lists an address in the same ZIP code as the NPPES practice location.',
+    okMedicare: 'The CMS directory lists an address in the same ZIP code as the NPPES practice location. An address in the Medicare clinician file shares a ZIP code with NPPES or the CMS directory.',
     notInCms: 'The NPPES practice location is not among the addresses in the CMS directory.',
     medicareDiffers: 'The Medicare clinician file lists practice addresses that match neither NPPES nor the CMS directory.',
     both: 'The NPPES practice location is not in the CMS directory, and the Medicare clinician file matches neither.',

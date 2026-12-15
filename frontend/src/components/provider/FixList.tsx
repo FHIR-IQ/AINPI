@@ -1,18 +1,31 @@
-import type { RecordCheck } from '@/lib/record-check';
+import type { CheckRow, RecordCheck } from '@/lib/record-check';
 import NoBreakDates from '@/components/NoBreakDates';
 import { FIX_LINKS } from '@/lib/fix-links';
 import { FACT_LABEL, VerdictBadge } from './RecordCheckTable';
 
-/** Rows that failed a comparison (problem or review). Unchecked and clean rows are not listed. */
+/** "Fully", because the exclusions row is not checked as soon as one of its two lists was not. */
+function Unchecked({ rows }: { rows: CheckRow[] }) {
+  return (
+    <>
+      {`${rows.length} ${rows.length === 1 ? 'row' : 'rows'} could not be fully checked: ${rows.map((r) => FACT_LABEL[r.fact]).join(', ')}.`}
+    </>
+  );
+}
+
+/** Rows that failed a comparison (problem or review). Clean rows are not listed; unchecked ones are counted and named. */
 export default function FixList({ check }: { check: RecordCheck }) {
   const failed = check.rows.filter((r) => r.verdict === 'problem' || r.verdict === 'review');
+  const unchecked = check.rows.filter((r) => r.verdict === 'not_checked');
   return (
     <section className="bg-white border border-gray-200 p-6 mb-6" aria-labelledby="fix-list-title">
       <h2 id="fix-list-title" className="eyebrow border-b border-gray-300 pb-2 mb-4 block">
         For providers: what to fix and where
       </h2>
       {failed.length === 0 ? (
-        <p className="text-sm text-gray-700">No row in the record check needs a fix.</p>
+        <p className="text-sm text-gray-700">
+          {unchecked.length ? 'No row that was checked needs a fix. ' : 'No row in the record check needs a fix.'}
+          {unchecked.length > 0 && <Unchecked rows={unchecked} />}
+        </p>
       ) : (
         <ul className="divide-y divide-gray-200">
           {failed.map((r) => (
@@ -46,6 +59,11 @@ export default function FixList({ check }: { check: RecordCheck }) {
             </li>
           ))}
         </ul>
+      )}
+      {failed.length > 0 && unchecked.length > 0 && (
+        <p className="text-sm text-gray-700 mt-3">
+          <Unchecked rows={unchecked} />
+        </p>
       )}
     </section>
   );

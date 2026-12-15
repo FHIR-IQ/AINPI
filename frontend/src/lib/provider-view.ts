@@ -101,6 +101,8 @@ export interface ProfileView {
     archived_release: string | null;
     /** false when neither the live CMS record nor the archive supplied the role list. */
     roles_read: boolean;
+    /** CMS answered that it has no record, and no archived release has one either. */
+    no_record: boolean;
     /** false when some roles, or a practice one names, could not be read: no list here proves there is none. */
     complete: boolean;
     /** CMS holds more roles than were read. */
@@ -375,6 +377,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   let unnamed = 0;
   const unreadOrgs = new Set<string>();
   let rolesRead = false;
+  const noRecord = cms.checked && !cms.found && profile.digest.checked && profile.digest.rows.length === 0;
   if (person) {
     rolesRead = person.roles_read !== 'unread';
     for (const role of person.roles) {
@@ -497,7 +500,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       location_label: place_label,
       organization_type: org ? organizationType(org.resource) : null,
     },
-    affiliations: { items, unnamed_roles: unnamed, unread_orgs: unreadOrgs.size, archived_release: archive?.release_date ?? null, roles_read: rolesRead && !profile.affiliations_withheld, complete: person ? person.roles_read === 'whole' && unreadOrgs.size === 0 : rolesRead, partly_read: person?.roles_read === 'part', medicare_read: groupsRead, withheld: profile.affiliations_withheld },
+    affiliations: { items, unnamed_roles: unnamed, unread_orgs: unreadOrgs.size, archived_release: archive?.release_date ?? null, roles_read: rolesRead && !profile.affiliations_withheld, no_record: noRecord, complete: person ? person.roles_read === 'whole' && unreadOrgs.size === 0 : rolesRead, partly_read: person?.roles_read === 'part', medicare_read: groupsRead, withheld: profile.affiliations_withheld },
     unread,
     locations,
     locations_source,
