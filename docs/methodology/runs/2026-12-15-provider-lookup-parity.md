@@ -2,21 +2,23 @@
 
 **Status:** engineering evidence for `/npd` and `/provider/<NPI>` before they ship. Not a finding about the directory, and not pre-registered.
 
+**This document has two states.** The first run measured the pages and noted what was missing. A later change the same day fixed the seven problems and added the fields. [After the fixes](#after-the-fixes) holds the current result; the tables before it describe the first run.
+
 **Sample:** 20 individuals in 20 states and 18 specialties, and 3 organizations (clinic, hospital, pharmacy). The individuals are physicians, nurse practitioners, physician assistants, a dentist, a pharmacist, therapists, behavioral health providers, a nurse and an optometrist. They come from the public NPPES registry API, by state and taxonomy. The NPIs are not in this repository. The sample is small and not random, so the shares below describe these 23 records and nothing wider.
 
 **Script:** `frontend/scripts/profile-latency.ts`, run from `frontend/` with a local file of NPIs: `npx tsx --env-file=<env file> scripts/profile-latency.ts <sample.json>`
 
-**Cost:** 41 BigQuery queries for the latency and search runs, 3.10 GB billed, about $0.02 at $6.25 per TiB. Further page views of the same profiles added about $0.0001 each.
+**Cost:** 41 BigQuery queries for the latency and search runs, 3.10 GB billed, about $0.02 at $6.25 per TiB. Further page views of the same profiles added about $0.00006 each. The run after the fixes added 23 profile queries (0.24 GB, about $0.0014) and 10 searches (about 2.5 GB, about $0.015).
 
 ## Result
 
 | Check | Limit | Measured | Result |
 | --- | --- | --- | --- |
-| p95 lookup, individuals (n=20) | under 2,000 ms | 1,034 ms | pass |
-| p95 lookup, organizations (n=3) | under 2,000 ms | 1,317 ms, which is also the maximum | pass |
+| p95 lookup, individuals (n=20) | under 2,000 ms | 1,034 ms in the first run, 1,220 ms after the fixes | pass |
+| p95 lookup, organizations (n=3) | under 2,000 ms | 1,317 ms in the first run, 1,084 ms after the fixes; each is also the maximum | pass |
 | First lookup in a new process (n=6) | none set | 1,794 to 2,280 ms | 4 of 6 over 2,000 ms |
 | Cost of 10,000 profiles | under $1 | $0.60 | pass |
-| Fields on CMS's page that ours neither shows nor names as missing | 0 | 0 after this run's copy changes | pass, see below |
+| Fields on CMS's page that ours neither shows nor names as missing | 0 | 0 for people and 0 for organizations, after the fixes | pass, see [After the fixes](#after-the-fixes) |
 | `/npd` is static | yes | static | pass |
 
 ## Latency
@@ -70,7 +72,7 @@ We opened CMS's page for each NPI in a browser, expanded its lists, and compared
 | Current affiliations | 32 at 14 people | 23 shown, 9 not | 23 in the live API, all 32 in the 2026-12-10 bulk file |
 | Practice locations, phone numbers | 19 and 20 | shown when the public records have them | most |
 | Accepting new patients | 2 | shown | yes |
-| Languages | 1 | "No spoken language is listed in the record" | no |
+| Languages | 1 | "No spoken language is listed in the record"; the note names languages among the fields that are only on the CMS page | no |
 | Former affiliations with dates | 18 at 9 people | noted | no, in neither the live API nor the newest bulk file |
 | Active or inactive status of an affiliation | most | noted | yes, in the bulk file |
 | License numbers | 17 | noted; the old note was wrong | yes, for 14 of 20 |
@@ -122,9 +124,11 @@ Our page also lists the people with a role at the organization and the locations
 
 ## The search form
 
-`/npd` said "CMS's fields are all here too". They were not. CMS's form has four things ours lacks: the authorized official's first and last name, the genders Other and Unknown, and the state codes AA, AE, AP, FM, MH and PW. CMS also accepts a search with no state, and ours needs a state or a ZIP code. The page now says so. Ours adds one text box, distance from a ZIP code, and accepting new patients.
+In the first run, `/npd` said "CMS's fields are all here too". They were not. CMS's form has four things ours lacks: the authorized official's first and last name, the genders Other and Unknown, and the state codes AA, AE, AP, FM, MH and PW. CMS also accepts a search with no state, and ours needs a state or a ZIP code. The page now says so. Ours adds one text box, distance from a ZIP code, and accepting new patients.
 
-## Problems found and not fixed here
+## Problems found in the first run
+
+All seven are fixed; see [After the fixes](#after-the-fixes).
 
 1. **Nine current affiliations are missing from our page while our own archive has them.** The 2026-12-10 bulk file marks all nine roles inactive, and CMS's live API returned none of them on the day of this run. CMS's page still lists those organizations, three as "Active" and six with no status. The profile reads roles from the live API only. Three people therefore read "No practice or group is named in the sources read", although the 2026-12-10 file on the same page names one to three.
 2. **"None found" for a provider who has an address.** For 5 of 20 individuals a role in CMS's public data names a Direct address, and our lookup reads it. The page shows it for none of them, and for 4 it says "No endpoint was found in the sources checked".
@@ -134,9 +138,92 @@ Our page also lists the people with a role at the organization and the locations
 6. **Credentials repeat** for 6 of 20, mostly when two sources punctuate them differently ("M.D., MD").
 7. **The link for organizations can be direct.** CMS's organization page is `directory.cms.gov/organization/<NPI>`. Our link goes to the CMS search page because the path was unconfirmed when it was written.
 
+## After the fixes
+
+Same day, same 23 records. We compared our verify sheet with the CMS pages saved in the first run and did not open CMS's pages again. "Shown" means that our page has the value. "Noted" means that the page names the field and gives the reason it is absent.
+
+| | Shown in full | Shown where the public record has it, rest noted | Noted only | Missing |
+| --- | --- | --- | --- | --- |
+| People (20) | 19 fields | 10 fields | 9 fields | 0 |
+| Organizations (3) | 11 fields | 2 fields | 6 fields | 0 |
+
+The counts cover fields with a value on at least one CMS page. License dates, federal license portability and an organization's last verified date have no value on any of these pages; the notes name them too. Telehealth reads "Not available" on all 20 CMS pages, and ours shows it from the Medicare clinician file.
+
+### What changed for the seven problems
+
+1. **Affiliations.** The profile adds organizations from the newest bulk file that the live API did not return, with their status and the file's date. All 32 current affiliations are shown, each with its NPI.
+2. **Direct addresses.** They have their own list. All 7 addresses, at 5 people, are shown, and the page no longer says "none" for those people.
+3. **Two records for one NPI.** The lookup prefers the record that carries only the requested NPI over a tax-level record.
+4. **Primary specialty.** The header uses the one that NPPES marks primary. It matches CMS's page for 20 of 20.
+5. **Mail addresses.** An address that a source marks for mail is labelled so, and is no longer the header's practice location.
+6. **Credentials.** Different punctuation no longer repeats a credential.
+7. **Organization link.** It opens CMS's page for that organization.
+
+### People
+
+Shown in full (19): name, NPI, gender, other names, credential, primary specialty, secondary specialties, taxonomy codes, sole proprietor status, current affiliations, NPI of each affiliated organization, active or inactive status of an affiliation, fax numbers, Medicare participation, insurance participation, identity verification, enumeration date, Direct addresses, accepting new patients.
+
+| Shown in part | People with a value on CMS's page | All shown | Some shown | None shown |
+| --- | --- | --- | --- | --- |
+| Full name of the credential | 17 | 10 | 0 | 7 |
+| Medicare specialties | 8 | 6 | 0 | 2 |
+| License states | 17 | 12 | 5 | 0 |
+| License numbers | 17 | 12 | 5 | 0 |
+| Start date of an affiliation | 11 | 9 | 0 | 2 |
+| Specialty per affiliation | 7 | 5 | 0 | 2 |
+| Practice locations of current affiliations | 13 | 10 | 3 | 0 |
+| Practice locations with no organization | 10 | 5 | 3 | 2 |
+| Mail addresses | 10 | 6 | 1 | 3 |
+| Phone numbers | 19 | 16 | 3 | 0 |
+| Status of a location | 13 | 10 | 0 | 3 |
+
+The two practice location rows are one field. Twenty of the 26 license numbers are shown. Four of those 20 differ from CMS's page in a prefix, a suffix or punctuation.
+
+| Noted only | People with a value on CMS's page | Reason on our page |
+| --- | --- | --- |
+| Former affiliations with dates | 9 | The public data this page reads gives no dates and does not name them all |
+| Managing organization of an affiliation | 3 | The public record gives only an internal id |
+| Medicare specialty codes | 8 | The Medicare file gives the name and no code |
+| Board certifications | 1 | Not in the public data this page reads |
+| Dates of a location | 11 | Not in the public data this page reads |
+| Attestation status | 20 | Not in the public data this page reads |
+| Names of data networks | 10 | Not in the public data this page reads; the yes or no flag is shown |
+| FHIR endpoints of an affiliated organization | 8 | Its public record can point to thousands, and this page does not read them |
+| Languages | 1 | On CMS's page and not in the public record |
+
+### Organizations
+
+Shown in full (11): name, NPI, other names, specialties with the kind of group, taxonomy codes, subpart status, parent organization, practice addresses, mail addresses, enumeration date, endpoints (none on CMS's page, none on ours).
+
+Shown in part (2): phone numbers (9 of 11) and fax numbers (3 of 5). The others are not in the records this page reads.
+
+| Noted only | Organizations with a value on CMS's page | Reason on our page |
+| --- | --- | --- |
+| Authorized official | 3 | Left out on purpose: a removal request could not be matched to this person |
+| Attestation status | 3 | Not in the public data this page reads |
+| Supplier type and its code | 2 | Not in the public data this page reads |
+| Billing affiliation | 1 | Not in the public data this page reads |
+| Names of data networks | 1 | Not in the public data this page reads |
+| CLIA certificate | 1 | Shown only when the public record carries its number; this one does not |
+
+### The search form
+
+The state field now also takes AA, AE, AP, FM, MH and PW. Searches by specialty returned people for AE and AP, all in that state. The other four returned none for the filters tried, by specialty and by city. The form still lacks the authorized official, the genders Other and Unknown, and a search with no state, and the page says so.
+
+### Latency after the fixes
+
+Same method, with the BigQuery result cache turned off in the script. No query was answered from the cache. All 23 records were read live. The fixes add no read and no query.
+
+| | p50 | p95 | Max |
+| --- | --- | --- | --- |
+| Individuals (20) | 645 ms | 1,220 ms | 1,693 ms |
+| Organizations (3) | 702 ms | 1,084 ms | 1,084 ms |
+
+The individual maximum is again the first lookup, with 398 ms to connect to the removal list. BigQuery was the slowest source for all 20 individuals and 2 of 3 organizations. The cost did not change: 241,172,480 bytes for 23 profiles, $0.60 per 10,000.
+
 ## Build
 
-`npm run build` completed on the branch before the copy changes. `/npd` is static. `/provider/[npi]`, `/provider/[npi]/verify` and `/api/npd/search` are rendered on demand.
+`npm run build` completed on the branch before the copy changes and the fixes. It was not repeated after them. `/npd` is static. `/provider/[npi]`, `/provider/[npi]/verify` and `/api/npd/search` are rendered on demand.
 
 | Function | Files traced | Size | Files from `public/api/v1/findings` or `states` |
 | --- | --- | --- | --- |
