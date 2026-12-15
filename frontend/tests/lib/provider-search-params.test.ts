@@ -78,6 +78,15 @@ describe('form to query and back', () => {
     ).toEqual(form({ q: 'Jane Doe' }));
   });
 
+  it.each(['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty'])(
+    'a link with gender or type "%s" gives the defaults',
+    (word) => {
+      const read = back(`q=Jane+Doe&gender=${word}&type=${word}&state=${word}&miles=${word}`);
+      expect(read).toEqual(form({ q: 'Jane Doe' }));
+      expect(formToQuery(read)).toBe('q=Jane+Doe');
+    },
+  );
+
   it('reads the spellings the API reads', () => {
     expect(back('state=pa&gender=F&type=practitioner&exact=true&new_patients=yes')).toEqual(
       form({ state: 'PA', gender: 'female', type: 'individual', exact: true, newPatients: true }),
@@ -104,6 +113,7 @@ describe('planSearch', () => {
     (f) => {
       expect(planSearch(form(f))).toEqual({
         kind: 'invalid',
+        inBox: 'q' in f,
         message: 'That is not a valid NPI. Check the digits.',
       });
     },
@@ -123,6 +133,7 @@ describe('planSearch', () => {
   it('a distance needs a ZIP code, said in the words of the form', () => {
     expect(planSearch(form({ specialty: 'Counselor', state: 'PA', miles: '10' }))).toEqual({
       kind: 'invalid',
+      inBox: false,
       message: 'A distance is measured from a ZIP code. Fill in the ZIP code field.',
     });
   });

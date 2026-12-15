@@ -211,6 +211,36 @@ describe('a new search over an old answer', () => {
   });
 });
 
+describe('aria-invalid on the search box', () => {
+  it('is set when the problem is in the box, and goes with the next search', async () => {
+    render(<ProviderSearch />);
+    expect(box()).not.toHaveAttribute('aria-invalid', 'true');
+    search();
+    expect(box()).toHaveAttribute('aria-invalid', 'true');
+    type(box(), '1234567890');
+    search();
+    expect(box()).toHaveAttribute('aria-invalid', 'true');
+    type(box(), 'Jane Doe PA');
+    search();
+    await screen.findByRole('link', { name: 'Jane Doe' });
+    expect(box()).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('is set when the API refuses what the box holds', async () => {
+    await results({ error: 'Add a state or a ZIP code.', code: 'needs_place' }, 400);
+    expect(box()).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('is not set when the problem is in another field', () => {
+    render(<ProviderSearch />);
+    openFields();
+    type(screen.getByLabelText('NPI'), '12345');
+    search();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(box()).not.toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
 describe('an NPI', () => {
   it('in the box opens the profile without a search', () => {
     render(<ProviderSearch />);
@@ -305,6 +335,22 @@ describe('the URL', () => {
     expect(screen.queryByRole('link', { name: 'Jane Doe' })).toBeNull();
   });
 
+  it('Search asks again for the search already shown, even when its answer was kept', async () => {
+    nav.qs = 'q=Doe&state=PA';
+    render(<ProviderSearch />);
+    await screen.findByRole('link', { name: 'Jane Doe' });
+    search();
+    await screen.findByRole('link', { name: 'Jane Doe' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('a link with a word every object carries opens as an ordinary search', async () => {
+    nav.qs = 'q=Doe&state=PA&gender=constructor&type=constructor';
+    render(<ProviderSearch />);
+    await screen.findByRole('link', { name: 'Jane Doe' });
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/api/npd/search?q=Doe&state=PA']);
+  });
+
   it('Search runs the same search again after a failure', async () => {
     fetchMock.mockResolvedValueOnce(json({ error: 'down' }, 503));
     nav.qs = 'q=Doe&state=PA';
@@ -345,7 +391,7 @@ describe('results', () => {
             city: null,
             state: null,
           }),
-          hit({ npi: '1000000004', display_name: 'JOHN ROE', new_patients: false, active: null }),
+          hit({ npi: '2000000002', display_name: 'JOHN ROE', new_patients: false, active: null }),
         ],
       }),
     );
@@ -455,6 +501,12 @@ describe('results', () => {
       expect(screen.getByRole('region', { name })).toHaveTextContent('Exclusions not checked');
     }
     expect(screen.getByText('Another note.')).toBeInTheDocument();
+    expect(status()).toHaveTextContent('Showing 1 person and 1 organization. Exclusions were not checked.');
+  });
+
+  it('the status line says nothing about exclusions when they were checked', async () => {
+    await results(answer());
+    expect(status()).not.toHaveTextContent('Exclusions');
   });
 
   it('still says so when the answer carries no note about it', async () => {

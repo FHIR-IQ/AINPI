@@ -77,12 +77,18 @@ export function formToQuery(form: SearchForm): string {
   return out.toString();
 }
 
-const TYPES: Record<string, SearchType> = {
-  individual: 'individual',
-  practitioner: 'individual',
-  organization: 'organization',
-};
-const GENDERS: Record<string, SearchForm['gender']> = { f: 'female', female: 'female', m: 'male', male: 'male' };
+// Maps, not objects: these are looked up by text from a link, and an object also answers to `constructor`.
+const TYPES = new Map<string, SearchType>([
+  ['individual', 'individual'],
+  ['practitioner', 'individual'],
+  ['organization', 'organization'],
+]);
+const GENDERS = new Map<string, SearchForm['gender']>([
+  ['f', 'female'],
+  ['female', 'female'],
+  ['m', 'male'],
+  ['male', 'male'],
+]);
 
 /** The form a link describes. Anything the form cannot show is dropped, so the form never hides a filter. */
 export function queryToForm(params: { get(name: string): string | null }): SearchForm {
@@ -94,11 +100,11 @@ export function queryToForm(params: { get(name: string): string | null }): Searc
   const miles = get('miles');
   return {
     q: get('q'),
-    type: TYPES[get('type')] ?? 'all',
+    type: TYPES.get(get('type')) ?? 'all',
     npi: get('npi'),
     family: get('family'),
     given: get('given'),
-    gender: GENDERS[get('gender').toLowerCase()] ?? '',
+    gender: GENDERS.get(get('gender').toLowerCase()) ?? '',
     specialty: get('specialty'),
     credential: get('credential'),
     city: get('city'),
@@ -136,20 +142,27 @@ export type SearchPlan =
   | { kind: 'empty' }
   /** An NPI: open the profile, no search. */
   | { kind: 'profile'; path: string }
-  /** Cannot run as filled in; no request is made. */
-  | { kind: 'invalid'; message: string }
+  /** Cannot run as filled in; no request is made. `inBox`: what is wrong is in the text box, not another field. */
+  | { kind: 'invalid'; inBox: boolean; message: string }
   | { kind: 'search'; query: string };
 
 /** What a form asks for. Used on submit and on a restored link alike. */
 export function planSearch(form: SearchForm): SearchPlan {
   const box = form.q.trim();
-  const npi = form.npi.replace(/\s+/g, '') || (/^\d{10}$/.test(box) ? box : '');
+  const field = form.npi.replace(/\s+/g, '');
+  const npi = field || (/^\d{10}$/.test(box) ? box : '');
   if (npi) {
     const path = validNpi(npi) ? providerPath(npi) : null;
-    return path ? { kind: 'profile', path } : { kind: 'invalid', message: 'That is not a valid NPI. Check the digits.' };
+    return path
+      ? { kind: 'profile', path }
+      : { kind: 'invalid', inBox: !field, message: 'That is not a valid NPI. Check the digits.' };
   }
   if (form.miles && !form.zip.trim()) {
-    return { kind: 'invalid', message: 'A distance is measured from a ZIP code. Fill in the ZIP code field.' };
+    return {
+      kind: 'invalid',
+      inBox: false,
+      message: 'A distance is measured from a ZIP code. Fill in the ZIP code field.',
+    };
   }
   // The kind of provider and "exact" narrow a search; alone they are not one.
   const query = formToQuery(form);

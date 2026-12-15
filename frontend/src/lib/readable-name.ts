@@ -6,20 +6,30 @@
 const ROMAN = new Set(['II', 'III', 'IV']);
 const SMALL = new Set(['OF', 'THE', 'AND', 'FOR', 'AT', 'IN', 'ON', 'BY']);
 const ORG_CAPS = new Set(['LLC', 'PLLC', 'LLP', 'PA', 'USA', 'US', 'UPMC', 'VA', 'DBA', 'ENT', 'OB', 'GYN', 'MRI', 'ER', 'ICU', 'EMS']);
+/** Organizations and services known by initials that have a vowel, so the rule below cannot tell them from words. */
+const ACRONYMS = new Set([
+  'HCA', 'NYU', 'NYC', 'UC', 'UCLA', 'UCSF', 'UCSD', 'USC', 'UAB', 'UNC', 'UVA', 'UMC', 'LSU', 'OSU', 'OHSU', 'MUSC',
+  'SUNY', 'YMCA', 'AHN', 'IHS', 'UHS', 'ABA', 'HIV', 'IVF', 'EKG', 'EEG',
+]);
 /** Short words with no vowel that are words or abbreviations, not initials. */
 const NOT_INITIALS = new Set(['ST', 'MT', 'FT', 'DR', 'JR', 'SR', 'MR', 'MRS', 'MS', 'LTD', 'CTR']);
+
+const RUN = /\p{Lu}+(?:['’]\p{Lu}+)*/gu;
+/** The same, with AT&T and A&E taken whole: one or two letters on each side of the sign. */
+const ORG_RUN = new RegExp(`\\p{Lu}{1,2}(?:&\\p{Lu}{1,2})+(?!\\p{L})|${RUN.source}`, 'gu');
 
 const capital = (w: string): string => w.charAt(0) + w.slice(1).toLowerCase();
 
 export function readableName(name: string, kind: 'individual' | 'organization' | 'place'): string {
   if (/\p{Ll}/u.test(name)) return name;
-  return name.replace(/\p{Lu}+(?:['’]\p{Lu}+)*/gu, (word, at: number) => {
+  return name.replace(kind === 'organization' ? ORG_RUN : RUN, (word, at: number) => {
+    if (word.includes('&')) return word;
     if (at > 0 && /\d/.test(name[at - 1])) return word.toLowerCase();
     if (ROMAN.has(word)) return word;
     if (kind !== 'individual' && at > 0 && SMALL.has(word)) return word.toLowerCase();
     if (kind === 'organization') {
       const initials = word.length <= 3 && !/[AEIOUY]/.test(word) && !NOT_INITIALS.has(word);
-      if (initials || ORG_CAPS.has(word)) return word;
+      if (initials || ORG_CAPS.has(word) || ACRONYMS.has(word)) return word;
     }
     // O'Brien has a capital after the apostrophe; Children's does not.
     const [first, ...rest] = word.split(/(?=['’])/);

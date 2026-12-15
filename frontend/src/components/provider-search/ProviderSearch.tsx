@@ -19,7 +19,7 @@ export default function ProviderSearch() {
   const [form, setForm] = useState<SearchForm>(() => queryToForm(new URLSearchParams(url)));
   const [open, setOpen] = useState(() => advancedInUse(form) > 0);
   const [shown, setShown] = useState<Shown>({ state: 'idle' });
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ message: string; inBox: boolean } | null>(null);
   /** Counts repeats of a search the URL already holds. */
   const [again, setAgain] = useState(0);
   const running = useRef<AbortController | null>(null);
@@ -35,7 +35,7 @@ export default function ProviderSearch() {
     submitted.current = null;
 
     const plan = planSearch(asked);
-    setProblem(plan.kind === 'invalid' ? plan.message : null);
+    setProblem(plan.kind === 'invalid' ? plan : null);
     if (plan.kind === 'profile') router.replace(plan.path);
     if (plan.kind !== 'search') {
       setShown({ state: plan.kind === 'profile' ? 'opening' : 'idle' });
@@ -47,7 +47,7 @@ export default function ProviderSearch() {
     void runSearch(plan.query, ctl.signal).then((answer) => {
       if (ctl.signal.aborted) return;
       if (answer.state === 'refused') {
-        setProblem(answer.message);
+        setProblem({ message: answer.message, inBox: asked.q !== '' });
         setShown({ state: 'idle' });
       } else {
         setShown(answer);
@@ -80,7 +80,7 @@ export default function ProviderSearch() {
       router.push(plan.path);
     } else {
       setShown({ state: 'idle' });
-      setProblem(plan.kind === 'invalid' ? plan.message : 'Enter a name, an NPI or a place.');
+      setProblem(plan.kind === 'invalid' ? plan : { message: 'Enter a name, an NPI or a place.', inBox: true });
     }
   }
 
@@ -89,10 +89,10 @@ export default function ProviderSearch() {
   return (
     <>
       <form role="search" aria-label="Provider search" onSubmit={submit} className="bg-white border border-gray-300 p-4 sm:p-6 mb-8" noValidate>
-        <SearchBox form={form} set={set} errorId={problem ? 'search-problem' : undefined} />
+        <SearchBox form={form} set={set} errorId={problem ? 'search-problem' : undefined} invalid={!!problem?.inBox} />
         {problem && (
           <p id="search-problem" role="alert" className="text-sm font-semibold text-signal border-l-2 border-signal pl-3 mt-3">
-            {problem}
+            {problem.message}
           </p>
         )}
         <button

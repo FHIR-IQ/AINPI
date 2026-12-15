@@ -10,11 +10,14 @@ export default function SearchBox({
   form,
   set,
   errorId,
+  invalid,
 }: {
   form: SearchForm;
   set: SetFields;
   /** The id of the message about this form, when there is one. */
   errorId?: string;
+  /** That message is about what the text box holds. */
+  invalid: boolean;
 }) {
   return (
     <>
@@ -32,6 +35,7 @@ export default function SearchBox({
             autoCorrect="off"
             spellCheck={false}
             enterKeyHint="search"
+            aria-invalid={invalid || undefined}
             aria-describedby={errorId ? `${errorId} search-q-hint` : 'search-q-hint'}
             className={INPUT}
           />

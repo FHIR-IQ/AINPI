@@ -164,14 +164,15 @@ export function Notes({ outcome }: { outcome: SearchOutcome }) {
 }
 
 /** One line for the live region: what is shown, never a total of what exists. */
-export function summaryOf({ hits, truncated }: SearchOutcome): string {
+export function summaryOf({ hits, truncated, sources }: SearchOutcome): string {
   const shown = (['individual', 'organization'] as const)
     .map((kind) => [kind, hits.filter((h) => h.kind === kind).length] as const)
     .filter(([, n]) => n > 0)
     .map(([kind, n]) => countOf(kind, n))
     .join(' and ');
   const more = truncated.individual || truncated.organization;
-  return `Showing ${shown}.${more ? ' There are more than are shown.' : ''}`;
+  const unchecked = sources.exclusions === 'not_checked';
+  return `Showing ${shown}.${more ? ' There are more than are shown.' : ''}${unchecked ? ' Exclusions were not checked.' : ''}`;
 }
 
 export default function SearchResults({ outcome }: { outcome: SearchOutcome }) {

@@ -19,6 +19,14 @@ describe('readableName', () => {
     ['ST EXAMPLE PT AND REHAB, LTD', 'St Example PT and Rehab, Ltd'],
     ['EXAMPLE CTR 3RD FLOOR', 'Example Ctr 3rd Floor'],
     ['QZX PHARMACY', 'QZX Pharmacy'],
+    ['HCA EXAMPLE', 'HCA Example'],
+    ['NYU EXAMPLE', 'NYU Example'],
+    ['UCLA EXAMPLE', 'UCLA Example'],
+    ['AT&T EXAMPLE', 'AT&T Example'],
+    ['EXAMPLE A&E CLINIC', 'Example A&E Clinic'],
+    ['EAR&EYE EXAMPLE&CO', 'Ear&Eye Example&Co'],
+    ['THE EYE CARE AND SUN CENTER ONE', 'The Eye Care and Sun Center One'],
+    ['ONE SUN EYE CARE', 'One Sun Eye Care'],
   ])('organization %s', (from, to) => expect(readableName(from, 'organization')).toBe(to));
 
   it.each([
