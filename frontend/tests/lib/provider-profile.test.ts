@@ -400,6 +400,21 @@ describe('getProviderProfile', () => {
       expect(JSON.stringify(p)).not.toContain('Shown Clinic');
       expect(p.history?.entries.some((e) => e.changes.some((c) => c.field === 'affiliation'))).toBe(false);
     });
+    it('a partial CMS read leaves reach unchecked because of the practices, not the index', async () => {
+      const cms = cmsInd([ORG]);
+      if (cms.checked && cms.found) cms.partial = true;
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => cms), loadOrgIndex: vi.fn(async () => index),
+        lookupOrg: (() => orgResult(ORG, [])) as never,
+      }));
+      const r = p.record_check.rows.find((x) => x.fact === 'reachable')!;
+      expect(r.verdict).toBe('not_checked');
+      expect(r.summary).toBe('Not every practice for this provider could be read, so this was not checked.');
+    });
+    it('an unreadable index keeps the endpoint lookup wording', async () => {
+      const p = await ok(deps({ fetchCms: vi.fn(async () => cmsInd([ORG])), loadOrgIndex: vi.fn(async () => { throw new Error('x'); }) }));
+      expect(p.record_check.rows.find((x) => x.fact === 'reachable')!.summary).toMatch(/endpoint lookup could not be read/);
+    });
     it('reach carries the endpoint file date', async () => {
       const p = await ok(deps({
         fetchCms: vi.fn(async () => cmsInd([ORG])), loadOrgIndex: vi.fn(async () => index),

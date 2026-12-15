@@ -157,13 +157,14 @@ async function endpointsAndReach(
   indexP: Promise<LoadedIndex | null>,
   hidden: Set<string> | null,
 ): Promise<{ endpoints: ProviderProfile['endpoints']; reach: RecordCheckInput['reach'] }> {
-  const unchecked = { endpoints: [], reach: { checked: false as const } };
+  const unchecked = { endpoints: [], reach: { checked: false as const, cause: 'index' as const } };
+  const uncheckedAffiliations = { endpoints: [], reach: { checked: false as const, cause: 'affiliations' as const } };
   const found = kind === 'organization' ? { npis: [npi], incomplete: false } : individualOrgNpis(cms, digest);
-  if (!found) return unchecked;
+  if (!found) return uncheckedAffiliations;
   const { npis: orgNpis, incomplete } = found;
   const loaded = await indexP;
   if (!loaded) return unchecked;
-  if (!hidden) return unchecked; // fail closed: show no organization we could not screen
+  if (!hidden) return uncheckedAffiliations; // fail closed: show no organization we could not screen
   let asOf: string | null = null;
   const byUrl = new Map<string, { url: string; source: string; tier: EndpointTier }>();
   try {
@@ -186,7 +187,7 @@ async function endpointsAndReach(
   const best = endpoints[0];
   asOf = asOf ?? loaded.index.h50?.release_date ?? null;
   // Nothing found over roles we could not fully read is "not checked", never "none".
-  if (!best && incomplete) return unchecked;
+  if (!best && incomplete) return uncheckedAffiliations;
   return {
     endpoints,
     reach: best ? { tier: best.tier, source: best.source, as_of: asOf } : { tier: 'none', source: '', as_of: asOf },

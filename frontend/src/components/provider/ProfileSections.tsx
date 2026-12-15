@@ -44,6 +44,11 @@ export function AffiliationsSection({ view }: { view: ProfileView }) {
       ) : (
         a.roles_read && a.medicare_read && !a.withheld && <p className="text-sm text-gray-700">No practice or group is named in the sources read.</p>
       )}
+      {a.unread_orgs > 0 && (
+        <p className="text-xs text-gray-600 mt-2">
+          {a.unread_orgs} {a.unread_orgs === 1 ? 'practice' : 'practices'} in the CMS record could not be read just now.
+        </p>
+      )}
       {a.unnamed_roles > 0 && (
         <p className="text-xs text-gray-600 mt-2">
           {a.unnamed_roles} {a.unnamed_roles === 1 ? 'role in the CMS record names' : 'roles in the CMS record name'} no

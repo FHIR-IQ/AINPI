@@ -88,7 +88,7 @@ export default function ProviderRecordView({
     variant === 'page' ? (
       <>
         {sheetHref && (
-          <Link href={sheetHref} className={PRINT_BTN} rel="nofollow">
+          <Link href={sheetHref} prefetch={false} className={PRINT_BTN} rel="nofollow">
             Verify sheet
           </Link>
         )}
@@ -105,7 +105,7 @@ export default function ProviderRecordView({
         <p className="text-sm text-gray-800 mb-6">
           Checked {fmtUtc(profile.record_check.checked_at)}.{' '}
           {jsonHref && (
-            <Link href={jsonHref} className="underline print:no-underline" rel="nofollow">
+            <Link href={jsonHref} prefetch={false} className="underline print:no-underline" rel="nofollow">
               The same record as JSON
             </Link>
           )}{' '}

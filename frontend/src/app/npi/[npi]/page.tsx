@@ -279,7 +279,7 @@ export default async function NpiReportCardPage({ params }: { params: { npi: str
           note={
             <>
               The directory profile for this NPI compares the directory record with the live NPPES registry:{' '}
-              <Link href={`/provider/${row.npi}`} className="underline">
+              <Link href={`/provider/${row.npi}`} prefetch={false} className="underline">
                 open the profile and cross-check
               </Link>
               .

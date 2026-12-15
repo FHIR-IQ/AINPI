@@ -471,3 +471,15 @@ describe('source dates and wording (live-smoke fixes)', () => {
     expect(n.detail?.[0]).toBe(n.detail?.[0].toUpperCase());
   });
 });
+
+describe('reach unchecked cause', () => {
+  it('affiliations cause blames the practices, not the endpoint lookup', () => {
+    const r = row({ reach: { checked: false, cause: 'affiliations' } }, 'reachable');
+    expect(r.verdict).toBe('not_checked');
+    expect(r.summary).toBe('Not every practice for this provider could be read, so this was not checked.');
+  });
+  it('index cause, or none, keeps the endpoint lookup wording', () => {
+    expect(row({ reach: { checked: false, cause: 'index' } }, 'reachable').summary).toMatch(/endpoint lookup could not be read/);
+    expect(row({ reach: { checked: false } }, 'reachable').summary).toMatch(/endpoint lookup could not be read/);
+  });
+});

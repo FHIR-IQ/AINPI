@@ -52,7 +52,7 @@ export interface RecordCheckInput {
   /** A failed lookup is `{ checked: false }`; it must never read as "no Medicare record". */
   digest: { checked: false } | { checked: true; latest: DigestRow | null };
   /** `as_of` is the release date of the endpoint files that were read. */
-  reach: { tier: 'deterministic' | 'inferred' | 'none'; source: string; as_of?: string | null } | { checked: false };
+  reach: { tier: 'deterministic' | 'inferred' | 'none'; source: string; as_of?: string | null } | { checked: false; cause?: 'index' | 'affiliations' };
   now: string;
 }
 
@@ -127,6 +127,7 @@ const WORDS = {
     deterministic: 'An electronic endpoint is published for this provider through a direct link.',
     inferred: 'An electronic endpoint is likely available through the provider’s organization, but the link is inferred.',
     none: 'No electronic endpoint was found for this provider in the sources checked.',
+    affiliations: 'Not every practice for this provider could be read, so this was not checked.',
   },
   patients: {
     yes: 'A record states this provider is accepting new patients.',
@@ -457,7 +458,12 @@ function medicareRow(i: RecordCheckInput): CheckRow {
 function reachRow(i: RecordCheckInput): CheckRow {
   const r = i.reach;
   const sources: SourceRef[] = [{ name: 'AINPI endpoint resolution', as_of: 'checked' in r ? null : r.as_of ?? null, url: null }];
-  if ('checked' in r) return notChecked('reachable', [SRC.reach], [], sources, ['organization']);
+  if ('checked' in r) {
+    if (r.cause === 'affiliations') {
+      return row('reachable', 'not_checked', WORDS.reach.affiliations, sources, ['organization']);
+    }
+    return notChecked('reachable', [SRC.reach], [], sources, ['organization']);
+  }
   const detail = r.source ? `Source: ${r.source}.` : null;
   if (r.tier === 'deterministic') return row('reachable', 'ok', WORDS.reach.deterministic, sources, ['organization'], detail);
   if (r.tier === 'inferred') return row('reachable', 'review', WORDS.reach.inferred, sources, ['organization'], detail);

@@ -90,6 +90,8 @@ export interface ProfileView {
   affiliations: {
     items: AffiliationFact[];
     unnamed_roles: number;
+    /** Distinct organizations a role references whose record was not returned. */
+    unread_orgs: number;
     /** false when neither the live CMS record nor the archive supplied the role list. */
     roles_read: boolean;
     medicare_read: boolean;
@@ -292,6 +294,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   // ---- affiliations ----
   const items: AffiliationFact[] = [];
   let unnamed = 0;
+  const unread = new Set<string>();
   let rolesRead = false;
   if (individual && live) {
     rolesRead = true;
@@ -304,7 +307,8 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
         org = found ? str(found.name) : null;
       }
       if (!org) {
-        unnamed += 1;
+        if (ref) unread.add(ref);
+        else unnamed += 1;
         continue;
       }
       items.push({ name: org, source: 'CMS directory role', detail: null, inactive: role.active === false });
@@ -312,8 +316,10 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   } else if (individual && archive?.role_orgs) {
     rolesRead = true;
     for (const r of archive.role_orgs) {
-      if (!r.org_name) unnamed += 1;
-      else items.push({ name: r.org_name, source: 'CMS directory role', detail: null, inactive: r.active === false });
+      if (!r.org_name) {
+        if (r.org_npi) unread.add(r.org_npi);
+        else unnamed += 1;
+      } else items.push({ name: r.org_name, source: 'CMS directory role', detail: null, inactive: r.active === false });
     }
   }
   const groups = latest?.medicare_groups ?? [];
@@ -355,7 +361,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
         ? { phone: firstActive.phone, phone_label: 'Phone' as const }
         : { phone: live ? phoneOf(live.resource) : null, phone_label: 'Phone on the record' as const }),
     },
-    affiliations: { items, unnamed_roles: unnamed, roles_read: rolesRead && !profile.affiliations_withheld, medicare_read: profile.digest.checked, withheld: profile.affiliations_withheld },
+    affiliations: { items, unnamed_roles: unnamed, unread_orgs: unread.size, roles_read: rolesRead && !profile.affiliations_withheld, medicare_read: profile.digest.checked, withheld: profile.affiliations_withheld },
     specialties,
     locations,
     locations_source,

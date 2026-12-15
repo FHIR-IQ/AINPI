@@ -531,3 +531,35 @@ describe('live-smoke fixes', () => {
     expect(spans).toContain('2026-12-15');
   });
 });
+
+describe('fix round 1: affiliation counts', () => {
+  it('counts roles with no reference and unreadable practices separately, distinct, and never a hidden one', async () => {
+    const c = cmsInd() as Extract<CmsRecord, { found: true }>;
+    c.roles = [
+      { active: true, organization: { reference: `Organization/${ORG}`, display: 'Example Clinic' } },
+      { active: true },
+      { active: true },
+      { active: true, organization: { reference: 'Organization/2000000010' } },
+      { active: true, organization: { reference: 'Organization/2000000010' } },
+      { active: true, organization: { reference: 'Organization/2000000028' } },
+      { active: true, organization: { reference: 'Organization/2000000036' } }, // hidden
+    ];
+    const p = await build({
+      fetchCms: async () => c, fetchNppes: async () => nppesInd(),
+      getOrgSuppressedNpis: async () => new Set(['2000000036']),
+    });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    const t = container.textContent!;
+    expect(t).toContain('2 roles in the CMS record name no organization');
+    expect(t).toContain('2 practices in the CMS record could not be read just now.');
+    expect(t).not.toContain('2000000036');
+  });
+  it('one unreadable practice reads in the singular', async () => {
+    const c = cmsInd() as Extract<CmsRecord, { found: true }>;
+    c.roles = [{ active: true, organization: { reference: 'Organization/2000000010' } }];
+    const p = await build({ fetchCms: async () => c, fetchNppes: async () => nppesInd() });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.textContent).toContain('1 practice in the CMS record could not be read just now.');
+    expect(container.textContent).not.toContain('name no organization');
+  });
+});
