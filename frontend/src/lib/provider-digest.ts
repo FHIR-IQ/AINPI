@@ -1,8 +1,9 @@
 /**
  * Per-NPI digest history from `cms_npd.provider_npi_digest` (one row per NPI
  * per CMS release; schema in analysis/provider_digest.py, loaded by
- * analysis/publish_provider_digest.py). Partitioned by release_date and
- * clustered by npi, so an `npi = @npi` lookup is a capped clustered read.
+ * analysis/publish_provider_digest.py). Partitioned by npi_bucket (a range
+ * partition) and clustered by npi, so a lookup that filters on both reads one
+ * bucket. Filtering on npi alone billed about 300 MB across five releases.
  *
  * `lookupDigest` never throws. A query failure is `{ checked: false }`, which
  * is not a "no history" answer. Only checked results are cached.
@@ -11,6 +12,18 @@ import { getDatasetId, getProjectId, queryBigQuery } from '@/lib/bigquery';
 
 export const PROFILE_MAX_BYTES = 1_000_000_000;
 export const DIGEST_CACHE_MAX = 5000;
+/**
+ * Bucket count of the digest table. Must equal NPI_BUCKETS in
+ * analysis/publish_provider_digest.py (a test reads that file and compares);
+ * change both together, and rebuild the table, or lookups read the wrong bucket.
+ */
+export const NPI_BUCKETS = 3900;
+
+/** MOD(SAFE_CAST(npi AS INT64), NPI_BUCKETS); null where the cast would be NULL. */
+export function npiBucket(npi: string): number | null {
+  if (!/^\d{1,15}$/.test(npi)) return null;
+  return Number(npi) % NPI_BUCKETS;
+}
 const DIGEST_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface DigestName { use: string | null; family: string | null; given: string[]; period_end: string | null }
@@ -32,7 +45,8 @@ export interface DigestRow {
   /** null when the JSON column was missing or malformed on this row. */
   names: DigestName[] | null;
   addresses: DigestAddress[] | null;
-  taxonomy_codes: string[];
+  /** null when the column was not an array of strings. */
+  taxonomy_codes: string[] | null;
   role_orgs: DigestRoleOrg[] | null;
   new_patients: boolean | null;
   identity_verified: boolean | null;
@@ -41,7 +55,7 @@ export interface DigestRow {
   medicare_accepts_assignment: string | null;
   telehealth: boolean | null;
   gender: string | null;
-  credentials: string[];
+  credentials: string[] | null;
   family_norm: string | null;
   given_norm: string | null;
   state: string | null;
@@ -60,7 +74,7 @@ export function digestSql(project: string, dataset: string): string {
     'medicare_accepts_assignment, telehealth, gender, credentials, family_norm, given_norm, ' +
     'state, city, zip5, lat, lng ' +
     `FROM \`${project}.${dataset}.provider_npi_digest\` ` +
-    'WHERE npi = @npi ORDER BY release_date'
+    'WHERE npi_bucket = @npi_bucket AND npi = @npi ORDER BY release_date'
   );
 }
 
@@ -77,7 +91,9 @@ function parseJsonArray<T>(v: unknown): T[] | null {
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const bool = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []);
+/** A non-array (including the RECORD{list} shape) or a non-string element is malformed: null, never []. */
+const strList = (v: unknown): string[] | null =>
+  Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : null;
 
 /** DATE comes back as a BigQueryDate ({ value: 'YYYY-MM-DD' }) or a string. */
 function dateOf(v: unknown): string {
@@ -119,11 +135,11 @@ export function parseDigestRow(r: Record<string, unknown>): DigestRow {
 const cache = new Map<string, { at: number; value: DigestLookup & { checked: true } }>();
 const inflight = new Map<string, Promise<DigestLookup>>();
 
-async function fetchDigest(npi: string): Promise<DigestLookup> {
+async function fetchDigest(npi: string, bucket: number): Promise<DigestLookup> {
   try {
     const raw = await queryBigQuery<Record<string, unknown>>(
       digestSql(getProjectId(), getDatasetId()),
-      { npi },
+      { npi, npi_bucket: bucket },
       { maximumBytesBilled: PROFILE_MAX_BYTES },
     );
     const value = { checked: true as const, rows: raw.map(parseDigestRow) };
@@ -142,11 +158,13 @@ async function fetchDigest(npi: string): Promise<DigestLookup> {
 }
 
 export async function lookupDigest(npi: string): Promise<DigestLookup> {
+  const bucket = npiBucket(npi);
+  if (bucket === null) return { checked: false };
   const hit = cache.get(npi);
   if (hit && Date.now() - hit.at < DIGEST_TTL_MS) return hit.value;
   let p = inflight.get(npi);
   if (!p) {
-    p = fetchDigest(npi).finally(() => inflight.delete(npi));
+    p = fetchDigest(npi, bucket).finally(() => inflight.delete(npi));
     inflight.set(npi, p);
   }
   return p;
