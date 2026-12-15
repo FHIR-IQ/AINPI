@@ -11,7 +11,7 @@ import FixList from './FixList';
 import HistoryList from './HistoryList';
 import OrganizationSections from './OrganizationSections';
 import ParityNote from './ParityNote';
-import { AffiliationsSection, EndpointsSection, RecordFactsSection } from './ProfileSections';
+import { AffiliationsSection, DetailsSection, EndpointsSection, LocationsSection } from './ProfileSections';
 
 const PRINT_BTN =
   'border border-gray-400 bg-white px-3 py-1 text-xs font-semibold text-gray-900 hover:bg-gray-100';
@@ -26,8 +26,8 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
     {
       name: 'CMS National Provider Directory',
       provides: individual
-        ? 'The directory record: names, locations, roles, specialties and Medicare enrollment flag.'
-        : 'The directory record: name, type, address, the people with a role there and the locations it manages.',
+        ? 'The directory record: names, gender, locations, roles, specialties, licenses, languages, Direct addresses and Medicare enrollment flag.'
+        : 'The directory record: names, type, addresses, the people with a role there and the locations it manages.',
       asOf:
         s.kind === 'live'
           ? `Read live ${fmtUtc(s.fetched_at)}`
@@ -40,8 +40,8 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
     {
       name: 'NPPES registry',
       provides: individual
-        ? 'Whether the NPI is active, the current and former names, practice location, taxonomy and license states.'
-        : 'Whether the NPI is active, the organization name and practice location.',
+        ? 'Whether the NPI is active, the current and other names, addresses, phone and fax numbers, taxonomy codes, licenses and dates.'
+        : 'Whether the NPI is active, the organization names, parent organization, addresses, phone and fax numbers, taxonomy codes and dates.',
       asOf: !nppes.checked
         ? 'Could not be read'
         : `Read live ${fmtUtc(nppes.fetched_at)}${nppes.found && nppes.last_updated ? `. Record last updated ${nppes.last_updated}` : ''}`,
@@ -115,9 +115,10 @@ export default function ProviderRecordView({
       )}
       <RecordCheckTable check={profile.record_check} actions={actions} />
       <PartialNotice profile={profile} />
-      {individual && <AffiliationsSection view={view} />}
+      {individual && <AffiliationsSection view={view} variant={variant} />}
       {!individual && <EndpointsSection profile={profile} />}
-      {individual ? <RecordFactsSection view={view} /> : <OrganizationSections profile={profile} />}
+      {individual ? <LocationsSection view={view} variant={variant} /> : <OrganizationSections profile={profile} />}
+      <DetailsSection view={view} variant={variant} />
       {individual && <EndpointsSection profile={profile} />}
       <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />
       {variant === 'page' && (

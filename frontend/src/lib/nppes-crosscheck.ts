@@ -33,6 +33,15 @@ export interface NppesAddress {
   state: string | null;
   postal_code: string | null;
   phone: string | null;
+  fax?: string | null;
+}
+
+export interface NppesTaxonomy {
+  code: string;
+  desc: string | null;
+  license: string | null;
+  state: string | null;
+  primary: boolean;
 }
 
 export type NppesDetail =
@@ -56,6 +65,17 @@ export type NppesDetail =
       organization_name: string | null;
       /** Distinct license states across every taxonomy, not only the primary. */
       license_states: string[];
+      /** Individuals. null or absent when NPPES does not say. */
+      sole_proprietor?: boolean | null;
+      mailing_address?: NppesAddress | null;
+      /** Practice locations beyond the main one. */
+      other_practice_locations?: NppesAddress[];
+      taxonomies?: NppesTaxonomy[];
+      /** Organizations: trade names and former names. */
+      organization_other_names?: { name: string; type: string | null }[];
+      /** Organizations: part of a larger one. */
+      subpart?: boolean | null;
+      parent_organization_name?: string | null;
     };
 
 /** One HumanName from the NDH record, as stored. */
@@ -109,7 +129,35 @@ function joinName(first: string | null, middle: string | null, last: string | nu
   return [first, middle, last].filter(Boolean).join(' ');
 }
 
-/** Parse one registry API response. Never throws. */
+const yesNo = (v: unknown): boolean | null => (v === 'YES' ? true : v === 'NO' ? false : null);
+const records = (v: unknown): Record<string, unknown>[] =>
+  Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : [];
+
+function nppesAddress(a: Record<string, unknown> | undefined): NppesAddress | null {
+  return a
+    ? {
+        line: [str(a.address_1), str(a.address_2)].filter(Boolean).join(', '),
+        city: str(a.city),
+        state: str(a.state),
+        postal_code: str(a.postal_code),
+        phone: str(a.telephone_number),
+        fax: str(a.fax_number),
+      }
+    : null;
+}
+
+/** A license field can hold a social security number by mistake. It is never read. */
+const licenseNumber = (v: unknown): string | null => {
+  const s = str(v);
+  return s && !/^\d{3}-\d{2}-\d{4}$/.test(s) ? s : null;
+};
+
+/**
+ * Parse one registry API response. Never throws. Fields are taken one by one on
+ * purpose: the answer also carries an organization's authorized official, a
+ * person no removal request could be matched to, and can carry a parent's tax
+ * number. Neither is read.
+ */
 export function parseNppesDetail(body: unknown, npi: string, fetchedAt: string): NppesDetail {
   const page_url = NPPES_PAGE + npi;
   const b = body as { result_count?: unknown; results?: unknown; Errors?: unknown } | null;
@@ -145,15 +193,7 @@ export function parseNppesDetail(body: unknown, npi: string, fetchedAt: string):
       .filter((o) => o.first || o.last),
     enumeration_date: str(basic.enumeration_date),
     last_updated: str(basic.last_updated),
-    practice_location: loc
-      ? {
-          line: [str(loc.address_1), str(loc.address_2)].filter(Boolean).join(', '),
-          city: str(loc.city),
-          state: str(loc.state),
-          postal_code: str(loc.postal_code),
-          phone: str(loc.telephone_number),
-        }
-      : null,
+    practice_location: nppesAddress(loc),
     primary_taxonomy: tax && str(tax.code)
       ? { code: str(tax.code)!, desc: str(tax.desc), state: str(tax.state) }
       : null,
@@ -166,6 +206,19 @@ export function parseNppesDetail(body: unknown, npi: string, fetchedAt: string):
           .map((x) => x.toUpperCase()),
       ),
     ),
+    sole_proprietor: yesNo(basic.sole_proprietor),
+    mailing_address: nppesAddress(records(r.addresses).find((a) => a.address_purpose === 'MAILING')),
+    other_practice_locations: records(r.practiceLocations).map(nppesAddress).filter((a): a is NppesAddress => !!a),
+    taxonomies: records(r.taxonomies).flatMap((t) => {
+      const code = str(t.code);
+      return code ? [{ code, desc: str(t.desc), license: licenseNumber(t.license), state: str(t.state), primary: t.primary === true }] : [];
+    }),
+    organization_other_names: records(r.other_names).flatMap((o) => {
+      const name = str(o.organization_name);
+      return name ? [{ name, type: str(o.type) }] : [];
+    }),
+    subpart: yesNo(basic.organizational_subpart),
+    parent_organization_name: str(basic.parent_organization_legal_business_name),
   };
 }
 

@@ -244,7 +244,8 @@ describe('individual profile', () => {
       'Jane Example',
       'Record check',
       'Practices and affiliations',
-      'Locations, licenses, credentials, languages, telehealth',
+      'Locations',
+      'Details on the record',
       'What changed across releases',
       'For providers: what to fix and where',
       'Where this data comes from',
@@ -317,9 +318,8 @@ describe('individual profile', () => {
     const p = await liveInd();
     render(<ProviderRecordView profile={p} />);
     const sec = screen.getByRole('heading', { name: 'What this page does not show' }).closest('section')!;
-    expect(sec.textContent).toContain("CMS's site shows these when it has them, and this page does not");
-    expect(sec.textContent).toContain('License numbers');
-    expect(document.body.textContent).not.toContain('License numbers are not published');
+    expect(sec.textContent).toContain("CMS's site shows these when it has them. This page does not, for the reason given:");
+    expect(sec.textContent).toContain('Board certifications: not in the public data this page reads.');
     expect(within(sec).getByRole('link').getAttribute('href')).toBe(`https://directory.cms.gov/provider/${NPI}`);
   });
 
@@ -377,7 +377,7 @@ describe('a person whose roles or locations were not read', () => {
     expect(header).not.toContain('Not stated in any federal file');
     const facts = sectionOf(c, 'locations-title');
     expect(facts).toContain('The locations in the CMS record could not be read just now, so none is shown.');
-    expect(facts).toContain('SpecialtiesCould not be read just now');
+    expect(sectionOf(c, 'details-title')).toContain('SpecialtiesCould not be read just now');
     expect(facts).not.toContain('No location is listed');
   });
 
@@ -397,8 +397,10 @@ describe('a person whose roles or locations were not read', () => {
     const p = await build({ fetchCms: async () => cmsDown, fetchNppes: async () => nppesDown, lookupDigest: async () => ({ checked: false }) });
     const { container } = render(<ProviderRecordView profile={p} />);
     const facts = sectionOf(container, 'locations-title');
-    expect(facts).toContain('CMS directory: could not be read. NPPES: could not be read.');
-    expect(facts).not.toMatch(/none listed|Not listed|Not stated|No spoken language|No location/);
+    expect(facts).toContain('could not be read just now');
+    const details = sectionOf(container, 'details-title');
+    expect(details).toContain('LicensesCould not be read just now');
+    expect(facts + details).not.toMatch(/none listed|Not listed|Not stated|No spoken language|No location/);
   });
 
   it('whole and empty lists still say none', async () => {

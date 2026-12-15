@@ -1,5 +1,8 @@
+import { Fragment } from 'react';
+import Link from 'next/link';
 import type { ProviderProfile } from '@/lib/provider-profile';
-import { NOT_READ, safeHttpsUrl, type ProfileView } from '@/lib/provider-view';
+import { npiPath, safeHttpsUrl, type PlaceFact, type ProfileView } from '@/lib/provider-view';
+import { placeText } from '@/lib/provider-details';
 import { readableName } from '@/lib/readable-name';
 
 export function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -13,8 +16,18 @@ export function Section({ id, title, children }: { id: string; title: string; ch
   );
 }
 
-export function AffiliationsSection({ view }: { view: ProfileView }) {
+/** The page shows the first of a long list; the verify sheet shows all of it. */
+export type Variant = 'page' | 'sheet';
+const LIST_MAX = 10;
+const firstOf = <T,>(items: T[], variant: Variant, max = LIST_MAX): T[] => (variant === 'sheet' ? items : items.slice(0, max));
+
+function More({ total, shown }: { total: number; shown: number }) {
+  return total > shown ? <span className="block text-xs text-gray-600 mt-1">and {total - shown} more</span> : null;
+}
+
+export function AffiliationsSection({ view, variant }: { view: ProfileView; variant: Variant }) {
   const a = view.affiliations;
+  const items = firstOf(a.items, variant);
   return (
     <Section id="affiliations-title" title="Practices and affiliations">
       {a.withheld && (
@@ -37,17 +50,32 @@ export function AffiliationsSection({ view }: { view: ProfileView }) {
         </p>
       )}
       {a.items.length > 0 ? (
-        <ul className="divide-y divide-gray-200">
-          {a.items.map((i, k) => (
-            <li key={`${i.source}-${i.name}-${k}`} className="py-2 text-sm text-gray-800">
-              <span className="font-semibold text-gray-900">{i.name}</span>{' '}
-              <span className="text-xs border border-gray-300 px-1.5 py-0.5 rounded-sm text-gray-700">{i.source}</span>
-              {i.file_note && <span className="text-xs text-gray-600"> {i.file_note}{i.inactive ? ', marked inactive' : ''}</span>}
-              {i.inactive && !i.file_note && <span className="text-xs text-gray-600"> (marked inactive in the record)</span>}
-              {i.detail && <span className="block text-gray-600">{i.detail}</span>}
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="divide-y divide-gray-200">
+            {items.map((i, k) => {
+              const href = i.npi ? npiPath('/provider/', i.npi) : null;
+              return (
+                <li key={`${i.source}-${i.name}-${k}`} className="py-2 text-sm text-gray-800">
+                  <span className="font-semibold text-gray-900">{i.name}</span>{' '}
+                  <span className="text-xs border border-gray-300 px-1.5 py-0.5 rounded-sm text-gray-700">{i.source}</span>
+                  {i.file_note && <span className="text-xs text-gray-600"> {i.file_note}{i.inactive ? ', marked inactive' : ''}</span>}
+                  {i.inactive && !i.file_note && <span className="text-xs text-gray-600"> (marked inactive in the record)</span>}
+                  {href && (
+                    <span className="text-xs text-gray-600">
+                      {' '}
+                      NPI{' '}
+                      <Link href={href} prefetch={false} className="font-mono underline">
+                        {i.npi}
+                      </Link>
+                    </span>
+                  )}
+                  {i.detail && <span className="block text-gray-600">{i.detail}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <More total={a.items.length} shown={items.length} />
+        </>
       ) : (
         a.roles_read && a.complete && a.medicare_read && !a.withheld && <p className="text-sm text-gray-700">No practice or group is named in the sources read.</p>
       )}
@@ -69,59 +97,83 @@ export function AffiliationsSection({ view }: { view: ProfileView }) {
   );
 }
 
+function placeStatus(l: PlaceFact): string {
+  if (!l.status) return '';
+  return l.status === 'active' ? ' (active)' : ` (marked ${l.status})`;
+}
+
 /** Individuals only. An organization's people and locations are in OrganizationSections. */
-export function RecordFactsSection({ view }: { view: ProfileView }) {
+export function LocationsSection({ view, variant }: { view: ProfileView; variant: Variant }) {
   const { unread } = view;
+  const places = firstOf(view.locations, variant);
+  const others = firstOf(view.other_places, variant);
   return (
-    <Section id="locations-title" title="Locations, licenses, credentials, languages, telehealth">
-      <h3 className="text-sm font-semibold text-gray-900">Locations</h3>
-      {view.locations.length > 0 ? (
+    <Section id="locations-title" title="Locations">
+      {places.length > 0 ? (
         <>
           <p className="text-xs text-gray-500 mb-1">
             From {view.locations_source}.
-            {view.locations.length > 1 && view.locations.some((l) => l.has_status) ? ' Active first.' : ''}
+            {view.locations.length > 1 && view.locations.some((l) => l.status) ? ' Active first.' : ''}
           </p>
-          <ul className="divide-y divide-gray-200 mb-4">
-            {view.locations.map((l, i) => (
+          <ul className="divide-y divide-gray-200">
+            {places.map((l, i) => (
               <li key={`${l.address}-${i}`} className="py-2 text-sm text-gray-800">
                 {l.name && <span className="font-semibold text-gray-900">{l.name}: </span>}
                 {l.address}
                 {l.phone && <span className="text-gray-600"> · {l.phone}</span>}
-                {!l.active && <span className="text-xs text-gray-600"> (marked inactive)</span>}
+                {l.fax && <span className="text-gray-600"> · fax {l.fax}</span>}
+                <span className="text-xs text-gray-600">{placeStatus(l)}</span>
               </li>
             ))}
           </ul>
+          <More total={view.locations.length} shown={places.length} />
         </>
       ) : (
-        <p className="text-sm text-gray-700 mb-4">
+        <p className="text-sm text-gray-700">
           {unread.cms_locations
             ? 'The locations in the CMS record could not be read just now, so none is shown.'
             : `No location is listed in the sources read.${unread.nppes ? ' NPPES could not be read just now.' : ''}`}
         </p>
       )}
-      <dl className="grid gap-2 text-sm text-gray-800 sm:grid-cols-[11rem_1fr]">
-        <dt className="text-gray-600">Specialties</dt>
-        <dd>{view.specialties.length ? view.specialties.map((s) => s.text).join('; ') : unread.specialty ? NOT_READ : 'Not listed'}</dd>
-        <dt className="text-gray-600">License states</dt>
-        <dd>
-          CMS directory: {view.license_states_cms.length ? view.license_states_cms.join(', ') : unread.cms ? 'could not be read' : 'none listed'}. NPPES:{' '}
-          {view.license_states_nppes.length ? view.license_states_nppes.join(', ') : unread.nppes ? 'could not be read' : 'none listed'}. License numbers
-          are not shown here.
-        </dd>
-        <dt className="text-gray-600">Credentials</dt>
-        <dd>{view.credentials.length ? view.credentials.map((c) => (c.full ? `${c.label} (${c.full})` : c.label)).join('; ') : unread.nppes || unread.clinician_file ? NOT_READ : 'Not listed'}</dd>
-        <dt className="text-gray-600">Languages</dt>
-        <dd>{view.languages.length ? view.languages.join(', ') : unread.cms ? NOT_READ : 'No spoken language is listed in the record'}</dd>
-        <dt className="text-gray-600">Telehealth</dt>
-        <dd>
-          {view.telehealth === null
-            ? unread.clinician_file
-              ? NOT_READ
-              : 'Not stated'
-            : view.telehealth
-              ? 'Offered, per the Medicare clinician file'
-              : 'Not offered, per the Medicare clinician file'}
-        </dd>
+      {others.length > 0 && (
+        <>
+          <h3 className="text-sm font-semibold text-gray-900 mt-4">Other addresses</h3>
+          <ul className="divide-y divide-gray-200">
+            {others.map((p) => (
+              <li key={p.address} className="py-2 text-sm text-gray-800">{placeText(p)}</li>
+            ))}
+          </ul>
+          <More total={view.other_places.length} shown={others.length} />
+        </>
+      )}
+    </Section>
+  );
+}
+
+/** What the sources state about the record itself, one fact a row, for either kind. */
+export function DetailsSection({ view, variant }: { view: ProfileView; variant: Variant }) {
+  return (
+    <Section id="details-title" title="Details on the record">
+      <dl className="grid gap-x-4 gap-y-1 text-sm text-gray-800 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-y-2">
+        {view.details.map((r) => {
+          const items = firstOf(r.items, variant, r.max);
+          return (
+            <Fragment key={r.label}>
+              <dt className="text-gray-600">{r.label}</dt>
+              <dd className="mb-2 break-words sm:mb-0">
+                {items.length > 0
+                  ? items.map((t, i) => (
+                      <span key={i} className="block">
+                        {t}
+                      </span>
+                    ))
+                  : r.empty}
+                <More total={r.items.length} shown={items.length} />
+                {r.note && <span className="block text-xs text-gray-600">{r.note}</span>}
+              </dd>
+            </Fragment>
+          );
+        })}
       </dl>
     </Section>
   );

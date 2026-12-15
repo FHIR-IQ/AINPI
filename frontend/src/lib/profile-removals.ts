@@ -244,8 +244,13 @@ export function applyRemovals(s: ProfileSources, removed: Set<string>, hidden: S
 
 const withRows = (d: DigestLookup, rows: DigestRow[]): DigestLookup => (d.checked ? { checked: true, rows } : d);
 
-function scrubNppes(n: NppesDetail, _named: Named): NppesDetail {
-  return n;
+/** An organization's other names and its parent's name are free text, as an alias is. Its legal name stays. */
+function scrubNppes(n: NppesDetail, named: Named): NppesDetail {
+  if (!(n.checked && n.found)) return n;
+  const out = { ...n };
+  if (out.organization_other_names) out.organization_other_names = out.organization_other_names.filter((o) => !named(o.name));
+  if (named(out.parent_organization_name)) out.parent_organization_name = null;
+  return out;
 }
 
 function scrubRows(rows: DigestRow[], hidden: Set<string> | null, named: Named): DigestRow[] {

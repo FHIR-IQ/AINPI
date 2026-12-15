@@ -8,10 +8,17 @@ import type { ProviderProfile } from '@/lib/provider-profile';
 import type { DigestRow } from '@/lib/provider-digest';
 import { orgKeys, refIds } from '@/lib/profile-removals';
 import { resourceNpis } from '@/lib/cms-fhir';
+import { isValidNpi } from '@/lib/suppression';
 import { pickedName } from '@/lib/picked-name';
 import { NUCC_TAXONOMY } from '@/lib/nucc-taxonomy';
-import taxonomyNames from '@/data/taxonomy-names.json';
 import { crossCheck, headlineName, type NdhName } from '@/lib/nppes-crosscheck';
+import { fmtPhone, taxonomyText } from '@/lib/provider-format';
+import {
+  addressKey, buildDetails, fmtAddress, mergePlaces, NOT_READ, specialtyText,
+  type DetailRow, type SourcedPlace, type SpecialtyFact,
+} from '@/lib/provider-details';
+
+export { fmtPhone, fmtZip, taxonomyText } from '@/lib/provider-format';
 import { readableName } from '@/lib/readable-name';
 import { mergeCredentials, recordCredentials, type Credential } from '@/lib/credentials';
 
@@ -37,65 +44,38 @@ export function npiPath(prefix: string, npi: string): string | null {
   return /^\d{10}$/.test(npi) ? `${prefix}${npi}` : null;
 }
 
-/** (305) 555-0100 when the value has exactly ten digits; anything else is left as written. */
-export function fmtPhone(v: string | null | undefined): string | null {
-  if (!v) return null;
-  const d = v.replace(/\D/g, '');
-  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : v;
-}
-
-/** 71040-4916 when the value has exactly nine digits; anything else is left as written. */
-export function fmtZip(v: string | null | undefined): string | null {
-  if (!v) return null;
-  const d = v.replace(/\D/g, '');
-  return d.length === 9 ? `${d.slice(0, 5)}-${d.slice(5)}` : v;
-}
-
 /** A bare nine-digit run inside free text is a ZIP+4 (used for archived address text). */
 export function tidyZips(text: string): string {
   return text.replace(/\b(\d{5})(\d{4})\b/g, '$1-$2');
 }
 
-/** Display text for a taxonomy code: the known name when the site has one, else the bare code. */
-export function taxonomyText(code: string, display?: string | null): string {
-  const known =
-    display ??
-    NUCC_TAXONOMY.find((t) => t.code === code)?.display ??
-    (taxonomyNames as Record<string, string>)[code] ??
-    null;
-  return known ? known : `Taxonomy code ${code}`;
-}
 export function taxonomyTextWithCode(code: string): string {
   const known = NUCC_TAXONOMY.find((t) => t.code === code)?.display;
   return known ? `${known} (${code})` : `Taxonomy code ${code}`;
 }
 
 /** Shown for a fact whose source was not read. "Not listed" is only for one that was. */
-export const NOT_READ = 'Could not be read just now';
+export { NOT_READ };
 
 export interface PlaceFact {
   name: string | null;
   address: string;
   phone: string | null;
+  fax: string | null;
   /** false when the record marks the location inactive. */
   active: boolean;
-  /** true when the record carries a status for this location at all. */
-  has_status: boolean;
+  /** As the record states it; null when it does not. */
+  status: string | null;
 }
 export interface AffiliationFact {
   name: string;
   source: 'CMS directory role' | 'Medicare clinician file';
+  /** 10 digits; null when the source gives none. */
+  npi: string | null;
   detail: string | null;
   inactive: boolean;
   /** Set for an organization the newest CMS file names and the live record does not. */
   file_note: string | null;
-}
-export interface SpecialtyFact {
-  code: string;
-  text: string;
-  /** The only place the CMS record has this code is a license entry. */
-  license_only: boolean;
-  primary_in_nppes: boolean;
 }
 export interface ProfileView {
   header: {
@@ -134,26 +114,12 @@ export interface ProfileView {
   };
   /** A source of this fact was not read whole, so an empty one is unknown, not "none". */
   unread: { specialty: boolean; cms_locations: boolean; cms: boolean; nppes: boolean; clinician_file: boolean };
-  specialties: SpecialtyFact[];
   locations: PlaceFact[];
+  /** Places on the CMS record or in NPPES that `locations` does not hold. */
+  other_places: SourcedPlace[];
   locations_source: string;
-  license_states_cms: string[];
-  license_states_nppes: string[];
-  credentials: Credential[];
-  languages: string[];
-  /** `null`: not stated. */
-  telehealth: boolean | null;
-}
-
-function fmtAddress(a: Res | null | undefined): string | null {
-  if (!a) return null;
-  const line = arr(a.line).map(str).filter(Boolean).join(', ');
-  const city = str(a.city);
-  const state = str(a.state);
-  const zip = fmtZip(str(a.postalCode) ?? str(a.postal_code));
-  const tail = [state, zip].filter(Boolean).join(' ');
-  const out = [line, city, tail].filter(Boolean).join(', ');
-  return out || null;
+  /** The "Details on the record" rows. */
+  details: DetailRow[];
 }
 
 function streetOf(a: Res | null | undefined): string {
@@ -162,15 +128,10 @@ function streetOf(a: Res | null | undefined): string {
 const sameText = (a: string | null, b: string): boolean =>
   !!a && !!b && a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-function phoneOf(r: Res | null | undefined): string | null {
-  if (!r) return null;
-  for (const t of arr(r.telecom)) {
-    if (isRes(t) && t.system === 'phone') {
-      const v = str(t.value);
-      if (v) return fmtPhone(v);
-    }
-  }
-  return null;
+/** The first number of a kind on a role, a location or a record. */
+function numberOf(r: Res | null | undefined, system: 'phone' | 'fax'): string | null {
+  const values = arr(r?.telecom).filter(isRes).filter((t) => t.system === system).map((t) => str(t.value));
+  return fmtPhone(values.find(Boolean));
 }
 
 function givenOf(n: Res): string | null {
@@ -201,17 +162,6 @@ function cmsTaxonomy(resource: Res, roles: Res[]): Map<string, { text: string; l
   return out;
 }
 
-function cmsLicenseStates(resource: Res): string[] {
-  const out = new Set<string>();
-  for (const q of arr(resource.qualification)) {
-    if (!isRes(q) || arr(q.identifier).length === 0) continue;
-    const ref = isRes(q.issuer) ? str(q.issuer.reference) : null;
-    const m = ref ? /State-([A-Za-z]{2})$/.exec(ref) : null;
-    if (m) out.add(m[1].toUpperCase());
-  }
-  return [...out].sort();
-}
-
 /** An address for mail or bills only, so not a place to go to. */
 export const isMail = (a: { type?: unknown; use?: unknown }): boolean => a.type === 'postal' || a.use === 'billing';
 
@@ -230,9 +180,10 @@ export function placeFact(l: Res): PlaceFact {
   return {
     name: nm && !isStreet ? readableName(nm, 'organization') : null,
     address: fmtAddress(addr) ?? '',
-    phone: phoneOf(l),
+    phone: numberOf(l, 'phone'),
+    fax: numberOf(l, 'fax'),
     active: l.status !== 'inactive' && l.status !== 'suspended',
-    has_status: typeof l.status === 'string',
+    status: str(l.status),
   };
 }
 
@@ -250,7 +201,7 @@ function organizationType(resource: Res): string | null {
   return null;
 }
 
-const addressOnly = (a: Res): PlaceFact => ({ name: null, address: fmtAddress(a) ?? '', phone: null, active: true, has_status: false });
+const addressOnly = (a: Res): PlaceFact => ({ name: null, address: fmtAddress(a) ?? '', phone: null, fax: null, active: true, status: null });
 
 /** Which phone goes beside the location shown, and what to call it. */
 const PHONE_LABEL: Record<string, string> = {
@@ -262,12 +213,22 @@ function headerPhone(
   shown: PlaceFact | null,
   placeLabel: string,
 ): { phone: string | null; phone_label: string } {
-  const own = live ? phoneOf(live.resource) : null;
+  const own = live ? numberOf(live.resource, 'phone') : null;
   // An organization's own number says more than one of its locations' numbers.
   if (shown?.phone && !(own && live?.kind === 'organization')) {
     return { phone: shown.phone, phone_label: PHONE_LABEL[placeLabel] ?? 'Phone' };
   }
   return { phone: own, phone_label: 'Phone on the record' };
+}
+
+/** What a role says about itself: "Active; since 2019-03-01; Family Medicine (207Q00000X); phone ...". */
+function roleDetail(role: Res): string | null {
+  const period = isRes(role.period) ? role.period : {};
+  const day = (v: unknown) => str(v)?.slice(0, 10);
+  const [start, end, phone, fax] = [day(period.start), day(period.end), numberOf(role, 'phone'), numberOf(role, 'fax')];
+  const specialties = [...cmsTaxonomy({}, [role])].map(([code, t]) => specialtyText({ code, text: t.text, notes: [] }));
+  const parts = [role.active === true && 'Active', start && `since ${start}`, end && `until ${end}`, ...specialties, phone && `phone ${phone}`, fax && `fax ${fax}`];
+  return parts.filter(Boolean).join('; ') || null;
 }
 
 export function buildProfileView(profile: ProviderProfile): ProfileView {
@@ -283,8 +244,8 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   // ---- name ----
   let name = '';
   let cmsListed: string | null = null;
+  let names: Res[] = [];
   if (individual) {
-    let names: Res[] = [];
     if (live) names = arr(live.resource.name).filter(isRes);
     else if (archive?.names) {
       names = archive.names.map((n) => ({ use: n.use, family: n.family, given: n.given }));
@@ -324,12 +285,21 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   const onRecord = person ? cmsTaxonomy(person.resource, person.roles) : new Map<string, { text: string; license_only: boolean }>();
   // An archived row holds codes without text: show each code, with its name when the site knows it.
   if (individual && archive) for (const c of archive.taxonomy_codes ?? []) if (!onRecord.has(c)) onRecord.set(c, { text: taxonomyText(c), license_only: false });
-  const specialties: SpecialtyFact[] = [...onRecord].map(([code, t]) => ({ code, ...t, primary_in_nppes: code === primary?.code }));
+  const codes = [...onRecord].map(([code, t]) => ({ code, ...t }));
   const headSpecialty =
-    specialties.find((s) => s.primary_in_nppes) ?? specialties.find((s) => !s.license_only) ?? specialties[0] ?? (primary ? { text: taxonomyText(primary.code, primary.desc) } : null);
-  if (primary && !onRecord.has(primary.code)) {
-    specialties.push({ code: primary.code, text: taxonomyText(primary.code, primary.desc), license_only: false, primary_in_nppes: true });
-  }
+    codes.find((s) => s.code === primary?.code)?.text ??
+    (codes.find((s) => !s.license_only) ?? codes[0])?.text ??
+    (primary ? taxonomyText(primary.code, primary.desc) : null);
+  // Only a record whose roles were all read can be said to lack a specialty.
+  const wholeRecord = person?.roles_read === 'whole';
+  const registryCodes = [...(nppesOk?.taxonomies ?? []), ...(primary ? [primary] : [])].filter((t, i, all) => all.findIndex((o) => o.code === t.code) === i);
+  const primaryCode = nppesOk?.primary_taxonomy?.code ?? registryCodes.find((t) => 'primary' in t && t.primary)?.code;
+  const specialties: SpecialtyFact[] = [
+    ...codes.map((s) => ({ code: s.code, text: s.text, notes: s.license_only ? ['named only on a license'] : [] })),
+    ...registryCodes
+      .filter((t) => !onRecord.has(t.code))
+      .map((t) => ({ code: t.code, text: taxonomyText(t.code, t.desc), notes: individual && wholeRecord ? ['in NPPES but not in the CMS record'] : [] })),
+  ].map((s) => (s.code === primaryCode ? { ...s, notes: ['primary in NPPES', ...s.notes] } : s));
 
   // ---- locations ----
   let locations: PlaceFact[] = [];
@@ -345,6 +315,8 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     return !there.length || there.some((r) => r.active !== false);
   };
   const roleLocations = activeFirst((person?.locations ?? []).map((l) => ({ ...placeFact(l), on_active_role: onActiveRole(l) })).filter((p) => p.address));
+  /** Addresses `locations` or the header already show, so "other addresses" does not repeat them. */
+  const listed = new Set<string>(person?.locations.map((l) => (isRes(l.address) ? addressKey(l.address) : '')));
   let shown: PlaceFact | null = roleLocations.find((p) => p.active && p.on_active_role) ?? null;
   if (roleLocations.length) {
     locations = roleLocations.map(({ on_active_role: _r, ...p }) => p);
@@ -354,12 +326,14 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   if (!locations.length && sites.length) {
     locations = individual ? sites : sites.slice(0, 1);
     locations_source = recordSource;
+    for (const a of individual ? siteAddresses(own) : siteAddresses(own).slice(0, 1)) listed.add(addressKey(a));
   }
   shown ??= sites[0] ?? null;
   const registry = nppesOk?.practice_location ?? null;
   const registryPlace = registry && {
     ...addressOnly({ line: registry.line, city: registry.city, state: registry.state, postal_code: registry.postal_code }),
     phone: fmtPhone(registry.phone),
+    fax: fmtPhone(registry.fax),
   };
   if (registryPlace?.address) {
     if (!shown) {
@@ -369,6 +343,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     if (!locations.length) {
       locations = [registryPlace];
       locations_source = 'NPPES (the practice location)';
+      listed.add(addressKey({ ...registry }));
     }
   }
   if (!shown && org) {
@@ -380,36 +355,53 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     shown = own.map(addressOnly).find((p) => p.address) ?? null;
     if (shown) place_label = 'Address on the record';
   }
+  const recordName = live ? 'CMS directory' : `CMS file, ${archive?.release_date}`;
+  const other_places = mergePlaces(
+    [
+      { source: recordName, addresses: siteAddresses(own) },
+      { source: 'NPPES', addresses: [registry, ...(nppesOk?.other_practice_locations ?? [])] },
+    ],
+    listed,
+  );
+  const mail = mergePlaces([
+    { source: recordName, addresses: own.filter(isMail) },
+    // A phone filed with a mail address is in the list of numbers.
+    { source: 'NPPES', addresses: nppesOk?.mailing_address ? [{ ...nppesOk.mailing_address, phone: null }] : [] },
+  ]);
 
   // ---- affiliations ----
   const items: AffiliationFact[] = [];
   let unnamed = 0;
-  const unread = new Set<string>();
+  const unreadOrgs = new Set<string>();
   let rolesRead = false;
   if (person) {
     rolesRead = person.roles_read !== 'unread';
     for (const role of person.roles) {
       const ref = isRes(role.organization) ? str((role.organization as Res).reference) : null;
+      const record = person.organizations.find((o) => orgKeys(ref).some((k) => orgKeys(o.id).includes(k)));
       let orgName = isRes(role.organization) ? str((role.organization as Res).display) : null;
-      if (!orgName && ref) {
-        const id = ref.replace(/^.*\//, '');
-        const found = person.organizations.find((o) => o.id === id);
-        orgName = found ? str(found.name) : null;
-      }
+      if (!orgName) orgName = str(record?.name);
       if (!orgName) {
-        if (ref) unread.add(ref);
+        if (ref) unreadOrgs.add(ref);
         else unnamed += 1;
         continue;
       }
-      items.push({ name: readableName(orgName, 'organization'), source: 'CMS directory role', detail: null, inactive: role.active === false, file_note: null });
+      items.push({
+        name: readableName(orgName, 'organization'),
+        source: 'CMS directory role',
+        npi: [...orgKeys(ref), ...(record ? resourceNpis(record) : [])].find(isValidNpi) ?? null,
+        detail: roleDetail(role),
+        inactive: role.active === false,
+        file_note: null,
+      });
     }
   } else if (individual && archive?.role_orgs) {
     rolesRead = true;
     for (const r of archive.role_orgs) {
       if (!r.org_name) {
-        if (r.org_npi) unread.add(r.org_npi);
+        if (r.org_npi) unreadOrgs.add(r.org_npi);
         else unnamed += 1;
-      } else items.push({ name: readableName(r.org_name, 'organization'), source: 'CMS directory role', detail: null, inactive: r.active === false, file_note: null });
+      } else items.push({ name: readableName(r.org_name, 'organization'), source: 'CMS directory role', npi: r.org_npi, detail: null, inactive: r.active === false, file_note: null });
     }
   }
   if (person && latest?.role_orgs) {
@@ -424,7 +416,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       if (!r.org_name || (r.org_npi && known.has(r.org_npi)) || known.has(key(r.org_name))) continue;
       if (r.org_npi) known.add(r.org_npi);
       known.add(key(r.org_name));
-      items.push({ name: readableName(r.org_name, 'organization'), source: 'CMS directory role', detail: null, inactive: r.active === false, file_note: note });
+      items.push({ name: readableName(r.org_name, 'organization'), source: 'CMS directory role', npi: r.org_npi, detail: null, inactive: r.active === false, file_note: note });
     }
   }
   const groups = latest?.medicare_groups ?? [];
@@ -434,6 +426,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     items.push({
       name: readableName(g.org_name, 'organization'),
       source: 'Medicare clinician file',
+      npi: null,
       detail: [where, g.specialty].filter(Boolean).join('; ') || null,
       inactive: false,
       file_note: null,
@@ -450,35 +443,51 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       if (t && !languages.includes(t)) languages.push(t);
     }
   }
+  const unread = {
+    specialty: !cms.checked || !nppes.checked || (!!person && person.roles_read !== 'whole'),
+    cms_locations: !cms.checked || (!!person && person.locations_read !== 'whole'),
+    cms: !cms.checked,
+    nppes: !nppes.checked,
+    clinician_file: !profile.digest.checked,
+  };
+  const phone = headerPhone(live, shown, place_label);
+  const details = buildDetails({
+    profile,
+    resource: live?.resource ?? null,
+    names,
+    gender: live ? str(live.resource.gender) : (archive?.gender ?? null),
+    nppes: nppesOk,
+    shownName: name,
+    specialties,
+    credentials,
+    languages,
+    telehealth: individual ? latest?.telehealth ?? null : null,
+    medicareSpecialties: [...new Set(groups.map((g) => str(g.specialty)).filter((x): x is string => !!x))],
+    mail,
+    otherPlaces: other_places,
+    headerPhone: phone.phone,
+    unread,
+  });
+
   return {
     header: {
       name,
       cms_listed_name: cmsListed,
       credential,
-      specialty: headSpecialty?.text ?? null,
+      specialty: headSpecialty,
       location: shown?.address ?? null,
       // The phone of the location shown, never another place's. The record's own
       // number is labelled as the record's.
-      ...headerPhone(live, shown, place_label),
+      ...phone,
       unread: !cms.checked || !nppes.checked || (!!person && person.locations_read !== 'whole') || (!!org && !org.locations.checked),
       location_label: place_label,
       organization_type: org ? organizationType(org.resource) : null,
     },
-    affiliations: { items, unnamed_roles: unnamed, unread_orgs: unread.size, archived_release: archive?.release_date ?? null, roles_read: rolesRead && !profile.affiliations_withheld, complete: person ? person.roles_read === 'whole' && unread.size === 0 : rolesRead, partly_read: person?.roles_read === 'part', medicare_read: profile.digest.checked, withheld: profile.affiliations_withheld },
-    unread: {
-      specialty: !cms.checked || !nppes.checked || (!!person && person.roles_read !== 'whole'),
-      cms_locations: !cms.checked || (!!person && person.locations_read !== 'whole'),
-      cms: !cms.checked,
-      nppes: !nppes.checked,
-      clinician_file: !profile.digest.checked,
-    },
-    specialties,
+    affiliations: { items, unnamed_roles: unnamed, unread_orgs: unreadOrgs.size, archived_release: archive?.release_date ?? null, roles_read: rolesRead && !profile.affiliations_withheld, complete: person ? person.roles_read === 'whole' && unreadOrgs.size === 0 : rolesRead, partly_read: person?.roles_read === 'part', medicare_read: profile.digest.checked, withheld: profile.affiliations_withheld },
+    unread,
     locations,
     locations_source,
-    license_states_cms: live && individual ? cmsLicenseStates(live.resource) : [],
-    license_states_nppes: nppesOk && individual ? [...nppesOk.license_states].sort() : [],
-    credentials,
-    languages,
-    telehealth: individual ? latest?.telehealth ?? null : null,
+    other_places,
+    details,
   };
 }

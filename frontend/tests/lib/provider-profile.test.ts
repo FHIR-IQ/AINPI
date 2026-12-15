@@ -703,13 +703,11 @@ describe('getProviderProfile', () => {
     });
   });
 
-  it('parity_gaps names the fields CMS shows and this profile does not, and does not call license numbers unpublished', async () => {
+  it('parity_gaps names only fields this profile does not show, each with its reason', async () => {
     const p = await ok(deps({ fetchNppes: vi.fn(async () => nppesFound('NPI-1')) }));
     expect(p.parity_gaps.join(' ')).toMatch(/former affiliations/i);
-    expect(p.parity_gaps.join(' ')).toMatch(/license numbers/i);
-    expect(p.parity_gaps.join(' ')).toMatch(/active/i);
-    expect(p.parity_gaps.find((g) => /^license numbers/i.test(g))).not.toMatch(/does not publish/);
-    // The page prints the part before the colon, so each entry has exactly one.
+    expect(p.parity_gaps.join(' ')).not.toMatch(/license numbers|other names|gender|fax|taxonomy/i);
+    // A field, a colon and the reason.
     for (const g of [...PARITY_GAPS.individual, ...PARITY_GAPS.organization]) expect(g.split(':')).toHaveLength(2);
   });
 });

@@ -9,10 +9,10 @@ export default function ParityNote({ gaps, cmsPageUrl }: { gaps: string[]; cmsPa
       <h2 id="parity-title" className="eyebrow border-b border-gray-300 pb-2 mb-4 block">
         What this page does not show
       </h2>
-      <p className="text-sm text-gray-800 mb-2">CMS&apos;s site shows these when it has them, and this page does not:</p>
+      <p className="text-sm text-gray-800 mb-2">CMS&apos;s site shows these when it has them. This page does not, for the reason given:</p>
       <ul className="list-disc pl-5 text-sm text-gray-800 mb-3">
         {gaps.map((g) => (
-          <li key={g}>{g.split(':')[0]}</li>
+          <li key={g}>{g}</li>
         ))}
       </ul>
       {href && (

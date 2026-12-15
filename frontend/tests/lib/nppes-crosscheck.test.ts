@@ -77,6 +77,66 @@ describe('parseNppesDetail', () => {
     expect(d.page_url).toBe(`https://npiregistry.cms.hhs.gov/provider-view/${NPI}`);
   });
 
+  it('reads every address with its fax, every taxonomy with its license number, and sole proprietor status', () => {
+    const r = REGISTRY.results[0];
+    const d = parseNppesDetail(
+      {
+        result_count: 1,
+        results: [{
+          ...r,
+          basic: { ...r.basic, sole_proprietor: 'NO' },
+          addresses: [{ ...r.addresses[0], fax_number: '555-555-0101' }, { ...r.addresses[1], fax_number: '555-555-0102' }],
+          practiceLocations: [{ address_purpose: 'PRACTICE', address_1: '9 SIDE ST', city: 'X', state: 'CA', postal_code: '90001', telephone_number: '555-555-0103' }],
+          taxonomies: [r.taxonomies[0], { ...r.taxonomies[1], license: 'T-100' }],
+        }],
+      },
+      NPI,
+      AT,
+    );
+    expect(d).toMatchObject({
+      sole_proprietor: false,
+      mailing_address: { line: 'PO BOX 1', fax: '555-555-0101' },
+      practice_location: { fax: '555-555-0102' },
+      other_practice_locations: [{ line: '9 SIDE ST', phone: '555-555-0103', fax: null }],
+      taxonomies: [
+        { code: '390200000X', desc: 'Student', license: null, state: null, primary: false },
+        { code: '207P00000X', desc: 'Emergency Medicine', license: 'T-100', state: 'CA', primary: true },
+      ],
+    });
+  });
+
+  it('drops a license value that is written like a social security number', () => {
+    const r = REGISTRY.results[0];
+    const d = parseNppesDetail({ result_count: 1, results: [{ ...r, taxonomies: [{ ...r.taxonomies[0], license: ' 000-00-0002 ' }] }] }, NPI, AT);
+    expect(d).toMatchObject({ taxonomies: [{ license: null }] });
+    expect(JSON.stringify(d)).not.toContain('000-00');
+  });
+
+  it('reads an organization\'s other names, subpart status and parent name, and nothing about its official or any tax number', () => {
+    const d = parseNppesDetail(
+      {
+        result_count: 1,
+        results: [{
+          enumeration_type: 'NPI-2',
+          basic: {
+            organization_name: 'EXAMPLE CLINIC', organizational_subpart: 'YES', parent_organization_legal_business_name: 'EXAMPLE HEALTH', status: 'A',
+            parent_organization_tin: '00-0000001', parent_organization_ein: '00-0000002', ein: '00-0000003',
+            authorized_official_first_name: 'KIM', authorized_official_last_name: 'POE', authorized_official_telephone_number: '5555550199',
+            authorized_official_title_or_position: 'CHIEF',
+          },
+          other_names: [{ type: 'Doing Business As', code: '3', organization_name: 'EXAMPLE CARE' }],
+          identifiers: [{ code: '05', desc: 'OTHER', identifier: 'HASH-1' }],
+        }],
+      },
+      NPI,
+      AT,
+    );
+    expect(d).toMatchObject({
+      organization_other_names: [{ name: 'EXAMPLE CARE', type: 'Doing Business As' }], subpart: true, parent_organization_name: 'EXAMPLE HEALTH', other_names: [],
+    });
+    expect(JSON.stringify(d)).not.toMatch(/00-000000|KIM|POE|CHIEF|5555550199|HASH|official|tin\b|ein\b/i);
+  });
+
   it('separates "not in NPPES" from "not checked"', () => {
     expect(parseNppesDetail({ result_count: 0, results: [] }, NPI, AT)).toMatchObject({ checked: true, found: false });
     expect(parseNppesDetail({ Errors: [{ description: 'x' }] }, NPI, AT)).toMatchObject({ checked: false });

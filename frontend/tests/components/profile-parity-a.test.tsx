@@ -225,20 +225,20 @@ describe('header', () => {
 describe('credentials', () => {
   const FACET = 'http://hl7.org/fhir/us/ndh/CodeSystem/FaCeT-credentialCS';
   const coded = (code: string, display: string) => ({ code: { coding: [{ system: FACET, code, display }] } });
-  const listed = (c: HTMLElement) => [...c.querySelectorAll('dt')].find((d) => d.textContent === 'Credentials')!.nextElementSibling!.textContent!;
+  const listed = (c: HTMLElement) => [...[...c.querySelectorAll('dt')].find((d) => d.textContent === 'Credentials')!.nextElementSibling!.children].map((x) => x.textContent);
 
   it('one entry for each, whatever the punctuation, with the full name where the record gives one', async () => {
     const p = await buildProfile(cmsPerson({}, { qualification: [coded('MD', 'Doctor of Medicine')] }), {
       fetchNppes: async () => nppes({ credential: 'M.D., Ph.D.' }), ...digest(digestRow({ credentials: ['MD', 'm. d.'] })),
     });
     const c = show(p);
-    expect(listed(c)).toBe('MD (Doctor of Medicine); PhD');
+    expect(listed(c)).toEqual(['MD (Doctor of Medicine)', 'PhD']);
     expect(c.querySelector('h1')!.textContent).toBe('Jane Example, MD, PhD');
   });
 
   it('a credential CMS writes as text with no code is shown; squashed text that is not a known credential is not', async () => {
     const p = await buildProfile(cmsPerson({}, { qualification: [{ code: { text: 'FNP' } }, { code: { text: 'PAC' } }, { code: { text: 'MEDICALDOCTOR' } }, { code: { text: 'PACSOMETHINGELSE' } }] }));
-    expect(listed(show(p))).toBe('FNP; PA-C; MD');
+    expect(listed(show(p))).toEqual(['FNP', 'PA-C', 'MD']);
   });
 });
 
