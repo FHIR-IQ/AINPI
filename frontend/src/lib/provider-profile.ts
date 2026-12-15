@@ -88,7 +88,7 @@ const NOT_SHOWN = 'the CMS page shows these and this profile does not.';
  * docs/methodology/runs/2026-12-15-provider-lookup-parity.md. The page prints
  * the part before the colon. Only say "does not publish" where the public
  * records were checked: CMS publishes license numbers for some providers in its
- * live API, and an active flag on every role in its bulk file.
+ * live API, and an active flag on roles in its bulk file.
  */
 export const PARITY_GAPS: Record<'individual' | 'organization', string[]> = {
   individual: [

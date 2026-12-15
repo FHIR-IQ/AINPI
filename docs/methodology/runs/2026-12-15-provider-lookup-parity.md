@@ -94,7 +94,7 @@ We opened CMS's page for each NPI in a browser, expanded its lists, and compared
 | Names of data networks | 10 | noted in this run | a yes or no flag only |
 | License dates, federal license portability | 0 ("Not provided" or "none claimed") | noted in this run | not found |
 
-Before this run the page noted three fields: former affiliations, active flags and license numbers. Its sentence said CMS shows these "from data it does not publish". That is true of former affiliations only. CMS's live API carries license numbers for 14 of the 20, and its bulk file carries an active flag on every role.
+Before this run the page noted three fields: former affiliations, active flags and license numbers. Its sentence said CMS shows these "from data it does not publish". Only former affiliations fit that, as far as the live API and the newest bulk file show. Earlier releases name some of the same organizations, without dates in our history table. CMS's live API carries license numbers for 14 of the 20, and its bulk file carries an active flag on the roles of all the sampled people who have one.
 
 **Copy changed in this run.** The note now says that CMS's site shows these fields and this page does not, names all of them, and no longer says license numbers are unpublished. The API field `parity_gaps` carries the same list.
 
@@ -126,7 +126,7 @@ Our page also lists the people with a role at the organization and the locations
 
 ## Problems found and not fixed here
 
-1. **Nine current affiliations are missing from our page while our own archive has them.** CMS's live API leaves out roles marked inactive in its bulk file. CMS's page still lists those organizations, three as "Active" and six with no status. The profile reads roles from the live API only. Three people therefore read "No practice or group is named in the sources read", although the 2026-12-10 file on the same page names one to three.
+1. **Nine current affiliations are missing from our page while our own archive has them.** The 2026-12-10 bulk file marks all nine roles inactive, and CMS's live API returned none of them on the day of this run. CMS's page still lists those organizations, three as "Active" and six with no status. The profile reads roles from the live API only. Three people therefore read "No practice or group is named in the sources read", although the 2026-12-10 file on the same page names one to three.
 2. **"None found" for a provider who has an address.** For 5 of 20 individuals a role in CMS's public data names a Direct address, and our lookup reads it. The page shows it for none of them, and for 4 it says "No endpoint was found in the sources checked".
 3. **An organization can show a different record's details.** For one of the three, CMS's API returned two records for the NPI: a tax-level record listing six NPIs, and the NPI's own. The lookup takes the first. The page therefore shows the tax-level name, type and phone number, and the name check compares that name.
 4. **The header names the wrong specialty for 2 of 20.** It uses the first specialty in the CMS record. CMS's page and NPPES both mark another one as primary.
