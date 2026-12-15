@@ -37,3 +37,13 @@ def test_search_sql_rejects_bad_date():
     import pytest
     with pytest.raises(ValueError):
         ppd.search_index_sql(current_release="x' OR 1=1")
+
+
+def test_name_filter_applies_after_newest_row_choice():
+    sql = ppd.search_index_sql(current_release="2026-12-10")
+    qualify = sql.index("QUALIFY ROW_NUMBER()")
+    name_filter = sql.index("family_norm IS NOT NULL")
+    assert name_filter > qualify
+    # no filter inside the CTE that holds the QUALIFY
+    newest = sql[sql.index("WITH newest AS"):sql.index("picked AS")]
+    assert "family_norm IS NOT NULL" not in newest

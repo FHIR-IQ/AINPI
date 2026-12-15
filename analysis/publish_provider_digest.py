@@ -61,7 +61,6 @@ CREATE OR REPLACE TABLE `{PROJECT}.{SEARCH_TABLE}`
 CLUSTER BY state, family_norm AS
 WITH newest AS (
   SELECT * FROM `{PROJECT}.{DIGEST_TABLE}`
-  WHERE family_norm IS NOT NULL
   QUALIFY ROW_NUMBER() OVER (PARTITION BY npi ORDER BY release_date DESC) = 1
 ),
 picked AS (
@@ -78,6 +77,9 @@ picked AS (
       JSON_QUERY_ARRAY(n.names_json)[SAFE_OFFSET(0)]
     ) AS nm
   FROM newest n
+  -- Filter after the newest-row choice: an NPI whose newest row has no
+  -- name must drop out, not fall back to an older row.
+  WHERE n.family_norm IS NOT NULL
 )
 SELECT
   npi,
