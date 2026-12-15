@@ -26,14 +26,15 @@ export interface ProviderProfile {
   npi: string;
   kind: 'individual' | 'organization';
   /**
-   * `live`: the CMS FHIR API was read just now. `reason` is set only when
-   * nothing could be read from CMS or the archive and the page rests on NPPES.
+   * `live`: the CMS FHIR API was read just now and has the record.
    * `archive`: the newest digest release, used when the live read failed or
    * CMS has no current record.
+   * `none`: neither supplied a record; the page rests on NPPES alone.
    */
   record_source:
-    | { kind: 'live'; fetched_at: string; reason?: string }
-    | { kind: 'archive'; release: string; reason: string };
+    | { kind: 'live'; fetched_at: string }
+    | { kind: 'archive'; release: string; reason: string }
+    | { kind: 'none'; reason: string };
   cms: CmsRecord;
   nppes: NppesDetail;
   exclusions: ExclusionLookup;
@@ -185,7 +186,7 @@ function decideKind(cms: CmsRecord, nppes: NppesDetail, latest: DigestRow | null
   return 'individual';
 }
 
-function recordSource(cms: CmsRecord, latest: DigestRow | null): ProviderProfile['record_source'] {
+function recordSource(cms: CmsRecord, digest: DigestLookup, latest: DigestRow | null): ProviderProfile['record_source'] {
   const cmsMissing = cms.checked && !cms.found;
   const reason = cmsMissing
     ? 'The CMS directory has no current record of this NPI.'
@@ -198,9 +199,10 @@ function recordSource(cms: CmsRecord, latest: DigestRow | null): ProviderProfile
       reason: `${reason} This shows the ${latest.release_date} release of the CMS file.`,
     };
   }
-  // No CMS record and no archive row: the page rests on NPPES alone. There is
-  // no release to name, so the CMS attempt's own timestamp and the reason stand.
-  return { kind: 'live', fetched_at: cms.fetched_at, reason: `${reason} No archived release holds this NPI either.` };
+  const archive = digest.checked
+    ? 'No archived release holds this NPI either.'
+    : 'The archive could not be read either.';
+  return { kind: 'none', reason: `${reason} ${archive}` };
 }
 
 export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps> = {}): Promise<ProfileOutcome> {
@@ -243,7 +245,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
     profile: {
       npi,
       kind,
-      record_source: recordSource(cms, latest),
+      record_source: recordSource(cms, digest, latest),
       cms,
       nppes,
       exclusions,

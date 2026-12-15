@@ -128,6 +128,30 @@ describe('getProviderProfile', () => {
     expect(identity?.summary).toMatch(/not in the CMS directory/i);
   });
 
+  it('record_source is none for NPPES only, with the reason separating not-found, unread and archive-unread', async () => {
+    const nppes = vi.fn(async () => nppesFound('NPI-1'));
+    const a = await ok(deps({ fetchNppes: nppes }));
+    expect(a.record_source.kind).toBe('none');
+    if (a.record_source.kind === 'none') {
+      expect(a.record_source.reason).toMatch(/no current record/i);
+      expect(a.record_source.reason).toMatch(/no archived release/i);
+    }
+    const b = await ok(deps({ fetchNppes: nppes, fetchCms: vi.fn(async () => cmsDown) }));
+    expect(b.record_source.kind).toBe('none');
+    if (b.record_source.kind === 'none') expect(b.record_source.reason).toMatch(/could not be read/i);
+    const c = await ok(deps({ fetchNppes: nppes, lookupDigest: vi.fn(async () => ({ checked: false as const })) }));
+    expect(c.record_source.kind).toBe('none');
+    if (c.record_source.kind === 'none') {
+      expect(c.record_source.reason).toMatch(/archive could not be read/i);
+      expect(c.record_source.reason).not.toMatch(/no archived release/i);
+    }
+  });
+
+  it('record_source is live only when CMS was read and found', async () => {
+    const p = await ok(deps({ fetchCms: vi.fn(async () => cmsInd()) }));
+    expect(p.record_source).toEqual({ kind: 'live', fetched_at: NOW });
+  });
+
   it('404 only when every source checked and found nothing', async () => {
     expect(await getProviderProfile(NPI, deps())).toEqual({ status: 'not_found' });
   });
