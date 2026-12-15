@@ -167,7 +167,7 @@ describe('resolveSearch', () => {
     expect(r.people.map((p) => p.family)).toContain('JANE');
     expect(r.texts.map((t) => t.letters)).toEqual(['JANEWASHINGTON', 'JANE']);
     // "City, State" with that state chosen still finds the city.
-    expect(resolveSearch(q({ q: 'Richmond, Virginia', state: 'VA' })).texts).toContainEqual({ letters: 'RICHMOND', org: true, city: true });
+    expect(resolveSearch(q({ q: 'Richmond, Virginia', state: 'VA' })).texts).toContainEqual({ letters: 'RICHMOND', org: true, city: true, one_word: true });
   });
 
   it('says how a state word was read when it could be a name', () => {
@@ -196,7 +196,7 @@ describe('resolveSearch', () => {
   it('a comma search of type all also reads the whole text as an organization name', () => {
     const r = resolveSearch(q({ q: 'Example Clinic, Downtown', state: 'PA' }));
     expect(r.query).toMatchObject({ type: 'all', family: 'Example Clinic', given: 'Downtown' });
-    expect(r.texts).toEqual([{ letters: 'EXAMPLECLINICDOWNTOWN', org: true, city: false }]);
+    expect(r.texts).toEqual([{ letters: 'EXAMPLECLINICDOWNTOWN', org: true, city: false, one_word: false }]);
     expect(resolveSearch(q({ q: 'Example Clinic, Downtown', state: 'PA', type: 'organization' })).people).toEqual([]);
   });
 
@@ -374,8 +374,11 @@ describe('searchIndexSql', () => {
     expect(rankOf(box, near)).toBeGreaterThan(rankOf(box, "'[^A-Z]', '') = @letters0"));
     expect(ranks(box).find(([c]) => c.includes(near))![0]).toContain("kind = 'organization'");
     expect(sqlFor(box).params.letters0_near).toBe(2);
-    expect(sqlFor({ ...box, q: 'Maple PA' }).params.letters0_near).toBe(1);
-    expect(flat({ q: 'Jane Doe PA' })).toContain(near);
+    // One letter below eight, two from eight up. A family name has its own limit.
+    for (const [word, k] of [['Maple', 1], ['Mapleto', 1], ['Mapleton', 2]] as const) {
+      expect(sqlFor({ ...box, q: `${word} PA` }).params.letters0_near, word).toBe(k);
+    }
+    expect(sqlFor({ q: 'Mapleto PA' }).params).toMatchObject({ near0: 2, letters0_near: 1 });
     // Four letters are too few, an exact search wants the name as typed, and people have their own rule.
     for (const over of [{ ...box, q: 'Mapl PA' }, { ...box, exact: true }, { ...box, type: 'individual' as const }]) {
       expect(flat(over), JSON.stringify(over)).not.toContain('SUBSTR');
@@ -441,6 +444,15 @@ describe('searchIndexSql', () => {
     const noState = all.filter(([c]) => c.startsWith('state IS NULL')).map(([, n]) => n);
     expect(noState).toHaveLength(1);
     expect(Math.min(...noState)).toBeGreaterThan(Math.max(...all.filter(([c]) => !c.startsWith('state IS NULL')).map(([, n]) => n)));
+  });
+
+  it('two words are tried as a misspelled organization only when organizations were asked for', () => {
+    expect(flat({ q: 'Exmaplecare PA' })).toContain('SUBSTR(family_norm');
+    expect(flat({ q: 'Exmaple Clinic PA', type: 'organization' })).toContain('SUBSTR(family_norm');
+    for (const box of ['Jane Doe PA', 'Janet Mapleton PA', 'Mapleton, Janet PA']) {
+      expect(flat({ q: box }), box).not.toContain('SUBSTR');
+      expect(flat({ q: box }), box).toContain("kind = 'organization' AND STARTS_WITH(family_norm, @letters0)");
+    }
   });
 
   it('people with no state need the family name as typed, never a near miss', () => {

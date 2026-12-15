@@ -199,17 +199,22 @@ describe('paths that keep the old answer', () => {
       query: { org: 'Example Clinic', state: 'PA', type: 'organization', limit: 20 },
       data: { organizations: [{ npi: ORG, name: 'Example Clinic' }] },
     });
-    expect(shape()).toEqual(['npd/search:org']);
+    expect(shape()).toEqual(['npd/search:org-only']);
     expect(m.queryBigQuery).not.toHaveBeenCalled();
   });
 
-  it('org= runs the organization query only, and keeps an empty practitioners list', async () => {
+  it('org= reads organizations and endpoints, and keeps empty practitioner and location lists', async () => {
     m.legacyQuery.mockResolvedValue([[{ id: 'x', npi: ORG, name: 'Example Clinic' }]]);
     const body = await (await call('org=Example+Clinic&state=PA')).json();
     expect(body.data.practitioners).toEqual([]);
     expect(body.data.organizations).toHaveLength(1);
     const sql = m.legacyQuery.mock.calls.map((c) => (c[0] as { query: string }).query);
-    expect(sql.some((s) => /\.practitioner\b/.test(s))).toBe(false);
+    expect(sql.map((s) => /FROM \S+\.(\w+)/.exec(s)![1])).toEqual(['organization', 'endpoint']);
+    expect(body.data.locations).toEqual([]);
+    expect(shape()).toEqual(['npd/search:org']);
+    m.legacyQuery.mockClear();
+    expect((await (await call('org=Example+Clinic&state=PA&type=location')).json()).data).toEqual({ locations: [] });
+    expect(m.legacyQuery).not.toHaveBeenCalled();
     expect((await (await call('org=Example+Clinic&state=PA&type=practitioner')).json()).data).toEqual({ practitioners: [] });
   });
 

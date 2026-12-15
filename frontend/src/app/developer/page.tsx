@@ -446,8 +446,9 @@ export default function DeveloperPage() {
             <code className="font-mono text-xs">type=endpoint</code>, and{' '}
             <code className="font-mono text-xs">npi=</code> with a type, keep the earlier shape, but a search
             with <code className="font-mono text-xs">org=</code> now always returns an empty{' '}
-            <code className="font-mono text-xs">data.practitioners</code>: it used to list people in
-            the same state, whether or not they had a tie to the organization. Its{' '}
+            <code className="font-mono text-xs">data.practitioners</code> and{' '}
+            <code className="font-mono text-xs">data.locations</code>: they used to list people and
+            places in the same state, whether or not they had a tie to the organization. Its{' '}
             <code className="font-mono text-xs">data.organizations</code> rows no longer carry{' '}
             <code className="font-mono text-xs">part_of_ref</code>, the parent organization, and it
             matches the organization name only. It also used to check aliases, but no organization in
@@ -710,7 +711,7 @@ export default function DeveloperPage() {
             Cost per call, measured rather than estimated:{' '}
             <strong>provider profile by NPI 1 unit</strong>,{' '}
             <strong>provider search 18, or 28 with near_zip</strong>, <strong>search with{' '}
-            <code className="font-mono text-xs">org=</code> 33</strong>,{' '}
+            <code className="font-mono text-xs">org=</code> 23, or 10 with type=organization</strong>,{' '}
             <strong>location search 25 by name or 27 by place</strong>. A search that is
             refused with a 400 is not charged.
           </p>

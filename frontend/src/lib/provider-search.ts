@@ -409,7 +409,7 @@ export interface ResolvedSearch {
   states: string[];
   people: NameReading[];
   /** The words as letters, matched against organization names and cities. */
-  texts: { letters: string; org: boolean; city: boolean }[];
+  texts: { letters: string; org: boolean; city: boolean; one_word: boolean }[];
   specialty_codes: string[] | null;
   near: Map<string, number> | null;
   want: { individual: boolean; organization: boolean };
@@ -540,6 +540,7 @@ export function resolveSearch(input: SearchQuery): ResolvedSearch {
       letters: letters(t.text),
       org: t.org,
       city: t.city,
+      one_word: !t.text.includes(' '),
     })),
     (t) => t.letters,
   );
@@ -595,8 +596,10 @@ const RANK = {
   noState: 600,
 } as const;
 
-/** Letters that may differ in a near miss: one in a short name, two in a longer one. */
-const nearMissLimit = (name: string): number => (name.length <= 5 ? 1 : 2);
+/** Letters that may differ in a near miss: one in a short family name, two in a longer one. */
+const nearMissLimit = (family: string): number => (family.length <= 5 ? 1 : 2);
+/** Stricter, because only the start of an organization's name is compared. */
+const orgNearMissLimit = (name: string): number => (name.length < 8 ? 1 : 2);
 
 const anyOf = (conds: string[]): string => `(${conds.join(' OR ')})`;
 
@@ -647,9 +650,10 @@ function buildIndexSql(
       if (!exact) {
         matches.push([`kind = 'organization' AND STARTS_WITH(family_norm, @letters${i})`, RANK.orgPrefix]);
         matches.push([`kind = 'organization' AND STRPOS(family_norm, @letters${i}) > 0`, RANK.orgContains]);
-        if (t.letters.length >= MIN_ORG_NEAR_LETTERS) {
+        // Two words may be a person, whose letters run together resemble unrelated organizations.
+        if ((r.query.type === 'organization' || t.one_word) && t.letters.length >= MIN_ORG_NEAR_LETTERS) {
           // Compared with the start of the name, because people type the first words of a long one.
-          params[`letters${i}_near`] = nearMissLimit(t.letters);
+          params[`letters${i}_near`] = orgNearMissLimit(t.letters);
           matches.push([
             `kind = 'organization' AND EDIT_DISTANCE(SUBSTR(family_norm, 1, LENGTH(@letters${i})), @letters${i}, max_distance => 3) <= @letters${i}_near`,
             RANK.nearMiss,

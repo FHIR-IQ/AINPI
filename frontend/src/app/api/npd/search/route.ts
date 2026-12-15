@@ -289,7 +289,7 @@ export async function GET(req: NextRequest) {
     const shape = params.npi
       ? 'npd/search:npi'
       : params.org
-        ? 'npd/search:org'
+        ? params.type === 'organization' ? 'npd/search:org-only' : 'npd/search:org'
         : params.name
           ? 'npd/search:name'
           : 'npd/search:geo';
@@ -311,7 +311,10 @@ export async function GET(req: NextRequest) {
     if (params.type === 'all' || params.type === 'organization') {
       results.organizations = filterSuppressed(await searchOrganizations(params), await getOrgSuppressedNpis());
     }
-    if (params.type === 'all' || params.type === 'location') results.locations = await searchLocations(params);
+    if (params.type === 'all' || params.type === 'location') {
+      // Empty for an org= search, for the same reason as practitioners above.
+      results.locations = params.org ? [] : await searchLocations(params);
+    }
     if (params.type === 'all' || params.type === 'endpoint') results.endpoints = await searchEndpoints(params);
 
     const totalResults = Object.values(results).reduce((sum, arr) => sum + arr.length, 0);
