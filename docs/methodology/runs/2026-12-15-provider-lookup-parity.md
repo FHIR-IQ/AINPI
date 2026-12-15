@@ -153,11 +153,13 @@ The counts cover fields with a value on at least one CMS page. License dates, fe
 
 1. **Affiliations.** The profile adds organizations from the newest bulk file that the live API did not return, with their status and the file's date. All 32 current affiliations are shown, each with its NPI.
 2. **Direct addresses.** They have their own list. All 7 addresses, at 5 people, are shown, and the page no longer says "none" for those people.
-3. **Two records for one NPI.** The lookup prefers the record that carries only the requested NPI over a tax-level record.
-4. **Primary specialty.** The header uses the one that NPPES marks primary. It matches CMS's page for 20 of 20.
+3. **Two records for one NPI.** The lookup takes the record whose id is the requested NPI. If there is none, it takes the one that lists the fewest NPIs.
+4. **Primary specialty.** The header uses the one that NPPES marks primary when the CMS record lists it too. It matches CMS's page for 20 of 20.
 5. **Mail addresses.** An address that a source marks for mail is labelled so, and is no longer the header's practice location.
 6. **Credentials.** Different punctuation no longer repeats a credential.
 7. **Organization link.** It opens CMS's page for that organization.
+
+The record check now also reads CMS's own flag for an HHS exclusion list, which the page had ignored. A true flag asks for a review. A false one is reported as CMS's statement and does not clear anybody.
 
 ### People
 
