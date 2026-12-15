@@ -26,6 +26,11 @@ export const CMS_FHIR = 'https://directory.cms.gov/fhir';
 const CALL_TIMEOUT_MS = 4000;
 const ROLE_COUNT = 200;
 const MAX_ROUND2_READS = 25;
+const MAX_ENDPOINT_READS = 10;
+const BATCH_IDS = 50;
+const MAX_BATCHES = 2;
+const RETRY_BASE_MS = 500;
+const RETRY_JITTER_MS = 250;
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const PARTIAL_TTL_MS = 5 * 60 * 1000;
 const CACHE_MAX = 5000;
@@ -55,13 +60,22 @@ type FailReason = Unchecked['reason'];
 export type CmsGet =
   | { ok: true; body: Res }
   | { ok: false; notFound: true }
-  | { ok: false; notFound: false; reason: FailReason };
+  | { ok: false; notFound: false; reason: FailReason; status?: number };
 
 /**
  * One GET against the CMS FHIR API. 404 and 410 are "not found"; a 200 whose
  * body is not JSON, or is an OperationOutcome, is http_error. Never throws.
+ * HTTP 429 (the API sends no Retry-After) is retried once after 500 ms plus up
+ * to 250 ms of jitter; nothing else is retried. The 4 s limit applies per attempt.
  */
 export async function cmsGet(path: string, fetchImpl: typeof fetch = fetch): Promise<CmsGet> {
+  const first = await cmsGetOnce(path, fetchImpl);
+  if (first.ok || first.notFound || first.status !== 429) return first;
+  await new Promise((r) => setTimeout(r, RETRY_BASE_MS + Math.random() * RETRY_JITTER_MS));
+  return cmsGetOnce(path, fetchImpl);
+}
+
+async function cmsGetOnce(path: string, fetchImpl: typeof fetch): Promise<CmsGet> {
   const ctl = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<'timeout'>((resolve) => {
@@ -79,7 +93,7 @@ export async function cmsGet(path: string, fetchImpl: typeof fetch = fetch): Pro
       cache: 'no-store',
     }).then(async (res) => {
       if (res.status === 404 || res.status === 410) return { notFound: true as const };
-      if (!res.ok) return { reason: 'http_error' as const };
+      if (!res.ok) return { reason: 'http_error' as const, status: res.status };
       let body: unknown;
       try {
         body = await res.json();
@@ -98,7 +112,12 @@ export async function cmsGet(path: string, fetchImpl: typeof fetch = fetch): Pro
     if (out === 'timeout') return { ok: false, notFound: false, reason: 'timeout' };
     if ('body' in out && out.body) return { ok: true, body: out.body };
     if ('notFound' in out) return { ok: false, notFound: true };
-    return { ok: false, notFound: false, reason: 'reason' in out && out.reason ? out.reason : 'http_error' };
+    return {
+      ok: false,
+      notFound: false,
+      reason: 'reason' in out && out.reason ? out.reason : 'http_error',
+      status: 'status' in out ? out.status : undefined,
+    };
   } catch (e) {
     const aborted = e instanceof Error && e.name === 'AbortError';
     return { ok: false, notFound: false, reason: aborted ? 'timeout' : 'network' };
@@ -141,13 +160,16 @@ function hasNext(body: Res): boolean {
 
 const REF_TYPES = ['Organization', 'Location', 'Endpoint'] as const;
 type RefType = (typeof REF_TYPES)[number];
+const SAFE_ID = /^[A-Za-z0-9.-]{1,64}$/;
+
+type Refs = { Organization: string[]; Location: string[]; Endpoint: string[]; invalid: number };
 
 /** `Type/id` or an absolute URL ending in it; anything else is ignored. */
 function parseRef(ref: unknown): { type: RefType; id: string } | null {
   if (!ref || typeof ref !== 'object') return null;
   const r = (ref as Res).reference;
   if (typeof r !== 'string') return null;
-  const m = /(?:^|\/)(Organization|Location|Endpoint)\/([A-Za-z0-9\-.]{1,64})$/.exec(r);
+  const m = /(?:^|\/)(Organization|Location|Endpoint)\/([^/]*)$/.exec(r);
   return m ? { type: m[1] as RefType, id: m[2] } : null;
 }
 
@@ -156,9 +178,10 @@ function refsOf(resource: Res, field: string): unknown[] {
   return Array.isArray(v) ? v : v ? [v] : [];
 }
 
-function collectRefs(sources: Res[], fields: string[]): { type: RefType; id: string }[] {
+/** Distinct referenced ids by type, in reference order. An id with unsafe characters is counted, not kept. */
+function collectRefs(sources: Res[], fields: string[]): Refs {
+  const out: Refs = { Organization: [], Location: [], Endpoint: [], invalid: 0 };
   const seen = new Set<string>();
-  const out: { type: RefType; id: string }[] = [];
   for (const s of sources) {
     for (const f of fields) {
       for (const raw of refsOf(s, f)) {
@@ -167,7 +190,8 @@ function collectRefs(sources: Res[], fields: string[]): { type: RefType; id: str
         const k = `${p.type}/${p.id}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        out.push(p);
+        if (SAFE_ID.test(p.id)) out[p.type].push(p.id);
+        else out.invalid += 1;
       }
     }
   }
@@ -240,7 +264,11 @@ async function organizationRecord(npi: string, fetchImpl: typeof fetch): Promise
     (r) => r.resourceType === 'Organization' && resourceNpis(r).includes(npi),
   );
   if (!match) return { checked: true, found: false, fetched_at: new Date().toISOString() };
-  const round2 = await readRound2(collectRefs([match], ['endpoint']), fetchImpl);
+  const epRefs = collectRefs([match], ['endpoint']);
+  const round2 = await readRound2(
+    epRefs.Endpoint.map((id) => ({ type: 'Endpoint' as const, id })),
+    fetchImpl,
+  );
   return {
     checked: true,
     found: true,
@@ -251,7 +279,7 @@ async function organizationRecord(npi: string, fetchImpl: typeof fetch): Promise
     organizations: [],
     locations: [],
     endpoints: round2.endpoints,
-    partial: round2.partial,
+    partial: round2.partial || epRefs.invalid > 0,
   };
 }
 
@@ -279,9 +307,10 @@ async function load(
 ): Promise<CmsRecord> {
   if (kindHint === 'organization') return organizationRecord(npi, fetchImpl);
 
-  const [prac, roleRes] = await Promise.all([
+  const roleUrl = `/PractitionerRole?practitioner=${npi}&_count=${ROLE_COUNT}`;
+  const [prac, withIncludes] = await Promise.all([
     cmsGet(`/Practitioner/Practitioner-${npi}`, fetchImpl),
-    cmsGet(`/PractitionerRole?practitioner=${npi}&_count=${ROLE_COUNT}`, fetchImpl),
+    cmsGet(`${roleUrl}&_include=PractitionerRole:organization&_include=PractitionerRole:location`, fetchImpl),
   ]);
 
   if (!prac.ok) {
@@ -293,17 +322,66 @@ async function load(
   }
   if (prac.body.resourceType !== 'Practitioner') return unchecked('http_error');
 
+  // Only a 400 (the server refusing the includes) falls back; 429, 5xx and a
+  // timeout do not, because the plain search would meet the same trouble.
+  const roleRes =
+    !withIncludes.ok && !withIncludes.notFound && withIncludes.status === 400
+      ? await cmsGet(roleUrl, fetchImpl)
+      : withIncludes;
+
   let partial = false;
   let roles: Res[] = [];
+  let included: Res[] = [];
   if (roleRes.ok) {
-    roles = bundleResources(roleRes.body).filter((r) => r.resourceType === 'PractitionerRole');
+    const all = bundleResources(roleRes.body);
+    roles = all.filter((r) => r.resourceType === 'PractitionerRole');
+    included = all.filter((r) => r.resourceType === 'Organization' || r.resourceType === 'Location');
     if (hasNext(roleRes.body)) partial = true;
   } else {
     // A role search that 404s is a failed search, not an empty one.
     partial = true;
   }
 
-  const round2 = await readRound2(collectRefs(roles, ['organization', 'location', 'endpoint']), fetchImpl);
+  const refs = collectRefs(roles, ['organization', 'location', 'endpoint']);
+  const found: Record<RefType, Map<string, Res>> = {
+    Organization: new Map(),
+    Location: new Map(),
+    Endpoint: new Map(),
+  };
+  const wantedIds = {
+    Organization: new Set(refs.Organization),
+    Location: new Set(refs.Location),
+    Endpoint: new Set(refs.Endpoint),
+  };
+  // Only referenced resources are kept, matched by type and id.
+  for (const r of included) {
+    const t = r.resourceType as RefType;
+    if (typeof r.id === 'string' && wantedIds[t].has(r.id) && !found[t].has(r.id)) found[t].set(r.id, r);
+  }
+
+  const tasks: Promise<void>[] = [];
+  for (const t of ['Organization', 'Location'] as const) {
+    const missing = refs[t].filter((id) => !found[t].has(id));
+    for (let i = 0; i < missing.length && i < BATCH_IDS * MAX_BATCHES; i += BATCH_IDS) {
+      tasks.push(batchRead(t, missing.slice(i, i + BATCH_IDS), wantedIds[t], found[t], fetchImpl));
+    }
+  }
+  for (const id of refs.Endpoint.slice(0, MAX_ENDPOINT_READS)) {
+    tasks.push(
+      cmsGet(`/Endpoint/${encodeURIComponent(id)}`, fetchImpl).then((res) => {
+        if (res.ok) found.Endpoint.set(id, res.body);
+      }),
+    );
+  }
+  await Promise.all(tasks);
+
+  const pick = (t: RefType): Res[] =>
+    refs[t].flatMap((id) => {
+      const r = found[t].get(id);
+      return r ? [r] : [];
+    });
+  // Anything referenced and still missing, for any reason, makes the record partial.
+  const stillMissing = REF_TYPES.some((t) => refs[t].some((id) => !found[t].has(id)));
   return {
     checked: true,
     found: true,
@@ -311,11 +389,31 @@ async function load(
     kind: 'individual',
     resource: prac.body,
     roles,
-    organizations: round2.organizations,
-    locations: round2.locations,
-    endpoints: round2.endpoints,
-    partial: partial || round2.partial,
+    organizations: pick('Organization'),
+    locations: pick('Location'),
+    endpoints: pick('Endpoint'),
+    partial: partial || refs.invalid > 0 || stillMissing,
   };
+}
+
+/** One `_id` search for up to 50 ids. A failed or short answer just leaves ids unfound. */
+async function batchRead(
+  type: 'Organization' | 'Location',
+  ids: string[],
+  wanted: Set<string>,
+  into: Map<string, Res>,
+  fetchImpl: typeof fetch,
+): Promise<void> {
+  const res = await cmsGet(
+    `/${type}?_id=${ids.map(encodeURIComponent).join(',')}&_count=100`,
+    fetchImpl,
+  );
+  if (!res.ok) return;
+  for (const r of bundleResources(res.body)) {
+    if (r.resourceType === type && typeof r.id === 'string' && wanted.has(r.id) && !into.has(r.id)) {
+      into.set(r.id, r);
+    }
+  }
 }
 
 /** Name search over practitioners. Any failure is { checked: false }; never throws. */

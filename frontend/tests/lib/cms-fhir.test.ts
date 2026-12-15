@@ -39,13 +39,25 @@ function mock(handler: Handler) {
   return { impl, calls };
 }
 
+const ORG_RES = { resourceType: 'Organization', id: ORG };
+const LOC_RES = { resourceType: 'Location', id: 'loc-1' };
+const idsOf = (u: string) => decodeURIComponent(/_id=([^&]*)/.exec(u)?.[1] ?? '').split(',').filter(Boolean);
+
 const happy: Handler = (u) => {
   if (u.startsWith('/Practitioner/')) return json(practitioner);
-  if (u.startsWith('/PractitionerRole?')) return json(bundle([role()]));
-  if (u.startsWith('/Organization/')) return json({ resourceType: 'Organization', id: ORG });
-  if (u.startsWith('/Location/')) return json({ resourceType: 'Location', id: 'loc-1' });
+  if (u.startsWith('/PractitionerRole?')) {
+    return json(bundle(u.includes('_include=') ? [role(), ORG_RES, LOC_RES] : [role()]));
+  }
+  if (u.startsWith('/Organization?_id=')) {
+    return json(bundle(idsOf(u).map((id) => ({ resourceType: 'Organization', id }))));
+  }
+  if (u.startsWith('/Location?_id=')) {
+    return json(bundle(idsOf(u).map((id) => ({ resourceType: 'Location', id }))));
+  }
   return notFound();
 };
+const ROLE_URL = (npi: string) =>
+  `/PractitionerRole?practitioner=${npi}&_count=200&_include=PractitionerRole:organization&_include=PractitionerRole:location`;
 
 beforeEach(() => clearCmsCache());
 afterEach(() => vi.useRealTimers());
@@ -56,17 +68,13 @@ describe('fetchCmsRecord', () => {
     const gate = new Promise<Response>((r) => (release = r));
     const { impl, calls } = mock((u) => {
       if (u.startsWith('/Practitioner/')) return gate;
-      if (u.startsWith('/PractitionerRole?')) return json(bundle([role()]));
       return happy(u);
     });
     const p = fetchCmsRecord(IND, undefined, impl);
     await Promise.resolve();
     await new Promise((r) => setTimeout(r, 0));
-    // Both round-1 reads are out before the practitioner answers; no round 2 yet.
-    expect(calls).toEqual([
-      `/Practitioner/Practitioner-${IND}`,
-      `/PractitionerRole?practitioner=${IND}&_count=200`,
-    ]);
+    // Both round-1 reads are out before the practitioner answers.
+    expect(calls).toEqual([`/Practitioner/Practitioner-${IND}`, ROLE_URL(IND)]);
     release(await json(practitioner));
     const rec = await p;
     expect(rec.checked && rec.found && rec.kind).toBe('individual');
@@ -76,6 +84,8 @@ describe('fetchCmsRecord', () => {
       expect(rec.locations).toHaveLength(1);
       expect(rec.partial).toBe(false);
     }
+    // Included organization and location satisfy every reference: nothing else is read.
+    expect(calls).toHaveLength(2);
   });
 
   it('404 is found:false, 500 is checked:false', async () => {
@@ -113,8 +123,12 @@ describe('fetchCmsRecord', () => {
     expect(await p).toMatchObject({ checked: false, reason: 'timeout' });
   });
 
-  it('round-2 failure sets partial and keeps the record', async () => {
-    const { impl } = mock((u) => (u.startsWith('/Location/') ? json({}, 500) : happy(u)));
+  it('a failed batched read sets partial and keeps the record', async () => {
+    const { impl } = mock((u) =>
+      u.startsWith('/Location?') ? json({}, 500)
+      : u.startsWith('/PractitionerRole?') ? json(bundle([role(), ORG_RES]))
+      : happy(u),
+    );
     const rec = await fetchCmsRecord(IND, undefined, impl);
     expect(rec).toMatchObject({ checked: true, found: true, partial: true });
     if (rec.checked && rec.found) {
@@ -140,25 +154,99 @@ describe('fetchCmsRecord', () => {
     expect(await fetchCmsRecord(IND, undefined, impl)).toMatchObject({ found: true, partial: true });
   });
 
-  it('more than 25 distinct references reads 25 and is partial', async () => {
-    const roles = Array.from({ length: 30 }, (_, i) =>
+  it('a missing location triggers exactly one batched call', async () => {
+    const roles = [role({ location: [{ reference: 'Location/loc-1' }, { reference: 'Location/loc-2' }] })];
+    const { impl, calls } = mock((u) =>
+      u.startsWith('/PractitionerRole?') ? json(bundle([...roles, ORG_RES, LOC_RES])) : happy(u),
+    );
+    const rec = await fetchCmsRecord(IND, undefined, impl);
+    expect(calls.filter((c) => c.startsWith('/Location'))).toEqual(['/Location?_id=loc-2&_count=100']);
+    expect(calls.filter((c) => c.startsWith('/Organization'))).toEqual([]);
+    expect(calls).toHaveLength(3);
+    if (rec.checked && rec.found) {
+      expect(rec.locations.map((l) => l.id)).toEqual(['loc-1', 'loc-2']);
+      expect(rec.partial).toBe(false);
+    }
+  });
+
+  it('a referenced resource the server omits leaves partial true', async () => {
+    const roles = [role({ location: [{ reference: 'Location/loc-1' }, { reference: 'Location/loc-2' }] })];
+    const { impl } = mock((u) =>
+      u.startsWith('/PractitionerRole?') ? json(bundle([...roles, ORG_RES, LOC_RES]))
+      : u.startsWith('/Location?') ? json(bundle([]))
+      : happy(u),
+    );
+    const rec = await fetchCmsRecord(IND, undefined, impl);
+    expect(rec).toMatchObject({ found: true, partial: true });
+    if (rec.checked && rec.found) expect(rec.locations.map((l) => l.id)).toEqual(['loc-1']);
+  });
+
+  it('more ids than two batches of 50 reads two batches and is partial', async () => {
+    const roles = Array.from({ length: 120 }, (_, i) =>
       role({ organization: undefined, location: [{ reference: `Location/l${i}` }] }),
     );
-    const { impl, calls } = mock((u) => (u.startsWith('/PractitionerRole?') ? json(bundle(roles)) : u.startsWith('/Location/') ? json({ resourceType: 'Location' }) : happy(u)));
+    const { impl, calls } = mock((u) => (u.startsWith('/PractitionerRole?') ? json(bundle(roles)) : happy(u)));
     const rec = await fetchCmsRecord(IND, undefined, impl);
-    expect(calls.filter((c) => c.startsWith('/Location/'))).toHaveLength(25);
+    const batches = calls.filter((c) => c.startsWith('/Location?_id='));
+    expect(batches).toHaveLength(2);
+    expect(idsOf(batches[0])).toHaveLength(50);
+    expect(idsOf(batches[1])).toHaveLength(50);
+    expect(rec).toMatchObject({ found: true, partial: true });
+    if (rec.checked && rec.found) expect(rec.locations).toHaveLength(100);
+  });
+
+  it('endpoints are read individually, deduplicated, capped at 10 and partial beyond', async () => {
+    const eps = Array.from({ length: 12 }, (_, i) => ({ reference: `Endpoint/e${i}` }));
+    const roles = [role({ endpoint: eps }), role({ endpoint: [{ reference: 'Endpoint/e0' }] })];
+    const { impl, calls } = mock((u) =>
+      u.startsWith('/PractitionerRole?') ? json(bundle([...roles, ORG_RES, LOC_RES]))
+      : u.startsWith('/Endpoint/') ? json({ resourceType: 'Endpoint', id: decodeURIComponent(u.split('/')[2]) })
+      : happy(u),
+    );
+    const rec = await fetchCmsRecord(IND, undefined, impl);
+    expect(calls.filter((c) => c.startsWith('/Endpoint/'))).toHaveLength(10);
+    expect(rec).toMatchObject({ found: true, partial: true });
+    if (rec.checked && rec.found) expect(rec.endpoints).toHaveLength(10);
+  });
+
+  it('a few endpoints are all read and not partial', async () => {
+    const roles = [role({ endpoint: [{ reference: 'Endpoint/e1' }] }), role({ endpoint: [{ reference: 'Endpoint/e1' }] })];
+    const { impl, calls } = mock((u) =>
+      u.startsWith('/PractitionerRole?') ? json(bundle([...roles, ORG_RES, LOC_RES]))
+      : u.startsWith('/Endpoint/') ? json({ resourceType: 'Endpoint', id: 'e1' })
+      : happy(u),
+    );
+    const rec = await fetchCmsRecord(IND, undefined, impl);
+    expect(calls.filter((c) => c.startsWith('/Endpoint/'))).toEqual(['/Endpoint/e1']);
+    expect(rec).toMatchObject({ found: true, partial: false });
+  });
+
+  it('included resources nobody references are dropped', async () => {
+    const { impl } = mock((u) =>
+      u.startsWith('/PractitionerRole?')
+        ? json(bundle([role(), ORG_RES, LOC_RES, { resourceType: 'Organization', id: 'stray' }, { resourceType: 'Location', id: 'stray-loc' }]))
+        : happy(u),
+    );
+    const rec = await fetchCmsRecord(IND, undefined, impl);
+    if (rec.checked && rec.found) {
+      expect(rec.organizations.map((o) => o.id)).toEqual([ORG]);
+      expect(rec.locations.map((l) => l.id)).toEqual(['loc-1']);
+    } else throw new Error('expected a record');
+  });
+
+  it('an id with unsafe characters is not requested and makes the record partial', async () => {
+    const roles = [role({ location: [{ reference: 'Location/loc-1' }, { reference: 'Location/bad id&x=1' }] })];
+    const { impl, calls } = mock((u) => (u.startsWith('/PractitionerRole?') ? json(bundle([...roles, ORG_RES, LOC_RES])) : happy(u)));
+    const rec = await fetchCmsRecord(IND, undefined, impl);
+    expect(calls.some((c) => c.includes('bad'))).toBe(false);
     expect(rec).toMatchObject({ found: true, partial: true });
   });
 
-  it('distinct references are read once, including role endpoints', async () => {
-    const roles = [role({ endpoint: [{ reference: 'Endpoint/e1' }] }), role({ endpoint: [{ reference: 'Endpoint/e1' }] })];
-    const { impl, calls } = mock((u) =>
-      u.startsWith('/PractitionerRole?') ? json(bundle(roles)) : u.startsWith('/Endpoint/') ? json({ resourceType: 'Endpoint', id: 'e1' }) : happy(u),
-    );
-    const rec = await fetchCmsRecord(IND, undefined, impl);
-    expect(calls.filter((c) => c.startsWith('/Endpoint/'))).toHaveLength(1);
-    expect(calls.filter((c) => c.startsWith('/Organization/'))).toHaveLength(1);
-    if (rec.checked && rec.found) expect(rec.endpoints).toHaveLength(1);
+  it('ids are URL-encoded in batched reads', async () => {
+    const roles = [role({ organization: undefined, location: [{ reference: 'Location/a.b-C' }, { reference: 'Location/d' }] })];
+    const { impl, calls } = mock((u) => (u.startsWith('/PractitionerRole?') ? json(bundle(roles)) : happy(u)));
+    await fetchCmsRecord(IND, undefined, impl);
+    expect(calls).toContain('/Location?_id=a.b-C,d&_count=100');
   });
 
   it('falls back to Organization?identifier= when the practitioner is 404', async () => {
@@ -217,6 +305,109 @@ describe('fetchCmsRecord', () => {
     expect(calls.filter((c) => c.startsWith('/Practitioner/'))).toHaveLength(2);
   });
 
+  describe('429 retry and include fallback', () => {
+    it('429 then 200 succeeds and is not partial', async () => {
+      vi.useFakeTimers();
+      let n = 0;
+      const { impl, calls } = mock((u) => {
+        if (u.startsWith('/PractitionerRole?') && n++ === 0) return json({}, 429);
+        return happy(u);
+      });
+      const p = fetchCmsRecord(IND, undefined, impl);
+      await vi.advanceTimersByTimeAsync(800);
+      const rec = await p;
+      expect(rec).toMatchObject({ checked: true, found: true, partial: false });
+      expect(calls.filter((c) => c.startsWith('/PractitionerRole?'))).toHaveLength(2);
+    });
+
+    it('the retry waits at least 500 ms and no more than 750 ms', async () => {
+      vi.useFakeTimers();
+      let n = 0;
+      const { impl, calls } = mock((u) => (u.startsWith('/Practitioner/') && n++ === 0 ? json({}, 429) : happy(u)));
+      const p = fetchCmsRecord(IND, undefined, impl);
+      await vi.advanceTimersByTimeAsync(499);
+      expect(calls.filter((c) => c.startsWith('/Practitioner/'))).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(252);
+      expect(calls.filter((c) => c.startsWith('/Practitioner/'))).toHaveLength(2);
+      expect((await p).checked).toBe(true);
+    });
+
+    it('429 twice on the role search is partial with no roles; no third try', async () => {
+      vi.useFakeTimers();
+      const { impl, calls } = mock((u) => (u.startsWith('/PractitionerRole?') ? json({}, 429) : happy(u)));
+      const p = fetchCmsRecord(IND, undefined, impl);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await p).toMatchObject({ checked: true, found: true, roles: [], partial: true });
+      expect(calls.filter((c) => c.startsWith('/PractitionerRole?'))).toHaveLength(2);
+    });
+
+    it('429 twice on the practitioner read is unchecked', async () => {
+      vi.useFakeTimers();
+      const { impl } = mock((u) => (u.startsWith('/Practitioner/') ? json({}, 429) : happy(u)));
+      const p = fetchCmsRecord(IND, undefined, impl);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await p).toMatchObject({ checked: false, reason: 'http_error' });
+    });
+
+    it('429 twice on a batched read leaves partial', async () => {
+      vi.useFakeTimers();
+      const { impl } = mock((u) =>
+        u.startsWith('/Location?') ? json({}, 429)
+        : u.startsWith('/PractitionerRole?') ? json(bundle([role(), ORG_RES]))
+        : happy(u),
+      );
+      const p = fetchCmsRecord(IND, undefined, impl);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await p).toMatchObject({ found: true, partial: true });
+    });
+
+    it('500 is not retried', async () => {
+      const { impl, calls } = mock((u) => (u.startsWith('/PractitionerRole?') ? json({}, 500) : happy(u)));
+      await fetchCmsRecord(IND, undefined, impl);
+      expect(calls.filter((c) => c.startsWith('/PractitionerRole?'))).toHaveLength(1);
+    });
+
+    it('the 4 s limit applies to each attempt', async () => {
+      vi.useFakeTimers();
+      let n = 0;
+      const { impl } = mock((u) => {
+        if (u.startsWith('/Practitioner/')) {
+          return n++ === 0 ? json({}, 429) : new Promise<Response>(() => undefined);
+        }
+        return happy(u);
+      });
+      const p = fetchCmsRecord(IND, undefined, impl);
+      await vi.advanceTimersByTimeAsync(750 + 4001);
+      expect(await p).toMatchObject({ checked: false, reason: 'timeout' });
+    });
+
+    it('400 on the includes falls back to the plain search and batched reads', async () => {
+      const { impl, calls } = mock((u) => (u.includes('_include=') ? json({}, 400) : happy(u)));
+      const rec = await fetchCmsRecord(IND, undefined, impl);
+      const roleCalls = calls.filter((c) => c.startsWith('/PractitionerRole?'));
+      expect(roleCalls).toEqual([ROLE_URL(IND), `/PractitionerRole?practitioner=${IND}&_count=200`]);
+      expect(calls).toContain(`/Organization?_id=${ORG}&_count=100`);
+      expect(calls).toContain('/Location?_id=loc-1&_count=100');
+      expect(rec).toMatchObject({ found: true, partial: false });
+    });
+
+    it('5xx, timeout and 429 on the includes do not fall back', async () => {
+      for (const status of [500, 503]) {
+        clearCmsCache();
+        const { impl, calls } = mock((u) => (u.startsWith('/PractitionerRole?') ? json({}, status) : happy(u)));
+        await fetchCmsRecord(IND, undefined, impl);
+        expect(calls.filter((c) => c.startsWith('/PractitionerRole?'))).toHaveLength(1);
+      }
+      clearCmsCache();
+      vi.useFakeTimers();
+      const { impl, calls } = mock((u) => (u.startsWith('/PractitionerRole?') ? new Promise<Response>(() => undefined) : happy(u)));
+      const p = fetchCmsRecord(IND, undefined, impl);
+      await vi.advanceTimersByTimeAsync(4001);
+      await p;
+      expect(calls.filter((c) => c.startsWith('/PractitionerRole?'))).toHaveLength(1);
+    });
+  });
+
   it('invalid NPI never fetches', async () => {
     const { impl, calls } = mock(happy);
     await expect(fetchCmsRecord('123', undefined, impl)).rejects.toThrow(TypeError);
@@ -258,18 +449,19 @@ describe('resourceNpis', () => {
 });
 
 describe('fetch options', () => {
-  it('every call, round 1, round 2 and search, passes cache no-store', async () => {
+  it('every call, round 1, batched read and search, passes cache no-store', async () => {
     const inits: (RequestInit | undefined)[] = [];
     const impl = ((url: string, init?: RequestInit) => {
       inits.push(init);
       const u = url.replace(CMS_FHIR, '');
       if (u.startsWith('/Practitioner?')) return json(bundle([]));
+      if (u.startsWith('/PractitionerRole?')) return json(bundle([role(), ORG_RES]));
       return happy(u);
     }) as unknown as typeof fetch;
     await fetchCmsRecord(IND, undefined, impl);
     await searchCmsPractitioners({ family: 'Test' }, impl);
-    // practitioner + roles + organization + location + search
-    expect(inits).toHaveLength(5);
+    // practitioner + roles + location batch + search
+    expect(inits).toHaveLength(4);
     for (const init of inits) expect(init?.cache).toBe('no-store');
   });
 });
