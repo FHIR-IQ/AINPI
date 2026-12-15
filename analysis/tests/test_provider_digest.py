@@ -12,7 +12,7 @@ from export_parquet import schema_for  # noqa: E402
 from fast_ingest_ndh import (  # noqa: E402
     extract_location, extract_organization, extract_practitioner,
     extract_practitioner_role)
-from provider_digest import build  # noqa: E402
+from provider_digest import build, build_batches, write_digest  # noqa: E402
 
 IND = "1234567893"
 ORG = "1245319599"
@@ -217,3 +217,38 @@ def test_new_patients_ignores_inactive_roles(tmp_path):
     row = rows_by_npi(build(d, "2026-11-03", None))[IND]
     assert row["new_patients"] is None
     assert json.loads(row["role_orgs_json"])[0]["new_patients"] is True
+
+
+def _batches(tmp_path, name="w"):
+    d = make_dir(tmp_path, [prac()], [role()], [org()], name=name)
+    return list(build_batches(d, "2026-11-03", None))
+
+
+def test_partial_output_never_at_final_path(tmp_path):
+    good = _batches(tmp_path)
+
+    def boom():
+        yield good[0]
+        raise RuntimeError("mid-build failure")
+    out = tmp_path / "out.parquet"
+    with pytest.raises(RuntimeError):
+        write_digest(boom(), out, 1)
+    assert not out.exists()
+    assert not (tmp_path / "out.parquet.tmp").exists()
+
+
+def test_guard_individual_count_vs_active(tmp_path):
+    out = tmp_path / "out.parquet"
+    with pytest.raises(SystemExit):
+        write_digest(iter(_batches(tmp_path)), out, 100)
+    assert not out.exists()
+    total, individuals, _ = write_digest(iter(_batches(tmp_path, "w2")), out, 1)
+    assert out.exists() and individuals == 1
+
+
+def test_guard_no_role_orgs(tmp_path):
+    d = make_dir(tmp_path, [prac()], [], [org()], name="norole")
+    out = tmp_path / "out.parquet"
+    with pytest.raises(SystemExit):
+        write_digest(build_batches(d, "2026-11-03", None), out, 1)
+    assert not out.exists()

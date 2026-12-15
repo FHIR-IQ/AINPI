@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import pathlib
 import re
 import sys
@@ -483,23 +484,49 @@ def main(argv=None):
 
     t0 = time.time()
     stats: dict = {}
-    total = individuals = with_groups = 0
-    writer = pq.ParquetWriter(out, SCHEMA, compression="zstd")
-    try:
-        for table in build_batches(parquet_dir, args.release, dac_path, args.temp_dir, stats):
-            writer.write_table(table)
-            total += table.num_rows
-            kinds = table.column("kind").to_pylist()
-            groups = table.column("medicare_groups_json").to_pylist()
-            individuals += sum(k == "individual" for k in kinds)
-            with_groups += sum(g != "[]" for g in groups)
-    finally:
-        writer.close()
     active = duckdb.connect().execute(
         f"SELECT count(*) FROM read_parquet('{parquet_dir}/practitioner.parquet') WHERE _active").fetchone()[0]
+    total, individuals, with_groups = write_digest(
+        build_batches(parquet_dir, args.release, dac_path, args.temp_dir, stats), out, active)
     print(f"rows={total:,} individuals={individuals:,} practitioner_active={active:,} "
           f"with_medicare_groups={with_groups:,} stats={stats} seconds={time.time() - t0:.0f}")
     print(f"wrote {out}")
+
+
+def write_digest(batches, out: pathlib.Path, active_count: int):
+    """Write batches to `<out>.tmp`, run the guards, then replace `out`.
+
+    The final path only ever holds a complete, guarded file: a crash or a failed
+    guard removes the temp file, so a loader never sees a truncated parquet.
+    """
+    tmp = out.with_name(out.name + ".tmp")
+    total = individuals = with_groups = with_roles = 0
+    try:
+        writer = pq.ParquetWriter(tmp, SCHEMA, compression="zstd")
+        try:
+            for table in batches:
+                writer.write_table(table)
+                total += table.num_rows
+                kinds = table.column("kind").to_pylist()
+                groups = table.column("medicare_groups_json").to_pylist()
+                roles = table.column("role_orgs_json").to_pylist()
+                individuals += sum(k == "individual" for k in kinds)
+                with_groups += sum(g != "[]" for g in groups)
+                with_roles += sum(k == "individual" and r != "[]" for k, r in zip(kinds, roles))
+        finally:
+            writer.close()
+        if active_count <= 0 or abs(individuals - active_count) > 0.01 * active_count:
+            raise SystemExit(
+                f"guard failed: {individuals:,} individual rows vs {active_count:,} active "
+                "practitioners (more than 1% apart); refusing to publish the digest")
+        if with_roles == 0:
+            raise SystemExit("guard failed: no individual row has a role organization "
+                             "(a silent-zero role join); refusing to publish the digest")
+        os.replace(tmp, out)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return total, individuals, with_groups
 
 
 if __name__ == "__main__":
