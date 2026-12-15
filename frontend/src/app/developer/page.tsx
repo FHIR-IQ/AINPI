@@ -135,7 +135,7 @@ const LIVE_API: Endpoint[] = [
     method: 'GET',
     path: '/api/npd/search?family=<name>&state=<XX>',
     summary:
-      'Provider search: people and organizations, one row per NPI. Use q for one box of text ("Jane Doe PA", "Doe, Jane", a ZIP code, or an NPI, which returns the profile above), or the fields family, given, gender, specialty (words or a NUCC code), credential, city, state, zip, exact, new_patients, near_zip with miles (1 to 50, default 10), type (individual, organization or all) and limit (1 to 50 of each kind, default 25). Every search needs a state or a ZIP code. A place is matched on one address per provider, so someone listed in two states may be found in only one. The index and the live directory are each checked, not_checked or not_used; when neither could be read the answer is 503, not an empty list. sources.exclusions gives OIG LEIE and SAM apart, each with the date of our copy: old_copy means it is more than 45 days old or has no date, so a hit in it is labelled, but a result with no label has not been cleared against it. Both lists are matched by NPI only. A search that cannot run returns 400 with a sentence and a code.',
+      'Provider search: people and organizations, one row per NPI. Use q for one box of text ("Jane Doe PA", "Doe, Jane", a ZIP code, or an NPI, which returns the profile above), or the fields family, given, gender, specialty (words or a NUCC code), credential, city, state, zip, exact, new_patients, near_zip with miles (1 to 50, default 10), type (individual, organization or all) and limit (1 to 50 of each kind, default 25). Every search needs a state or a ZIP code. A place is matched on one address per provider, so someone listed in two states may be found in only one. The index and the live directory are each checked, not_checked or not_used; when neither could be read the answer is 503, not an empty list. sources.exclusions gives OIG LEIE and SAM apart, each with the date of our copy: old_copy means it is more than 45 days old or has no date, so a result with no label has not been cleared against it. A LEIE hit is labelled on the NPI alone. A SAM hit is labelled only when the SAM name also matches; a SAM entry under another name is not labelled in search and reads as review in the profile. A search that cannot run returns 400 with a sentence and a code.',
     tier: 'experimental',
     exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?family=smith&state=VA" | jq',
     exampleResponse: `{
@@ -659,9 +659,9 @@ export default function DeveloperPage() {
           </p>
           <p className="text-sm text-gray-700 max-w-3xl mb-4">
             Quota is counted in <strong>cost units</strong> rather than requests,
-            because the calls are not the same size. Looking up an NPI hits a
-            clustered column and scans about 0.04&nbsp;GB. Searching a state and
-            city scans about 9.7&nbsp;GB. Charging both as &ldquo;one
+            because the calls are not the same size. Looking up an NPI reads
+            about 10&nbsp;MB, the least BigQuery bills for. Searching locations by
+            place reads about 0.43&nbsp;GB. Charging both as &ldquo;one
             request&rdquo; would price a bulk extraction like a lookup.
           </p>
           <div className="overflow-x-auto">

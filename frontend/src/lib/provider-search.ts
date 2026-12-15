@@ -936,7 +936,7 @@ function listStates(checks: ExclusionLookup[]): SearchOutcome['sources']['exclus
 
 const NOTE = {
   place:
-    'About 1 in 6 people in the CMS file has no address there, so a search by place cannot find them. If you know the NPI, search by that.',
+    'About 15% of people in the CMS file have no address there, so a search by place cannot find them. If you know the NPI, search by that.',
   near: 'Distances are in a straight line between ZIP code centers, so they are approximate.',
   index: 'The search index could not be read, so this list may be missing providers.',
   live: 'The live CMS directory could not be read in time. These results come from the search index.',
@@ -947,7 +947,7 @@ const NOTE = {
     const dated = (list: 'leie' | 'sam') => `${named(list)}${ex[list].as_of ? ` as of ${ex[list].as_of}` : ' (no date)'}`;
     const old = (['leie', 'sam'] as const).filter((list) => ex[list].status === 'old_copy').map(named);
     return [
-      `Exclusion labels come from a match by NPI only, in ${dated('leie')} and ${dated('sam')}.`,
+      `A result gets an exclusion label when its NPI is in ${dated('leie')}, or in ${dated('sam')} under a name that matches.`,
       ...(old.length
         ? [`Our ${old.length > 1 ? 'copies' : 'copy'} of ${old.join(' and ')} ${old.length > 1 ? 'are' : 'is'} too old to count as a check, so a result with no label has not been cleared against ${old.join(' or ')}.`]
         : []),

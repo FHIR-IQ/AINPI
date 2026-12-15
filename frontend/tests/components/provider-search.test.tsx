@@ -400,7 +400,7 @@ describe('results', () => {
     );
     const [first, second] = within(screen.getByRole('region', { name: /^People/ })).getAllByRole('listitem');
     for (const words of [
-      'Excluded: on a federal exclusion list',
+      'On a federal exclusion list',
       'Not in the current CMS file',
       'Inactive in the CMS file',
       'Found by another name in the CMS record',
@@ -508,7 +508,7 @@ describe('results', () => {
   });
 
   it('a list that is only an old copy is named as not checked, never as cleared', async () => {
-    const note = 'Exclusion labels come from a match by NPI only. Our copy of SAM is too old to count as a check.';
+    const note = 'A result gets an exclusion label when its NPI is in OIG LEIE. Our copy of SAM is too old to count as a check.';
     await results(answer({ sources: { cms_live: 'checked', index: 'checked', exclusions: SAM_OLD }, notes: [note] }));
     expect(screen.getAllByText(note, { exact: false })).toHaveLength(1);
     for (const name of [/^People/, /^Organizations/]) {
@@ -519,10 +519,10 @@ describe('results', () => {
   });
 
   it('the note about exclusions links both name searches', async () => {
-    await results(answer({ notes: ['Exclusion labels come from a match by NPI only.', 'Another note.'] }));
+    await results(answer({ notes: ['A result gets an exclusion label when its NPI is in OIG LEIE.', 'Another note.'] }));
     expect(screen.getByRole('link', { name: /OIG LEIE/ })).toHaveAttribute('href', 'https://exclusions.oig.hhs.gov/');
     expect(screen.getByRole('link', { name: /SAM/ })).toHaveAttribute('href', 'https://sam.gov/search/?index=ex');
-    expect(screen.getAllByText(/Exclusion labels come from/)).toHaveLength(1);
+    expect(screen.getAllByText(/A result gets an exclusion label when its NPI is in/)).toHaveLength(1);
   });
 
   it('the status line says nothing about exclusions when they were checked', async () => {
@@ -539,7 +539,7 @@ describe('results', () => {
 describe('no answer, four ways', () => {
   const none = { hits: [] as SearchHit[] };
   const CASES: [string, [unknown, number?, Record<string, string>?], string][] = [
-    ['nothing matched', [answer(none)], 'No match in the CMS directory for this search'],
+    ['nothing matched', [answer(none)], 'No match for this search in the CMS data we searched'],
     ['could not run', [{ error: 'INTERNAL DETAIL' }, 503], 'The search could not run just now. Nothing was checked. Try again in a minute.'],
     ['too many searches', [{ error: 'Rate limit exceeded (per minute).' }, 429, { 'retry-after': '60' }], 'Too many searches from this address. Try again in 60 seconds.'],
     ['refused', [{ error: 'Add a state or a ZIP code.', code: 'needs_place' }, 400], 'Add a state or a ZIP code.'],

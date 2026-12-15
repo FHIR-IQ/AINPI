@@ -40,9 +40,9 @@ export default function NpdSearchPage() {
           </h2>
           <div className="space-y-3 text-sm text-gray-800">
             <p>
-              The live CMS National Provider Directory, for a last name in a state, and AINPI&rsquo;s index of the CMS
-              file, for every search. The index is rebuilt when CMS publishes a new file, so it can be behind the live
-              directory. A profile reads the live record when you open it. AINPI is independent: CMS did not make or
+              Every search uses AINPI&rsquo;s index of the CMS file. A search by last name and state alone also asks the live
+              CMS National Provider Directory. We rebuild the index after we load a new CMS file, so it can be behind the
+              live directory. A profile reads the live record when you open it. AINPI is independent: CMS did not make or
               review this page.
             </p>
             <p>
@@ -60,8 +60,10 @@ export default function NpdSearchPage() {
               </li>
               <li>You can search by distance from a ZIP code, and for people listed as accepting new patients.</li>
               <li>
-                A result says when its NPI is in our copy of a federal exclusion list (OIG LEIE or SAM). Most entries
-                in both lists carry no NPI, so a result with no label is not cleared. The note above the results gives
+                A result is labelled when its NPI is in our copy of the OIG exclusion list (LEIE), or in our copy of the SAM
+                exclusion list under a name that matches. A SAM entry under another name gets no label here. The profile
+                shows it as needing a manual check. Most entries in both lists carry no NPI, so a result with no label is
+                not cleared. The note above the results gives
                 the date of each copy and links both name searches.
               </li>
               <li>A result also says when the provider is no longer in the current CMS file.</li>

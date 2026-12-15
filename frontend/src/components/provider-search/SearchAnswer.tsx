@@ -35,7 +35,7 @@ function headline(shown: Shown): string {
     case 'answered':
       if (shown.outcome.hits.length) return summaryOf(shown.outcome);
       return allRead(shown.outcome)
-        ? 'No match in the CMS directory for this search'
+        ? 'No match for this search in the CMS data we searched'
         : 'Part of this search could not run, and the rest found nothing. Try again in a minute.';
   }
 }

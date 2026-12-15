@@ -261,3 +261,11 @@ Of each total, 18.5 MB is the Prisma engine for macOS. Vercel ships the Linux on
 - **Three organizations are too few for a p95.** It equals the maximum.
 - **Large organizations.** One with 658 roles and 293 locations was checked separately during development, and its counts matched CMS's. It is not in this sample.
 - **Old addresses without a street.** Some rows in the 2026-05-08 archive hold a city and ZIP code with no street. Later releases have the street: for one organization, 96 of 771 addresses lacked it in May and none did later. The history can show such an address as removed in August. This is most likely how CMS published it that month. The source file was not re-read to confirm it.
+
+## Where two figures in the page text come from
+
+- **"About 15% of people in the CMS file have no address there."** In the
+  2026-12-10 file, 1,170,293 of 7,577,634 individuals (15.4%) have no address.
+- **"Most entries in both lists carry no NPI."** OIG LEIE: 9,116 of 84,316 rows
+  carry one (2026-12-15 copy). SAM: 7,064 of 167,262 rows carry one
+  (2026-04-30 extract).

@@ -42,7 +42,7 @@ function distanceOf(miles: number | null): string | null {
 
 function labelsOf(hit: SearchHit): [keyof typeof TONE, string][] {
   const out: [keyof typeof TONE, string][] = [];
-  if (hit.badges.includes('excluded')) out.push(['bad', 'Excluded: on a federal exclusion list']);
+  if (hit.badges.includes('excluded')) out.push(['bad', 'On a federal exclusion list']);
   if (hit.badges.includes('not_in_current_cms_file')) out.push(['review', 'Not in the current CMS file']);
   if (hit.active === false) out.push(['review', 'Inactive in the CMS file']);
   // Never which name: it may be one the person no longer uses.

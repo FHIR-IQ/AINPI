@@ -580,7 +580,7 @@ const exclusionsFor = (byNpi: Record<string, ExclusionHit[]>) =>
   vi.fn(async (npi: string) => lists(byNpi[npi]));
 const npis = (r: { hits: { npi: string }[] }) => r.hits.map((h) => h.npi);
 const BOTH_CHECKED = { leie: { status: 'checked', as_of: '2026-12-14' }, sam: { status: 'checked', as_of: '2026-12-01' } };
-const PLACE_NOTE = 'About 1 in 6 people in the CMS file has no address there';
+const PLACE_NOTE = 'About 15% of people in the CMS file have no address there';
 
 describe('searchProviders: sources', () => {
   it('CMS live and the index run together for a family name and a state, live hits first', async () => {
@@ -947,7 +947,7 @@ describe('searchProviders: badges', () => {
     const r = await withLists({});
     expect(r.sources.exclusions).toEqual(BOTH_CHECKED);
     expect(exclusionNotes(r)).toEqual([
-      `Exclusion labels come from a match by NPI only, in OIG LEIE as of 2026-12-14 and SAM as of 2026-12-01. ${BY_NPI}`,
+      `A result gets an exclusion label when its NPI is in OIG LEIE as of 2026-12-14, or in SAM as of 2026-12-01 under a name that matches. ${BY_NPI}`,
     ]);
   });
 
