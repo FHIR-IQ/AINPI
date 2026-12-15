@@ -70,6 +70,7 @@ const WORDS = {
     gone: 'This NPI is not in NPPES, or it has been deactivated.',
     goneDetail: 'The NPPES registry returns nothing for a deactivated NPI, so the two cannot be told apart here.',
     inactive: 'NPPES lists this NPI as deactivated.',
+    cmsUnread: 'The CMS directory could not be read, so its listing was not compared.',
     noStatus: 'NPPES returned a record with no status.',
     notInCms: 'This NPI is in NPPES but not in the CMS directory.',
     notInEither: 'This NPI was not found in NPPES or in the CMS directory.',
@@ -269,6 +270,11 @@ function needs(cms: CmsRecord, nppes: NppesDetail): { missing: string[]; answere
 function identityRow(i: RecordCheckInput): CheckRow {
   const { cms, nppes } = i;
   const sources = [nppesSource(nppes), cmsSource(cms)];
+  // A deactivation NPPES reports is known whatever the CMS directory says.
+  if (nppes.checked && nppes.found && nppes.status !== null && nppes.status.toUpperCase() !== 'A') {
+    return row('identity', 'problem', WORDS.identity.inactive, sources, ['nppes'],
+      cms.checked ? null : WORDS.identity.cmsUnread);
+  }
   const n = needs(cms, nppes);
   if (n.missing.length) {
     const r = notChecked('identity', n.missing, n.answered, sources, ['nppes']);

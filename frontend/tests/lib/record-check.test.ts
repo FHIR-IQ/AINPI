@@ -202,6 +202,15 @@ describe('identity', () => {
     expect(r.verdict).toBe('not_checked');
     expect(r.summary).toMatch(/CMS/);
   });
+  it('known deactivation is problem even when CMS could not be read, and says so', () => {
+    const r = row({ cms: CMS_UNCHECKED, nppes: nppesInd({ status: 'D' }) }, 'identity');
+    expect(r.verdict).toBe('problem');
+    expect(r.fix_at).toEqual(['nppes']);
+    expect(r.detail).toMatch(/CMS directory could not be read/i);
+  });
+  it('active in NPPES with CMS unread stays not_checked', () => {
+    expect(row({ cms: CMS_UNCHECKED }, 'identity').verdict).toBe('not_checked');
+  });
   it('states the identity-verified flag only when present, never as failure', () => {
     expect(row({}, 'identity').detail).toMatch(/identity-verified/i);
     const noFlag = cmsInd({ extension: [] });

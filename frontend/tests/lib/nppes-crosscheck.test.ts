@@ -245,3 +245,36 @@ describe('headlineName', () => {
     });
   });
 });
+
+describe('parseNppesDetail: organization name and license states', () => {
+  const body = (result: Record<string, unknown>) => ({ result_count: 1, results: [result] });
+
+  it('collects distinct upper-cased states across every taxonomy and skips a missing state', () => {
+    const d = parseNppesDetail(
+      body({
+        enumeration_type: 'NPI-1',
+        basic: { first_name: 'JANE', last_name: 'SMITH', status: 'A' },
+        taxonomies: [
+          { code: '207Q00000X', primary: true, state: 'CA' },
+          { code: '207R00000X', primary: false, state: 'ca' },
+          { code: '208D00000X', primary: false, state: 'nv' },
+          { code: '207X00000X', primary: false },
+          { code: '207Y00000X', primary: false, state: '' },
+        ],
+      }),
+      NPI,
+      AT,
+    );
+    expect(d).toMatchObject({ found: true, organization_name: null });
+    expect((d as { license_states: string[] }).license_states.sort()).toEqual(['CA', 'NV']);
+  });
+
+  it('reads the organization name of an NPI-2 body and gives no license states without taxonomies', () => {
+    const d = parseNppesDetail(
+      body({ enumeration_type: 'NPI-2', basic: { organization_name: 'TEST CLINIC LLC', status: 'A' } }),
+      '2000000002',
+      AT,
+    );
+    expect(d).toMatchObject({ found: true, organization_name: 'TEST CLINIC LLC', license_states: [] });
+  });
+});
