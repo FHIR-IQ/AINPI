@@ -90,6 +90,11 @@ export const ROUTE_COST: Record<string, number> = {
   // 28.8 MB, 2026-11-22) plus live NPPES calls. Charged as units: base + per
   // NPI by the caller (src/lib/roster.ts rosterUnits), so this is the floor.
   'roster/verify': 5,
+  // Provider profile digest lookup (2026-12-15, five releases loaded): dry-run
+  // upper bound 300,783,995 and 313,978,577 bytes for two NPIs, real runs
+  // billed 300,941,312 and 314,572,800 under the 1 GB cap (not refused). About
+  // 0.3 GB is $0.0015, so 15 units; the cached repeat is free.
+  'provider/profile': 15,
   default: 25,
 };
 

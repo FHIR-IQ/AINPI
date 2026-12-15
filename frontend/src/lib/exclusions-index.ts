@@ -1,0 +1,147 @@
+/**
+ * NPI -> federal exclusion hits (OIG LEIE and SAM), from the published
+ * `exclusions-index.csv` and its `.json` sidecar (analysis/build_exclusions_index.py).
+ *
+ * Fetched from the site's own CDN, like org-lookup.ts, because public/api/v1
+ * is not in the lambda bundle. Shares that module's loader shape: one shared
+ * in-flight promise, 6 h TTL, stale copy served when a refresh fails.
+ *
+ * Silent-zero rule: a failed fetch, a missing column, a CSV with no rows or a
+ * sidecar reporting `leie_rows === 0` rejects. `lookupExclusions` turns that
+ * into `{ checked: false }`, never into "no hits".
+ */
+import { parseCsv } from '@/lib/org-lookup';
+
+export type ExclusionHit = {
+  source: 'leie' | 'sam';
+  date: string;
+  excl_type: string | null;
+  sam_first: string | null;
+  sam_last: string | null;
+  sam_agency: string | null;
+};
+export type ExclusionLookup =
+  | { checked: false }
+  | { checked: true; hits: ExclusionHit[]; generated_at: string };
+
+export const EXCLUSIONS_CSV_PATH = '/api/v1/exclusions-index.csv';
+export const EXCLUSIONS_JSON_PATH = '/api/v1/exclusions-index.json';
+
+const COLUMNS = ['npi', 'source', 'date', 'excl_type', 'sam_first', 'sam_last', 'sam_agency'];
+
+export class ExclusionsSourceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ExclusionsSourceError';
+  }
+}
+
+interface LoadedExclusions {
+  byNpi: Map<string, ExclusionHit[]>;
+  generated_at: string;
+  stale: boolean;
+}
+
+const orNull = (v: string | undefined) => (v ? v : null);
+
+function build(csv: string, sidecar: string): { byNpi: Map<string, ExclusionHit[]>; generated_at: string } {
+  let side: { generated_at?: unknown; leie_rows?: unknown };
+  try {
+    side = JSON.parse(sidecar);
+  } catch {
+    throw new ExclusionsSourceError('exclusions-index.json is not valid JSON');
+  }
+  if (typeof side.leie_rows !== 'number' || side.leie_rows <= 0) {
+    throw new ExclusionsSourceError('exclusions index reports leie_rows of zero or none');
+  }
+  const first = csv.slice(0, csv.indexOf('\n') === -1 ? undefined : csv.indexOf('\n'));
+  const header = first.replace(/\r$/, '').split(',');
+  for (const c of COLUMNS) {
+    if (!header.includes(c)) throw new ExclusionsSourceError(`exclusions index is missing column ${c}`);
+  }
+  const rows = parseCsv(csv);
+  if (rows.length === 0) throw new ExclusionsSourceError('exclusions index has no rows');
+  const byNpi = new Map<string, ExclusionHit[]>();
+  for (const r of rows) {
+    if ((r.source !== 'leie' && r.source !== 'sam') || !r.npi) continue;
+    const hit: ExclusionHit = {
+      source: r.source, date: r.date ?? '', excl_type: orNull(r.excl_type),
+      sam_first: orNull(r.sam_first), sam_last: orNull(r.sam_last), sam_agency: orNull(r.sam_agency),
+    };
+    const list = byNpi.get(r.npi);
+    if (list) list.push(hit);
+    else byNpi.set(r.npi, [hit]);
+  }
+  return {
+    byNpi,
+    generated_at: typeof side.generated_at === 'string' ? side.generated_at : '',
+  };
+}
+
+export function createExclusionsLoader(opts: {
+  base: string;
+  fetchText: (url: string) => Promise<string>;
+  now?: () => number;
+  ttlMs?: number;
+}): () => Promise<LoadedExclusions> {
+  const now = opts.now ?? Date.now;
+  const ttl = opts.ttlMs ?? 6 * 60 * 60 * 1000;
+  let cached: (LoadedExclusions & { loadedAt: number }) | null = null;
+  let inflight: Promise<LoadedExclusions & { loadedAt: number }> | null = null;
+
+  async function refresh() {
+    const get = async (path: string) => {
+      try {
+        return await opts.fetchText(`${opts.base}${path}`);
+      } catch (e) {
+        throw new ExclusionsSourceError(
+          `could not fetch ${path}: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+    };
+    const [csv, sidecar] = await Promise.all([get(EXCLUSIONS_CSV_PATH), get(EXCLUSIONS_JSON_PATH)]);
+    return { ...build(csv, sidecar), stale: false, loadedAt: now() };
+  }
+
+  return async function load() {
+    if (cached && now() - cached.loadedAt < ttl) return cached;
+    if (!inflight) {
+      inflight = refresh()
+        .then((fresh) => (cached = fresh))
+        .catch((err) => {
+          if (cached) {
+            // Serve what we had; back off one TTL before the next attempt.
+            cached = { ...cached, stale: true, loadedAt: now() };
+            return cached;
+          }
+          throw err instanceof ExclusionsSourceError
+            ? err
+            : new ExclusionsSourceError(err instanceof Error ? err.message : String(err));
+        })
+        .finally(() => {
+          inflight = null;
+        });
+    }
+    return inflight;
+  };
+}
+
+const loadDefault = createExclusionsLoader({
+  base: 'https://ainpi.dev',
+  fetchText: async (url) => {
+    // no-store: Next 14's patched fetch would otherwise cache the file past the TTL.
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`${url} returned ${res.status}`);
+    return res.text();
+  },
+});
+
+/** Never throws. Any load problem is `checked: false`, never an empty hit list. */
+export async function lookupExclusions(npi: string): Promise<ExclusionLookup> {
+  try {
+    const idx = await loadDefault();
+    return { checked: true, hits: idx.byNpi.get(npi) ?? [], generated_at: idx.generated_at };
+  } catch {
+    return { checked: false };
+  }
+}
