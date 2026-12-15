@@ -1,0 +1,183 @@
+import json
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+
+import pyarrow as pa  # noqa: E402
+import pyarrow.parquet as pq  # noqa: E402
+import pytest  # noqa: E402
+
+from export_parquet import schema_for  # noqa: E402
+from fast_ingest_ndh import (  # noqa: E402
+    extract_location, extract_organization, extract_practitioner,
+    extract_practitioner_role)
+from provider_digest import build  # noqa: E402
+
+IND = "1234567893"
+ORG = "1245319599"
+NPI_SYS = "http://terminology.hl7.org/NamingSystem/npi"
+EXT = "http://hl7.org/fhir/us/ndh/StructureDefinition/"
+
+
+def _write(path, extractor, resources):
+    schema = schema_for(extractor)
+    rows = []
+    for r in resources:
+        row = {"resource": json.dumps(r)}
+        for k, v in extractor(r).items():
+            row[k] = v if (v is None or k == "_active") else str(v)
+        rows.append(row)
+    cols = {f.name: [row.get(f.name) for row in rows] for f in schema}
+    pq.write_table(pa.table(cols, schema=schema), path)
+
+
+def make_dir(tmp_path, practitioner=None, role=None, org=None, location=None, name="pq"):
+    d = tmp_path / name
+    d.mkdir()
+    _write(d / "practitioner.parquet", extract_practitioner, practitioner or [])
+    _write(d / "practitioner_role.parquet", extract_practitioner_role, role or [])
+    _write(d / "organization.parquet", extract_organization, org or [])
+    _write(d / "location.parquet", extract_location, location or [])
+    return d
+
+
+def prac(exts=None, **kw):
+    r = {
+        "resourceType": "Practitioner", "id": f"Practitioner-{IND}", "active": True,
+        "identifier": [{"system": NPI_SYS, "value": IND}],
+        "name": [{"use": "official", "family": "Doe", "given": ["Jane"]},
+                 {"use": "official", "family": "Smith", "given": ["Jane"]}],
+        "gender": "female",
+        "address": [{"use": "work", "type": "postal", "line": ["1 Billing Way"],
+                     "city": "Mailtown", "state": "RI", "postalCode": "02895"},
+                    {"use": "work", "type": "physical", "line": ["2 Main St", "Ste 3"],
+                     "city": "Harrisburg", "state": "PA", "postalCode": "17101-1234"}],
+        "qualification": [
+            {"code": {"coding": [{"system": "http://nucc.org/provider-taxonomy", "code": "207R00000X"}]}},
+            {"code": {"coding": [{"system": "http://hl7.org/fhir/us/ndh/CodeSystem/FaCeT-credentialCS",
+                                  "code": "MD"}]}}],
+    }
+    if exts:
+        r["extension"] = exts
+    r.update(kw)
+    return r
+
+
+def role(exts=None):
+    r = {"resourceType": "PractitionerRole", "id": "PractitionerRole-1", "active": True,
+         "location": [{"reference": "Location/Location-L1"}],
+         "practitioner": {"reference": f"Practitioner/Practitioner-{IND}"},
+         "organization": {"reference": f"Organization/Organization-{ORG}"}}
+    if exts:
+        r["extension"] = exts
+    return r
+
+
+def org():
+    return {"resourceType": "Organization", "id": f"Organization-{ORG}", "active": True,
+            "identifier": [{"system": NPI_SYS, "value": ORG}], "name": "Example Clinic",
+            "type": [{"coding": [{"system": "http://nucc.org/provider-taxonomy",
+                                  "code": "261QP2300X"}]},
+                     {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/organization-type",
+                                  "code": "prov"}]}],
+            "address": [{"type": "physical", "line": ["9 Oak Rd"], "city": "Erie",
+                         "state": "PA", "postalCode": "16501"}]}
+
+
+def rows_by_npi(table):
+    return {r["npi"]: r for r in table.to_pylist()}
+
+
+def test_individual_row(tmp_path):
+    d = make_dir(tmp_path, [prac()], [role()], [org()])
+    t = build(d, "2026-11-03", None)
+    row = rows_by_npi(t)[IND]
+    assert row["kind"] == "individual"
+    names = json.loads(row["names_json"])
+    assert [n["family"] for n in names] == ["Doe", "Smith"]
+    assert json.loads(row["role_orgs_json"])[0]["org_npi"] == ORG
+    assert row["family_norm"] == "DOE"
+    assert row["given_norm"] == "JANE"
+    assert (row["state"], row["city"], row["zip5"]) == ("PA", "HARRISBURG", "17101")
+    assert row["taxonomy_codes"] == ["207R00000X"]
+    assert row["gender"] == "female"
+    assert row["credentials"] == ["MD"]
+    assert row["active"] is True
+
+
+def test_extensions_read(tmp_path):
+    exts = [{"url": EXT + "base-ext-cms-identity-verified", "valueBoolean": True},
+            {"url": EXT + "base-ext-cms_medicare_enrollment", "valueBoolean": True}]
+    rexts = [{"url": EXT + "base-ext-newpatients", "extension": [
+        {"url": "acceptingPatients", "valueCodeableConcept": {"coding": [{"code": "newpt"}]}}]}]
+    d = make_dir(tmp_path, [prac(exts)], [role(rexts)], [org()])
+    row = rows_by_npi(build(d, "2026-11-03", None))[IND]
+    assert row["identity_verified"] is True
+    assert row["medicare_enrolled"] is True
+    assert row["new_patients"] is True
+    d2 = make_dir(tmp_path, [prac()], [role()], [org()], name="pq2")
+    row2 = rows_by_npi(build(d2, "2026-11-03", None))[IND]
+    assert row2["identity_verified"] is None
+    assert row2["medicare_enrolled"] is None
+    assert row2["new_patients"] is None
+    d3 = make_dir(tmp_path, [prac([{"url": EXT + "base-ext-cms-identity-verified", "valueBoolean": False}])],
+                  [role()], [org()], name="pq3")
+    assert rows_by_npi(build(d3, "2026-11-03", None))[IND]["identity_verified"] is False
+
+
+def test_organization_row(tmp_path):
+    d = make_dir(tmp_path, [prac()], [role()], [org()])
+    row = rows_by_npi(build(d, "2026-11-03", None))[ORG]
+    assert row["kind"] == "organization"
+    assert row["taxonomy_codes"] == ["261QP2300X"]
+    assert (row["state"], row["city"]) == ("PA", "ERIE")
+
+
+def test_medicare_join(tmp_path):
+    d = make_dir(tmp_path, [prac()], [role()], [org()])
+    dac = tmp_path / "dac.csv"
+    dac.write_text(
+        "NPI,State,ind_assgn,Telehlth,org_pac_id,Facility Name,num_org_mem,pri_spec,"
+        "City/Town,ZIP Code,Telephone Number\n"
+        f"{IND},PA,Y,Y,0123456789,EXAMPLE GROUP,10,FAMILY PRACTICE,HARRISBURG,171011234,7175550100\n")
+    row = rows_by_npi(build(d, "2026-11-03", dac))[IND]
+    groups = json.loads(row["medicare_groups_json"])
+    assert groups[0]["org_pac_id"] == "0123456789"
+    assert groups[0]["org_name"] == "EXAMPLE GROUP"
+    assert groups[0]["zip"] == "17101"
+    assert row["medicare_accepts_assignment"] == "Y"
+    assert row["telehealth"] is True
+    orow = rows_by_npi(build(d, "2026-11-03", dac))[ORG]
+    assert orow["medicare_groups_json"] == "[]"
+    assert orow["medicare_accepts_assignment"] is None
+
+
+def test_no_dac_row_gives_empty(tmp_path):
+    d = make_dir(tmp_path, [prac()], [role()], [org()])
+    dac = tmp_path / "dac.csv"
+    dac.write_text("NPI,State,ind_assgn,Telehlth,org_pac_id,Facility Name,num_org_mem,pri_spec,"
+                   "City/Town,ZIP Code,Telephone Number\n")
+    row = rows_by_npi(build(d, "2026-11-03", dac))[IND]
+    assert row["medicare_groups_json"] == "[]"
+    assert row["medicare_accepts_assignment"] is None
+
+
+def test_refuses_empty_export(tmp_path):
+    d = make_dir(tmp_path, [], [], [org()])
+    with pytest.raises(SystemExit):
+        build(d, "2026-11-03", None)
+
+
+def test_lat_lng_from_role_location_and_org_location(tmp_path):
+    loc = {"resourceType": "Location", "id": "Location-L1",
+           "managingOrganization": {"reference": f"Organization/Organization-{ORG}"},
+           "position": {"latitude": 40.25, "longitude": -76.88},
+           "address": {"state": "PA", "city": "Harrisburg"}}
+    d = make_dir(tmp_path, [prac()], [role()], [org()], [loc])
+    rows = rows_by_npi(build(d, "2026-11-03", None))
+    assert (rows[IND]["lat"], rows[IND]["lng"]) == (40.25, -76.88)
+    assert (rows[ORG]["lat"], rows[ORG]["lng"]) == (40.25, -76.88)
+    d2 = make_dir(tmp_path, [prac()], [role()], [org()], [], name="nolocs")
+    r2 = rows_by_npi(build(d2, "2026-11-03", None))[IND]
+    assert r2["lat"] is None and r2["lng"] is None
