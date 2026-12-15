@@ -52,6 +52,10 @@ export type NppesDetail =
       last_updated: string | null;
       practice_location: NppesAddress | null;
       primary_taxonomy: { code: string; desc: string | null; state: string | null } | null;
+      /** Organization name for an NPI-2 record; null for individuals. */
+      organization_name: string | null;
+      /** Distinct license states across every taxonomy, not only the primary. */
+      license_states: string[];
     };
 
 /** One HumanName from the NDH record, as stored. */
@@ -153,6 +157,15 @@ export function parseNppesDetail(body: unknown, npi: string, fetchedAt: string):
     primary_taxonomy: tax && str(tax.code)
       ? { code: str(tax.code)!, desc: str(tax.desc), state: str(tax.state) }
       : null,
+    organization_name: str(basic.organization_name),
+    license_states: Array.from(
+      new Set(
+        taxes
+          .map((t) => (t && typeof t === 'object' ? str((t as Record<string, unknown>).state) : null))
+          .filter((x): x is string => !!x)
+          .map((x) => x.toUpperCase()),
+      ),
+    ),
   };
 }
 

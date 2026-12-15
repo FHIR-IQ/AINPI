@@ -1,0 +1,479 @@
+/**
+ * Record check: one row per fact about a provider, each with a verdict, the
+ * sources compared (with dates) and where to fix it. Pure; no I/O.
+ *
+ * Rules that hold for every row:
+ * - A source that was not checked (timeout, outage) is `not_checked`, never a
+ *   verdict. When other sources still answer, the row says which one could not
+ *   be read. If the CMS directory is unchecked, no row uses digest data in its
+ *   place: the digest only supplies the Medicare clinician-file groups.
+ * - "Checked and found nothing" is its own state and is worded as such.
+ * - Wording is plain: no FHIR terms, no hypothesis numbers, and a verdict is
+ *   never described as a score or as something CMS vouches for.
+ */
+import type { CmsRecord } from '@/lib/cms-fhir';
+import { crossCheck, type NppesDetail } from '@/lib/nppes-crosscheck';
+import type { ExclusionHit, ExclusionLookup } from '@/lib/exclusions-index';
+import type { DigestRow } from '@/lib/provider-digest';
+import { nppesDetailToResult, normName, samNameMatches } from '@/lib/roster';
+import { FIX_LINKS, type FixTarget } from '@/lib/fix-links';
+
+export type Fact =
+  | 'identity'
+  | 'name'
+  | 'practice_location'
+  | 'specialty'
+  | 'license'
+  | 'exclusions'
+  | 'medicare'
+  | 'reachable'
+  | 'new_patients';
+export type Verdict = 'ok' | 'problem' | 'review' | 'not_checked' | 'not_stated' | 'none_found';
+export interface SourceRef { name: string; as_of: string | null; url: string | null }
+export interface CheckRow {
+  fact: Fact;
+  verdict: Verdict;
+  summary: string;
+  detail: string | null;
+  sources: SourceRef[];
+  fix_at: FixTarget[];
+}
+export interface RecordCheck {
+  kind: 'individual' | 'organization';
+  rows: CheckRow[];
+  checked_at: string;
+}
+export interface RecordCheckInput {
+  npi: string;
+  kind: 'individual' | 'organization';
+  cms: CmsRecord;
+  nppes: NppesDetail;
+  exclusions: ExclusionLookup;
+  /** A failed lookup is `{ checked: false }`; it must never read as "no Medicare record". */
+  digest: { checked: false } | { checked: true; latest: DigestRow | null };
+  reach: { tier: 'deterministic' | 'inferred' | 'none'; source: string } | { checked: false };
+  now: string;
+}
+
+// ---- wording: every sentence a row can show lives here ---------------------
+
+const SRC = { cms: 'the CMS directory', nppes: 'NPPES', medicare: 'the Medicare clinician file', exclusions: 'the exclusion lists', reach: 'the endpoint lookup' };
+
+const WORDS = {
+  unreadable: (list: string[]) => `${list.join(' and ')} could not be read, so this was not checked.`,
+  unreadableDetail: (answered: string[]) =>
+    answered.length ? `${answered.join(' and ')} did answer. Try again later.` : null,
+  cmsMissing: 'The CMS directory has no record of this NPI, so there is nothing to compare.',
+  nppesMissing: 'NPPES has no active record of this NPI, so there is nothing to compare.',
+  identity: {
+    ok: 'NPPES lists this NPI as active and the CMS directory lists it.',
+    gone: 'This NPI is not in NPPES, or it has been deactivated.',
+    goneDetail: 'The NPPES registry returns nothing for a deactivated NPI, so the two cannot be told apart here.',
+    inactive: 'NPPES lists this NPI as deactivated.',
+    noStatus: 'NPPES returned a record with no status.',
+    notInCms: 'This NPI is in NPPES but not in the CMS directory.',
+    notInEither: 'This NPI was not found in NPPES or in the CMS directory.',
+    flag: (v: boolean) => `The CMS directory record carries an identity-verified flag of ${v ? 'true' : 'false'}.`,
+  },
+  name: {
+    ok: 'The name in the CMS directory matches the current name in NPPES.',
+    former: 'The CMS directory shows a former name that NPPES lists as former.',
+    other: 'The CMS directory shows a name that NPPES lists as another name, not the current one.',
+    differs: 'The name in the CMS directory does not match any name in NPPES.',
+    orgOk: 'The organization name in the CMS directory matches NPPES.',
+    orgDiffers: 'The organization name in the CMS directory differs from the name in NPPES.',
+  },
+  location: {
+    ok: 'The NPPES practice location is also listed by the CMS directory.',
+    okMedicare: 'The NPPES practice location is also listed by the CMS directory, and the Medicare clinician file agrees.',
+    notInCms: 'The NPPES practice location is not among the addresses in the CMS directory.',
+    medicareDiffers: 'The Medicare clinician file lists practice addresses that match neither NPPES nor the CMS directory.',
+    both: 'The NPPES practice location is not in the CMS directory, and the Medicare clinician file matches neither.',
+    noNppesLocation: 'NPPES lists no practice location for this NPI.',
+    medicareUnread: 'The Medicare clinician file could not be read, so its address was not compared.',
+  },
+  specialty: {
+    ok: 'The NPPES primary specialty is also listed by the CMS directory.',
+    differs: 'The NPPES primary specialty is not among the specialties in the CMS directory.',
+    noPrimary: 'NPPES lists no primary specialty for this NPI.',
+  },
+  license: {
+    ok: 'The CMS directory and NPPES list the same license states.',
+    differs: (cms: string[], nppes: string[]) =>
+      `The license states differ. CMS directory: ${cms.join(', ')}. NPPES: ${nppes.join(', ')}.`,
+    cmsNone: 'The CMS directory lists no license state, so there is nothing to compare.',
+    nppesNone: 'NPPES lists no license state, so there is nothing to compare.',
+    scope: 'This compares states, not license numbers or standing. Check the state board for either.',
+  },
+  exclusions: {
+    none: (date: string | null) => `No match in OIG LEIE or SAM${date ? ` as of ${date}` : ''}.`,
+    leie: 'This NPI appears in the OIG exclusion list (LEIE).',
+    samMatch: 'This NPI appears in SAM exclusions under a name that matches NPPES.',
+    samReview: 'This NPI appears in SAM exclusions, but the name does not match NPPES or could not be compared. It needs a manual check.',
+  },
+  medicare: {
+    ok: 'The CMS directory shows Medicare enrollment and the Medicare clinician file lists a group.',
+    onlyCms: 'The CMS directory shows Medicare enrollment, but the Medicare clinician file lists no group.',
+    onlyFile: 'The Medicare clinician file lists a group, but the CMS directory does not show Medicare enrollment.',
+    none: 'Neither the CMS directory nor the Medicare clinician file shows Medicare enrollment.',
+    caveat: 'The clinician file does not list every enrolled clinician, so a difference here is not proof of a problem.',
+  },
+  reach: {
+    deterministic: 'An electronic endpoint is published for this provider through a direct link.',
+    inferred: 'An electronic endpoint is likely available through the provider’s organization, but the link is inferred.',
+    none: 'No electronic endpoint was found for this provider in the sources checked.',
+  },
+  patients: {
+    yes: 'A record states this provider is accepting new patients.',
+    no: 'A record states this provider is not accepting new patients.',
+    notStated: 'No record states whether this provider is accepting new patients.',
+    conflict: 'Records disagree on whether this provider is accepting new patients.',
+  },
+};
+
+// ---- small helpers ---------------------------------------------------------
+
+type Res = Record<string, unknown>;
+const isRes = (v: unknown): v is Res => !!v && typeof v === 'object' && !Array.isArray(v);
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : v ? [v] : []);
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const day = (s: string | null | undefined): string | null => (s ? s.slice(0, 10) : null);
+const NUCC = /^[0-9]{3}[A-Z0-9]{6}X$/;
+
+type CmsFound = Extract<CmsRecord, { found: true }>;
+const cmsFound = (c: CmsRecord): CmsFound | null => (c.checked && c.found ? c : null);
+
+function cmsSource(c: CmsRecord): SourceRef {
+  return { name: 'CMS National Provider Directory', as_of: day(c.fetched_at), url: null };
+}
+function nppesSource(n: NppesDetail): SourceRef {
+  if (!n.checked) return { name: 'NPPES registry', as_of: null, url: n.page_url };
+  return { name: 'NPPES registry', as_of: day(n.found ? n.last_updated ?? n.fetched_at : n.fetched_at), url: n.page_url };
+}
+function medicareSource(d: RecordCheckInput['digest']): SourceRef {
+  return {
+    name: 'CMS Doctors and Clinicians file',
+    as_of: d.checked && d.latest ? day(d.latest.release_date) : null,
+    url: null,
+  };
+}
+
+function row(fact: Fact, verdict: Verdict, summary: string, sources: SourceRef[], fix_at: FixTarget[], detail: string | null = null): CheckRow {
+  return { fact, verdict, summary, detail, sources, fix_at };
+}
+
+/** Row for a fact whose required sources include one that was not read. */
+function notChecked(fact: Fact, missing: string[], answered: string[], sources: SourceRef[], fix_at: FixTarget[]): CheckRow {
+  return row(fact, 'not_checked', WORDS.unreadable(missing), sources, fix_at, WORDS.unreadableDetail(answered));
+}
+
+function extBool(resource: Res, suffix: string): boolean | null {
+  for (const e of arr(resource.extension)) {
+    if (isRes(e) && typeof e.url === 'string' && e.url.endsWith(suffix)) {
+      return typeof e.valueBoolean === 'boolean' ? e.valueBoolean : null;
+    }
+  }
+  return null;
+}
+
+type Place = { state: string; zip: string };
+function place(state: unknown, zip: unknown): Place | null {
+  const s = str(state)?.toUpperCase();
+  const z = (str(zip) ?? '').replace(/\D/g, '').slice(0, 5);
+  return s && z.length === 5 ? { state: s, zip: z } : null;
+}
+const placeKey = (p: Place) => `${p.state}|${p.zip}`;
+
+function cmsPlaces(c: CmsFound): Place[] {
+  const out: Place[] = [];
+  const push = (a: unknown) => {
+    if (!isRes(a)) return;
+    const p = place(a.state, a.postalCode);
+    if (p) out.push(p);
+  };
+  arr(c.resource.address).forEach(push);
+  for (const l of c.locations) arr(l.address).forEach(push);
+  return out;
+}
+
+function nppesPlace(n: Extract<NppesDetail, { found: true }>): Place | null {
+  return n.practice_location ? place(n.practice_location.state, n.practice_location.postal_code) : null;
+}
+
+/** Same pick as the directory's flattened name: official, else not old or maiden, else first. */
+function pickedName(names: Res[]): Res | null {
+  return (
+    names.find((n) => n.use === 'official') ??
+    names.find((n) => n.use !== 'old' && n.use !== 'maiden') ??
+    names[0] ??
+    null
+  );
+}
+
+function cmsTaxonomyCodes(c: CmsFound): string[] {
+  const codes = new Set<string>();
+  const take = (cc: unknown) => {
+    if (!isRes(cc)) return;
+    for (const co of arr(cc.coding)) {
+      const v = isRes(co) ? str(co.code) : null;
+      if (v && NUCC.test(v)) codes.add(v);
+    }
+  };
+  for (const q of arr(c.resource.qualification)) if (isRes(q)) take(q.code);
+  for (const r of c.roles) for (const s of arr(r.specialty)) take(s);
+  return [...codes];
+}
+
+function cmsLicenseStates(c: CmsFound): string[] {
+  const out = new Set<string>();
+  for (const q of arr(c.resource.qualification)) {
+    if (!isRes(q) || arr(q.identifier).length === 0) continue;
+    const ref = isRes(q.issuer) ? str(q.issuer.reference) : null;
+    const m = ref ? /State-([A-Za-z]{2})$/.exec(ref) : null;
+    if (m) out.add(m[1].toUpperCase());
+  }
+  return [...out];
+}
+
+/** accepting-patients codes from role (active) and location extensions; `newpt` is accepting. */
+function newPatientValues(c: CmsFound): boolean[] {
+  const vals: boolean[] = [];
+  const scan = (r: Res) => {
+    for (const e of arr(r.extension)) {
+      if (!isRes(e) || typeof e.url !== 'string' || !e.url.endsWith('base-ext-newpatients')) continue;
+      for (const sub of arr(e.extension)) {
+        if (!isRes(sub) || sub.url !== 'acceptingPatients' || !isRes(sub.valueCodeableConcept)) continue;
+        const co = arr(sub.valueCodeableConcept.coding)[0];
+        const code = isRes(co) ? str(co.code) : null;
+        if (code) vals.push(code === 'newpt');
+      }
+    }
+  };
+  for (const r of c.roles) if (r.active !== false) scan(r);
+  for (const l of c.locations) scan(l);
+  return vals;
+}
+
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+// ---- rows ------------------------------------------------------------------
+
+function needs(cms: CmsRecord, nppes: NppesDetail): { missing: string[]; answered: string[] } {
+  const missing: string[] = [];
+  const answered: string[] = [];
+  (cms.checked ? answered : missing).push(SRC.cms);
+  (nppes.checked ? answered : missing).push(SRC.nppes);
+  return { missing, answered };
+}
+
+function identityRow(i: RecordCheckInput): CheckRow {
+  const { cms, nppes } = i;
+  const sources = [nppesSource(nppes), cmsSource(cms)];
+  const n = needs(cms, nppes);
+  if (n.missing.length) {
+    const r = notChecked('identity', n.missing, n.answered, sources, ['nppes']);
+    return r;
+  }
+  const c = cmsFound(cms);
+  const flag = c && i.kind === 'individual' ? extBool(c.resource, 'base-ext-cms-identity-verified') : null;
+  const flagText = flag === null ? null : WORDS.identity.flag(flag);
+  if (!nppes.checked || !nppes.found) {
+    return c
+      ? row('identity', 'problem', WORDS.identity.gone, sources, ['nppes'], [WORDS.identity.goneDetail, flagText].filter(Boolean).join(' '))
+      : row('identity', 'review', WORDS.identity.notInEither, sources, ['nppes']);
+  }
+  if (nppes.status === null) return row('identity', 'review', WORDS.identity.noStatus, sources, ['nppes'], flagText);
+  if (nppes.status.toUpperCase() !== 'A') return row('identity', 'problem', WORDS.identity.inactive, sources, ['nppes'], flagText);
+  if (!c) return row('identity', 'review', WORDS.identity.notInCms, sources, ['nppes']);
+  return row('identity', 'ok', WORDS.identity.ok, sources, ['nppes'], flagText);
+}
+
+function nameRow(i: RecordCheckInput): CheckRow {
+  const { cms, nppes } = i;
+  const sources = [cmsSource(cms), nppesSource(nppes)];
+  const fix: FixTarget[] = ['nppes', 'cms_npd'];
+  const n = needs(cms, nppes);
+  if (n.missing.length) return notChecked('name', n.missing, n.answered, sources, fix);
+  const c = cmsFound(cms);
+  if (!c) return row('name', 'review', WORDS.cmsMissing, sources, fix);
+  if (!nppes.checked || !nppes.found) return row('name', 'review', WORDS.nppesMissing, sources, fix);
+
+  if (i.kind === 'organization') {
+    const a = normName(str(c.resource.name));
+    const b = normName(nppes.organization_name);
+    const same = a !== '' && a === b;
+    return row('name', same ? 'ok' : 'review', same ? WORDS.name.orgOk : WORDS.name.orgDiffers, sources, fix,
+      same ? null : `CMS directory: ${str(c.resource.name) ?? 'no name'}. NPPES: ${nppes.organization_name ?? 'no name'}.`);
+  }
+
+  const names = arr(c.resource.name).filter(isRes);
+  const picked = pickedName(names);
+  const given = picked && Array.isArray(picked.given) ? (picked.given as unknown[]).find((g) => typeof g === 'string') : null;
+  const check = crossCheck(
+    {
+      shownFamily: picked ? str(picked.family) : null,
+      shownGiven: typeof given === 'string' ? given : null,
+      names,
+      addresses: [],
+      taxonomyCodes: [],
+      recordLastUpdated: null,
+    },
+    nppes,
+  ).name;
+  const detail = `Shown: ${check.directory_shown || 'no name'}. NPPES current name: ${check.nppes_current ?? 'none'}.`;
+  switch (check.verdict) {
+    case 'match':
+      return row('name', 'ok', WORDS.name.ok, sources, fix);
+    case 'former_name':
+      return row('name', 'problem', WORDS.name.former, sources, fix, detail);
+    case 'other_name':
+      return row('name', 'review', WORDS.name.other, sources, fix, detail);
+    default:
+      return row('name', 'review', WORDS.name.differs, sources, fix, detail);
+  }
+}
+
+function locationRow(i: RecordCheckInput): CheckRow {
+  const { cms, nppes } = i;
+  const medicare = i.kind === 'individual';
+  const sources = [nppesSource(nppes), cmsSource(cms), ...(medicare ? [medicareSource(i.digest)] : [])];
+  const n = needs(cms, nppes);
+  if (n.missing.length) return notChecked('practice_location', n.missing, n.answered, sources, ['nppes']);
+  const c = cmsFound(cms);
+  if (!c) return row('practice_location', 'review', WORDS.cmsMissing, sources, ['nppes']);
+  if (!nppes.checked || !nppes.found) return row('practice_location', 'review', WORDS.nppesMissing, sources, ['nppes']);
+  const np = nppesPlace(nppes);
+  if (!np) return row('practice_location', 'review', WORDS.location.noNppesLocation, sources, ['nppes']);
+
+  const cmsKeys = new Set(cmsPlaces(c).map(placeKey));
+  const inCms = cmsKeys.has(placeKey(np));
+  const groups =
+    medicare && i.digest.checked && i.digest.latest ? (i.digest.latest.medicare_groups ?? []) : [];
+  const groupPlaces = groups.map((g) => place(g.state, g.zip)).filter((p): p is Place => !!p);
+  const medicareMatches = groupPlaces.length === 0 || groupPlaces.some((p) => cmsKeys.has(placeKey(p)) || placeKey(p) === placeKey(np));
+  const medicareUnread = medicare && !i.digest.checked;
+  const detail = medicareUnread ? WORDS.location.medicareUnread : null;
+
+  if (inCms && medicareMatches) {
+    return row('practice_location', 'ok', groupPlaces.length ? WORDS.location.okMedicare : WORDS.location.ok, sources, ['nppes'], detail);
+  }
+  if (!inCms && !medicareMatches) return row('practice_location', 'review', WORDS.location.both, sources, ['nppes', 'pecos'], detail);
+  if (!inCms) return row('practice_location', 'review', WORDS.location.notInCms, sources, ['nppes'], detail);
+  return row('practice_location', 'review', WORDS.location.medicareDiffers, sources, ['pecos'], detail);
+}
+
+function specialtyRow(i: RecordCheckInput): CheckRow {
+  const { cms, nppes } = i;
+  const sources = [nppesSource(nppes), cmsSource(cms)];
+  const n = needs(cms, nppes);
+  if (n.missing.length) return notChecked('specialty', n.missing, n.answered, sources, ['nppes']);
+  const c = cmsFound(cms);
+  if (!c) return row('specialty', 'review', WORDS.cmsMissing, sources, ['nppes']);
+  if (!nppes.checked || !nppes.found) return row('specialty', 'review', WORDS.nppesMissing, sources, ['nppes']);
+  const primary = nppes.primary_taxonomy;
+  if (!primary) return row('specialty', 'review', WORDS.specialty.noPrimary, sources, ['nppes']);
+  const codes = cmsTaxonomyCodes(c);
+  if (codes.includes(primary.code)) return row('specialty', 'ok', WORDS.specialty.ok, sources, ['nppes']);
+  return row('specialty', 'review', WORDS.specialty.differs, sources, ['nppes'],
+    `NPPES primary: ${primary.desc ?? primary.code} (${primary.code}). CMS directory: ${codes.length ? codes.join(', ') : 'none listed'}.`);
+}
+
+function licenseRow(i: RecordCheckInput): CheckRow {
+  const { cms, nppes } = i;
+  const sources = [cmsSource(cms), nppesSource(nppes)];
+  const fix: FixTarget[] = ['state_board', 'nppes'];
+  const n = needs(cms, nppes);
+  if (n.missing.length) return notChecked('license', n.missing, n.answered, sources, fix);
+  const c = cmsFound(cms);
+  if (!c) return row('license', 'review', WORDS.cmsMissing, sources, fix);
+  if (!nppes.checked || !nppes.found) return row('license', 'review', WORDS.nppesMissing, sources, fix);
+  const a = cmsLicenseStates(c).sort();
+  const b = [...nppes.license_states].sort();
+  if (a.length === 0) return row('license', 'not_checked', WORDS.license.cmsNone, sources, fix, WORDS.license.scope);
+  if (b.length === 0) return row('license', 'not_checked', WORDS.license.nppesNone, sources, fix, WORDS.license.scope);
+  if (sameSet(a, b)) return row('license', 'ok', WORDS.license.ok, sources, fix, WORDS.license.scope);
+  return row('license', 'review', WORDS.license.differs(a, b), sources, fix, WORDS.license.scope);
+}
+
+function describeHit(h: ExclusionHit, matches: boolean | null): string {
+  if (h.source === 'leie') return `OIG LEIE: listed ${h.date || 'on an unknown date'}${h.excl_type ? `, type ${h.excl_type}` : ''}.`;
+  const who = [h.sam_first, h.sam_last].filter(Boolean).join(' ');
+  const m = matches === true ? 'matches' : matches === false ? 'does not match' : 'could not be compared with';
+  return `SAM: listed ${h.date || 'on an unknown date'}${who ? ` as ${who}` : ''}${h.sam_agency ? ` (${h.sam_agency})` : ''}; the name ${m} NPPES.`;
+}
+
+function exclusionsRow(i: RecordCheckInput): CheckRow {
+  const ex = i.exclusions;
+  const as_of = ex.checked ? day(ex.generated_at) || null : null;
+  const sources: SourceRef[] = [
+    { name: 'OIG LEIE', as_of, url: FIX_LINKS.oig.url },
+    { name: 'SAM exclusions', as_of, url: FIX_LINKS.sam.url },
+  ];
+  if (!ex.checked) return notChecked('exclusions', [SRC.exclusions], [], sources, ['oig', 'sam']);
+  if (ex.hits.length === 0) return row('exclusions', 'none_found', WORDS.exclusions.none(as_of), sources, []);
+
+  const nres = nppesDetailToResult(i.nppes);
+  const leie = ex.hits.filter((h) => h.source === 'leie');
+  const sam = ex.hits.filter((h) => h.source === 'sam');
+  const samMatch = sam.map((h) =>
+    samNameMatches({ active_date: h.date, name: null, first_name: h.sam_first, last_name: h.sam_last, agency: h.sam_agency }, nres),
+  );
+  const detail = [...leie.map((h) => describeHit(h, null)), ...sam.map((h, k) => describeHit(h, samMatch[k]))].join(' ');
+  if (leie.length) return row('exclusions', 'problem', WORDS.exclusions.leie, sources, ['oig'], detail);
+  if (samMatch.some((m) => m === true)) return row('exclusions', 'problem', WORDS.exclusions.samMatch, sources, ['sam'], detail);
+  return row('exclusions', 'review', WORDS.exclusions.samReview, sources, ['sam'], detail);
+}
+
+function medicareRow(i: RecordCheckInput): CheckRow {
+  const { cms, digest } = i;
+  const sources = [cmsSource(cms), medicareSource(digest)];
+  const missing: string[] = [];
+  const answered: string[] = [];
+  (cms.checked ? answered : missing).push(SRC.cms);
+  (digest.checked ? answered : missing).push(SRC.medicare);
+  if (missing.length) return notChecked('medicare', missing, answered, sources, ['pecos']);
+  const c = cmsFound(cms);
+  const enrolled = c ? extBool(c.resource, 'base-ext-cms_medicare_enrollment') === true : false;
+  const hasGroup = digest.checked && !!digest.latest && (digest.latest.medicare_groups ?? []).length > 0;
+  if (enrolled && hasGroup) return row('medicare', 'ok', WORDS.medicare.ok, sources, ['pecos']);
+  if (enrolled) return row('medicare', 'review', WORDS.medicare.onlyCms, sources, ['pecos'], WORDS.medicare.caveat);
+  if (hasGroup) return row('medicare', 'review', WORDS.medicare.onlyFile, sources, ['pecos'], WORDS.medicare.caveat);
+  return row('medicare', 'none_found', WORDS.medicare.none, sources, ['pecos']);
+}
+
+function reachRow(i: RecordCheckInput): CheckRow {
+  const sources: SourceRef[] = [{ name: 'AINPI endpoint resolution', as_of: null, url: null }];
+  const r = i.reach;
+  if ('checked' in r) return notChecked('reachable', [SRC.reach], [], sources, ['organization']);
+  const detail = r.source ? `Source: ${r.source}.` : null;
+  if (r.tier === 'deterministic') return row('reachable', 'ok', WORDS.reach.deterministic, sources, ['organization'], detail);
+  if (r.tier === 'inferred') return row('reachable', 'review', WORDS.reach.inferred, sources, ['organization'], detail);
+  return row('reachable', 'none_found', WORDS.reach.none, sources, ['organization']);
+}
+
+function newPatientsRow(i: RecordCheckInput): CheckRow {
+  const sources = [cmsSource(i.cms)];
+  if (!i.cms.checked) return notChecked('new_patients', [SRC.cms], [], sources, ['practice']);
+  const c = cmsFound(i.cms);
+  const vals = c ? newPatientValues(c) : [];
+  if (vals.length === 0) return row('new_patients', 'not_stated', WORDS.patients.notStated, sources, ['practice']);
+  const yes = vals.some((v) => v);
+  const no = vals.some((v) => !v);
+  if (yes && no) return row('new_patients', 'review', WORDS.patients.conflict, sources, ['practice']);
+  return row('new_patients', 'ok', yes ? WORDS.patients.yes : WORDS.patients.no, sources, ['practice']);
+}
+
+export function buildRecordCheck(input: RecordCheckInput): RecordCheck {
+  const individual = input.kind === 'individual';
+  const rows: CheckRow[] = [
+    identityRow(input),
+    nameRow(input),
+    locationRow(input),
+    ...(individual ? [specialtyRow(input), licenseRow(input)] : []),
+    exclusionsRow(input),
+    ...(individual ? [medicareRow(input)] : []),
+    reachRow(input),
+    ...(individual ? [newPatientsRow(input)] : []),
+  ];
+  return { kind: input.kind, rows, checked_at: input.now };
+}

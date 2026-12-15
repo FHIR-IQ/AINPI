@@ -1,0 +1,434 @@
+import { describe, expect, it } from 'vitest';
+import { buildRecordCheck, type RecordCheckInput, type Fact, type CheckRow } from '@/lib/record-check';
+import type { CmsRecord } from '@/lib/cms-fhir';
+import type { NppesDetail } from '@/lib/nppes-crosscheck';
+import type { ExclusionLookup } from '@/lib/exclusions-index';
+import type { DigestRow } from '@/lib/provider-digest';
+
+// Synthetic people and organizations; check-digit-valid test NPIs only.
+const NPI = '1234567893';
+const ORG_NPI = '2000000002';
+const NOW = '2026-12-15T12:00:00.000Z';
+
+type Res = Record<string, unknown>;
+
+function nppesInd(over: Record<string, unknown> = {}): NppesDetail {
+  return {
+    checked: true,
+    found: true,
+    fetched_at: NOW,
+    page_url: 'https://npiregistry.cms.hhs.gov/provider-view/' + NPI,
+    enumeration_type: 'NPI-1',
+    status: 'A',
+    name: { first: 'JANE', middle: null, last: 'SMITH', type: null },
+    credential: 'MD',
+    other_names: [{ first: 'JANE', middle: null, last: 'DOE', type: 'Former Name' }],
+    enumeration_date: '2009-05-21',
+    last_updated: '2025-08-26',
+    practice_location: { line: '400 Main St', city: 'Springfield', state: 'CA', postal_code: '941031234', phone: null },
+    primary_taxonomy: { code: '207Q00000X', desc: 'Family Medicine', state: 'CA' },
+    organization_name: null,
+    license_states: ['CA'],
+    ...over,
+  } as NppesDetail;
+}
+
+const NPPES_UNCHECKED: NppesDetail = { checked: false, fetched_at: NOW, page_url: 'x' };
+const NPPES_NOTFOUND: NppesDetail = { checked: true, found: false, fetched_at: NOW, page_url: 'x' };
+
+function cmsInd(over: Partial<Res> = {}, extra: Partial<Extract<CmsRecord, { found: true }>> = {}): CmsRecord {
+  const resource: Res = {
+    resourceType: 'Practitioner',
+    extension: [
+      { url: 'https://directory.cms.gov/fhir/StructureDefinition/base-ext-cms-identity-verified', valueBoolean: false },
+      { url: 'https://directory.cms.gov/fhir/StructureDefinition/base-ext-cms_medicare_enrollment', valueBoolean: true },
+    ],
+    name: [{ use: 'official', family: 'SMITH', given: ['JANE'] }],
+    address: [{ use: 'work', type: 'physical', line: ['400 Main St'], city: 'Springfield', state: 'CA', postalCode: '94103-1234' }],
+    qualification: [
+      { code: { coding: [{ system: 'http://nucc.org/provider-taxonomy', code: '207Q00000X' }] } },
+      {
+        identifier: [{ value: 'L-1' }],
+        code: { coding: [{ system: 'http://nucc.org/provider-taxonomy', code: '207Q00000X' }] },
+        issuer: { reference: 'Organization/State-CA' },
+      },
+    ],
+    meta: { lastUpdated: '2026-12-10T00:00:00Z' },
+    ...over,
+  };
+  return {
+    checked: true,
+    found: true,
+    fetched_at: NOW,
+    kind: 'individual',
+    resource,
+    roles: [
+      {
+        resourceType: 'PractitionerRole',
+        active: true,
+        extension: [
+          {
+            url: 'http://hl7.org/fhir/us/ndh/StructureDefinition/base-ext-newpatients',
+            extension: [{ url: 'acceptingPatients', valueCodeableConcept: { coding: [{ code: 'newpt' }] } }],
+          },
+        ],
+      },
+    ],
+    organizations: [],
+    locations: [],
+    endpoints: [],
+    partial: false,
+    ...extra,
+  };
+}
+
+const CMS_UNCHECKED: CmsRecord = { checked: false, fetched_at: NOW, reason: 'timeout' };
+const CMS_NOTFOUND: CmsRecord = { checked: true, found: false, fetched_at: NOW };
+
+function digestRow(over: Partial<DigestRow> = {}): DigestRow {
+  return {
+    npi: NPI, release_date: '2026-10-07', kind: 'individual', active: true, names: [], addresses: [],
+    taxonomy_codes: [], role_orgs: [], new_patients: null, identity_verified: null, medicare_enrolled: true,
+    medicare_groups: [{ org_pac_id: '1', org_name: 'Test Group', city: 'Springfield', state: 'CA', zip: '94103', specialty: null }],
+    medicare_accepts_assignment: null, telehealth: null, gender: null, credentials: [], family_norm: null,
+    given_norm: null, state: null, city: null, zip5: null, lat: null, lng: null, ...over,
+  };
+}
+
+const EXCL_NONE: ExclusionLookup = { checked: true, hits: [], generated_at: '2026-12-01T00:00:00Z' };
+
+function input(over: Partial<RecordCheckInput> = {}): RecordCheckInput {
+  return {
+    npi: NPI,
+    kind: 'individual',
+    cms: cmsInd(),
+    nppes: nppesInd(),
+    exclusions: EXCL_NONE,
+    digest: { checked: true, latest: digestRow() },
+    reach: { tier: 'deterministic', source: 'ndh' },
+    now: NOW,
+    ...over,
+  };
+}
+
+const row = (over: Partial<RecordCheckInput>, fact: Fact): CheckRow => {
+  const r = buildRecordCheck(input(over)).rows.find((x) => x.fact === fact);
+  if (!r) throw new Error('no row ' + fact);
+  return r;
+};
+
+describe('record check shape', () => {
+  it('individual gets nine rows in spec order', () => {
+    expect(buildRecordCheck(input()).rows.map((r) => r.fact)).toEqual([
+      'identity', 'name', 'practice_location', 'specialty', 'license', 'exclusions', 'medicare', 'reachable', 'new_patients',
+    ]);
+  });
+
+  it('organization rows omit individual-only facts', () => {
+    const org = buildRecordCheck(
+      input({
+        npi: ORG_NPI,
+        kind: 'organization',
+        cms: { ...(cmsInd() as Extract<CmsRecord, { found: true }>), kind: 'organization', resource: { resourceType: 'Organization', name: 'Test Clinic LLC', address: [{ line: ['9 Elm St'], state: 'CA', postalCode: '94103' }] }, roles: [] },
+        nppes: nppesInd({ enumeration_type: 'NPI-2', organization_name: 'TEST CLINIC', practice_location: { line: '9 Elm St', city: 'X', state: 'CA', postal_code: '94103', phone: null } }),
+      }),
+    );
+    expect(org.kind).toBe('organization');
+    expect(org.rows.map((r) => r.fact)).toEqual(['identity', 'name', 'practice_location', 'exclusions', 'reachable']);
+    expect(org.rows.find((r) => r.fact === 'name')!.verdict).toBe('ok');
+    expect(org.rows.find((r) => r.fact === 'practice_location')!.verdict).toBe('ok');
+  });
+
+  it('organization name that differs is review', () => {
+    const o = buildRecordCheck(
+      input({
+        npi: ORG_NPI,
+        kind: 'organization',
+        cms: { ...(cmsInd() as Extract<CmsRecord, { found: true }>), kind: 'organization', resource: { resourceType: 'Organization', name: 'Alpha Clinic' }, roles: [] },
+        nppes: nppesInd({ enumeration_type: 'NPI-2', organization_name: 'Beta Hospital' }),
+      }),
+    );
+    const n = o.rows.find((r) => r.fact === 'name')!;
+    expect(n.verdict).toBe('review');
+    expect(n.fix_at).toEqual(['nppes', 'cms_npd']);
+  });
+
+  it('positive control: every row is not_checked when every source is unchecked', () => {
+    const c = buildRecordCheck(
+      input({
+        cms: CMS_UNCHECKED, nppes: NPPES_UNCHECKED, exclusions: { checked: false },
+        digest: { checked: false }, reach: { checked: false },
+      }),
+    );
+    expect(c.rows.length).toBe(9);
+    for (const r of c.rows) expect(r.verdict, r.fact).toBe('not_checked');
+    expect(c.rows.some((r) => r.verdict === 'ok')).toBe(false);
+  });
+
+  it('records checked_at and sources with dates', () => {
+    const c = buildRecordCheck(input());
+    expect(c.checked_at).toBe(NOW);
+    const ex = c.rows.find((r) => r.fact === 'exclusions')!;
+    expect(ex.sources.some((s) => s.as_of === '2026-12-01')).toBe(true);
+    const med = c.rows.find((r) => r.fact === 'medicare')!;
+    expect(med.sources.some((s) => s.as_of === '2026-10-07')).toBe(true);
+  });
+});
+
+describe('identity', () => {
+  it('active in NPPES and listed by CMS is ok', () => {
+    expect(row({}, 'identity')).toMatchObject({ verdict: 'ok', fix_at: ['nppes'] });
+  });
+  it('NPPES not found for an NPI CMS lists is problem, naming deactivation', () => {
+    const r = row({ nppes: NPPES_NOTFOUND }, 'identity');
+    expect(r.verdict).toBe('problem');
+    expect(r.summary).toMatch(/deactivated/i);
+  });
+  it('deactivated status is problem', () => {
+    expect(row({ nppes: nppesInd({ status: 'D' }) }, 'identity').verdict).toBe('problem');
+  });
+  it('in NPPES but not in the CMS directory is review', () => {
+    const r = row({ cms: CMS_NOTFOUND }, 'identity');
+    expect(r.verdict).toBe('review');
+    expect(r.summary).toMatch(/not in the CMS directory/i);
+  });
+  it('NPPES unchecked while CMS answers is not_checked and names NPPES', () => {
+    const r = row({ nppes: NPPES_UNCHECKED }, 'identity');
+    expect(r.verdict).toBe('not_checked');
+    expect(r.summary).toMatch(/NPPES/);
+  });
+  it('CMS unchecked is not_checked and names CMS', () => {
+    const r = row({ cms: CMS_UNCHECKED }, 'identity');
+    expect(r.verdict).toBe('not_checked');
+    expect(r.summary).toMatch(/CMS/);
+  });
+  it('states the identity-verified flag only when present, never as failure', () => {
+    expect(row({}, 'identity').detail).toMatch(/identity-verified/i);
+    const noFlag = cmsInd({ extension: [] });
+    const r = row({ cms: noFlag }, 'identity');
+    expect(r.verdict).toBe('ok');
+    expect(r.detail ?? '').not.toMatch(/identity-verified/i);
+  });
+});
+
+describe('name', () => {
+  it('matching name is ok', () => {
+    expect(row({}, 'name')).toMatchObject({ verdict: 'ok', fix_at: ['nppes', 'cms_npd'] });
+  });
+  it('former name shown is problem with fix_at nppes then cms_npd', () => {
+    const cms = cmsInd({ name: [{ use: 'official', family: 'DOE', given: ['JANE'] }] });
+    const r = row({ cms }, 'name');
+    expect(r.verdict).toBe('problem');
+    expect(r.fix_at).toEqual(['nppes', 'cms_npd']);
+  });
+  it('other NPPES name is review', () => {
+    const n = nppesInd({ other_names: [{ first: 'JANE', middle: null, last: 'ROE', type: 'Professional Name' }] });
+    const cms = cmsInd({ name: [{ use: 'official', family: 'ROE', given: ['JANE'] }] });
+    expect(row({ cms, nppes: n }, 'name').verdict).toBe('review');
+  });
+  it('different name is review', () => {
+    const cms = cmsInd({ name: [{ use: 'official', family: 'BROWN', given: ['ALEX'] }] });
+    expect(row({ cms }, 'name').verdict).toBe('review');
+  });
+  it('NPPES unchecked is not_checked', () => {
+    expect(row({ nppes: NPPES_UNCHECKED }, 'name').verdict).toBe('not_checked');
+  });
+});
+
+describe('practice_location', () => {
+  it('NPPES location in CMS and Medicare agrees is ok', () => {
+    expect(row({}, 'practice_location').verdict).toBe('ok');
+  });
+  it('NPPES location not among CMS addresses is review naming CMS, fix at nppes only', () => {
+    const cms = cmsInd({ address: [{ use: 'work', line: ['1 Other Rd'], state: 'NV', postalCode: '89101' }] });
+    const r = row({ cms, digest: { checked: true, latest: digestRow({ medicare_groups: [] }) } }, 'practice_location');
+    expect(r.verdict).toBe('review');
+    expect(r.summary + (r.detail ?? '')).toMatch(/CMS/);
+    expect(r.fix_at).toEqual(['nppes']);
+  });
+  it('Location resource address counts as a CMS address', () => {
+    const base = cmsInd({ address: [] }) as Extract<CmsRecord, { found: true }>;
+    const cms = { ...base, locations: [{ resourceType: 'Location', address: { line: ['400 Main St'], state: 'CA', postalCode: '94103' } }] };
+    expect(row({ cms }, 'practice_location').verdict).toBe('ok');
+  });
+  it('Medicare group elsewhere is review and adds pecos', () => {
+    const d = digestRow({ medicare_groups: [{ org_pac_id: '9', org_name: 'G', city: 'Reno', state: 'NV', zip: '89101', specialty: null }] });
+    const r = row({ digest: { checked: true, latest: d } }, 'practice_location');
+    expect(r.verdict).toBe('review');
+    expect(r.fix_at).toEqual(['pecos']);
+  });
+  it('CMS missing the NPPES address and Medicare differing lists nppes then pecos', () => {
+    const cms = cmsInd({ address: [{ use: 'work', line: ['1 Other Rd'], state: 'NV', postalCode: '89101' }] });
+    const d = digestRow({ medicare_groups: [{ org_pac_id: '9', org_name: 'G', city: 'Reno', state: 'WA', zip: '98001', specialty: null }] });
+    expect(row({ cms, digest: { checked: true, latest: d } }, 'practice_location').fix_at).toEqual(['nppes', 'pecos']);
+  });
+  it('CMS unchecked is not_checked and digest data is not used instead', () => {
+    const r = row({ cms: CMS_UNCHECKED }, 'practice_location');
+    expect(r.verdict).toBe('not_checked');
+    expect(r.summary).toMatch(/CMS/);
+  });
+});
+
+describe('specialty', () => {
+  it('NPPES primary among CMS codes is ok', () => {
+    expect(row({}, 'specialty').verdict).toBe('ok');
+  });
+  it('role specialty code also counts', () => {
+    const base = cmsInd({ qualification: [] }) as Extract<CmsRecord, { found: true }>;
+    const cms = { ...base, roles: [{ specialty: [{ coding: [{ code: '207Q00000X' }] }] }] };
+    expect(row({ cms }, 'specialty').verdict).toBe('ok');
+  });
+  it('NPPES primary absent from CMS is review', () => {
+    const cms = cmsInd({ qualification: [{ code: { coding: [{ code: '208D00000X' }] } }] });
+    expect(row({ cms }, 'specialty').verdict).toBe('review');
+  });
+  it('NPPES unchecked is not_checked', () => {
+    expect(row({ nppes: NPPES_UNCHECKED }, 'specialty').verdict).toBe('not_checked');
+  });
+});
+
+describe('license', () => {
+  it('equal state sets are ok and say states, not numbers', () => {
+    const r = row({}, 'license');
+    expect(r.verdict).toBe('ok');
+    expect(r.detail).toMatch(/states, not license numbers/i);
+    expect(r.fix_at).toEqual(['state_board', 'nppes']);
+  });
+  it('any difference is review naming the states', () => {
+    const r = row({ nppes: nppesInd({ license_states: ['CA', 'NV'] }) }, 'license');
+    expect(r.verdict).toBe('review');
+    expect(r.summary + (r.detail ?? '')).toMatch(/NV/);
+  });
+  it('CMS lists no license state is not_checked', () => {
+    const cms = cmsInd({ qualification: [] });
+    expect(row({ cms }, 'license').verdict).toBe('not_checked');
+  });
+  it('NPPES lists no license state is not_checked', () => {
+    expect(row({ nppes: nppesInd({ license_states: [] }) }, 'license').verdict).toBe('not_checked');
+  });
+});
+
+describe('exclusions', () => {
+  const leie = { source: 'leie' as const, date: '2020-01-01', excl_type: '1128a1', sam_first: null, sam_last: null, sam_agency: null };
+  const sam = (last: string) => ({ source: 'sam' as const, date: '2021-02-02', excl_type: null, sam_first: 'JANE', sam_last: last, sam_agency: 'HHS' });
+  it('no hits is none_found with neutral wording', () => {
+    const r = row({}, 'exclusions');
+    expect(r.verdict).toBe('none_found');
+    expect(r.summary).toBe('No match in OIG LEIE or SAM as of 2026-12-01.');
+  });
+  it('LEIE hit is problem at oig', () => {
+    const r = row({ exclusions: { checked: true, hits: [leie], generated_at: NOW } }, 'exclusions');
+    expect(r).toMatchObject({ verdict: 'problem', fix_at: ['oig'] });
+  });
+  it('SAM hit whose name matches NPPES is problem at sam', () => {
+    const r = row({ exclusions: { checked: true, hits: [sam('SMITH')], generated_at: NOW } }, 'exclusions');
+    expect(r).toMatchObject({ verdict: 'problem', fix_at: ['sam'] });
+  });
+  it('SAM hit without NPPES name match is review', () => {
+    const r = row({ exclusions: { checked: true, hits: [sam('JONES')], generated_at: NOW } }, 'exclusions');
+    expect(r.verdict).toBe('review');
+  });
+  it('SAM hit with NPPES unchecked is review', () => {
+    const r = row({ nppes: NPPES_UNCHECKED, exclusions: { checked: true, hits: [sam('SMITH')], generated_at: NOW } }, 'exclusions');
+    expect(r.verdict).toBe('review');
+  });
+  it('LEIE outranks SAM but detail mentions both', () => {
+    const r = row({ exclusions: { checked: true, hits: [sam('JONES'), leie], generated_at: NOW } }, 'exclusions');
+    expect(r.verdict).toBe('problem');
+    expect(r.detail).toMatch(/LEIE/);
+    expect(r.detail).toMatch(/SAM/);
+  });
+  it('unchecked index is not_checked', () => {
+    expect(row({ exclusions: { checked: false } }, 'exclusions').verdict).toBe('not_checked');
+  });
+});
+
+describe('medicare', () => {
+  it('CMS enrolled and a clinician-file group is ok', () => {
+    expect(row({}, 'medicare')).toMatchObject({ verdict: 'ok', fix_at: ['pecos'] });
+  });
+  it('CMS enrolled but no group is review with neutral wording', () => {
+    const r = row({ digest: { checked: true, latest: digestRow({ medicare_groups: [] }) } }, 'medicare');
+    expect(r.verdict).toBe('review');
+    expect(r.summary + (r.detail ?? '')).toMatch(/does not list every enrolled clinician/i);
+  });
+  it('group but CMS not enrolled is review', () => {
+    const cms = cmsInd({ extension: [{ url: 'x/base-ext-cms_medicare_enrollment', valueBoolean: false }] });
+    expect(row({ cms }, 'medicare').verdict).toBe('review');
+  });
+  it('neither is none_found', () => {
+    const cms = cmsInd({ extension: [{ url: 'x/base-ext-cms_medicare_enrollment', valueBoolean: false }] });
+    const r = row({ cms, digest: { checked: true, latest: null } }, 'medicare');
+    expect(r.verdict).toBe('none_found');
+  });
+  it('failed digest lookup never reads as no Medicare record', () => {
+    const r = row({ digest: { checked: false } }, 'medicare');
+    expect(r.verdict).toBe('not_checked');
+    expect(r.summary).toMatch(/Medicare/);
+  });
+  it('CMS unchecked is not_checked even with a digest group', () => {
+    expect(row({ cms: CMS_UNCHECKED }, 'medicare').verdict).toBe('not_checked');
+  });
+});
+
+describe('reachable', () => {
+  it('deterministic is ok', () => {
+    expect(row({ reach: { tier: 'deterministic', source: 'ndh' } }, 'reachable')).toMatchObject({ verdict: 'ok', fix_at: ['organization'] });
+  });
+  it('inferred is review', () => {
+    expect(row({ reach: { tier: 'inferred', source: 'vendor file' } }, 'reachable').verdict).toBe('review');
+  });
+  it('none is none_found', () => {
+    expect(row({ reach: { tier: 'none', source: '' } }, 'reachable').verdict).toBe('none_found');
+  });
+  it('unchecked is not_checked', () => {
+    expect(row({ reach: { checked: false } }, 'reachable').verdict).toBe('not_checked');
+  });
+});
+
+describe('new_patients', () => {
+  it('accepting stated by a role is ok with the stated value', () => {
+    const r = row({}, 'new_patients');
+    expect(r.verdict).toBe('ok');
+    expect(r.summary).toMatch(/accepting/i);
+    expect(r.fix_at).toEqual(['practice']);
+  });
+  it('a non-accepting code is ok and says so', () => {
+    const base = cmsInd() as Extract<CmsRecord, { found: true }>;
+    const cms = {
+      ...base,
+      roles: [{ active: true, extension: [{ url: 'x/base-ext-newpatients', extension: [{ url: 'acceptingPatients', valueCodeableConcept: { coding: [{ code: 'existptonly' }] } }] }] }],
+    };
+    const r = row({ cms }, 'new_patients');
+    expect(r.verdict).toBe('ok');
+    expect(r.summary).toMatch(/not accepting/i);
+  });
+  it('no record carrying it is not_stated', () => {
+    const base = cmsInd() as Extract<CmsRecord, { found: true }>;
+    expect(row({ cms: { ...base, roles: [] } }, 'new_patients').verdict).toBe('not_stated');
+  });
+  it('conflicting values are review', () => {
+    const base = cmsInd() as Extract<CmsRecord, { found: true }>;
+    const ext = (code: string) => ({ active: true, extension: [{ url: 'x/base-ext-newpatients', extension: [{ url: 'acceptingPatients', valueCodeableConcept: { coding: [{ code }] } }] }] });
+    const r = row({ cms: { ...base, roles: [ext('newpt'), ext('existptonly')] } }, 'new_patients');
+    expect(r.verdict).toBe('review');
+    expect(r.summary).toMatch(/disagree|conflict/i);
+  });
+  it('CMS unchecked is not_checked', () => {
+    expect(row({ cms: CMS_UNCHECKED }, 'new_patients').verdict).toBe('not_checked');
+  });
+});
+
+describe('copy rules', () => {
+  it('no em dashes, no accuracy-score or endorsement wording in any row', () => {
+    const variants = [input(), input({ nppes: NPPES_NOTFOUND }), input({ cms: CMS_NOTFOUND }), input({ cms: CMS_UNCHECKED }),
+      input({ exclusions: { checked: true, hits: [{ source: 'leie', date: '2020-01-01', excl_type: null, sam_first: null, sam_last: null, sam_agency: null }], generated_at: NOW } })];
+    for (const v of variants) {
+      for (const r of buildRecordCheck(v).rows) {
+        const text = r.summary + ' ' + (r.detail ?? '');
+        expect(text).not.toMatch(/—/);
+        expect(text).not.toMatch(/accuracy score|verified by CMS|endorse/i);
+      }
+    }
+  });
+});

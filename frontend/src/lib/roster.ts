@@ -15,6 +15,7 @@
  *    (practice-wide lists), the same rule as the connectivity ledger.
  */
 import { isValidNpi } from '@/lib/suppression';
+import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import { VENDOR_NPI_LIST_THRESHOLD, lookupOrganization, type OrgIndex } from '@/lib/org-lookup';
 
 export const BATCH_LIMITS: Record<string, number> = {
@@ -102,6 +103,27 @@ export type NppesResult =
       primary_taxonomy: { code: string; desc: string | null } | null;
       last_updated: string | null;
     };
+
+/** Adapt the profile's richer NPPES record to the shape the SAM name rule takes. */
+export function nppesDetailToResult(d: NppesDetail): NppesResult {
+  if (!d.checked) return { checked: false };
+  if (!d.found) return { checked: true, found: false };
+  const name =
+    d.enumeration_type === 'NPI-1'
+      ? [d.name.first, d.name.middle, d.name.last].filter(Boolean).join(' ')
+      : (d.organization_name ?? '');
+  return {
+    checked: true,
+    found: true,
+    enumeration_type: d.enumeration_type,
+    status: d.status,
+    name,
+    last_name: d.name.last,
+    first_name: d.name.first,
+    primary_taxonomy: d.primary_taxonomy ? { code: d.primary_taxonomy.code, desc: d.primary_taxonomy.desc } : null,
+    last_updated: d.last_updated,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Result
