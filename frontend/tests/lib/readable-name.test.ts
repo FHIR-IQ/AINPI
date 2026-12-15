@@ -34,6 +34,9 @@ describe('readableName', () => {
     ['ST. LOUIS', 'St. Louis'],
     ['MCKEESPORT', 'McKeesport'],
     ['CITY OF INDUSTRY', 'City of Industry'],
+    ['CERTIFIED REGISTERED NURSE ANESTHETIST (CRNA)', 'Certified Registered Nurse Anesthetist (CRNA)'],
+    ['CLINICAL NURSE SPECIALIST (CNS)', 'Clinical Nurse Specialist (CNS)'],
+    ['CARDIOVASCULAR DISEASE (CARDIOLOGY)', 'Cardiovascular Disease (Cardiology)'],
   ])('place %s', (from, to) => expect(readableName(from, 'place')).toBe(to));
 
   it('leaves a name that already has lower case as written', () => {

@@ -220,6 +220,8 @@ describe('credentials that share letters', () => {
     const q = (text: string) => ({ code: { text } });
     const of = (...t: string[]) => recordCredentials({ qualification: t.map(q) }).map((c) => c.label);
     expect(of('LCADC', 'M.Ed.', 'LAC')).toEqual(['LCADC', 'M.Ed.', 'LAC']);
+    // The cost of showing what is not on the list: a short word in capitals passes too.
+    expect(of('UROLOGY')).toEqual(['UROLOGY']);
     expect(of('PACSOMETHINGELSE', 'None', 'OTHER', 'N/A', 'Urology')).toEqual([]);
   });
 });

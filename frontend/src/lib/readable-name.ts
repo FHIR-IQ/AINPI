@@ -34,6 +34,8 @@ export function readableName(name: string, kind: 'individual' | 'organization' |
       if (ADDRESS_CAPS.has(word)) return word;
     }
     if (afterDigit) return word.toLowerCase();
+    // A short word alone in brackets is an abbreviation: Nurse Anesthetist (CRNA).
+    if (kind === 'place' && word.length <= 5 && name[at - 1] === '(' && name[at + word.length] === ')') return word;
     if (ROMAN.has(word)) return word;
     if (kind !== 'individual' && at > 0 && SMALL.has(word)) return word.toLowerCase();
     if (kind === 'organization') {
