@@ -6,7 +6,9 @@
  */
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { DigestRow } from '@/lib/provider-digest';
+import { pickedName } from '@/lib/picked-name';
 import { NUCC_TAXONOMY } from '@/lib/nucc-taxonomy';
+import taxonomyNames from '@/data/taxonomy-names.json';
 import { crossCheck, headlineName, type NdhName } from '@/lib/nppes-crosscheck';
 
 type Res = Record<string, unknown>;
@@ -52,7 +54,11 @@ export function tidyZips(text: string): string {
 
 /** Display text for a taxonomy code: the known name when the site has one, else the bare code. */
 export function taxonomyText(code: string, display?: string | null): string {
-  const known = display ?? NUCC_TAXONOMY.find((t) => t.code === code)?.display ?? null;
+  const known =
+    display ??
+    NUCC_TAXONOMY.find((t) => t.code === code)?.display ??
+    (taxonomyNames as Record<string, string>)[code] ??
+    null;
   return known ? known : `Taxonomy code ${code}`;
 }
 export function taxonomyTextWithCode(code: string): string {
@@ -135,15 +141,6 @@ function phoneOf(r: Res | null | undefined): string | null {
     }
   }
   return null;
-}
-
-function pickedName(names: Res[]): Res | null {
-  return (
-    names.find((n) => n.use === 'official') ??
-    names.find((n) => n.use !== 'old' && n.use !== 'maiden') ??
-    names[0] ??
-    null
-  );
 }
 
 function givenOf(n: Res): string | null {

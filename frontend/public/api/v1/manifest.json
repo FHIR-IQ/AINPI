@@ -41,7 +41,7 @@
       },
       {
         "path": "/api/npd/search?family={name}&state={XX}",
-        "summary": "NDH name search"
+        "summary": "Provider search: people and organizations by name, place, specialty and other CMS fields"
       },
       {
         "path": "/api/provider-search",

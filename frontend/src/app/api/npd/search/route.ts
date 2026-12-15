@@ -1,3 +1,11 @@
+/**
+ * GET /api/npd/search, one address with three answers:
+ *
+ *   provider_profile  ?npi= alone, or a search box holding an NPI
+ *   provider_search   people and organizations (src/lib/provider-search.ts)
+ *   search            the older row shape, kept for ?org=, for locations and
+ *                     endpoints, and for ?npi= with a type
+ */
 import { NextRequest, NextResponse } from 'next/server';
 import { getBigQueryClient } from '@/lib/bigquery';
 import { parseNameQuery } from '@/lib/npd-search-utils';
@@ -7,6 +15,15 @@ import { env } from '@/lib/env';
 import { filterSuppressed, getOrgSuppressedNpis, getSuppressedNpis } from '@/lib/suppression';
 import { getProviderProfile } from '@/lib/provider-profile';
 import { PROVIDER_NOT_FOUND_BODY } from '@/lib/provider-not-found';
+import {
+  DEFAULT_LIMIT,
+  SearchRefused,
+  parseOneBox,
+  resolveSearch,
+  searchProviders,
+  type SearchQuery,
+  type SearchType,
+} from '@/lib/provider-search';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -16,6 +33,7 @@ export const revalidate = 0;
 const PROJECT_ID = env('GCP_PROJECT_ID', 'thematic-fort-453901-t7');
 const DATASET_ID = env('BQ_DATASET_ID', 'cms_npd');
 const MAX_RESULTS = 50;
+const DEFAULT_NEAR_MILES = 10;
 
 function tbl(name: string): string {
   return PROJECT_ID + '.' + DATASET_ID + '.' + name;
@@ -44,6 +62,7 @@ interface SearchParams {
 
 function parseSearchParams(req: NextRequest): SearchParams {
   const url = new URL(req.url);
+  const type = url.searchParams.get('type') || 'all';
   return {
     npi: url.searchParams.get('npi') || undefined,
     name: url.searchParams.get('name') || undefined,
@@ -52,7 +71,7 @@ function parseSearchParams(req: NextRequest): SearchParams {
     specialty: url.searchParams.get('specialty') || undefined,
     org: url.searchParams.get('org') || undefined,
     scope: url.searchParams.get('scope') || undefined,
-    type: url.searchParams.get('type') || 'all',
+    type: type === 'individual' ? 'practitioner' : type,
     limit: Math.min(parseInt(url.searchParams.get('limit') || '20', 10), MAX_RESULTS),
   };
 }
@@ -210,9 +229,118 @@ async function searchEndpoints(params: SearchParams) {
   );
 }
 
+const PROVIDER_TYPES: Record<string, SearchType> = {
+  all: 'all',
+  individual: 'individual',
+  practitioner: 'individual',
+  organization: 'organization',
+};
+
+function flag(sp: URLSearchParams, name: string): boolean {
+  const v = (sp.get(name) ?? '').trim().toLowerCase();
+  if (['1', 'true', 'yes'].includes(v)) return true;
+  if (['', '0', 'false', 'no'].includes(v)) return false;
+  throw new SearchRefused('bad_flag', `${name} is true or false.`);
+}
+
+/** The provider search parameters. Throws `SearchRefused` on a value that has no meaning. */
+function providerQuery(sp: URLSearchParams): SearchQuery {
+  const get = (name: string) => sp.get(name)?.trim() || undefined;
+  const type = PROVIDER_TYPES[get('type') ?? 'all'];
+  if (!type) {
+    throw new SearchRefused('bad_type', 'The type is individual, organization, all, location or endpoint.');
+  }
+  if (get('q') && get('name')) {
+    throw new SearchRefused('two_names', 'q and name are the same search box. Send one of them.');
+  }
+  const nearZip = get('near_zip');
+  if (get('miles') && !nearZip) {
+    throw new SearchRefused('bad_miles', 'A distance needs near_zip, the ZIP code to measure from.');
+  }
+  return {
+    type,
+    q: get('q') ?? get('name'),
+    family: get('family'),
+    given: get('given'),
+    gender: get('gender'),
+    specialty: get('specialty'),
+    credential: get('credential'),
+    city: get('city'),
+    state: get('state'),
+    zip: get('zip'),
+    exact: flag(sp, 'exact'),
+    newPatients: flag(sp, 'new_patients'),
+    near: nearZip ? { zip: nearZip, miles: Number(get('miles') ?? DEFAULT_NEAR_MILES) } : undefined,
+    limit: Number(get('limit') ?? DEFAULT_LIMIT),
+  };
+}
+
+async function providerSearchResponse(req: NextRequest, sp: URLSearchParams): Promise<Response> {
+  let q: SearchQuery;
+  try {
+    q = providerQuery(sp);
+    // Checked before the quota is charged: a refusal reads no source and costs nothing.
+    resolveSearch(q);
+  } catch (e) {
+    if (e instanceof SearchRefused) return NextResponse.json({ error: e.message, code: e.code }, { status: 400 });
+    throw e;
+  }
+  const limit = await enforceRateLimit(req, { shape: 'npd/search:index' });
+  if (!limit.ok) return limit.response!;
+
+  const { query, hits, truncated, sources, notes } = await searchProviders(q);
+  if (sources.index !== 'checked' && sources.cms_live !== 'checked') {
+    return withRateLimitHeaders(
+      NextResponse.json(
+        { error: 'The provider sources could not be checked just now, so this is not an answer about who is listed. Try again in a minute.' },
+        { status: 503 },
+      ),
+      limit,
+    );
+  }
+  return withRateLimitHeaders(
+    NextResponse.json({ type: 'provider_search', query, total_results: hits.length, hits, truncated, sources, notes }),
+    limit,
+  );
+}
+
+/**
+ * The profile the /provider/<NPI> page shows, from the same builder. The
+ * builder checks the suppression list before any outbound call, and a removed
+ * NPI answers exactly as an NPI found nowhere (one shared body, same status).
+ */
+async function profileResponse(req: NextRequest, npi: string): Promise<Response> {
+  const limit = await enforceRateLimit(req, { shape: 'provider/profile' });
+  if (!limit.ok) return limit.response!;
+  const outcome = await getProviderProfile(npi);
+  if (outcome.status === 'invalid') {
+    return withRateLimitHeaders(
+      NextResponse.json(
+        { error: 'The value is not a valid NPI: it must be 10 digits with a correct check digit.' },
+        { status: 400 },
+      ),
+      limit,
+    );
+  }
+  if (outcome.status === 'ok') {
+    return withRateLimitHeaders(NextResponse.json({ type: 'provider_profile', data: outcome.profile }), limit);
+  }
+  // suppressed and not_found
+  return withRateLimitHeaders(NextResponse.json(PROVIDER_NOT_FOUND_BODY), limit);
+}
+
 export async function GET(req: NextRequest) {
   try {
     const params = parseSearchParams(req);
+    const sp = new URL(req.url).searchParams;
+
+    if (params.npi && params.type === 'all') return await profileResponse(req, params.npi);
+
+    const olderShape = !!params.npi || !!params.org || params.type === 'location' || params.type === 'endpoint';
+    if (!olderShape) {
+      const boxNpi = parseOneBox(sp.get('q') || sp.get('name') || '').npi;
+      return boxNpi ? await profileResponse(req, boxNpi) : await providerSearchResponse(req, sp);
+    }
 
     if (!params.npi && !params.name && !params.state && !params.city && !params.specialty && !params.org) {
       return NextResponse.json(
@@ -224,45 +352,17 @@ export async function GET(req: NextRequest) {
     // Quota is charged by query shape, because these are not the same
     // purchase: an NPI hits the cluster key and scans ~0.04 GB, a name or
     // geography search scans ~0.4 GB. Charging per request would price a
-    // bulk extraction the same as a lookup.
-    const isProfile = !!params.npi && params.type === 'all';
-    const shape = isProfile
-      ? 'provider/profile'
-      : params.npi
+    // bulk extraction the same as a lookup. Headers carry the quota counters
+    // so a client can see its budget before a 429.
+    const shape = params.npi
       ? 'npd/search:npi'
       : params.org
         ? 'npd/search:org'
         : params.name
           ? 'npd/search:name'
-          : params.scope === 'primary'
-            ? 'npd/search:name' // primary-only geo costs about what a name scan does
-            : 'npd/search:geo';
+          : 'npd/search:geo';
     const limit = await enforceRateLimit(req, { shape });
     if (!limit.ok) return limit.response!;
-
-    // `type` defaults to 'all', so a bare ?npi= lands here rather than in the
-    // search path below. It returns the same provider profile the
-    // /provider/<NPI> page shows, from one builder. The builder checks the
-    // suppression list before any outbound call, and a removed NPI answers
-    // exactly as an NPI found nowhere (one shared body, same status). Headers
-    // carry the quota counters so a client can see its budget before a 429.
-    if (isProfile && params.npi) {
-      const outcome = await getProviderProfile(params.npi);
-      if (outcome.status === 'invalid') {
-        return withRateLimitHeaders(
-          NextResponse.json(
-            { error: 'The value is not a valid NPI: it must be 10 digits with a correct check digit.' },
-            { status: 400 },
-          ),
-          limit,
-        );
-      }
-      if (outcome.status === 'ok') {
-        return withRateLimitHeaders(NextResponse.json({ type: 'provider_profile', data: outcome.profile }), limit);
-      }
-      // suppressed and not_found
-      return withRateLimitHeaders(NextResponse.json(PROVIDER_NOT_FOUND_BODY), limit);
-    }
 
     const suppressed = await getSuppressedNpis();
 

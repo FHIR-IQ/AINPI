@@ -21,6 +21,8 @@
  * - Location and Organization reads answer 200 with the resource.
  */
 
+import { pickedName } from '@/lib/picked-name';
+
 export const CMS_FHIR = 'https://directory.cms.gov/fhir';
 
 const CALL_TIMEOUT_MS = 4000;
@@ -416,25 +418,92 @@ async function batchRead(
   }
 }
 
-/** Name search over practitioners. Any failure is { checked: false }; never throws. */
+/** One practitioner from a name search, read from the search result itself. */
+export interface CmsPractitionerHit {
+  npi: string;
+  /** Every given name and the family name of the picked name; '' when the record has none. */
+  display_name: string;
+  family: string | null;
+  /** The first given name. */
+  given: string | null;
+  city: string | null;
+  state: string | null;
+  zip5: string | null;
+  taxonomy_codes: string[];
+  credentials: string[];
+  /** null when the record does not say. */
+  active: boolean | null;
+}
+
+const isRes = (v: unknown): v is Res => !!v && typeof v === 'object' && !Array.isArray(v);
+const objects = (v: unknown): Res[] => (Array.isArray(v) ? v.filter(isRes) : isRes(v) ? [v] : []);
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+function practitionerHit(r: Res, npi: string, searchedState: string | undefined): CmsPractitionerHit {
+  const name = pickedName(objects(r.name));
+  const givens = (Array.isArray(name?.given) ? name.given : []).map(text).filter((g): g is string => !!g);
+  const family = text(name?.family);
+
+  const addresses = objects(r.address);
+  const inState = addresses.find((a) => text(a.state)?.toUpperCase() === searchedState?.toUpperCase());
+  const address = (searchedState ? inState : undefined) ?? addresses[0];
+  const zip = text(address?.postalCode)?.replace(/\D/g, '').slice(0, 5);
+
+  const taxonomy = new Set<string>();
+  const credentials = new Set<string>();
+  for (const q of objects(r.qualification)) {
+    for (const c of isRes(q.code) ? objects(q.code.coding) : []) {
+      const code = text(c.code);
+      if (!code) continue;
+      if (/^[0-9]{3}[A-Z0-9]{6}X$/.test(code)) taxonomy.add(code);
+      else if (text(c.system)?.toLowerCase().includes('credential')) credentials.add(code);
+    }
+  }
+  return {
+    npi,
+    display_name: [...givens, family].filter(Boolean).join(' '),
+    family,
+    given: givens[0] ?? null,
+    city: text(address?.city),
+    state: text(address?.state)?.toUpperCase() ?? null,
+    zip5: zip && zip.length === 5 ? zip : null,
+    taxonomy_codes: [...taxonomy],
+    credentials: [...credentials],
+    active: typeof r.active === 'boolean' ? r.active : null,
+  };
+}
+
+export interface CmsPractitionerSearch {
+  checked: boolean;
+  npis: string[];
+  practitioners: CmsPractitionerHit[];
+  /** The server holds more matches than the page that was read. */
+  more: boolean;
+}
+
+/** Name search over practitioners, first page only. Any failure is { checked: false }; never throws. */
 export async function searchCmsPractitioners(
   q: { family: string; given?: string; state?: string },
   fetchImpl: typeof fetch = fetch,
-): Promise<{ checked: boolean; npis: string[] }> {
+): Promise<CmsPractitionerSearch> {
+  const failed: CmsPractitionerSearch = { checked: false, npis: [], practitioners: [], more: false };
   try {
     const params = new URLSearchParams({ family: q.family });
     if (q.given) params.set('given', q.given);
     if (q.state) params.set('address-state', q.state);
     params.set('_count', String(SEARCH_COUNT));
     const res = await cmsGet(`/Practitioner?${params.toString()}`, fetchImpl);
-    if (!res.ok) return { checked: false, npis: [] };
+    if (!res.ok) return failed;
     const npis = new Set<string>();
+    const practitioners: CmsPractitionerHit[] = [];
     for (const r of bundleResources(res.body)) {
       if (r.resourceType !== 'Practitioner') continue;
-      for (const n of resourceNpis(r)) npis.add(n);
+      const own = resourceNpis(r);
+      if (own.length && !npis.has(own[0])) practitioners.push(practitionerHit(r, own[0], q.state));
+      for (const n of own) npis.add(n);
     }
-    return { checked: true, npis: [...npis] };
+    return { checked: true, npis: [...npis], practitioners, more: hasNext(res.body) };
   } catch {
-    return { checked: false, npis: [] };
+    return failed;
   }
 }

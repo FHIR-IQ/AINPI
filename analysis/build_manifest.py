@@ -132,7 +132,7 @@ def main() -> None:
             ],
             "live_api": [
                 {"path": "/api/npd/search?npi={npi}", "summary": "Provider profile by NPI: CMS directory record, NPPES, exclusions, endpoints and a per-fact record check"},
-                {"path": "/api/npd/search?family={name}&state={XX}", "summary": "NDH name search"},
+                {"path": "/api/npd/search?family={name}&state={XX}", "summary": "Provider search: people and organizations by name, place, specialty and other CMS fields"},
                 {"path": "/api/provider-search", "summary": "Cross-source merged search (POST)", "method": "POST"},
                 {"path": "/api/npd/data-quality?view={summary|states|specialties|endpoints}", "summary": "Pre-aggregated quality summary"},
                 {"path": "/api/npd/validation", "summary": "Live BigQuery vs source manifest reconciliation"},

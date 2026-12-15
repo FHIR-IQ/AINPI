@@ -426,7 +426,7 @@ describe('searchCmsPractitioners', () => {
       json(bundle([pr(IND), pr(ORG, 'http://terminology.hl7.org/NamingSystem/npi'), pr(IND)])),
     );
     const out = await searchCmsPractitioners({ family: 'Test', given: 'Pat', state: 'PA' }, impl);
-    expect(out).toEqual({ checked: true, npis: [IND, ORG] });
+    expect(out).toMatchObject({ checked: true, npis: [IND, ORG] });
     expect(calls[0]).toContain('family=Test');
     expect(calls[0]).toContain('given=Pat');
     expect(calls[0]).toContain('address-state=PA');
@@ -434,9 +434,55 @@ describe('searchCmsPractitioners', () => {
 
   it('never throws: failures are checked:false', async () => {
     const down = mock(() => Promise.reject(new Error('boom')));
-    expect(await searchCmsPractitioners({ family: 'X' }, down.impl)).toEqual({ checked: false, npis: [] });
+    const none = { checked: false, npis: [], practitioners: [], more: false };
+    expect(await searchCmsPractitioners({ family: 'X' }, down.impl)).toEqual(none);
     const err = mock(() => json({}, 503));
-    expect(await searchCmsPractitioners({ family: 'X' }, err.impl)).toEqual({ checked: false, npis: [] });
+    expect(await searchCmsPractitioners({ family: 'X' }, err.impl)).toEqual(none);
+  });
+
+  const full = {
+    ...pr(IND),
+    active: true,
+    name: [
+      { use: 'old', family: 'Roe', given: ['Jane'] },
+      { use: 'official', family: 'Doe', given: ['Jane', 'Q'] },
+    ],
+    address: [
+      { use: 'billing', city: 'HOBOKEN', state: 'NJ', postalCode: '07030' },
+      { type: 'physical', city: 'PITTSBURGH', state: 'PA', postalCode: '152131234' },
+    ],
+    qualification: [
+      { code: { coding: [{ system: 'http://nucc.org/provider-taxonomy', code: '207Q00000X', display: 'x' }] } },
+      { code: { coding: [{ system: 'https://example.org/CodeSystem/Credentials', code: 'MD' }] } },
+      { code: { coding: [{ system: 'http://nucc.org/provider-taxonomy', code: '207Q00000X' }] } },
+    ],
+  };
+
+  it('parses each practitioner: picked name, place in the searched state, codes, credentials, active', async () => {
+    const { impl } = mock(() => json(bundle([full])));
+    const out = await searchCmsPractitioners({ family: 'Doe', state: 'PA' }, impl);
+    expect(out.practitioners).toEqual([
+      {
+        npi: IND, display_name: 'Jane Q Doe', family: 'Doe', given: 'Jane', city: 'PITTSBURGH', state: 'PA', zip5: '15213',
+        taxonomy_codes: ['207Q00000X'], credentials: ['MD'], active: true,
+      },
+    ]);
+    expect(out.more).toBe(false);
+  });
+
+  it('prefers the address in the searched state, and says when the server holds more', async () => {
+    const { impl } = mock(() => json(bundle([full], true)));
+    const out = await searchCmsPractitioners({ family: 'Doe', state: 'NJ' }, impl);
+    expect(out.practitioners[0]).toMatchObject({ city: 'HOBOKEN', state: 'NJ', zip5: '07030' });
+    expect(out.more).toBe(true);
+  });
+
+  it('a bare record parses to empty fields, not a throw', async () => {
+    const { impl } = mock(() => json(bundle([{ ...pr(IND), name: 'x', address: [null], qualification: [{}, 3] }])));
+    const out = await searchCmsPractitioners({ family: 'Doe', state: 'PA' }, impl);
+    expect(out.practitioners).toEqual([
+      { npi: IND, display_name: '', family: null, given: null, city: null, state: null, zip5: null, taxonomy_codes: [], credentials: [], active: null },
+    ]);
   });
 });
 

@@ -129,9 +129,26 @@ const LIVE_API: Endpoint[] = [
   {
     method: 'GET',
     path: '/api/npd/search?family=<name>&state=<XX>',
-    summary: 'Name-based NDH search across Practitioner + Organization + Location.',
-    tier: 'stable',
-    exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?family=smith&state=VA"',
+    summary:
+      'Provider search: people and organizations, one row per NPI. Use q for one box of text ("Jane Doe PA", "Doe, Jane", a ZIP code, or an NPI, which returns the profile above), or the fields family, given, gender, specialty (words or a NUCC code), credential, city, state, zip, exact, new_patients, near_zip with miles (1 to 50, default 10), type (individual, organization or all) and limit (1 to 50 of each kind, default 25). Every search needs a state or a ZIP code. A place is matched on one address per provider, so someone listed in two states may be found in only one. Each source is checked or not_checked; when none could be read the answer is 503, not an empty list. A search that cannot run returns 400 with a sentence and a code.',
+    tier: 'experimental',
+    exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?family=smith&state=VA" | jq',
+    exampleResponse: `{
+  "type": "provider_search",
+  "query": { "type": "individual", "family": "smith", "state": "VA", "limit": 25 },
+  "total_results": 25,
+  "hits": [{
+    "npi": "...", "kind": "individual", "display_name": "...", "specialty": "...",
+    "city": "...", "state": "VA", "new_patients": null,
+    "badges": [], // "excluded", "not_in_current_cms_file"
+    "source": "cms_live", // or "index"
+    "profile_url": "/provider/...", "active": true, "credentials": [], "approx_miles": null
+  }],
+  "truncated": { "individual": true, "organization": false },
+  "sources": { "cms_live": "checked", "index": "checked", "exclusions": "checked" },
+  "notes": ["..."]
+}
+// total_results counts the hits returned, not every match. "truncated" says when there are more.`,
   },
   {
     method: 'POST',
@@ -415,6 +432,20 @@ export default function DeveloperPage() {
             stability promise, unlike <code className="font-mono text-xs">/api/v1/*</code>; read the
             shape from a live call and expect it to change.
           </p>
+          <p className="text-sm text-gray-600 mb-4">
+            <strong>2026-12-15:</strong> name, place and specialty searches on{' '}
+            <code className="font-mono text-xs">/api/npd/search</code> also changed shape. They now
+            return <code className="font-mono text-xs">provider_search</code> with one list of{' '}
+            <code className="font-mono text-xs">hits</code>, and no longer return{' '}
+            <code className="font-mono text-xs">data.practitioners</code> and{' '}
+            <code className="font-mono text-xs">data.organizations</code>. A name without a state or a
+            ZIP code is now refused. Searches with{' '}
+            <code className="font-mono text-xs">org=</code>,{' '}
+            <code className="font-mono text-xs">type=location</code> or{' '}
+            <code className="font-mono text-xs">type=endpoint</code>, and{' '}
+            <code className="font-mono text-xs">npi=</code> with a type, keep the earlier shape. The same
+            lack of a stability promise applies.
+          </p>
           <div className="grid grid-cols-1 gap-3">
             {LIVE_API.map((ep) => (
               <EndpointCard key={ep.path} ep={ep} />
@@ -670,13 +701,11 @@ export default function DeveloperPage() {
           </div>
           <p className="text-sm text-gray-700 max-w-3xl mb-4">
             Cost per call, measured rather than estimated:{' '}
-            <strong>NPI lookup 2 units</strong>, <strong>name search 25</strong>,{' '}
-            <strong>state or city search 27</strong>. Pass{' '}
-            <code className="font-mono text-xs">?scope=primary</code> on a
-            geography search to match only the provider&rsquo;s first listed
-            address for 25 units instead of 27. Be aware of what that costs you:
-            1,095,257 practitioners (14.85%) list addresses in more than one
-            state, and the cheap path will not find them outside their first one.
+            <strong>provider profile by NPI 1 unit</strong>,{' '}
+            <strong>provider search 28</strong>, <strong>search with{' '}
+            <code className="font-mono text-xs">org=</code> 25</strong>,{' '}
+            <strong>location search 25 by name or 27 by place</strong>. A search that is
+            refused with a 400 is not charged.
           </p>
           <p className="text-sm text-gray-700 max-w-3xl mb-4">
             Send a key as{' '}

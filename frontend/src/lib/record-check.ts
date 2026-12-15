@@ -15,6 +15,7 @@ import type { CmsRecord } from '@/lib/cms-fhir';
 import { crossCheck, type NppesDetail } from '@/lib/nppes-crosscheck';
 import type { ExclusionHit, ExclusionLookup } from '@/lib/exclusions-index';
 import type { DigestRow } from '@/lib/provider-digest';
+import { pickedName } from '@/lib/picked-name';
 import { nppesDetailToResult, normName, samNameMatches } from '@/lib/roster';
 import { FIX_LINKS, type FixTarget } from '@/lib/fix-links';
 
@@ -205,16 +206,6 @@ function cmsPlaces(c: CmsFound): Place[] {
 
 function nppesPlace(n: Extract<NppesDetail, { found: true }>): Place | null {
   return n.practice_location ? place(n.practice_location.state, n.practice_location.postal_code) : null;
-}
-
-/** Same pick as the directory's flattened name: official, else not old or maiden, else first. */
-function pickedName(names: Res[]): Res | null {
-  return (
-    names.find((n) => n.use === 'official') ??
-    names.find((n) => n.use !== 'old' && n.use !== 'maiden') ??
-    names[0] ??
-    null
-  );
 }
 
 function cmsTaxonomyCodes(c: CmsFound): string[] {
