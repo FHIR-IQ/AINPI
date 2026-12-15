@@ -9,6 +9,7 @@ import { DIGEST_RELEASES } from '@/lib/provider-digest';
 import RecordCheckTable from './RecordCheckTable';
 import FixList from './FixList';
 import HistoryList from './HistoryList';
+import OrganizationSections from './OrganizationSections';
 import ParityNote from './ParityNote';
 import { AffiliationsSection, EndpointsSection, RecordFactsSection } from './ProfileSections';
 
@@ -26,7 +27,7 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
       name: 'CMS National Provider Directory',
       provides: individual
         ? 'The directory record: names, locations, roles, specialties and Medicare enrollment flag.'
-        : 'The directory record: name, locations and endpoints.',
+        : 'The directory record: name, type, address, the people with a role there and the locations it manages.',
       asOf:
         s.kind === 'live'
           ? `Read live ${fmtUtc(s.fetched_at)}`
@@ -116,7 +117,7 @@ export default function ProviderRecordView({
       <PartialNotice profile={profile} />
       {individual && <AffiliationsSection view={view} />}
       {!individual && <EndpointsSection profile={profile} />}
-      <RecordFactsSection profile={profile} view={view} />
+      {individual ? <RecordFactsSection view={view} /> : <OrganizationSections profile={profile} />}
       {individual && <EndpointsSection profile={profile} />}
       {individual && <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />}
       {variant === 'page' && (

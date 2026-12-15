@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildRecordCheck, type RecordCheckInput, type Fact, type CheckRow } from '@/lib/record-check';
-import type { CmsRecord } from '@/lib/cms-fhir';
+import type { CmsIndividual, CmsOrganization, CmsRecord } from '@/lib/cms-fhir';
 import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import type { ExclusionLookup } from '@/lib/exclusions-index';
 import type { DigestRow } from '@/lib/provider-digest';
@@ -36,7 +36,7 @@ function nppesInd(over: Record<string, unknown> = {}): NppesDetail {
 const NPPES_UNCHECKED: NppesDetail = { checked: false, fetched_at: NOW, page_url: 'x' };
 const NPPES_NOTFOUND: NppesDetail = { checked: true, found: false, fetched_at: NOW, page_url: 'x' };
 
-function cmsInd(over: Partial<Res> = {}, extra: Partial<Extract<CmsRecord, { found: true }>> = {}): CmsRecord {
+function cmsInd(over: Partial<Res> = {}, extra: Partial<CmsIndividual> = {}): CmsRecord {
   const resource: Res = {
     resourceType: 'Practitioner',
     extension: [
@@ -79,6 +79,17 @@ function cmsInd(over: Partial<Res> = {}, extra: Partial<Extract<CmsRecord, { fou
     endpoints: [],
     partial: false,
     ...extra,
+  };
+}
+
+function cmsOrg(resource: Res = {}, locations: Partial<CmsOrganization['locations']> = {}): CmsOrganization {
+  const items = locations.items ?? [];
+  return {
+    checked: true, found: true, fetched_at: NOW, kind: 'organization',
+    resource: { resourceType: 'Organization', name: 'Test Clinic', ...resource },
+    staff: { checked: true, complete: true, total: 0, items: [] },
+    locations: { checked: true, complete: true, total: items.length, items, ...locations },
+    partial: false,
   };
 }
 
@@ -129,7 +140,7 @@ describe('record check shape', () => {
       input({
         npi: ORG_NPI,
         kind: 'organization',
-        cms: { ...(cmsInd() as Extract<CmsRecord, { found: true }>), kind: 'organization', resource: { resourceType: 'Organization', name: 'Test Clinic LLC', address: [{ line: ['9 Elm St'], state: 'CA', postalCode: '94103' }] }, roles: [] },
+        cms: cmsOrg({ name: 'Test Clinic LLC', address: [{ line: ['9 Elm St'], state: 'CA', postalCode: '94103' }] }),
         nppes: nppesInd({ enumeration_type: 'NPI-2', organization_name: 'TEST CLINIC', practice_location: { line: '9 Elm St', city: 'X', state: 'CA', postal_code: '94103', phone: null } }),
       }),
     );
@@ -139,12 +150,72 @@ describe('record check shape', () => {
     expect(org.rows.find((r) => r.fact === 'practice_location')!.verdict).toBe('ok');
   });
 
+  describe('organization practice location', () => {
+    const at = (state: string, postalCode: string) => ({ resourceType: 'Location', address: { line: ['9 Elm St'], state, postalCode } });
+    const there = nppesInd({ enumeration_type: 'NPI-2', organization_name: 'TEST CLINIC', practice_location: { line: '9 Elm St', city: 'X', state: 'CA', postal_code: '941031234', phone: null } });
+    const loc = (cms: CmsRecord, nppes: NppesDetail = there) => row({ npi: ORG_NPI, kind: 'organization', cms, nppes }, 'practice_location');
+
+    it('organization record check has five rows', () => {
+      const facts = buildRecordCheck(input({ npi: ORG_NPI, kind: 'organization', cms: cmsOrg(), nppes: there })).rows.map((x) => x.fact);
+      expect(facts).toEqual(['identity', 'name', 'practice_location', 'exclusions', 'reachable']);
+    });
+
+    it('a managed location in the same state and ZIP is ok, even when the list is not whole', () => {
+      expect(loc(cmsOrg({}, { items: [at('NY', '10001'), at('CA', '94103-9999')] })).verdict).toBe('ok');
+      expect(loc(cmsOrg({}, { items: [at('CA', '94103')], complete: false, total: 293 })).verdict).toBe('ok');
+    });
+
+    it('its own address in the same state and ZIP is ok when the locations could not be read', () => {
+      expect(loc(cmsOrg({ address: [{ state: 'CA', postalCode: '94103' }] }, { checked: false, complete: false, total: null })).verdict).toBe('ok');
+    });
+
+    it('no match over the whole list differs', () => {
+      const r = loc(cmsOrg({ address: [{ state: 'NY', postalCode: '10001' }] }, { items: [at('NY', '10001')] }));
+      expect(r.verdict).toBe('review');
+      expect(r.summary).toBe('The NPPES practice location is not among the addresses the CMS directory lists for this organization.');
+    });
+
+    it('no match over part of the list, or with no list, is not checked', () => {
+      const part = loc(cmsOrg({}, { items: [at('NY', '10001')], complete: false, total: 293 }));
+      expect(part.verdict).toBe('not_checked');
+      expect(part.summary).toBe('Not every location of this organization was read, and none that was matches NPPES, so this was not checked.');
+      const own = loc(cmsOrg({ address: [{ state: 'NY', postalCode: '10001' }] }, { checked: false, complete: false, total: null }));
+      expect(own.verdict).toBe('not_checked');
+      expect(own.summary).toBe('The locations this organization manages could not be read, so this was not checked.');
+      expect(loc(cmsOrg({}, { checked: false, complete: false, total: null })).verdict).toBe('not_checked');
+    });
+
+    it('no address anywhere is not stated', () => {
+      expect(loc(cmsOrg()).verdict).toBe('not_stated');
+      expect(loc(cmsOrg({}, { items: [{ resourceType: 'Location', name: 'Annex' }] })).verdict).toBe('not_stated');
+    });
+
+    it('an unread source is not checked, and a missing record is a review', () => {
+      expect(loc(CMS_UNCHECKED).verdict).toBe('not_checked');
+      expect(loc(cmsOrg(), NPPES_UNCHECKED).verdict).toBe('not_checked');
+      expect(loc(CMS_NOTFOUND).verdict).toBe('review');
+      expect(loc(cmsOrg({ address: [{ state: 'CA', postalCode: '94103' }] }), NPPES_NOTFOUND).verdict).toBe('review');
+    });
+  });
+
+  it('organization reach sentences speak of the organization', () => {
+    const reach = (r: RecordCheckInput['reach']) => row({ npi: ORG_NPI, kind: 'organization', cms: cmsOrg(), reach: r }, 'reachable').summary;
+    for (const r of [
+      { tier: 'deterministic', source: 'ndh' }, { tier: 'inferred', source: 'vendor_file' }, { tier: 'none', source: '' },
+      { checked: false, cause: 'no_affiliations' },
+    ] as RecordCheckInput['reach'][]) {
+      expect(reach(r)).toContain('organization');
+      expect(reach(r)).not.toContain('provider');
+    }
+    expect(reach({ tier: 'inferred', source: 'vendor_file' })).not.toContain('through the');
+  });
+
   it('organization name that differs is review', () => {
     const o = buildRecordCheck(
       input({
         npi: ORG_NPI,
         kind: 'organization',
-        cms: { ...(cmsInd() as Extract<CmsRecord, { found: true }>), kind: 'organization', resource: { resourceType: 'Organization', name: 'Alpha Clinic' }, roles: [] },
+        cms: cmsOrg({ name: 'Alpha Clinic' }),
         nppes: nppesInd({ enumeration_type: 'NPI-2', organization_name: 'Beta Hospital' }),
       }),
     );
@@ -256,7 +327,7 @@ describe('practice_location', () => {
     expect(r.fix_at).toEqual(['nppes']);
   });
   it('Location resource address counts as a CMS address', () => {
-    const base = cmsInd({ address: [] }) as Extract<CmsRecord, { found: true }>;
+    const base = cmsInd({ address: [] }) as CmsIndividual;
     const cms = { ...base, locations: [{ resourceType: 'Location', address: { line: ['400 Main St'], state: 'CA', postalCode: '94103' } }] };
     expect(row({ cms }, 'practice_location').verdict).toBe('ok');
   });
@@ -272,7 +343,7 @@ describe('practice_location', () => {
     expect(row({ cms, digest: { checked: true, latest: d } }, 'practice_location').fix_at).toEqual(['nppes', 'pecos']);
   });
   it('CMS read and lists no address anywhere is not_stated with nothing to fix', () => {
-    const base = cmsInd({ address: [] }) as Extract<CmsRecord, { found: true }>;
+    const base = cmsInd({ address: [] }) as CmsIndividual;
     const r = row({ cms: { ...base, locations: [] } }, 'practice_location');
     expect(r).toMatchObject({
       verdict: 'not_stated',
@@ -292,7 +363,7 @@ describe('specialty', () => {
     expect(row({}, 'specialty').verdict).toBe('ok');
   });
   it('role specialty code also counts', () => {
-    const base = cmsInd({ qualification: [] }) as Extract<CmsRecord, { found: true }>;
+    const base = cmsInd({ qualification: [] }) as CmsIndividual;
     const cms = { ...base, roles: [{ specialty: [{ coding: [{ code: '207Q00000X' }] }] }] };
     expect(row({ cms }, 'specialty').verdict).toBe('ok');
   });
@@ -412,7 +483,7 @@ describe('new_patients', () => {
     expect(r.fix_at).toEqual(['practice']);
   });
   it('a non-accepting code is ok and says so', () => {
-    const base = cmsInd() as Extract<CmsRecord, { found: true }>;
+    const base = cmsInd() as CmsIndividual;
     const cms = {
       ...base,
       roles: [{ active: true, extension: [{ url: 'x/base-ext-newpatients', extension: [{ url: 'acceptingPatients', valueCodeableConcept: { coding: [{ code: 'existptonly' }] } }] }] }],
@@ -422,11 +493,11 @@ describe('new_patients', () => {
     expect(r.summary).toMatch(/not accepting/i);
   });
   it('no record carrying it is not_stated', () => {
-    const base = cmsInd() as Extract<CmsRecord, { found: true }>;
+    const base = cmsInd() as CmsIndividual;
     expect(row({ cms: { ...base, roles: [] } }, 'new_patients').verdict).toBe('not_stated');
   });
   it('conflicting values are review', () => {
-    const base = cmsInd() as Extract<CmsRecord, { found: true }>;
+    const base = cmsInd() as CmsIndividual;
     const ext = (code: string) => ({ active: true, extension: [{ url: 'x/base-ext-newpatients', extension: [{ url: 'acceptingPatients', valueCodeableConcept: { coding: [{ code }] } }] }] });
     const r = row({ cms: { ...base, roles: [ext('newpt'), ext('existptonly')] } }, 'new_patients');
     expect(r.verdict).toBe('review');

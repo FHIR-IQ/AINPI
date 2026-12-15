@@ -11,7 +11,7 @@
  * - Wording is plain: no FHIR terms, no hypothesis numbers, and a verdict is
  *   never described as a score or as something CMS vouches for.
  */
-import type { CmsRecord } from '@/lib/cms-fhir';
+import type { CmsIndividual, CmsOrganization, CmsRecord } from '@/lib/cms-fhir';
 import { crossCheck, type NppesDetail } from '@/lib/nppes-crosscheck';
 import type { ExclusionHit, ExclusionLookup } from '@/lib/exclusions-index';
 import type { DigestRow } from '@/lib/provider-digest';
@@ -52,8 +52,12 @@ export interface RecordCheckInput {
   exclusions: ExclusionLookup;
   /** A failed lookup is `{ checked: false }`; it must never read as "no Medicare record". */
   digest: { checked: false } | { checked: true; latest: DigestRow | null };
-  /** `as_of` is the release date of the endpoint files that were read. */
-  reach: { tier: 'deterministic' | 'inferred' | 'none'; source: string; as_of?: string | null } | { checked: false; cause?: 'index' | 'affiliations' };
+  /**
+   * `as_of` is the release date of the endpoint files that were read. An
+   * unchecked reach has one of three causes: the endpoint files, some of a
+   * person's practices, or all of them (for an organization, its own screening).
+   */
+  reach: { tier: 'deterministic' | 'inferred' | 'none'; source: string; as_of?: string | null } | { checked: false; cause?: 'index' | 'affiliations' | 'no_affiliations' };
   now: string;
 }
 
@@ -97,6 +101,9 @@ const WORDS = {
     both: 'The NPPES practice location is not in the CMS directory, and the Medicare clinician file matches neither.',
     noNppesLocation: 'NPPES lists no practice location for this NPI.',
     medicareUnread: 'The Medicare clinician file could not be read, so its address was not compared.',
+    orgNotInCms: 'The NPPES practice location is not among the addresses the CMS directory lists for this organization.',
+    orgPart: 'Not every location of this organization was read, and none that was matches NPPES, so this was not checked.',
+    orgUnread: 'The locations this organization manages could not be read, so this was not checked.',
   },
   specialty: {
     ok: 'The NPPES primary specialty is also listed by the CMS directory.',
@@ -129,6 +136,11 @@ const WORDS = {
     inferred: 'An electronic endpoint is likely available through the provider’s organization, but the link is inferred.',
     none: 'No electronic endpoint was found for this provider in the sources checked.',
     affiliations: 'Not every practice for this provider could be read, so this was not checked.',
+    noAffiliations: 'The practices for this provider could not be read, so this was not checked.',
+    orgDeterministic: 'An electronic endpoint is published for this organization through a direct link.',
+    orgInferred: 'An electronic endpoint is likely available for this organization, but the link is inferred.',
+    orgNone: 'No electronic endpoint was found for this organization in the sources checked.',
+    orgUnscreened: 'The endpoints of this organization could not be checked just now.',
   },
   patients: {
     yes: 'A record states this provider is accepting new patients.',
@@ -148,6 +160,8 @@ const day = (s: string | null | undefined): string | null => (s ? s.slice(0, 10)
 const NUCC = /^[0-9]{3}[A-Z0-9]{6}X$/;
 
 type CmsFound = Extract<CmsRecord, { found: true }>;
+/** The individual record, or null: these facts are only asked of people. */
+const cmsPerson = (c: CmsRecord): CmsIndividual | null => (c.checked && c.found && c.kind === 'individual' ? c : null);
 const cmsFound = (c: CmsRecord): CmsFound | null => (c.checked && c.found ? c : null);
 
 function cmsSource(c: CmsRecord): SourceRef {
@@ -192,6 +206,8 @@ function place(state: unknown, zip: unknown): Place | null {
 }
 const placeKey = (p: Place) => `${p.state}|${p.zip}`;
 
+const locationsOf = (c: CmsFound): Res[] => (c.kind === 'organization' ? c.locations.items : c.locations);
+
 function cmsPlaces(c: CmsFound): Place[] {
   const out: Place[] = [];
   const push = (a: unknown) => {
@@ -200,7 +216,7 @@ function cmsPlaces(c: CmsFound): Place[] {
     if (p) out.push(p);
   };
   arr(c.resource.address).forEach(push);
-  for (const l of c.locations) arr(l.address).forEach(push);
+  for (const l of locationsOf(c)) arr(l.address).forEach(push);
   return out;
 }
 
@@ -208,7 +224,7 @@ function nppesPlace(n: Extract<NppesDetail, { found: true }>): Place | null {
   return n.practice_location ? place(n.practice_location.state, n.practice_location.postal_code) : null;
 }
 
-function cmsTaxonomyCodes(c: CmsFound): string[] {
+function cmsTaxonomyCodes(c: CmsIndividual): string[] {
   const codes = new Set<string>();
   const take = (cc: unknown) => {
     if (!isRes(cc)) return;
@@ -234,7 +250,7 @@ function cmsLicenseStates(c: CmsFound): string[] {
 }
 
 /** accepting-patients codes from role (active) and location extensions; `newpt` is accepting. */
-function newPatientValues(c: CmsFound): boolean[] {
+function newPatientValues(c: CmsIndividual): boolean[] {
   const vals: boolean[] = [];
   const scan = (r: Res) => {
     for (const e of arr(r.extension)) {
@@ -344,6 +360,7 @@ function locationRow(i: RecordCheckInput): CheckRow {
   if (n.missing.length) return notChecked('practice_location', n.missing, n.answered, sources, ['nppes']);
   const c = cmsFound(cms);
   if (!c) return row('practice_location', 'review', WORDS.cmsMissing, sources, ['nppes']);
+  if (c.kind === 'organization') return orgLocationRow(c, nppes, sources);
   const anyAddress = arr(c.resource.address).some(isRes) || c.locations.some((l) => isRes(l.address));
   if (!anyAddress) return row('practice_location', 'not_stated', WORDS.noCmsAddress, sources, []);
   if (!nppes.checked || !nppes.found) return row('practice_location', 'review', WORDS.nppesMissing, sources, ['nppes']);
@@ -367,12 +384,28 @@ function locationRow(i: RecordCheckInput): CheckRow {
   return row('practice_location', 'review', WORDS.location.medicareDiffers, sources, ['pecos'], detail);
 }
 
+/**
+ * NPPES against the organization's own address and the locations it manages.
+ * One match is enough. Finding none only means something over the whole list.
+ */
+function orgLocationRow(c: CmsOrganization, nppes: NppesDetail, sources: SourceRef[]): CheckRow {
+  const result = (verdict: Verdict, summary: string) => row('practice_location', verdict, summary, sources, ['nppes']);
+  if (!nppes.checked || !nppes.found) return result('review', WORDS.nppesMissing);
+  const np = nppesPlace(nppes);
+  if (np && cmsPlaces(c).some((p) => placeKey(p) === placeKey(np))) return result('ok', WORDS.location.ok);
+  if (!c.locations.checked) return result('not_checked', WORDS.location.orgUnread);
+  const anyAddress = arr(c.resource.address).some(isRes) || c.locations.items.some((l) => isRes(l.address));
+  if (c.locations.complete && !anyAddress) return row('practice_location', 'not_stated', WORDS.noCmsAddress, sources, []);
+  if (!np) return result('review', WORDS.location.noNppesLocation);
+  return c.locations.complete ? result('review', WORDS.location.orgNotInCms) : result('not_checked', WORDS.location.orgPart);
+}
+
 function specialtyRow(i: RecordCheckInput): CheckRow {
   const { cms, nppes } = i;
   const sources = [nppesSource(nppes), cmsSource(cms)];
   const n = needs(cms, nppes);
   if (n.missing.length) return notChecked('specialty', n.missing, n.answered, sources, ['nppes']);
-  const c = cmsFound(cms);
+  const c = cmsPerson(cms);
   if (!c) return row('specialty', 'review', WORDS.cmsMissing, sources, ['nppes']);
   if (!nppes.checked || !nppes.found) return row('specialty', 'review', WORDS.nppesMissing, sources, ['nppes']);
   const primary = nppes.primary_taxonomy;
@@ -448,23 +481,25 @@ function medicareRow(i: RecordCheckInput): CheckRow {
 
 function reachRow(i: RecordCheckInput): CheckRow {
   const r = i.reach;
+  const org = i.kind === 'organization';
   const sources: SourceRef[] = [{ name: 'AINPI endpoint resolution', as_of: 'checked' in r ? null : r.as_of ?? null, url: null }];
   if ('checked' in r) {
-    if (r.cause === 'affiliations') {
-      return row('reachable', 'not_checked', WORDS.reach.affiliations, sources, ['organization']);
+    if (r.cause === 'affiliations' || r.cause === 'no_affiliations') {
+      const why = org ? WORDS.reach.orgUnscreened : r.cause === 'affiliations' ? WORDS.reach.affiliations : WORDS.reach.noAffiliations;
+      return row('reachable', 'not_checked', why, sources, ['organization']);
     }
     return notChecked('reachable', [SRC.reach], [], sources, ['organization']);
   }
   const detail = r.source ? `Source: ${r.source}.` : null;
-  if (r.tier === 'deterministic') return row('reachable', 'ok', WORDS.reach.deterministic, sources, ['organization'], detail);
-  if (r.tier === 'inferred') return row('reachable', 'review', WORDS.reach.inferred, sources, ['organization'], detail);
-  return row('reachable', 'none_found', WORDS.reach.none, sources, ['organization']);
+  if (r.tier === 'deterministic') return row('reachable', 'ok', org ? WORDS.reach.orgDeterministic : WORDS.reach.deterministic, sources, ['organization'], detail);
+  if (r.tier === 'inferred') return row('reachable', 'review', org ? WORDS.reach.orgInferred : WORDS.reach.inferred, sources, ['organization'], detail);
+  return row('reachable', 'none_found', org ? WORDS.reach.orgNone : WORDS.reach.none, sources, ['organization']);
 }
 
 function newPatientsRow(i: RecordCheckInput): CheckRow {
   const sources = [cmsSource(i.cms)];
   if (!i.cms.checked) return notChecked('new_patients', [SRC.cms], [], sources, ['practice']);
-  const c = cmsFound(i.cms);
+  const c = cmsPerson(i.cms);
   const vals = c ? newPatientValues(c) : [];
   if (vals.length === 0) return row('new_patients', 'not_stated', WORDS.patients.notStated, sources, ['practice']);
   const yes = vals.some((v) => v);

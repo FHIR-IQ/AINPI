@@ -19,7 +19,7 @@ import ProviderRecordView from '@/components/provider/ProviderRecordView';
 import robots from '@/app/robots';
 import type { ProviderProfile, ProfileDeps } from '@/lib/provider-profile';
 import type { DigestRow } from '@/lib/provider-digest';
-import type { CmsRecord } from '@/lib/cms-fhir';
+import type { CmsIndividual, CmsOrganization, CmsPerson, CmsRecord } from '@/lib/cms-fhir';
 import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import type { History } from '@/lib/provider-history';
 
@@ -85,12 +85,22 @@ function cmsInd(opts: { newpt?: string; unnamed?: number } = {}): CmsRecord {
     partial: false,
   } as CmsRecord;
 }
-const cmsOrg: CmsRecord = {
-  checked: true, found: true, fetched_at: NOW, kind: 'organization',
-  resource: { resourceType: 'Organization', id: ORG, name: 'EXAMPLE CLINIC' }, roles: [], organizations: [],
-  locations: [{ resourceType: 'Location', name: 'Clinic Site', status: 'active', address: { line: ['5 Org Way'], city: 'Orgville', state: 'PA', postalCode: '19002' } }],
-  endpoints: [], partial: false,
-} as CmsRecord;
+const SITE: Res = { resourceType: 'Location', name: 'Clinic Site', status: 'active', address: { line: ['5 Org Way'], city: 'Orgville', state: 'PA', postalCode: '190021234' }, telecom: [{ system: 'phone', value: '2155550100' }] };
+const whole = <T,>(items: T[]) => ({ checked: true, complete: true, total: items.length, items });
+const UNREAD = { checked: false, complete: false, total: null, items: [] };
+const worker = (npi: string | null, name: string | null, over: Partial<CmsPerson> = {}): CmsPerson => ({
+  npi, name, active: true, specialties: [], npis_on_record: npi ? [npi] : [], ...over,
+});
+function cmsOrg(over: Partial<CmsOrganization> = {}, resource: Res = {}): CmsOrganization {
+  return {
+    checked: true, found: true, fetched_at: NOW, kind: 'organization',
+    resource: {
+      resourceType: 'Organization', id: ORG, name: 'EXAMPLE CLINIC OF TESTVILLE LLC',
+      type: [{ coding: [{ code: 'prov', display: 'Healthcare Provider' }] }], ...resource,
+    },
+    staff: whole<CmsPerson>([]), locations: whole([SITE]), partial: false, ...over,
+  };
+}
 
 function drow(release: string, over: Partial<DigestRow> = {}): DigestRow {
   return {
@@ -311,7 +321,7 @@ describe('individual profile', () => {
 
   it('headline prefers the current NPPES name when CMS lists a former name first, and says which', async () => {
     const cms = cmsInd();
-    if (cms.checked && cms.found) {
+    if (cms.checked && cms.found && cms.kind === 'individual') {
       cms.resource.name = [
         { use: 'official', family: 'Former', given: ['Jane'] },
         { use: 'official', family: 'Example', given: ['Jane'] },
@@ -325,7 +335,7 @@ describe('individual profile', () => {
 
   it('CMS text is rendered as text and an unsafe value never becomes an href', async () => {
     const cms = cmsInd();
-    if (cms.checked && cms.found) {
+    if (cms.checked && cms.found && cms.kind === 'individual') {
       cms.roles = [{ active: true, organization: { reference: `Organization/${ORG}`, display: '<img src=x onerror=alert(1)>' } }];
     }
     const lookupOrg = () => ({
@@ -374,21 +384,181 @@ describe('history', () => {
 });
 
 describe('organization profile', () => {
-  it('shows header, record check, endpoints, locations and sources, with no individual-only sections or removal link', async () => {
-    const p = await build(
-      { fetchCms: async () => cmsOrg, fetchNppes: async () => nppesOrg },
-      ORG,
-    );
-    const { container } = render(<ProviderRecordView profile={p} />);
+  const REMOVED = '1234567802';
+  const KIM = '1234567810';
+  const buildOrg = (cms: CmsRecord, over: Partial<ProfileDeps> = {}) =>
+    build({ fetchCms: async () => cms, fetchNppes: async () => nppesOrg, ...over }, ORG);
+  const show = async (cms: CmsRecord, over: Partial<ProfileDeps> = {}, variant: 'page' | 'sheet' = 'page') =>
+    render(<ProviderRecordView profile={await buildOrg(cms, over)} variant={variant} />).container;
+  const section = (c: HTMLElement, title: string) =>
+    [...c.querySelectorAll('h2')].find((h) => h.textContent === title)!.closest('section')!;
+  const PEOPLE = 'People who work here, according to the CMS file';
+  const LOCATIONS = 'Locations this organization manages';
+  const crowd = (n: number) => Array.from({ length: n }, (_, i) => worker(String(3000000000 + i), `PERSON${i} TEST`));
+
+  it('shows header, record check, endpoints, people, locations and sources, with no individual-only sections or removal link', async () => {
+    const container = await show(cmsOrg());
     const hs = headingsOf(container);
-    expect(hs[0]).toBe('EXAMPLE CLINIC');
-    for (const h of ['Record check', 'Electronic endpoints', 'Locations', 'Where this data comes from']) {
-      expect(hs).toContain(h);
-    }
+    expect(hs[0]).toBe('Example Clinic of Testville LLC');
+    const order = ['Record check', 'Electronic endpoints', PEOPLE, LOCATIONS, 'What changed across releases', 'Where this data comes from'].map((h) => hs.indexOf(h));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
     for (const h of ['Practices and affiliations', 'What this page cannot show']) expect(hs).not.toContain(h);
-    expect(container.textContent?.match(/Accepting new patients|License|Medicare|Specialty|Telehealth/)).toBeNull();
+    expect(container.textContent?.match(/Accepting new patients|License|Medicare|Telehealth/)).toBeNull();
     expect(screen.queryByText('Request removal of this page')).toBeNull();
-    expect(container.textContent).toContain('5 Org Way, Orgville, PA 19002');
+    expect(section(container, 'Record check').querySelectorAll('ul > li')).toHaveLength(5);
+    const header = container.querySelector('header')!.textContent!;
+    expect(header).toContain('TypeHealthcare Provider');
+    expect(header).toContain(ORG);
+  });
+
+  it('organization profile lists managed locations', async () => {
+    const sec = section(await show(cmsOrg({ locations: whole([SITE, { resourceType: 'Location', name: 'ANNEX' }]) })), LOCATIONS);
+    expect(sec.textContent).toContain('2 locations.');
+    expect(sec.querySelectorAll('li')[0].textContent).toBe('Clinic Site: 5 Org Way, Orgville, PA 19002-1234 · (215) 555-0100');
+    expect(sec.querySelectorAll('li')[1].textContent).toBe('Annex: no address listed');
+  });
+
+  it('shows 50 locations at most, with the number CMS lists', async () => {
+    const many = Array.from({ length: 100 }, () => SITE);
+    const sec = section(await show(cmsOrg({ locations: { checked: true, complete: false, total: 1293, items: many } })), LOCATIONS);
+    expect(sec.querySelectorAll('li')).toHaveLength(50);
+    expect(sec.textContent).toContain('CMS lists 1,293 locations here; the first 50 are shown.');
+  });
+
+  it('an unread list says so and an empty one says none; the two never share words', async () => {
+    const unread = await show(cmsOrg({ staff: UNREAD, locations: UNREAD, partial: true }));
+    const none = await show(cmsOrg({ locations: whole<Res>([]) }));
+    expect(section(unread, PEOPLE).textContent).toContain('This list could not be read just now, so it is not shown.');
+    expect(section(unread, LOCATIONS).textContent).toContain('This list could not be read just now, so it is not shown.');
+    expect(unread.textContent).toContain('CMS did not return all of this record just now, so some people or locations may be missing.');
+    expect(section(none, PEOPLE).textContent).toContain('The CMS file names nobody at this organization.');
+    expect(section(none, LOCATIONS).textContent).toContain('The CMS file lists no location that this organization manages.');
+    expect(none.textContent).not.toContain('could not be read just now');
+    expect(unread.textContent).not.toMatch(/names nobody|lists no location/);
+  });
+
+  it('people are linked by NPI, with their specialty, and marked when not active', async () => {
+    const sec = section(await show(cmsOrg({ staff: whole([
+      worker(NPI, 'PAT Q DOE', { specialties: [{ code: '207Q00000X', display: null }] }),
+      worker(KIM, null),
+      worker(null, 'SAM ROE'),
+      worker('2000000028', 'LEE MCPOE', { active: false }),
+    ]) })), PEOPLE);
+    const li = [...sec.querySelectorAll('li')];
+    expect(li.map((l) => l.textContent)).toEqual([
+      `Pat Q DoeNPI ${NPI}Family Medicine`,
+      `Name not returned by CMSNPI ${KIM}`,
+      'Sam Roe',
+      'Lee McPoe (not active)NPI 2000000028',
+    ]);
+    expect(li.map((l) => l.querySelector('a')?.getAttribute('href') ?? null)).toEqual([
+      `/provider/${NPI}`, `/provider/${KIM}`, null, '/provider/2000000028',
+    ]);
+    expect(sec.textContent).toContain('4 people.');
+    expect(sec.textContent).toContain('The CMS file lists roles, not employment.');
+  });
+
+  it('says how much of a longer list is shown, without a number CMS did not give', async () => {
+    const paged = (total: number | null) => cmsOrg({ staff: { checked: true, complete: false, total, items: crowd(90) } });
+    const known = section(await show(paged(658)), PEOPLE);
+    expect(known.querySelectorAll('li')).toHaveLength(50);
+    expect(known.textContent).toContain('CMS lists 658 roles here; the first 50 people are shown.');
+    const unknown = section(await show(paged(null)), PEOPLE);
+    expect(unknown.textContent).toContain('CMS lists more roles here than were read; the first 50 people are shown.');
+    const few = section(await show(cmsOrg({ staff: { checked: true, complete: false, total: 120, items: crowd(1) } })), PEOPLE);
+    expect(few.textContent).toContain('CMS lists 120 roles here; the first person is shown.');
+    const whole60 = section(await show(cmsOrg({ staff: whole(crowd(60)) })), PEOPLE);
+    expect(whole60.textContent).toContain('60 people. The first 50 are shown.');
+    expect(whole60.querySelectorAll('li')).toHaveLength(50);
+  });
+
+  it.each(['page', 'sheet'] as const)('a removed person leaves the %s exactly as if CMS had never listed them', async (variant) => {
+    const removal = { getSuppressedNpis: async () => new Set([REMOVED]) };
+    const gone = worker(REMOVED, 'SAM ROE');
+    const html = async (cms: CmsRecord) => (await show(cms, removal, variant)).innerHTML;
+    // A one-person practice.
+    expect(await html(cmsOrg({ staff: whole([gone]) }))).toBe(await html(cmsOrg()));
+    // A short list.
+    const two = [worker(NPI, 'PAT DOE'), worker(KIM, 'KIM POE')];
+    expect(await html(cmsOrg({ staff: whole([two[0], gone, two[1]]) }))).toBe(await html(cmsOrg({ staff: whole(two) })));
+    // A list longer than was read.
+    const paged = (items: CmsPerson[]) => cmsOrg({ staff: { checked: true, complete: false, total: 658, items } });
+    expect(await html(paged([gone, ...crowd(60)]))).toBe(await html(paged(crowd(60))));
+    // Nobody left of a list longer than was read: the same as a failed read.
+    expect(await html(paged([gone]))).toBe(await html(cmsOrg({ staff: UNREAD, partial: true })));
+  });
+
+  it('the address is its own, else the NPPES practice location, else a managed location, and says which', async () => {
+    const practice = { line: '8 Registry Rd', city: 'Testville', state: 'PA', postal_code: '190001234', phone: '2155550111' };
+    const nppes = { fetchNppes: async () => ({ ...nppesOrg, practice_location: practice }) as NppesDetail };
+    const header = async (cms: CmsRecord, over: Partial<ProfileDeps> = {}) =>
+      [...(await show(cms, over)).querySelectorAll('header dl > *')].map((x) => x.textContent).join('|');
+    const own = cmsOrg({}, {
+      address: [
+        { use: 'billing', type: 'postal', line: ['PO Box 1'], city: 'Billtown', state: 'NJ', postalCode: '07030' },
+        { use: 'work', type: 'physical', line: ['3 Own St'], city: 'Testville', state: 'PA', postalCode: '19000' },
+      ],
+      telecom: [{ system: 'phone', value: '2155550122' }],
+    });
+    expect(await header(own, nppes)).toContain('Address|3 Own St, Testville, PA 19000|Phone on the record|(215) 555-0122');
+    expect(await header(cmsOrg(), nppes)).toContain('Practice location in NPPES|8 Registry Rd, Testville, PA 19000-1234|Phone in NPPES|(215) 555-0111');
+    expect(await header(cmsOrg())).toContain('A location it manages|5 Org Way, Orgville, PA 19002-1234|Phone there|(215) 555-0100');
+    expect(await header(cmsOrg({ locations: whole<Res>([]) }))).toContain('Address|Not listed|Phone on the record|Not listed');
+  });
+
+  it('an archived organization shows its archived address and no list CMS was not read for', async () => {
+    const container = await show(cmsDown, {
+      fetchNppes: async () => nppesOrg,
+      lookupDigest: async () => ({ checked: true, rows: [drow('2026-12-10', { npi: ORG, kind: 'organization', names: [{ use: null, family: 'EXAMPLE CLINIC', given: [], period_end: null }], role_orgs: null, medicare_groups: null })] }),
+    });
+    expect(container.querySelector('h1')!.textContent).toBe('Example Clinic');
+    expect(container.querySelector('header')!.textContent).toContain('7 Archive Ave, Oldtown, PA 19001');
+    expect(section(container, PEOPLE).textContent).toContain('This list could not be read just now, so it is not shown.');
+    expect(section(container, LOCATIONS).querySelectorAll('li')).toHaveLength(0);
+    // The NPPES source row was read live; nothing about the CMS record may say so.
+    for (const el of [container.querySelector('header')!, section(container, PEOPLE), section(container, LOCATIONS)]) {
+      expect(el.textContent).not.toMatch(/read live/i);
+    }
+    expect(container.textContent).toContain('Archived release 2026-12-10');
+  });
+
+  it('header facts from a CMS record that was not read say so, never "Not listed"', async () => {
+    const down = await show(cmsDown, { fetchNppes: async () => ({ ...nppesOrg, practice_location: null }) as never });
+    expect(down.querySelector('header')!.textContent).toContain('TypeCould not be read just now');
+    expect(down.querySelector('header')!.textContent).toContain('Phone on the recordCould not be read just now');
+    expect(down.querySelector('header')!.textContent).not.toContain('Not listed');
+    const bare = await show(cmsOrg({}, { type: undefined, telecom: undefined }));
+    expect(bare.querySelector('header')!.textContent).toContain('TypeNot listed');
+  });
+
+  it('an organization CMS has no record of has no list to show', async () => {
+    const container = await show(cmsMissing);
+    for (const t of [PEOPLE, LOCATIONS]) {
+      expect(section(container, t).textContent).toContain('The CMS directory has no current record of this organization, so there is no list to show.');
+    }
+  });
+});
+
+describe('names read the same as in search', () => {
+  it('sets CMS capitals in upper and lower case on the profile, and leaves the JSON as written', async () => {
+    const c = cmsInd() as CmsIndividual;
+    c.resource.name = [{ use: 'official', family: "O'EXAMPLE", given: ['JANE'] }];
+    c.roles = [{ active: true, organization: { reference: `Organization/${ORG}`, display: 'EXAMPLE CLINIC OF TESTVILLE LLC' } }];
+    const p = await build({
+      fetchCms: async () => c, fetchNppes: async () => nppesInd({ name: { first: 'JANE', middle: null, last: "O'EXAMPLE", type: null } }),
+      lookupDigest: async () => ({ checked: true, rows: [
+        drow('2026-11-03', { role_orgs: [], names: [{ use: null, family: 'FORMER', given: ['JANE'], period_end: null }] }),
+        drow('2026-12-10', { role_orgs: [{ org_npi: ORG, org_name: 'EXAMPLE CLINIC OF TESTVILLE LLC', active: true, new_patients: null }], names: [{ use: null, family: 'EXAMPLE', given: ['JANE'], period_end: null }] }),
+      ] }),
+    });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.querySelector('h1')!.textContent).toBe("Jane O'Example, MD");
+    expect(screen.getAllByText('Example Clinic of Testville LLC')).toHaveLength(1);
+    const history = container.querySelector('#history-title')!.closest('section')!.textContent!;
+    expect(history).toContain('added Example Clinic of Testville LLC');
+    expect(history).not.toMatch(/FORMER|EXAMPLE/);
+    expect(JSON.stringify(p)).toContain("O'EXAMPLE");
   });
 });
 
@@ -407,8 +577,8 @@ describe('verify sheet', () => {
 });
 
 describe('live-smoke fixes', () => {
-  const liveWith = (mut: (c: Extract<CmsRecord, { found: true }>) => void, nppes: NppesDetail = nppesInd()) => {
-    const c = cmsInd() as Extract<CmsRecord, { found: true }>;
+  const liveWith = (mut: (c: CmsIndividual) => void, nppes: NppesDetail = nppesInd()) => {
+    const c = cmsInd() as CmsIndividual;
     mut(c);
     return build({ fetchCms: async () => c, fetchNppes: async () => nppes, lookupDigest: async () => ({ checked: true, rows: [drow('2026-12-10')] }) });
   };
@@ -534,7 +704,7 @@ describe('live-smoke fixes', () => {
 
 describe('fix round 1: affiliation counts', () => {
   it('counts roles with no reference and unreadable practices separately, distinct, and never a hidden one', async () => {
-    const c = cmsInd() as Extract<CmsRecord, { found: true }>;
+    const c = cmsInd() as CmsIndividual;
     c.roles = [
       { active: true, organization: { reference: `Organization/${ORG}`, display: 'Example Clinic' } },
       { active: true },
@@ -554,8 +724,17 @@ describe('fix round 1: affiliation counts', () => {
     expect(t).toContain('2 practices in the CMS record could not be read just now.');
     expect(t).not.toContain('2000000036');
   });
+  it('unnamed practices in an archived record are not called a failed live read', async () => {
+    const p = await build({
+      fetchCms: async () => cmsDown,
+      lookupDigest: async () => ({ checked: true, rows: [drow('2026-12-10', { role_orgs: [{ org_npi: ORG, org_name: null, active: true, new_patients: null }] })] }),
+    });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.textContent).toContain('1 practice in the 2026-12-10 release has no name there, so it is not shown.');
+    expect(container.textContent).not.toContain('in the CMS record could not be read just now');
+  });
   it('one unreadable practice reads in the singular', async () => {
-    const c = cmsInd() as Extract<CmsRecord, { found: true }>;
+    const c = cmsInd() as CmsIndividual;
     c.roles = [{ active: true, organization: { reference: 'Organization/2000000010' } }];
     const p = await build({ fetchCms: async () => c, fetchNppes: async () => nppesInd() });
     const { container } = render(<ProviderRecordView profile={p} />);

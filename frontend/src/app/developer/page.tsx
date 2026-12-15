@@ -109,7 +109,7 @@ const LIVE_API: Endpoint[] = [
   {
     method: 'GET',
     path: '/api/npd/search?npi=<10-digit>',
-    summary: 'Provider profile by NPI, the same record the /provider/<NPI> page shows: the live CMS directory record (or the newest archived release), NPPES, OIG LEIE and SAM exclusions, Medicare clinician file, endpoints, and a record check with one row per fact. Every source is found, not found, or not checked; a not-checked source never reads as a clean result. An invalid NPI returns 400; an NPI that is removed or found in no source returns 200 with data null.',
+    summary: 'Provider profile by NPI, the same record the /provider/<NPI> page shows: the live CMS directory record (or the newest archived release), NPPES, OIG LEIE and SAM exclusions, Medicare clinician file, endpoints, and a record check with one row per fact. Every source is found, not found, or not checked; a not-checked source never reads as a clean result. For an organization, cms.staff (people with a role there) and cms.locations (locations it manages) each carry checked, complete, total and items: checked false means the list could not be read, and when complete is false, items is the part that was read and total is the number CMS states (roles, not people, for staff) or null. An invalid NPI returns 400; an NPI that is removed or found in no source returns 200 with data null.',
     tier: 'experimental',
     exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?npi=1306378096" | jq',
     exampleResponse: `{

@@ -59,6 +59,53 @@ const happy: Handler = (u) => {
 const ROLE_URL = (npi: string) =>
   `/PractitionerRole?practitioner=${npi}&_count=200&_include=PractitionerRole:organization&_include=PractitionerRole:location`;
 
+// ---- an organization, its people and its locations ----
+const ORG_ID = `Organization-${ORG}`;
+const P2 = '1234567802';
+const orgRes = (extra: Record<string, unknown> = {}) => ({
+  resourceType: 'Organization',
+  id: ORG_ID,
+  identifier: [{ system: 'http://hl7.org/fhir/sid/us-npi', value: ORG }],
+  endpoint: [{ reference: 'Endpoint/e9' }],
+  ...extra,
+});
+const person = (npi: string, family: string, extra: Record<string, unknown> = {}) => ({
+  resourceType: 'Practitioner',
+  id: npi,
+  identifier: [{ system: 'http://hl7.org/fhir/sid/us-npi', value: npi }],
+  name: [{ use: 'official', family, given: ['PAT', 'Q'] }],
+  ...extra,
+});
+const staffRole = (id: string, extra: Record<string, unknown> = {}) => ({
+  resourceType: 'PractitionerRole',
+  active: true,
+  practitioner: { reference: `Practitioner/${id}` },
+  organization: { reference: `Organization/${ORG_ID}` },
+  ...extra,
+});
+const spec = (code: string, display?: string) => [{ coding: [{ system: 'http://nucc.org/provider-taxonomy', code, display }] }];
+const ROLES_PAGE = `/PractitionerRole?organization=${ORG_ID}&_count=100&_include=PractitionerRole:practitioner`;
+const ROLES_COUNT = `/PractitionerRole?organization=${ORG_ID}&_summary=count`;
+const LOCS_PAGE = `/Location?organization=${ORG_ID}&_count=100`;
+const LOCS_COUNT = `/Location?organization=${ORG_ID}&_summary=count`;
+function orgApi(o: {
+  org?: Record<string, unknown>;
+  roles?: () => Promise<Response>;
+  locations?: () => Promise<Response>;
+  rolesTotal?: () => Promise<Response>;
+  locationsTotal?: () => Promise<Response>;
+}): Handler {
+  return (u) => {
+    if (u.startsWith('/Organization?identifier=')) return json(bundle([o.org ?? orgRes()]));
+    if (u.startsWith('/PractitionerRole?practitioner=')) return json(bundle([]));
+    if (u === ROLES_COUNT) return (o.rolesTotal ?? (() => json({ resourceType: 'Bundle', total: 658 })))();
+    if (u === LOCS_COUNT) return (o.locationsTotal ?? (() => json({ resourceType: 'Bundle', total: 293 })))();
+    if (u === ROLES_PAGE) return (o.roles ?? (() => json(bundle([]))))();
+    if (u === LOCS_PAGE) return (o.locations ?? (() => json(bundle([]))))();
+    return notFound();
+  };
+}
+
 beforeEach(() => clearCmsCache());
 afterEach(() => vi.useRealTimers());
 
@@ -78,7 +125,7 @@ describe('fetchCmsRecord', () => {
     release(await json(practitioner));
     const rec = await p;
     expect(rec.checked && rec.found && rec.kind).toBe('individual');
-    if (rec.checked && rec.found) {
+    if (rec.checked && rec.found && rec.kind === 'individual') {
       expect(rec.roles).toHaveLength(1);
       expect(rec.organizations).toHaveLength(1);
       expect(rec.locations).toHaveLength(1);
@@ -131,7 +178,7 @@ describe('fetchCmsRecord', () => {
     );
     const rec = await fetchCmsRecord(IND, undefined, impl);
     expect(rec).toMatchObject({ checked: true, found: true, partial: true });
-    if (rec.checked && rec.found) {
+    if (rec.checked && rec.found && rec.kind === 'individual') {
       expect(rec.locations).toEqual([]);
       expect(rec.organizations).toHaveLength(1);
     }
@@ -163,7 +210,7 @@ describe('fetchCmsRecord', () => {
     expect(calls.filter((c) => c.startsWith('/Location'))).toEqual(['/Location?_id=loc-2&_count=100']);
     expect(calls.filter((c) => c.startsWith('/Organization'))).toEqual([]);
     expect(calls).toHaveLength(3);
-    if (rec.checked && rec.found) {
+    if (rec.checked && rec.found && rec.kind === 'individual') {
       expect(rec.locations.map((l) => l.id)).toEqual(['loc-1', 'loc-2']);
       expect(rec.partial).toBe(false);
     }
@@ -178,7 +225,7 @@ describe('fetchCmsRecord', () => {
     );
     const rec = await fetchCmsRecord(IND, undefined, impl);
     expect(rec).toMatchObject({ found: true, partial: true });
-    if (rec.checked && rec.found) expect(rec.locations.map((l) => l.id)).toEqual(['loc-1']);
+    if (rec.checked && rec.found && rec.kind === 'individual') expect(rec.locations.map((l) => l.id)).toEqual(['loc-1']);
   });
 
   it('more ids than two batches of 50 reads two batches and is partial', async () => {
@@ -192,7 +239,7 @@ describe('fetchCmsRecord', () => {
     expect(idsOf(batches[0])).toHaveLength(50);
     expect(idsOf(batches[1])).toHaveLength(50);
     expect(rec).toMatchObject({ found: true, partial: true });
-    if (rec.checked && rec.found) expect(rec.locations).toHaveLength(100);
+    if (rec.checked && rec.found && rec.kind === 'individual') expect(rec.locations).toHaveLength(100);
   });
 
   it('endpoints are read individually, deduplicated, capped at 10 and partial beyond', async () => {
@@ -206,7 +253,7 @@ describe('fetchCmsRecord', () => {
     const rec = await fetchCmsRecord(IND, undefined, impl);
     expect(calls.filter((c) => c.startsWith('/Endpoint/'))).toHaveLength(10);
     expect(rec).toMatchObject({ found: true, partial: true });
-    if (rec.checked && rec.found) expect(rec.endpoints).toHaveLength(10);
+    if (rec.checked && rec.found && rec.kind === 'individual') expect(rec.endpoints).toHaveLength(10);
   });
 
   it('a few endpoints are all read and not partial', async () => {
@@ -228,7 +275,7 @@ describe('fetchCmsRecord', () => {
         : happy(u),
     );
     const rec = await fetchCmsRecord(IND, undefined, impl);
-    if (rec.checked && rec.found) {
+    if (rec.checked && rec.found && rec.kind === 'individual') {
       expect(rec.organizations.map((o) => o.id)).toEqual([ORG]);
       expect(rec.locations.map((l) => l.id)).toEqual(['loc-1']);
     } else throw new Error('expected a record');
@@ -250,23 +297,10 @@ describe('fetchCmsRecord', () => {
   });
 
   it('falls back to Organization?identifier= when the practitioner is 404', async () => {
-    const orgRes = {
-      resourceType: 'Organization',
-      id: ORG,
-      identifier: [{ system: 'http://hl7.org/fhir/sid/us-npi', value: ORG }],
-      endpoint: [{ reference: 'Endpoint/e9' }],
-    };
-    const { impl, calls } = mock((u) =>
-      u.startsWith('/Practitioner/') ? notFound()
-      : u.startsWith('/PractitionerRole?') ? json(bundle([]))
-      : u.startsWith('/Organization?') ? json(bundle([orgRes]))
-      : u.startsWith('/Endpoint/') ? json({ resourceType: 'Endpoint', id: 'e9' })
-      : notFound(),
-    );
+    const { impl, calls } = mock(orgApi({}));
     const rec = await fetchCmsRecord(ORG, undefined, impl);
     expect(calls).toContain(`/Organization?identifier=${ORG}`);
-    expect(rec).toMatchObject({ checked: true, found: true, kind: 'organization', roles: [], partial: false });
-    if (rec.checked && rec.found) expect(rec.endpoints).toHaveLength(1);
+    expect(rec).toMatchObject({ checked: true, found: true, kind: 'organization', partial: false });
   });
 
   it('kindHint organization skips the practitioner read; individual hint does not fall back', async () => {
@@ -503,6 +537,145 @@ describe('fetchCmsRecord', () => {
       const { impl } = mockSignals(happy);
       expect(await fetchCmsRecord(IND, undefined, impl)).toMatchObject({ found: true, partial: false });
       expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
+  describe('an organization record', () => {
+    const read = async (handler: Handler, hint: 'organization' | 'none' = 'organization') => {
+      const m = mock(handler);
+      const rec = await fetchCmsRecord(ORG, hint === 'none' ? undefined : hint, m.impl);
+      if (!(rec.checked && rec.found && rec.kind === 'organization')) throw new Error('expected an organization');
+      return { rec, calls: m.calls };
+    };
+
+    it('whole lists take three reads: no count, and no endpoint read', async () => {
+      const { rec, calls } = await read(orgApi({
+        roles: () => json(bundle([staffRole(IND), person(IND, 'DOE')])),
+        locations: () => json(bundle([LOC_RES])),
+      }));
+      expect(calls[0]).toBe(`/Organization?identifier=${ORG}`);
+      expect([...calls].sort()).toEqual([`/Organization?identifier=${ORG}`, ROLES_PAGE, LOCS_PAGE].sort());
+      expect(rec.staff).toMatchObject({ checked: true, complete: true, total: 1 });
+      expect(rec.locations).toEqual({ checked: true, complete: true, total: 1, items: [LOC_RES] });
+      expect(rec.partial).toBe(false);
+    });
+
+    it('longer lists take five reads, with the totals CMS counts, and are not partial', async () => {
+      const { rec, calls } = await read(orgApi({
+        roles: () => json(bundle([staffRole(IND), person(IND, 'DOE')], true)),
+        locations: () => json(bundle([LOC_RES], true)),
+      }));
+      expect(calls).toHaveLength(5);
+      expect(calls).toContain(ROLES_COUNT);
+      expect(calls).toContain(LOCS_COUNT);
+      expect(rec.staff).toMatchObject({ checked: true, complete: false, total: 658 });
+      expect(rec.locations).toMatchObject({ checked: true, complete: false, total: 293 });
+      expect(rec.partial).toBe(false);
+    });
+
+    it('without a kind hint two reads go to the practitioner, so the counts are left out', async () => {
+      const { rec, calls } = await read(orgApi({
+        roles: () => json(bundle([staffRole(IND), person(IND, 'DOE')], true)),
+        locations: () => json(bundle([LOC_RES], true)),
+      }), 'none');
+      expect(calls).toHaveLength(5);
+      expect(rec.staff).toMatchObject({ checked: true, complete: false, total: null });
+      expect(rec.locations).toMatchObject({ checked: true, complete: false, total: null });
+      expect(rec.partial).toBe(false);
+    });
+
+    it('people are distinct by NPI, active before inactive, with the specialty of their active roles', async () => {
+      const { rec } = await read(orgApi({
+        roles: () => json(bundle([
+          staffRole(P2, { active: false, specialty: spec('363L00000X', 'Nurse Practitioner') }),
+          staffRole(IND, { active: false, specialty: spec('207R00000X') }),
+          staffRole(`Practitioner-${IND}`, { specialty: spec('207Q00000X', 'Family Medicine') }),
+          staffRole(IND, { specialty: spec('207Q00000X', 'Family Medicine') }),
+          person(IND, 'DOE'),
+          person(P2, 'ROE'),
+        ])),
+      }));
+      expect(rec.staff.total).toBe(2);
+      expect(rec.staff.items.map(({ npi, name, active, specialties }) => ({ npi, name, active, specialties }))).toEqual([
+        { npi: IND, name: 'PAT Q DOE', active: true, specialties: [{ code: '207Q00000X', display: 'Family Medicine' }] },
+        { npi: P2, name: 'PAT Q ROE', active: false, specialties: [{ code: '363L00000X', display: 'Nurse Practitioner' }] },
+      ]);
+    });
+
+    it('a person without an NPI is kept without one; a person CMS did not return is known by the reference', async () => {
+      const { rec } = await read(orgApi({
+        roles: () => json(bundle([
+          staffRole('uuid-1'),
+          staffRole(IND),
+          { resourceType: 'PractitionerRole', active: true },
+          { resourceType: 'Practitioner', id: 'uuid-1', name: [{ family: 'ROE', given: ['SAM'] }] },
+        ])),
+      }));
+      expect(rec.staff.items.map((p) => [p.npi, p.name])).toEqual([[null, 'SAM ROE'], [IND, null]]);
+      expect(rec.staff.total).toBe(2);
+    });
+
+    it('every NPI-shaped number on the role or the person is kept for the removal check', async () => {
+      const { rec } = await read(orgApi({
+        roles: () => json(bundle([
+          staffRole('uuid-1', { identifier: [{ value: '2000000010' }] }),
+          { resourceType: 'Practitioner', id: 'uuid-1', identifier: [{ system: 'urn:x', value: `NPI ${IND}` }, { system: 'urn:x', value: Number(P2) }], name: [{ family: 'ROE' }] },
+        ])),
+      }));
+      expect([...(rec.staff.items[0].npis_on_record ?? [])].sort()).toEqual([P2, IND, '2000000010'].sort());
+    });
+
+    it('a failed list is not checked, the other list stands, and the record is kept only briefly', async () => {
+      vi.useFakeTimers();
+      const m = mock(orgApi({ roles: () => json({}, 500), locations: () => json(bundle([LOC_RES])) }));
+      const rec = await fetchCmsRecord(ORG, 'organization', m.impl);
+      expect(rec).toMatchObject({
+        found: true, partial: true,
+        staff: { checked: false, complete: false, total: null, items: [] },
+        locations: { checked: true, complete: true, total: 1 },
+      });
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000 + 1);
+      await fetchCmsRecord(ORG, 'organization', m.impl);
+      expect(m.calls.filter((c) => c === ROLES_PAGE)).toHaveLength(2);
+    });
+
+    it('a failed count leaves the total unknown and the list in place', async () => {
+      const { rec } = await read(orgApi({
+        roles: () => json(bundle([staffRole(IND), person(IND, 'DOE')], true)),
+        rolesTotal: () => json({}, 500),
+      }));
+      expect(rec.staff).toMatchObject({ checked: true, complete: false, total: null });
+      expect(rec.staff.items).toHaveLength(1);
+      expect(rec.partial).toBe(true);
+    });
+
+    it('a record with no usable id reads no list', async () => {
+      const { rec, calls } = await read(orgApi({ org: orgRes({ id: 'bad id&x=1' }) }));
+      expect(calls).toHaveLength(1);
+      expect(rec.staff.checked).toBe(false);
+      expect(rec.locations.checked).toBe(false);
+      expect(rec.partial).toBe(true);
+    });
+
+    it('past the 8 second limit the organization stands and its lists are not checked', async () => {
+      vi.useFakeTimers();
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      let n = 0;
+      const slow = () => new Promise<Response>((resolve) => setTimeout(() => resolve(json({}, 429)), 3900));
+      const { impl, calls } = mock((u) => {
+        if (u.startsWith('/Organization?')) return n++ === 0 ? slow() : json(bundle([orgRes()]));
+        return slow();
+      });
+      let rec: unknown;
+      void fetchCmsRecord(ORG, 'organization', impl).then((r) => (rec = r));
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(rec).toMatchObject({ found: true, kind: 'organization', partial: true, staff: { checked: false }, locations: { checked: false } });
+      // Only the two mocked answers still pending; no limit or retry of ours.
+      const before = calls.length;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(calls).toHaveLength(before);
+      expect(vi.getTimerCount()).toBe(0);
+      vi.restoreAllMocks();
     });
   });
 

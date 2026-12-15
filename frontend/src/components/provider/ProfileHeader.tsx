@@ -28,13 +28,13 @@ export function SourceBanner({ profile }: { profile: ProviderProfile }) {
   );
 }
 
-/** A partial CMS read means some roles or locations may be missing from what follows. */
+/** A partial CMS read means some practices, people or locations may be missing from what follows. */
 export function PartialNotice({ profile }: { profile: ProviderProfile }) {
   if (!(profile.cms.checked && profile.cms.found && profile.cms.partial)) return null;
   return (
     <p role="status" className="border border-amber-700 bg-amber-50 text-sm text-amber-900 px-4 py-3 mb-6">
-      CMS did not return all of this record just now, so some practices or locations may be missing. Reload in a few
-      minutes.
+      CMS did not return all of this record just now, so some{' '}
+      {profile.kind === 'individual' ? 'practices' : 'people'} or locations may be missing. Reload in a few minutes.
     </p>
   );
 }
@@ -43,6 +43,8 @@ export default function ProfileHeader({ profile, view }: { profile: ProviderProf
   const h = view.header;
   const individual = profile.kind === 'individual';
   const patients = profile.record_check.rows.find((r) => r.fact === 'new_patients');
+  // A record that was not read cannot say a fact is missing from it.
+  const missing = profile.cms.checked ? 'Not listed' : 'Could not be read just now';
   return (
     <header className="mb-6">
       <SourceBanner profile={profile} />
@@ -63,10 +65,16 @@ export default function ProfileHeader({ profile, view }: { profile: ProviderProf
             <dd>{h.specialty ?? 'Not listed'}</dd>
           </>
         )}
-        <dt className="text-gray-600">Practice location</dt>
-        <dd>{h.location ?? 'No active location listed'}</dd>
+        {!individual && (
+          <>
+            <dt className="text-gray-600">Type</dt>
+            <dd>{h.organization_type ?? missing}</dd>
+          </>
+        )}
+        <dt className="text-gray-600">{h.location_label}</dt>
+        <dd>{h.location ?? (individual ? 'No active location listed' : missing)}</dd>
         <dt className="text-gray-600">{h.phone_label}</dt>
-        <dd>{h.phone ?? 'Not listed'}</dd>
+        <dd>{h.phone ?? missing}</dd>
         <dt className="text-gray-600">NPI</dt>
         <dd className="font-mono">{profile.npi}</dd>
         {individual && patients && (

@@ -1,6 +1,7 @@
 import { MEDICARE_GROUP_FIRST_RELEASE, type History, type HistoryChange, type HistoryField } from '@/lib/provider-history';
 import { taxonomyTextWithCode, tidyZips } from '@/lib/provider-view';
 import NoBreakDates from '@/components/NoBreakDates';
+import { readableName } from '@/lib/readable-name';
 
 const FIELD: Record<HistoryField, string> = {
   name: 'Name',
@@ -30,11 +31,12 @@ function uniq(items: string[]): string[] {
 function itemText(field: HistoryField, v: string): string {
   if (field === 'specialty') return taxonomyTextWithCode(v);
   if (field === 'address') return tidyZips(v);
+  if (field === 'affiliation' || field === 'medicare_group') return readableName(v, 'organization');
   return v;
 }
 
 /** One line for one field in one release pair: what was added and what was removed. */
-export function fieldLine(field: HistoryField, changes: HistoryChange[]): string {
+export function fieldLine(field: HistoryField, changes: HistoryChange[], kind: 'individual' | 'organization' = 'individual'): string {
   const label = FIELD[field];
   if (field === 'name') {
     // A name change record holds whole ordered lists. Compare the distinct names.
@@ -42,8 +44,9 @@ export function fieldLine(field: HistoryField, changes: HistoryChange[]): string
     const after = uniq(changes.flatMap((c) => (c.after ?? '').split('; ').filter(Boolean)));
     const bk = new Set(before.map(key));
     const ak = new Set(after.map(key));
-    const added = after.filter((n) => !bk.has(key(n)));
-    const removed = before.filter((n) => !ak.has(key(n)));
+    const read = (n: string) => readableName(n, kind);
+    const added = after.filter((n) => !bk.has(key(n))).map(read);
+    const removed = before.filter((n) => !ak.has(key(n))).map(read);
     if (added.length === 0 && removed.length === 0) return `${label}: name labels changed, names did not.`;
     return `${label}: ${[added.length ? `added ${added.join('; ')}` : '', removed.length ? `removed ${removed.join('; ')}` : ''].filter(Boolean).join('. ')}.`;
   }
@@ -120,7 +123,7 @@ export default function HistoryList({
                         const note = rateNote(cs);
                         return (
                           <li key={field}>
-                            {fieldLine(field, cs)}
+                            {fieldLine(field, cs, medicareNote ? 'individual' : 'organization')}
                             {note && <span className="block text-xs text-gray-600">{note}</span>}
                           </li>
                         );

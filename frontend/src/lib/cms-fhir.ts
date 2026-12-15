@@ -19,9 +19,14 @@
  *   (the network-reference extension points at network organizations, which
  *   are not read here). `_count` is honoured and paging adds a `next` link.
  * - Location and Organization reads answer 200 with the resource.
+ * - `PractitionerRole?organization=<resource id>` with
+ *   `_include=PractitionerRole:practitioner` returns an organization's roles and
+ *   their people in one call, and `Location?organization=<resource id>` its
+ *   locations. Neither carries a total; the same search with `_summary=count` does.
  */
 
 import { pickedName } from '@/lib/picked-name';
+import { isValidNpi } from '@/lib/suppression';
 
 export const CMS_FHIR = 'https://directory.cms.gov/fhir';
 
@@ -29,7 +34,6 @@ const CALL_TIMEOUT_MS = 4000;
 /** Everything one `fetchCmsRecord` does: first reads, retries, fallbacks and follow-up reads. */
 const RECORD_TIMEOUT_MS = 8000;
 const ROLE_COUNT = 200;
-const MAX_ROUND2_READS = 25;
 const MAX_ENDPOINT_READS = 10;
 const BATCH_IDS = 50;
 const MAX_BATCHES = 2;
@@ -39,24 +43,71 @@ const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const PARTIAL_TTL_MS = 5 * 60 * 1000;
 const CACHE_MAX = 5000;
 const SEARCH_COUNT = 20;
+const ORG_LIST_COUNT = 100;
 
 type Res = Record<string, unknown>;
+
+/** A list CMS holds about an organization. Not checked means it could not be read, never that it is empty. */
+export interface CmsList<T> {
+  checked: boolean;
+  /** Everything CMS lists was read. */
+  complete: boolean;
+  /**
+   * Complete: how many items there are. Not complete: how many entries CMS
+   * counts (for staff that is roles, not people), or null when CMS gave no count.
+   */
+  total: number | null;
+  items: T[];
+}
+
+/** One person with a role at an organization, from all of that person's roles there. */
+export interface CmsPerson {
+  npi: string | null;
+  /** As CMS writes it; null when CMS did not return the person's record. */
+  name: string | null;
+  /** false when every role is marked inactive; null when no role says. */
+  active: boolean | null;
+  specialties: { code: string; display: string | null }[];
+  /**
+   * Every NPI-shaped number on the person's record and roles. The profile
+   * builder checks these against the removal list and then drops the field.
+   */
+  npis_on_record?: string[];
+}
+
+export interface CmsIndividual {
+  checked: true;
+  found: true;
+  fetched_at: string;
+  kind: 'individual';
+  resource: Res;
+  roles: Res[];
+  organizations: Res[];
+  locations: Res[];
+  endpoints: Res[];
+  partial: boolean;
+}
+
+export interface CmsOrganization {
+  checked: true;
+  found: true;
+  fetched_at: string;
+  kind: 'organization';
+  /** Endpoints it names stay references here: the profile's endpoints come from the endpoint files. */
+  resource: Res;
+  /** People with a role at the organization. */
+  staff: CmsList<CmsPerson>;
+  /** Locations that name the organization as their manager. */
+  locations: CmsList<Res>;
+  /** A read failed or ran out of time. A list that is only longer than one page is not partial. */
+  partial: boolean;
+}
 
 export type CmsRecord =
   | { checked: false; fetched_at: string; reason: 'timeout' | 'http_error' | 'network' }
   | { checked: true; found: false; fetched_at: string }
-  | {
-      checked: true;
-      found: true;
-      fetched_at: string;
-      kind: 'individual' | 'organization';
-      resource: Res;
-      roles: Res[];
-      organizations: Res[];
-      locations: Res[];
-      endpoints: Res[];
-      partial: boolean;
-    };
+  | CmsIndividual
+  | CmsOrganization;
 
 type Unchecked = Extract<CmsRecord, { checked: false }>;
 type FailReason = Unchecked['reason'];
@@ -176,6 +227,11 @@ function bundleResources(body: Res): Res[] {
     .filter((r): r is Res => !!r && typeof r === 'object');
 }
 
+const isRes = (v: unknown): v is Res => !!v && typeof v === 'object' && !Array.isArray(v);
+const objects = (v: unknown): Res[] => (Array.isArray(v) ? v.filter(isRes) : isRes(v) ? [v] : []);
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const NUCC = /^[0-9]{3}[A-Z0-9]{6}X$/;
+
 function hasNext(body: Res): boolean {
   const links = Array.isArray(body.link) ? (body.link as Res[]) : [];
   return links.some((l) => l.relation === 'next');
@@ -258,30 +314,77 @@ function unchecked(reason: FailReason): Unchecked {
 /** `cmsGet` bound to one record's fetch and its overall time limit. */
 type Get = (path: string) => Promise<CmsGet>;
 
-async function readRound2(
-  refs: { type: RefType; id: string }[],
+/** A list that could not be read. */
+export const UNREAD_LIST = { checked: false, complete: false, total: null, items: [] };
+
+/**
+ * The first page of a list, plus CMS's own count when there is more than a
+ * page. A page with no next link is the whole list, so it needs no count.
+ */
+async function readList<T>(
+  search: string,
+  include: string,
+  withCount: boolean,
+  parse: (resources: Res[]) => T[],
   get: Get,
-): Promise<{ organizations: Res[]; locations: Res[]; endpoints: Res[]; partial: boolean }> {
-  let partial = refs.length > MAX_ROUND2_READS;
-  const wanted = refs.slice(0, MAX_ROUND2_READS);
-  const results = await Promise.all(
-    wanted.map((r) => get(`/${r.type}/${encodeURIComponent(r.id)}`)),
-  );
-  const organizations: Res[] = [];
-  const locations: Res[] = [];
-  const endpoints: Res[] = [];
-  results.forEach((res, i) => {
-    if (!res.ok) {
-      partial = true;
-      return;
-    }
-    const t = wanted[i].type;
-    (t === 'Organization' ? organizations : t === 'Location' ? locations : endpoints).push(res.body);
-  });
-  return { organizations, locations, endpoints, partial };
+): Promise<{ list: CmsList<T>; failed: boolean }> {
+  const page = await get(`/${search}&_count=${ORG_LIST_COUNT}${include}`);
+  if (!page.ok) return { list: UNREAD_LIST, failed: true };
+  const items = parse(bundleResources(page.body));
+  if (!hasNext(page.body)) return { list: { checked: true, complete: true, total: items.length, items }, failed: false };
+  if (!withCount) return { list: { checked: true, complete: false, total: null, items }, failed: false };
+  const count = await get(`/${search}&_summary=count`);
+  const total = count.ok && typeof count.body.total === 'number' ? count.body.total : null;
+  return { list: { checked: true, complete: false, total, items }, failed: total === null };
 }
 
-async function organizationRecord(npi: string, get: Get): Promise<CmsRecord> {
+/** The id in a reference or on a resource, without its path or a `Practitioner-` prefix. */
+const practitionerId = (v: unknown): string | null =>
+  typeof v === 'string' ? v.replace(/^.*\//, '').replace(/^Practitioner-/, '') || null : null;
+
+const npisIn = (v: unknown): string[] => JSON.stringify(v ?? null).match(/(?<!\d)\d{10}(?!\d)/g) ?? [];
+
+/** One entry per person, people with an active role first, otherwise in CMS's order. */
+function staffOf(resources: Res[]): CmsPerson[] {
+  const records = new Map<string, Res>();
+  for (const r of resources) {
+    const id = r.resourceType === 'Practitioner' ? practitionerId(r.id) : null;
+    if (id) records.set(id, r);
+  }
+  const roles = resources.filter((r) => r.resourceType === 'PractitionerRole');
+  const people = new Map<string, CmsPerson & { npis_on_record: string[] }>();
+  for (const role of [...roles.filter((r) => r.active !== false), ...roles.filter((r) => r.active === false)]) {
+    const ref = isRes(role.practitioner) ? role.practitioner : {};
+    const id = practitionerId(ref.reference);
+    const record = id ? records.get(id) : undefined;
+    const npi = [...(record ? resourceNpis(record) : []), id].find(isValidNpi) ?? null;
+    const name = (record ? practitionerName(record).display_name : '') || text(ref.display);
+    const key = npi ?? id ?? name;
+    if (!key || !(npi || name)) continue; // the role names nobody
+    const known = people.get(key);
+    const p = known ?? { npi, name, active: null, specialties: [], npis_on_record: [] };
+    people.set(key, p);
+    p.name ??= name;
+    p.npis_on_record.push(...[role.id, role.identifier, ref, record?.id, record?.identifier].flatMap(npisIn));
+    // Active roles come first, so an inactive one only counts for a person with no other.
+    if (role.active === false && known && known.active !== false) continue;
+    if (role.active === true) p.active = true;
+    if (role.active === false) p.active = false;
+    for (const c of objects(role.specialty).flatMap((s) => objects(s.coding))) {
+      const code = text(c.code);
+      if (code && NUCC.test(code) && !p.specialties.some((s) => s.code === code)) {
+        p.specialties.push({ code, display: text(c.display) });
+      }
+    }
+  }
+  return [...people.values()];
+}
+
+/**
+ * An organization with its people and locations: three reads, and one more for
+ * each list longer than a page when `withCounts` is set.
+ */
+async function organizationRecord(npi: string, withCounts: boolean, get: Get): Promise<CmsRecord> {
   const search = await get(`/Organization?identifier=${npi}`);
   if (!search.ok) {
     return search.notFound ? { checked: true, found: false, fetched_at: new Date().toISOString() } : unchecked(search.reason);
@@ -290,22 +393,25 @@ async function organizationRecord(npi: string, get: Get): Promise<CmsRecord> {
     (r) => r.resourceType === 'Organization' && resourceNpis(r).includes(npi),
   );
   if (!match) return { checked: true, found: false, fetched_at: new Date().toISOString() };
-  const epRefs = collectRefs([match], ['endpoint']);
-  const round2 = await readRound2(
-    epRefs.Endpoint.map((id) => ({ type: 'Endpoint' as const, id })),
-    get,
-  );
+  const id = typeof match.id === 'string' && SAFE_ID.test(match.id) ? match.id : null;
+  const unread = { list: UNREAD_LIST, failed: true };
+  const [staff, locations] = await Promise.all([
+    id
+      ? readList(`PractitionerRole?organization=${id}`, '&_include=PractitionerRole:practitioner', withCounts, staffOf, get)
+      : unread,
+    id
+      ? readList(`Location?organization=${id}`, '', withCounts, (rs) => rs.filter((r) => r.resourceType === 'Location'), get)
+      : unread,
+  ]);
   return {
     checked: true,
     found: true,
     fetched_at: new Date().toISOString(),
     kind: 'organization',
     resource: match,
-    roles: [],
-    organizations: [],
-    locations: [],
-    endpoints: round2.endpoints,
-    partial: round2.partial || epRefs.invalid > 0,
+    staff: staff.list,
+    locations: locations.list,
+    partial: staff.failed || locations.failed,
   };
 }
 
@@ -339,7 +445,7 @@ async function load(
   kindHint: 'individual' | 'organization' | undefined,
   get: Get,
 ): Promise<CmsRecord> {
-  if (kindHint === 'organization') return organizationRecord(npi, get);
+  if (kindHint === 'organization') return organizationRecord(npi, true, get);
 
   const roleUrl = `/PractitionerRole?practitioner=${npi}&_count=${ROLE_COUNT}`;
   const [prac, withIncludes] = await Promise.all([
@@ -352,7 +458,9 @@ async function load(
     if (kindHint === 'individual') {
       return { checked: true, found: false, fetched_at: new Date().toISOString() };
     }
-    return organizationRecord(npi, get);
+    // Two reads went to the practitioner, so the counts are left out: CMS starts
+    // refusing after a short burst, and a profile keeps to five reads.
+    return organizationRecord(npi, false, get);
   }
   if (prac.body.resourceType !== 'Practitioner') return unchecked('http_error');
 
@@ -464,14 +572,15 @@ export interface CmsPractitionerHit {
   active: boolean | null;
 }
 
-const isRes = (v: unknown): v is Res => !!v && typeof v === 'object' && !Array.isArray(v);
-const objects = (v: unknown): Res[] => (Array.isArray(v) ? v.filter(isRes) : isRes(v) ? [v] : []);
-const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
-
-function practitionerHit(r: Res, npi: string, searchedState: string | undefined): CmsPractitionerHit {
+/** The picked name: every given name and the family name, plus its parts. */
+function practitionerName(r: Res): { display_name: string; family: string | null; given: string | null } {
   const name = pickedName(objects(r.name));
   const givens = (Array.isArray(name?.given) ? name.given : []).map(text).filter((g): g is string => !!g);
   const family = text(name?.family);
+  return { display_name: [...givens, family].filter(Boolean).join(' '), family, given: givens[0] ?? null };
+}
+
+function practitionerHit(r: Res, npi: string, searchedState: string | undefined): CmsPractitionerHit {
 
   const addresses = objects(r.address);
   const inState = addresses.find((a) => text(a.state)?.toUpperCase() === searchedState?.toUpperCase());
@@ -484,15 +593,13 @@ function practitionerHit(r: Res, npi: string, searchedState: string | undefined)
     for (const c of isRes(q.code) ? objects(q.code.coding) : []) {
       const code = text(c.code);
       if (!code) continue;
-      if (/^[0-9]{3}[A-Z0-9]{6}X$/.test(code)) taxonomy.add(code);
+      if (NUCC.test(code)) taxonomy.add(code);
       else if (text(c.system)?.toLowerCase().includes('credential')) credentials.add(code);
     }
   }
   return {
     npi,
-    display_name: [...givens, family].filter(Boolean).join(' '),
-    family,
-    given: givens[0] ?? null,
+    ...practitionerName(r),
     city: text(address?.city),
     state: text(address?.state)?.toUpperCase() ?? null,
     zip5: zip && zip.length === 5 ? zip : null,

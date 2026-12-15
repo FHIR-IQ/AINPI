@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getProviderProfile, type ProfileDeps } from '@/lib/provider-profile';
 import { DIGEST_RELEASES, type DigestRow } from '@/lib/provider-digest';
-import type { CmsRecord } from '@/lib/cms-fhir';
+import type { CmsIndividual, CmsOrganization, CmsPerson, CmsRecord } from '@/lib/cms-fhir';
 import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import type { OrgIndex } from '@/lib/org-lookup';
 
@@ -251,7 +251,7 @@ describe('getProviderProfile', () => {
     const reachVerdict = (p: Awaited<ReturnType<typeof ok>>) => p.record_check.rows.find((r) => r.fact === 'reachable')?.verdict;
 
     it('a partial CMS record with no endpoint found is not checked, not none_found', async () => {
-      const partial = { ...(cmsInd() as Extract<CmsRecord, { found: true }>), partial: true };
+      const partial = { ...(cmsInd() as CmsIndividual), partial: true };
       const p = await ok(deps({
         fetchCms: vi.fn(async () => partial), loadOrgIndex: vi.fn(async () => index),
         lookupOrg: (() => orgResult(ORG, [])) as never,
@@ -260,7 +260,7 @@ describe('getProviderProfile', () => {
     });
 
     it('a partial CMS record that does reach an endpoint keeps it', async () => {
-      const partial = { ...(cmsInd() as Extract<CmsRecord, { found: true }>), partial: true };
+      const partial = { ...(cmsInd() as CmsIndividual), partial: true };
       const p = await ok(deps({
         fetchCms: vi.fn(async () => partial), loadOrgIndex: vi.fn(async () => index),
         lookupOrg: (() => orgResult(ORG, [ep('https://a.example/fhir', 'ndh', null)])) as never,
@@ -377,7 +377,7 @@ describe('getProviderProfile', () => {
     ];
     it('drops them from CMS roles and organizations, digest role_orgs and history', async () => {
       const cms = cmsInd([ORG, ORG_B]);
-      if (cms.checked && cms.found) cms.organizations = [{ id: ORG, name: 'Shown Clinic' }, { id: ORG_B, name: 'Hidden Clinic' }];
+      if (cms.checked && cms.found && cms.kind === 'individual') cms.organizations = [{ id: ORG, name: 'Shown Clinic' }, { id: ORG_B, name: 'Hidden Clinic' }];
       const p = await ok(deps({
         fetchCms: vi.fn(async () => cms), loadOrgIndex: vi.fn(async () => index),
         lookupDigest: vi.fn(async () => ({ checked: true as const, rows })),
@@ -392,7 +392,7 @@ describe('getProviderProfile', () => {
       const UUID_HIDDEN = 'a1b2c3d4-0000-4000-8000-000000000001';
       const UUID_OTHER = 'a1b2c3d4-0000-4000-8000-000000000002';
       const cms = cmsInd([UUID_HIDDEN, UUID_OTHER]);
-      if (cms.checked && cms.found) {
+      if (cms.checked && cms.found && cms.kind === 'individual') {
         cms.organizations = [
           { id: UUID_HIDDEN, name: 'Uuid Hidden Clinic', identifier: [{ system: 'http://hl7.org/fhir/sid/us-npi', value: ORG_B }] },
           { id: UUID_OTHER, name: 'Uuid Other Clinic', identifier: [{ system: 'http://hl7.org/fhir/sid/us-npi', value: ORG }] },
@@ -406,14 +406,14 @@ describe('getProviderProfile', () => {
       expect(text).not.toContain('Uuid Hidden Clinic');
       expect(text).not.toContain(UUID_HIDDEN);
       expect(text).toContain('Uuid Other Clinic');
-      if (p.cms.checked && p.cms.found) {
+      if (p.cms.checked && p.cms.found && p.cms.kind === 'individual') {
         expect(p.cms.organizations).toHaveLength(1);
         expect(p.cms.roles).toHaveLength(1);
       }
     });
     it('drops an Organization-<NPI> id form of a hidden organization and its roles', async () => {
       const cms = cmsInd([ORG, ORG_B]);
-      if (cms.checked && cms.found) {
+      if (cms.checked && cms.found && cms.kind === 'individual') {
         cms.organizations = [{ id: `Organization-${ORG_B}`, name: 'Prefixed Hidden Clinic' }, { id: ORG, name: 'Shown Clinic' }];
         cms.roles = [
           { resourceType: 'PractitionerRole', active: true, organization: { reference: `Organization/Organization-${ORG_B}` } },
@@ -425,7 +425,7 @@ describe('getProviderProfile', () => {
         getOrgSuppressedNpis: vi.fn(async () => new Set([ORG_B])),
       }));
       expect(JSON.stringify(p)).not.toContain('Prefixed Hidden Clinic');
-      if (p.cms.checked && p.cms.found) expect(p.cms.roles).toHaveLength(1);
+      if (p.cms.checked && p.cms.found && p.cms.kind === 'individual') expect(p.cms.roles).toHaveLength(1);
     });
     it('shows no affiliations and no organization history when the lookup fails', async () => {
       const p = await ok(deps({
@@ -434,14 +434,14 @@ describe('getProviderProfile', () => {
         getOrgSuppressedNpis: vi.fn(async () => { throw new Error('x'); }),
       }));
       expect(p.affiliations_withheld).toBe(true);
-      if (p.cms.checked && p.cms.found) expect(p.cms.roles).toEqual([]);
+      if (p.cms.checked && p.cms.found && p.cms.kind === 'individual') expect(p.cms.roles).toEqual([]);
       expect(JSON.stringify(p)).not.toContain('Hidden Clinic');
       expect(JSON.stringify(p)).not.toContain('Shown Clinic');
       expect(p.history?.entries.some((e) => e.changes.some((c) => c.field === 'affiliation'))).toBe(false);
     });
     it('a partial CMS read leaves reach unchecked because of the practices, not the index', async () => {
       const cms = cmsInd([ORG]);
-      if (cms.checked && cms.found) cms.partial = true;
+      if (cms.checked && cms.found && cms.kind === 'individual') cms.partial = true;
       const p = await ok(deps({
         fetchCms: vi.fn(async () => cms), loadOrgIndex: vi.fn(async () => index),
         lookupOrg: (() => orgResult(ORG, [])) as never,
@@ -460,6 +460,168 @@ describe('getProviderProfile', () => {
         lookupOrg: (() => ({ ...orgResult(ORG, [ep('https://a.example/fhir', 'ndh', null)]), release_date: '2026-10-07' })) as never,
       }));
       expect(p.record_check.rows.find((r) => r.fact === 'reachable')?.sources[0].as_of).toBe('2026-10-07');
+    });
+  });
+
+  describe('an organization: people and locations', () => {
+    const REMOVED = '1234567802';
+    const index = { index: fakeIndex(), stale: false, loadedAt: 0 };
+    const full = <T,>(items: T[]) => ({ checked: true, complete: true, total: items.length, items });
+    const paged = <T,>(items: T[], total: number | null) => ({ checked: true, complete: false, total, items });
+    const someone = (npi: string | null, name: string | null, over: Partial<CmsPerson> = {}): CmsPerson => ({
+      npi, name, active: true, specialties: [], npis_on_record: npi ? [npi] : [], ...over,
+    });
+    /** Check-digit validity is not needed here: these stand for people who stay on the list. */
+    const crowd = (n: number) => Array.from({ length: n }, (_, i) => someone(String(3000000000 + i), `PERSON ${i}`));
+    function org(over: Partial<CmsOrganization> = {}): CmsOrganization {
+      return {
+        checked: true, found: true, fetched_at: NOW, kind: 'organization',
+        resource: { resourceType: 'Organization', id: `Organization-${ORG}`, name: 'EXAMPLE CLINIC', identifier: [{ system: 'http://hl7.org/fhir/sid/us-npi', value: ORG }] },
+        staff: full<CmsPerson>([]), locations: full<Res>([]), partial: false, ...over,
+      };
+    }
+    async function build(cms: CmsRecord, removed: string[] = [REMOVED], over: Partial<ProfileDeps> = {}) {
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => cms), fetchNppes: vi.fn(async () => nppesFound('NPI-2')),
+        loadOrgIndex: vi.fn(async () => index), getSuppressedNpis: vi.fn(async () => new Set(removed)), ...over,
+      }), ORG);
+      if (!(p.cms.checked && p.cms.found && p.cms.kind === 'organization')) throw new Error('expected an organization');
+      return { p, cms: p.cms, json: JSON.stringify(p) };
+    }
+
+    it('organization practitioner list drops suppressed NPIs', async () => {
+      const { cms, json } = await build(org({ staff: full([someone(NPI, 'PAT DOE'), someone(REMOVED, 'SAM ROE'), someone('2000000036', 'KIM POE')]) }));
+      expect(cms.staff.items.map((s) => s.name)).toEqual(['PAT DOE', 'KIM POE']);
+      expect(cms.staff.total).toBe(2);
+      expect(json).not.toContain(REMOVED);
+      expect(json).not.toContain('ROE');
+      expect(json).not.toContain('npis_on_record');
+    });
+
+    it('an organization whose only role is a removed person is the same as one with no roles', async () => {
+      const a = await build(org({ staff: full([someone(REMOVED, 'SAM ROE')]) }));
+      const b = await build(org());
+      expect(a.json).toBe(b.json);
+    });
+
+    it('a removal does not shorten a longer list, and the total stays the count CMS gives', async () => {
+      const people = crowd(99);
+      people.splice(3, 0, someone(REMOVED, 'SAM ROE'));
+      const a = await build(org({ staff: paged(people, 658) }));
+      const b = await build(org({ staff: paged(crowd(99), 658) }));
+      expect(a.cms.staff.items).toHaveLength(50);
+      expect(a.cms.staff).toMatchObject({ checked: true, complete: false, total: 658 });
+      expect(a.json).toBe(b.json);
+    });
+
+    it('a whole list keeps everyone who is left, and counts them', async () => {
+      const { cms } = await build(org({ staff: full([...crowd(60), someone(REMOVED, 'SAM ROE')]) }));
+      expect(cms.staff.items).toHaveLength(60);
+      expect(cms.staff.total).toBe(60);
+    });
+
+    it('a longer list that leaves nobody to show reads like a list that was not read', async () => {
+      const unread = { checked: false, complete: false, total: null, items: [] };
+      const a = await build(org({ staff: paged([someone(REMOVED, 'SAM ROE')], 120) }));
+      const b = await build(org({ staff: unread, partial: true }));
+      expect(a.json).toBe(b.json);
+    });
+
+    it('matches any NPI on the person or the role, and a second entry under the same name with no NPI', async () => {
+      const { cms, json } = await build(org({ staff: full([
+        someone(NPI, 'SAM ROE', { npis_on_record: [NPI, REMOVED] }),
+        someone(null, 'Sam Roe'),
+        someone(null, 'KIM POE'),
+      ]) }));
+      expect(cms.staff.items).toEqual([{ npi: null, name: 'KIM POE', active: true, specialties: [] }]);
+      expect(json).not.toMatch(/roe/i);
+    });
+
+    it('a location named after a removed person keeps its address and loses the name', async () => {
+      const at = { line: ['1 Test St'], city: 'Testville', state: 'PA', postalCode: '19000' };
+      const { cms, json } = await build(org({
+        staff: full([someone(REMOVED, 'SAM Q ROE')]),
+        locations: full<Res>([
+          { resourceType: 'Location', id: 'l1', name: 'ROE, SAM MD', description: 'Office of Sam Roe', address: at },
+          { resourceType: 'Location', id: 'l2', name: 'SAMPLE ROAD OFFICE', address: at },
+        ]),
+      }));
+      expect(json).not.toMatch(/\broe\b/i);
+      expect(cms.locations.items).toEqual([
+        { resourceType: 'Location', id: 'l1', address: at },
+        { resourceType: 'Location', id: 'l2', name: 'SAMPLE ROAD OFFICE', address: at },
+      ]);
+    });
+
+    it('contact names on the organization record never leave the builder, and an identifier holding a removed NPI is dropped', async () => {
+      const npiSystem = 'http://hl7.org/fhir/sid/us-npi';
+      const { json } = await build(
+        org({ resource: {
+          resourceType: 'Organization', id: `Organization-${ORG}`, name: 'EXAMPLE CLINIC',
+          identifier: [{ system: npiSystem, value: ORG }, { system: npiSystem, value: REMOVED }],
+          contact: [{ name: { family: 'OFFICIAL', given: ['AUTHORIZED'] } }],
+        } }),
+        [REMOVED],
+        { getOrgSuppressedNpis: vi.fn(async () => new Set([REMOVED])) },
+      );
+      expect(json).not.toContain(REMOVED);
+      expect(json).not.toMatch(/contact|OFFICIAL/);
+      expect(json).toContain(ORG);
+    });
+
+    it('an unconfirmed removal hides the person but not organization data', async () => {
+      const ids = [{ system: 'x', value: ORG }, { system: 'x', value: REMOVED }];
+      const { cms } = await build(org({ resource: { resourceType: 'Organization', id: 'o', identifier: ids }, staff: full([someone(REMOVED, 'SAM ROE')]) }));
+      expect(cms.staff.items).toEqual([]);
+      expect(cms.resource.identifier).toEqual(ids);
+    });
+
+    it('reads the removal list once and leaves the cached CMS record as it was', async () => {
+      const cached = org({ staff: full([someone(REMOVED, 'SAM ROE')]) });
+      const before = JSON.stringify(cached);
+      const getSuppressedNpis = vi.fn(async () => new Set([REMOVED]));
+      await build(cached, [], { getSuppressedNpis });
+      expect(getSuppressedNpis).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(cached)).toBe(before);
+    });
+
+    it('reads CMS as an organization when NPPES says it is one', async () => {
+      const fetchCms = vi.fn(async () => org() as CmsRecord);
+      await build(org(), [], { fetchCms });
+      expect(fetchCms).toHaveBeenCalledWith(ORG, 'organization');
+      const individual = vi.fn(async () => cmsInd() as CmsRecord);
+      await ok(deps({ fetchCms: individual, fetchNppes: vi.fn(async () => nppesFound('NPI-1')) }));
+      expect(individual).toHaveBeenCalledWith(NPI, undefined);
+    });
+
+    it('a slow NPPES answer holds the CMS read for 700 ms at most', async () => {
+      vi.useFakeTimers();
+      try {
+        const fetchCms = vi.fn(async () => org() as CmsRecord);
+        let answer: (n: NppesDetail) => void = () => undefined;
+        const done = getProviderProfile(ORG, deps({ fetchCms, fetchNppes: () => new Promise<NppesDetail>((res) => (answer = res)) }));
+        await vi.advanceTimersByTimeAsync(699);
+        expect(fetchCms).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(fetchCms).toHaveBeenCalledWith(ORG, undefined);
+        answer(nppesFound('NPI-2'));
+        expect((await done).status).toBe('ok');
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    const reachSummary = (p: Awaited<ReturnType<typeof ok>>) => p.record_check.rows.find((r) => r.fact === 'reachable')!.summary;
+
+    it('an endpoint row that could not be screened speaks of the organization', async () => {
+      const { p } = await build(org(), [], { getOrgSuppressedNpis: vi.fn(async () => { throw new Error('x'); }) });
+      expect(reachSummary(p)).toBe('The endpoints of this organization could not be checked just now.');
+    });
+
+    it('a provider with no practice list read at all is told so', async () => {
+      const p = await ok(deps({ fetchCms: vi.fn(async () => cmsDown), loadOrgIndex: vi.fn(async () => index) }));
+      expect(reachSummary(p)).toBe('The practices for this provider could not be read, so this was not checked.');
     });
   });
 
