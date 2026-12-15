@@ -121,7 +121,7 @@ describe('the form', () => {
     render(<ProviderSearch />);
     expect(box()).toBeInTheDocument();
     const states = screen.getByLabelText('State');
-    expect(within(states).getAllByRole('option')).toHaveLength(57);
+    expect(within(states).getAllByRole('option')).toHaveLength(63);
     expect(within(states).getAllByRole('option')[0]).toHaveTextContent('Any state');
     expect(screen.getByRole('button', { name: /^All fields/ })).toHaveAttribute('aria-expanded', 'false');
     expect(status()).toBeEmptyDOMElement();

@@ -98,6 +98,27 @@ export const ALL_STATE_NAMES: Record<string, string> = {
   WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
 };
 
+/** Postal codes for bases abroad and the Pacific states. Two letters that often end a name, so only a state field takes them. */
+export const STATE_FIELD_ONLY: Record<string, string> = {
+  AA: 'Armed Forces Americas',
+  AE: 'Armed Forces Europe',
+  AP: 'Armed Forces Pacific',
+  FM: 'Micronesia',
+  MH: 'Marshall Islands',
+  PW: 'Palau',
+};
+
+/** Every state, territory and postal area the provider search takes: the form's list and the API's. */
+export const SEARCH_STATE_NAMES: Record<string, string> = {
+  ...ALL_STATE_NAMES,
+  PR: 'Puerto Rico',
+  VI: 'Virgin Islands',
+  GU: 'Guam',
+  MP: 'Northern Mariana Islands',
+  AS: 'American Samoa',
+  ...STATE_FIELD_ONLY,
+};
+
 export function findStateByCode(code: string): StateEntry | undefined {
   const upper = code.toUpperCase();
   const seeded = SEED_STATES.find((s) => s.code === upper);

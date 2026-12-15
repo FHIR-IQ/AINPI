@@ -158,7 +158,9 @@ describe('agreement with the server', () => {
 
   it('lists every state the API accepts and the index covers', () => {
     const codes = SEARCH_STATES.map(([code]) => code);
-    expect(codes).toHaveLength(56);
+    expect(codes).toHaveLength(62);
+    // The postal codes CMS's own form lists for bases abroad and the Pacific states.
+    for (const c of ['AA', 'AE', 'AP', 'FM', 'MH', 'PW']) expect(codes).toContain(c);
     for (const state of codes) {
       expect(resolveSearch({ type: 'all', state, city: 'Example', limit: 25 }).query.state).toBe(state);
     }

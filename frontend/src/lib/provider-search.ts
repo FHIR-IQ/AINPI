@@ -16,7 +16,7 @@
 import taxonomyNames from '@/data/taxonomy-names.json';
 import zipCentroids from '@/data/zip-centroids.json';
 import zip3States from '@/data/zip3-states.json';
-import { ALL_STATE_NAMES } from '@/data/states';
+import { SEARCH_STATE_NAMES, STATE_FIELD_ONLY } from '@/data/states';
 import { queryBigQuery } from '@/lib/bigquery';
 import { searchCmsPractitioners, type CmsPractitionerHit, type CmsPractitionerSearch } from '@/lib/cms-fhir';
 import { env } from '@/lib/env';
@@ -73,14 +73,7 @@ const CENTROIDS = zipCentroids as unknown as Record<string, [number, number]>;
 const ZIP3 = zip3States as Record<string, string[]>;
 const SPECIALTIES = Object.entries(taxonomyNames as Record<string, string>);
 
-const STATES: Record<string, string> = {
-  ...ALL_STATE_NAMES,
-  PR: 'Puerto Rico',
-  VI: 'Virgin Islands',
-  GU: 'Guam',
-  MP: 'Northern Mariana Islands',
-  AS: 'American Samoa',
-};
+const STATES = SEARCH_STATE_NAMES;
 
 // ---- text helpers ------------------------------------------------------------
 
@@ -106,12 +99,18 @@ function wordsKey(words: string[]): string {
   return words.map((w) => typedLetters(w) ?? '').join(' ');
 }
 
-/** A two-letter code or a full name, to the code. */
+/** A two-letter code or a full name, to the code. In the box, see `boxStateCode`. */
 function stateCode(value: string): string | null {
   const words = value.trim().split(/\s+/);
   const code = typedLetters(value);
   if (words.length === 1 && code && code.length === 2 && STATES[code]) return code;
   return STATE_BY_WORDS.get(wordsKey(words)) ?? null;
+}
+
+/** "Example Clinic FM" is a family medicine clinic, not one in Micronesia. */
+function boxStateCode(value: string): string | null {
+  const code = stateCode(value);
+  return code && STATE_FIELD_ONLY[code] ? null : code;
 }
 
 // ---- the text box --------------------------------------------------------------
@@ -209,7 +208,7 @@ function readBox(raw: string, opts: BoxOptions = {}): BoxReading {
   for (const k of [3, 2, 1]) {
     if (words.length < k) continue;
     const tail = words.slice(-k).join(' ');
-    const code = stateCode(tail);
+    const code = boxStateCode(tail);
     if (!code) continue;
     const rest = dropTrailingComma(words.slice(0, -k).join(' '));
     const fullName = k === 1 && letters(tail).length > 2;
@@ -509,7 +508,8 @@ export function resolveSearch(input: SearchQuery): ResolvedSearch {
   const nearZips = near ? zipsWithin(near.zip, near.miles) : null;
   const prefixes = new Set((zip ? [zip] : [...(nearZips?.keys() ?? [])]).map((z) => z.slice(0, 3)));
   const zipStates = [...new Set([...prefixes].flatMap((p) => ZIP3[p] ?? []))].sort();
-  if (state && zipStates.length && !zipStates.includes(state)) {
+  // The ZIP table has no row for these places, so it cannot say that a ZIP code is elsewhere.
+  if (state && !STATE_FIELD_ONLY[state] && zipStates.length && !zipStates.includes(state)) {
     const where = zip ? `ZIP code ${zip} is` : `The ZIP codes within ${near!.miles} miles of ${near!.zip} are`;
     throw new SearchRefused(
       'zip_state',

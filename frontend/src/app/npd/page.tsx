@@ -55,9 +55,8 @@ export default function NpdSearchPage() {
             <ul className="list-disc pl-5 space-y-1">
               <li>One box takes a name, an NPI, an organization or a place. Most of CMS&rsquo;s fields are here too.</li>
               <li>
-                CMS&rsquo;s form also takes the name of an organization&rsquo;s authorized official, the genders Other and
-                Unknown, and the state codes AA, AE, AP, FM, MH and PW. This one does not. Here every search except one by
-                NPI needs a state or a ZIP code.
+                CMS&rsquo;s form also takes the name of an organization&rsquo;s authorized official, and the genders Other
+                and Unknown. This one does not. Here every search except one by NPI needs a state or a ZIP code.
               </li>
               <li>You can search by distance from a ZIP code, and for people listed as accepting new patients.</li>
               <li>

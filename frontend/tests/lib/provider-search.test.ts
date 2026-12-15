@@ -230,6 +230,23 @@ describe('resolveSearch', () => {
     }
   });
 
+  it('the military and Pacific codes are read in the state field, and not in the box, where they are more often letters of a name', () => {
+    const at = (over: Partial<SearchQuery>) => resolveSearch({ type: 'all', limit: 25, ...over });
+    for (const code of ['AA', 'AE', 'AP', 'FM', 'MH', 'PW']) {
+      expect(at({ state: code, family: 'Doe' }).query.state).toBe(code);
+      expect(at({ state: code.toLowerCase(), city: 'Example' }).query.state).toBe(code);
+      expect(refusal({ q: `Example Clinic ${code}` }).code).toBe('needs_place');
+    }
+    expect(at({ state: 'Marshall Islands', family: 'Doe' }).query.state).toBe('MH');
+    expect(at({ q: 'Example Clinic FM', state: 'PA' }).query.state).toBe('PA');
+  });
+
+  it('a ZIP code is not refused as another place when the state is one the ZIP table does not cover', () => {
+    // 969 is Guam, Palau, Micronesia and the Marshalls; the table knows only the first.
+    const r = resolveSearch({ type: 'all', limit: 25, state: 'MH', zip: '96960', family: 'Doe' });
+    expect(r.query).toMatchObject({ state: 'MH' });
+  });
+
   it.each([
     [{}, 'empty', /Enter a name, an NPI or a place/],
     [{ q: '  ' }, 'empty', /Enter a name/],

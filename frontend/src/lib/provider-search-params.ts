@@ -7,7 +7,7 @@
  * fields below. `org`, `name` and `limit` are read by the API but are not
  * fields here, so a link that carries them cannot change what is asked.
  */
-import { ALL_STATE_NAMES } from '@/data/states';
+import { SEARCH_STATE_NAMES } from '@/data/states';
 import type { SearchType } from '@/lib/provider-search';
 
 export interface SearchForm {
@@ -49,15 +49,8 @@ export const DISTANCES = ['5', '10', '25', '50'];
 /** The API's own distance when a link names a ZIP code to measure from and no distance. */
 const DEFAULT_DISTANCE = '10';
 
-/** Code and name, by name: the states, DC and the territories the API accepts. */
-export const SEARCH_STATES: [string, string][] = Object.entries({
-  ...ALL_STATE_NAMES,
-  PR: 'Puerto Rico',
-  VI: 'Virgin Islands',
-  GU: 'Guam',
-  MP: 'Northern Mariana Islands',
-  AS: 'American Samoa',
-}).sort((a, b) => a[1].localeCompare(b[1]));
+/** Code and name, by name: every one the API accepts. */
+export const SEARCH_STATES: [string, string][] = Object.entries(SEARCH_STATE_NAMES).sort((a, b) => a[1].localeCompare(b[1]));
 const STATE_CODES = new Set(SEARCH_STATES.map(([code]) => code));
 
 const TEXT_FIELDS = ['family', 'given', 'gender', 'specialty', 'credential', 'city', 'state'] as const;
