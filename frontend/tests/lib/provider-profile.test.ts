@@ -4,6 +4,7 @@ import { DIGEST_RELEASES, type DigestRow } from '@/lib/provider-digest';
 import type { CmsIndividual, CmsOrganization, CmsPerson, CmsRecord } from '@/lib/cms-fhir';
 import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import type { OrgIndex } from '@/lib/org-lookup';
+import { lists } from '../profile-fixtures';
 
 // Synthetic, check-digit-valid NPIs and made-up names only.
 const NPI = '1234567893';
@@ -44,7 +45,7 @@ function row(release: string, over: Partial<DigestRow> = {}): DigestRow {
     family_norm: null, given_norm: null, state: null, city: null, zip5: null, lat: null, lng: null, ...over,
   };
 }
-const noHits = { checked: true as const, hits: [], generated_at: NOW };
+const noHits = lists();
 
 function fakeIndex(): OrgIndex {
   return {} as OrgIndex;

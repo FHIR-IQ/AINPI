@@ -760,6 +760,17 @@ export interface SearchHit {
   matched_other_name: boolean;
 }
 
+export interface ExclusionListState {
+  /**
+   * 'checked': every returned hit was looked up in a recent copy. 'old_copy':
+   * looked up in a copy too old to count, so a hit is labelled but no label
+   * says nothing. 'not_used': there was no hit to look up.
+   */
+  status: 'checked' | 'old_copy' | 'not_checked' | 'not_used';
+  /** The date of our copy; null when it was not read or has no date. */
+  as_of: string | null;
+}
+
 export interface SearchOutcome {
   /** The parsed query the hits answer. */
   query: SearchQuery;
@@ -769,8 +780,8 @@ export interface SearchOutcome {
   sources: {
     cms_live: 'checked' | 'not_checked' | 'not_used';
     index: 'checked' | 'not_checked' | 'not_used';
-    /** 'checked' means every returned hit was looked up. */
-    exclusions: 'checked' | 'not_checked';
+    /** Each list apart: they have different dates, and one can be too old to count. */
+    exclusions: Record<ExclusionHit['source'], ExclusionListState>;
   };
   notes: string[];
 }
@@ -939,8 +950,20 @@ function isExcluded(f: Found, hits: ExclusionHit[]): boolean {
   return hits.some(
     (h) =>
       h.source === 'leie' ||
-      samNameMatches({ active_date: h.date, name: null, first_name: h.sam_first, last_name: h.sam_last, agency: h.sam_agency }, named) === true,
+      samNameMatches({ active_date: h.date, name: h.sam_name, first_name: h.sam_first, last_name: h.sam_last, agency: h.sam_agency }, named) === true,
   );
+}
+
+/** One lookup that failed leaves both lists not checked: some hit was not looked up. */
+function listStates(checks: ExclusionLookup[]): SearchOutcome['sources']['exclusions'] {
+  const of = (list: ExclusionHit['source']): ExclusionListState => {
+    if (checks.length === 0) return { status: 'not_used', as_of: null };
+    const copies = checks.map((c) => (c.checked ? c.sources[list] : null));
+    if (copies.includes(null)) return { status: 'not_checked', as_of: null };
+    const copy = copies.find((c) => !c!.current) ?? copies[0]!;
+    return { status: copy.current ? 'checked' : 'old_copy', as_of: copy.as_of };
+  };
+  return { leie: of('leie'), sam: of('sam') };
 }
 
 const NOTE = {
@@ -950,6 +973,19 @@ const NOTE = {
   index: 'The search index could not be read, so this list may be missing providers.',
   live: 'The live CMS directory could not be read in time. These results come from the search index.',
   exclusions: 'The federal exclusion lists could not be read, so no exclusion was checked for these results.',
+  // One note for the whole list. It names each copy's date, because a label can come from an old one too.
+  lists: (ex: SearchOutcome['sources']['exclusions']) => {
+    const named = (list: 'leie' | 'sam') => (list === 'leie' ? 'OIG LEIE' : 'SAM');
+    const dated = (list: 'leie' | 'sam') => `${named(list)}${ex[list].as_of ? ` as of ${ex[list].as_of}` : ' (no date)'}`;
+    const old = (['leie', 'sam'] as const).filter((list) => ex[list].status === 'old_copy').map(named);
+    return [
+      `Exclusion labels come from a match by NPI only, in ${dated('leie')} and ${dated('sam')}.`,
+      ...(old.length
+        ? [`Our ${old.length > 1 ? 'copies' : 'copy'} of ${old.join(' and ')} ${old.length > 1 ? 'are' : 'is'} too old to count as a check, so a result with no label has not been cleared against ${old.join(' or ')}.`]
+        : []),
+      'Most entries in both lists carry no NPI, so also search both by name.',
+    ].join(' ');
+  },
   noState: (state: string) =>
     `Results with no city or state have no state in the CMS file. They match the name and may not be in ${STATES[state]}.`,
 };
@@ -1018,12 +1054,13 @@ export async function searchProviders(q: SearchQuery, deps: Partial<SearchDeps> 
   checks.forEach((c, i) => {
     if (c.checked && isExcluded(shown[i], c.hits)) shown[i].hit.badges.unshift('excluded');
   });
-  const exclusionsChecked = checks.every((c) => c.checked);
+  const exclusions = listStates(checks);
 
   const notes = [...r.notes];
   if (index === null) notes.push(NOTE.index);
   if (useLive && !live && index !== null) notes.push(NOTE.live);
-  if (!exclusionsChecked) notes.push(NOTE.exclusions);
+  if (exclusions.leie.status === 'not_checked') notes.push(NOTE.exclusions);
+  else if (exclusions.leie.status !== 'not_used') notes.push(NOTE.lists(exclusions));
   if (r.near) notes.push(NOTE.near);
   if (r.want.individual && !r.include_no_state) notes.push(NOTE.place);
   if (state && shown.some((f) => f.hit.kind === 'individual' && !f.hit.state)) notes.push(NOTE.noState(state));
@@ -1035,7 +1072,7 @@ export async function searchProviders(q: SearchQuery, deps: Partial<SearchDeps> 
     sources: {
       cms_live: !useLive ? 'not_used' : live ? 'checked' : 'not_checked',
       index: index ? 'checked' : 'not_checked',
-      exclusions: exclusionsChecked ? 'checked' : 'not_checked',
+      exclusions,
     },
     notes,
   };

@@ -6,6 +6,7 @@ import { getProviderProfile, type ProfileDeps, type ProviderProfile } from '@/li
 import type { CmsIndividual, CmsOrganization, CmsPerson, CmsRecord } from '@/lib/cms-fhir';
 import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import type { DigestRow } from '@/lib/provider-digest';
+import type { ExclusionHit, ExclusionLookup, ExclusionSource } from '@/lib/exclusions-index';
 
 export const NPI = '1234567893';
 export const ORG = '2000000002';
@@ -69,6 +70,17 @@ export const fhirAt = (url: string) => ({
   })) as never,
 });
 
+/** Both exclusion lists read, each with its own date; current unless a test says otherwise. */
+export const lists = (hits: ExclusionHit[] = [], over: { leie?: ExclusionSource; sam?: ExclusionSource } = {}): ExclusionLookup => ({
+  checked: true, hits, generated_at: NOW,
+  sources: { leie: { as_of: '2026-12-14', current: true }, sam: { as_of: '2026-12-01', current: true }, ...over },
+});
+export const OLD_SAM: ExclusionSource = { as_of: '2026-04-30', current: false };
+export const OLD_LEIE: ExclusionSource = { as_of: '2026-09-01', current: false };
+export const exclusionHit = (source: 'leie' | 'sam', over: Partial<ExclusionHit> = {}): ExclusionHit => ({
+  source, date: '2020-01-01', excl_type: null, sam_first: null, sam_last: null, sam_agency: null, sam_name: null, ...over,
+});
+
 export async function buildProfile(cms: CmsRecord, over: Partial<ProfileDeps> = {}): Promise<ProviderProfile> {
   const org = cms.checked && cms.found && cms.kind === 'organization';
   const out = await getProviderProfile(org ? ORG : NPI, {
@@ -78,7 +90,7 @@ export async function buildProfile(cms: CmsRecord, over: Partial<ProfileDeps> = 
     fetchCms: async () => cms,
     fetchNppes: async () => (org ? nppesOrg() : nppes()),
     lookupDigest: async () => ({ checked: true, rows: [] }),
-    lookupExclusions: async () => ({ checked: true, hits: [], generated_at: NOW }),
+    lookupExclusions: async () => lists(),
     loadOrgIndex: async () => ({ index: {} as never, stale: false, loadedAt: 0 }),
     lookupOrg: (_i, npi) => ({ npi, found: false, names: [], state: null, states: [], endpoints: [], release_date: '', notes: '' }),
     now: () => NOW,

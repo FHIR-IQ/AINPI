@@ -11,6 +11,7 @@ import {
 } from '@/lib/provider-search';
 import type { ExclusionHit } from '@/lib/exclusions-index';
 import { taxonomyText } from '@/lib/provider-view';
+import { lists, OLD_LEIE, OLD_SAM } from '../profile-fixtures';
 
 const base = { type: 'all', limit: 25 } as const;
 const q = (over: Partial<SearchQuery>): SearchQuery => ({ ...base, ...over });
@@ -561,7 +562,7 @@ const liveOk = (hits: ReturnType<typeof live>[] = [], more = false) => ({
 });
 const liveDown = { checked: false, npis: [], practitioners: [], more: false };
 const excl = (source: 'leie' | 'sam', first: string | null = null, last: string | null = null): ExclusionHit => ({
-  source, date: '2020-01-01', excl_type: null, sam_first: first, sam_last: last, sam_agency: null,
+  source, date: '2020-01-01', excl_type: null, sam_first: first, sam_last: last, sam_agency: null, sam_name: null,
 });
 
 function deps(over: Partial<SearchDeps> = {}) {
@@ -570,13 +571,14 @@ function deps(over: Partial<SearchDeps> = {}) {
     getOrgSuppressed: vi.fn(async () => new Set<string>()),
     searchCms: vi.fn(async () => liveOk()),
     queryIndex: vi.fn(async (): Promise<Record<string, unknown>[]> => []),
-    lookupExclusions: vi.fn(async () => ({ checked: true as const, hits: [] as ExclusionHit[], generated_at: '2026-12-01' })),
+    lookupExclusions: vi.fn(async () => lists()),
     ...over,
   };
 }
 const exclusionsFor = (byNpi: Record<string, ExclusionHit[]>) =>
-  vi.fn(async (npi: string) => ({ checked: true as const, hits: byNpi[npi] ?? [], generated_at: '2026-12-01' }));
+  vi.fn(async (npi: string) => lists(byNpi[npi]));
 const npis = (r: { hits: { npi: string }[] }) => r.hits.map((h) => h.npi);
+const BOTH_CHECKED = { leie: { status: 'checked', as_of: '2026-12-14' }, sam: { status: 'checked', as_of: '2026-12-01' } };
 const PLACE_NOTE = 'About 1 in 6 people in the CMS file has no address there';
 
 describe('searchProviders: sources', () => {
@@ -590,7 +592,7 @@ describe('searchProviders: sources', () => {
     expect(d.queryIndex).toHaveBeenCalledTimes(1);
     expect(npis(r)).toEqual([P1, P2, ORG]);
     expect(r.hits.map((h) => h.source)).toEqual(['cms_live', 'index', 'index']);
-    expect(r.sources).toEqual({ cms_live: 'checked', index: 'checked', exclusions: 'checked' });
+    expect(r.sources).toEqual({ cms_live: 'checked', index: 'checked', exclusions: BOTH_CHECKED });
   });
 
   it('index when CMS is unchecked', async () => {
@@ -871,6 +873,55 @@ describe('searchProviders: badges', () => {
     expect(await badgesOf([orgRow()], { [ORG]: [excl('sam', null, 'Other Clinic')] })).toEqual([[]]);
   });
 
+  it('a firm is matched by its SAM name, and a later SAM name under the same NPI counts', async () => {
+    const firm = (sam_name: string) => ({ ...excl('sam'), sam_name });
+    expect(await badgesOf([orgRow()], { [ORG]: [firm('EXAMPLE CLINIC, LLC')] })).toEqual([['excluded']]);
+    expect(await badgesOf([orgRow()], { [ORG]: [firm('OTHER CLINIC')] })).toEqual([[]]);
+    const later = { ...excl('sam', 'JANE', 'DOE'), date: '2024-01-01' };
+    expect(await badgesOf([row()], { [IND]: [excl('sam', 'JOHN', 'ROE'), later] })).toEqual([['excluded']]);
+  });
+
+  const withLists = async (over: Parameters<typeof lists>[1], hits: ExclusionHit[] = []) =>
+    searchProviders(q({ q: 'Jane Doe PA' }), deps({ queryIndex: vi.fn(async () => [row(), row({ npi: P2 })]), lookupExclusions: vi.fn(async () => lists(hits, over)) }));
+  const exclusionNotes = (r: { notes: string[] }) => r.notes.filter((n) => /exclusion/i.test(n));
+  const BY_NPI = 'Most entries in both lists carry no NPI, so also search both by name.';
+
+  it('two current lists: one note, with both dates and how the match was made', async () => {
+    const r = await withLists({});
+    expect(r.sources.exclusions).toEqual(BOTH_CHECKED);
+    expect(exclusionNotes(r)).toEqual([
+      `Exclusion labels come from a match by NPI only, in OIG LEIE as of 2026-12-14 and SAM as of 2026-12-01. ${BY_NPI}`,
+    ]);
+  });
+
+  it('an old SAM copy: the source says so, and a result with no label is not cleared against SAM', async () => {
+    const r = await withLists({ sam: OLD_SAM });
+    expect(r.sources.exclusions).toEqual({ leie: { status: 'checked', as_of: '2026-12-14' }, sam: { status: 'old_copy', as_of: '2026-04-30' } });
+    expect(exclusionNotes(r)).toHaveLength(1);
+    expect(exclusionNotes(r)[0]).toContain('Our copy of SAM is too old to count as a check, so a result with no label has not been cleared against SAM.');
+    expect(exclusionNotes(r)[0]).toContain('SAM as of 2026-04-30');
+  });
+
+  it('an old LEIE copy, two old copies and a copy with no date', async () => {
+    expect(exclusionNotes(await withLists({ leie: OLD_LEIE }))[0]).toContain('has not been cleared against OIG LEIE.');
+    expect(exclusionNotes(await withLists({ leie: OLD_LEIE, sam: OLD_SAM }))[0]).toContain(
+      'Our copies of OIG LEIE and SAM are too old to count as a check, so a result with no label has not been cleared against OIG LEIE or SAM.');
+    const undated = await withLists({ sam: { as_of: null, current: false } });
+    expect(undated.sources.exclusions.sam).toEqual({ status: 'old_copy', as_of: null });
+    expect(exclusionNotes(undated)[0]).toContain('SAM (no date)');
+  });
+
+  it('a hit in an old copy still gets its badge', async () => {
+    const r = await withLists({ sam: OLD_SAM }, [excl('sam', 'JANE', 'DOE')]);
+    expect(r.hits[0].badges).toEqual(['excluded']);
+  });
+
+  it('with nothing to look up, the lists were not used and no note is given', async () => {
+    const r = await searchProviders(q({ q: 'Jane Doe PA' }), deps());
+    expect(r.sources.exclusions).toEqual({ leie: { status: 'not_used', as_of: null }, sam: { status: 'not_used', as_of: null } });
+    expect(exclusionNotes(r)).toEqual([]);
+  });
+
   it('a surname with a space or punctuation still matches its SAM row', async () => {
     const obrien = row({ family_norm: 'OBRIEN', display_name: "JANE O'BRIEN" });
     expect(await badgesOf([obrien], { [IND]: [excl('sam', 'JANE', "O'BRIEN")] })).toEqual([['excluded']]);
@@ -883,7 +934,7 @@ describe('searchProviders: badges', () => {
       q({ q: 'Jane Doe PA' }),
       deps({ queryIndex: vi.fn(async () => [row()]), lookupExclusions: vi.fn(async () => ({ checked: false as const })) }),
     );
-    expect(r.sources.exclusions).toBe('not_checked');
+    expect(r.sources.exclusions).toEqual({ leie: { status: 'not_checked', as_of: null }, sam: { status: 'not_checked', as_of: null } });
     expect(r.notes.join(' ')).toMatch(/exclusion lists could not be read/i);
     expect(r.hits[0].badges).toEqual([]);
   });

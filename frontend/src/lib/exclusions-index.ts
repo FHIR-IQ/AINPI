@@ -9,6 +9,13 @@
  * Silent-zero rule: a failed fetch, a missing column, a CSV with no rows or a
  * sidecar reporting `leie_rows === 0` rejects. `lookupExclusions` turns that
  * into `{ checked: false }`, never into "no hits".
+ *
+ * The two lists are loaded at different times, so each carries its own date.
+ * A copy older than `EXCLUSIONS_MAX_AGE_DAYS`, or one with no readable date,
+ * does not count as a check: a hit in it is still a hit, but no hit says
+ * nothing. Age is measured when the file is read, never when it was built, so
+ * a copy kept in memory, or served because a refresh fails, ages like any
+ * other. `generated_at` is when the file was built, not the date of a list.
  */
 import { parseCsv } from '@/lib/org-lookup';
 
@@ -19,15 +26,27 @@ export type ExclusionHit = {
   sam_first: string | null;
   sam_last: string | null;
   sam_agency: string | null;
+  /** The SAM `name` column, which holds the name of a firm. */
+  sam_name: string | null;
 };
+export interface ExclusionSource {
+  /** The date of our copy of this list, YYYY-MM-DD; null when it has none that can be read. */
+  as_of: string | null;
+  /** Recent enough that "no match" in it counts as a check. */
+  current: boolean;
+}
+export type ExclusionSources = Record<ExclusionHit['source'], ExclusionSource>;
 export type ExclusionLookup =
   | { checked: false }
-  | { checked: true; hits: ExclusionHit[]; generated_at: string };
+  | { checked: true; hits: ExclusionHit[]; generated_at: string; sources: ExclusionSources };
+
+/** Past this age a copy of a list no longer counts as a check of it. */
+export const EXCLUSIONS_MAX_AGE_DAYS = 45;
 
 export const EXCLUSIONS_CSV_PATH = '/api/v1/exclusions-index.csv';
 export const EXCLUSIONS_JSON_PATH = '/api/v1/exclusions-index.json';
 
-const COLUMNS = ['npi', 'source', 'date', 'excl_type', 'sam_first', 'sam_last', 'sam_agency'];
+const COLUMNS = ['npi', 'source', 'date', 'excl_type', 'sam_first', 'sam_last', 'sam_agency', 'sam_name'];
 
 export class ExclusionsSourceError extends Error {
   constructor(message: string) {
@@ -39,13 +58,29 @@ export class ExclusionsSourceError extends Error {
 interface LoadedExclusions {
   byNpi: Map<string, ExclusionHit[]>;
   generated_at: string;
+  as_of: Record<ExclusionHit['source'], string | null>;
   stale: boolean;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A real calendar day written YYYY-MM-DD, or null. */
+function isoDay(v: unknown): string | null {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(v) ? v : null;
+}
+
+/** A date in the future is a fault in the file, so it does not count either. */
+function dated(as_of: string | null, now: number): ExclusionSource {
+  const age = as_of === null ? NaN : Math.floor((now - Date.parse(`${as_of}T00:00:00Z`)) / DAY_MS);
+  return { as_of, current: age >= 0 && age <= EXCLUSIONS_MAX_AGE_DAYS };
 }
 
 const orNull = (v: string | undefined) => (v ? v : null);
 
-function build(csv: string, sidecar: string): { byNpi: Map<string, ExclusionHit[]>; generated_at: string } {
-  let side: { generated_at?: unknown; leie_rows?: unknown; sam_rows?: unknown; suppressed_rows?: unknown };
+function build(csv: string, sidecar: string): Omit<LoadedExclusions, 'stale'> {
+  let side: { generated_at?: unknown; leie_as_of?: unknown; sam_as_of?: unknown; leie_rows?: unknown; sam_rows?: unknown; suppressed_rows?: unknown };
   try {
     side = JSON.parse(sidecar);
   } catch {
@@ -74,6 +109,7 @@ function build(csv: string, sidecar: string): { byNpi: Map<string, ExclusionHit[
     const hit: ExclusionHit = {
       source: r.source, date: r.date ?? '', excl_type: orNull(r.excl_type),
       sam_first: orNull(r.sam_first), sam_last: orNull(r.sam_last), sam_agency: orNull(r.sam_agency),
+      sam_name: orNull(r.sam_name),
     };
     const list = byNpi.get(r.npi);
     if (list) list.push(hit);
@@ -91,6 +127,7 @@ function build(csv: string, sidecar: string): { byNpi: Map<string, ExclusionHit[
   return {
     byNpi,
     generated_at: typeof side.generated_at === 'string' ? side.generated_at : '',
+    as_of: { leie: isoDay(side.leie_as_of), sam: isoDay(side.sam_as_of) },
   };
 }
 
@@ -153,11 +190,24 @@ const loadDefault = createExclusionsLoader({
 });
 
 /** Never throws. Any load problem is `checked: false`, never an empty hit list. */
-export async function lookupExclusions(npi: string): Promise<ExclusionLookup> {
-  try {
-    const idx = await loadDefault();
-    return { checked: true, hits: idx.byNpi.get(npi) ?? [], generated_at: idx.generated_at };
-  } catch {
-    return { checked: false };
-  }
+export function createExclusionsLookup(
+  load: () => Promise<LoadedExclusions>,
+  now: () => number = Date.now,
+): (npi: string) => Promise<ExclusionLookup> {
+  return async (npi) => {
+    try {
+      const idx = await load();
+      const t = now();
+      return {
+        checked: true,
+        hits: idx.byNpi.get(npi) ?? [],
+        generated_at: idx.generated_at,
+        sources: { leie: dated(idx.as_of.leie, t), sam: dated(idx.as_of.sam, t) },
+      };
+    } catch {
+      return { checked: false };
+    }
+  };
 }
+
+export const lookupExclusions = createExclusionsLookup(loadDefault);

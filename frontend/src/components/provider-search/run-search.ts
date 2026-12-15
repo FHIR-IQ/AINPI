@@ -13,7 +13,8 @@ export type Answer =
 /**
  * Answers from this visit, so that going back from a profile to the list does
  * not run (and pay for, and count against the visitor's limit) the same search
- * again. Only answers in which every source was read are kept.
+ * again. Only answers in which every source was read are kept. An old copy of
+ * an exclusion list was read, and asking again would read the same copy.
  */
 const KEEP_MS = 10 * 60 * 1000;
 const kept = new Map<string, { at: number; answer: Answer }>();
@@ -23,6 +24,9 @@ export function forgetSearches(query?: string): void {
   if (query === undefined) kept.clear();
   else kept.delete(query);
 }
+
+const allRead = ({ sources: s }: SearchOutcome): boolean =>
+  ![s.cms_live, s.index, s.exclusions.leie.status, s.exclusions.sam.status].includes('not_checked');
 
 async function request(query: string, signal: AbortSignal): Promise<Answer> {
   const res = await fetch(`/api/npd/search?${query}`, { signal });
@@ -45,7 +49,7 @@ export async function runSearch(query: string, signal: AbortSignal): Promise<Ans
   if (earlier && Date.now() - earlier.at < KEEP_MS) return earlier.answer;
   try {
     const answer = await request(query, signal);
-    if (answer.state === 'answered' && !Object.values(answer.outcome.sources).includes('not_checked')) {
+    if (answer.state === 'answered' && allRead(answer.outcome)) {
       kept.set(query, { at: Date.now(), answer });
     }
     return answer;

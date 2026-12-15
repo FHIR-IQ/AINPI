@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { SearchHit, SearchOutcome, SearchQuery } from '@/lib/provider-search';
 import { providerPath } from '@/lib/provider-search-params';
 import { readableName } from '@/lib/readable-name';
+import { EXCLUSION_SEARCH } from '@/lib/fix-links';
 
 type Kind = SearchHit['kind'];
 
@@ -17,6 +18,13 @@ function Label({ tone, children }: { tone: keyof typeof TONE; children: React.Re
   return (
     <span className={`inline-block border px-2 py-0.5 text-xs font-semibold rounded-sm ${TONE[tone]}`}>{children}</span>
   );
+}
+
+/** What to call the lists that do not count as checked; null when both do. An old copy is one of them. */
+function uncheckedLists({ exclusions: { leie, sam } }: SearchOutcome['sources']): string | null {
+  const out = [leie, sam].map((l) => l.status === 'not_checked' || l.status === 'old_copy');
+  if (out[0] && out[1]) return 'Exclusions';
+  return out[0] ? 'OIG LEIE' : out[1] ? 'SAM' : null;
 }
 
 function placeOf(hit: SearchHit): string {
@@ -108,6 +116,7 @@ function Group({ kind, hits, outcome }: { kind: Kind; hits: SearchHit[]; outcome
   const { sources, truncated, query } = outcome;
   const { title, one } = WORDS[kind];
   const id = `results-${kind}`;
+  const unchecked = uncheckedLists(sources);
   // Live CMS answers for people only.
   const read = sources.index !== 'not_checked' && (kind === 'organization' || sources.cms_live !== 'not_checked');
   return (
@@ -116,7 +125,7 @@ function Group({ kind, hits, outcome }: { kind: Kind; hits: SearchHit[]; outcome
         <h2 id={id} className="font-serif text-2xl text-ink">
           {title}
         </h2>
-        {hits.length > 0 && sources.exclusions === 'not_checked' && <Label tone="unchecked">Exclusions not checked</Label>}
+        {hits.length > 0 && unchecked && <Label tone="unchecked">{unchecked} not checked</Label>}
       </div>
       {truncated[kind] && (
         <p className="text-sm text-gray-800 mt-3">
@@ -141,17 +150,30 @@ function Group({ kind, hits, outcome }: { kind: Kind; hits: SearchHit[]; outcome
   );
 }
 
-/** The sentences that qualify an answer. The one about exclusions stands out: silence there reads as "clear". */
+/**
+ * The sentences that qualify an answer. The one about exclusions stands out and
+ * links both name searches: silence there reads as "clear".
+ */
 export function Notes({ outcome }: { outcome: SearchOutcome }) {
-  const unchecked = outcome.hits.length > 0 && outcome.sources.exclusions === 'not_checked';
-  const about = unchecked ? outcome.notes.find((n) => /exclusion/i.test(n)) : undefined;
+  const { leie, sam } = outcome.sources.exclusions;
+  const unread = outcome.hits.length > 0 && (leie.status === 'not_checked' || sam.status === 'not_checked');
+  const about =
+    (outcome.hits.length > 0 ? outcome.notes.find((n) => /exclusion/i.test(n)) : undefined) ??
+    (unread ? 'The federal exclusion lists could not be read.' : undefined);
   const rest = outcome.notes.filter((n) => n !== about);
   return (
     <div className="measure space-y-2">
-      {unchecked && (
+      {about && (
         <p className="text-sm text-gray-800 border-l-2 border-amber-700 pl-3">
-          {about ?? 'The federal exclusion lists could not be read.'} A result with no exclusion label has not been
-          cleared.
+          {about}
+          {unread && ' A result with no exclusion label has not been cleared.'} Search by name:{' '}
+          <a href={EXCLUSION_SEARCH.leie.url} className="underline" target="_blank" rel="noopener noreferrer">
+            {EXCLUSION_SEARCH.leie.label}
+          </a>
+          ;{' '}
+          <a href={EXCLUSION_SEARCH.sam.url} className="underline" target="_blank" rel="noopener noreferrer">
+            {EXCLUSION_SEARCH.sam.label}
+          </a>
         </p>
       )}
       {rest.map((n) => (
@@ -171,8 +193,8 @@ export function summaryOf({ hits, truncated, sources }: SearchOutcome): string {
     .map(([kind, n]) => countOf(kind, n))
     .join(' and ');
   const more = truncated.individual || truncated.organization;
-  const unchecked = sources.exclusions === 'not_checked';
-  return `Showing ${shown}.${more ? ' There are more than are shown.' : ''}${unchecked ? ' Exclusions were not checked.' : ''}`;
+  const unchecked = uncheckedLists(sources);
+  return `Showing ${shown}.${more ? ' There are more than are shown.' : ''}${unchecked ? ` ${unchecked === 'Exclusions' ? unchecked : `${unchecked} exclusions`} were not checked.` : ''}`;
 }
 
 export default function SearchResults({ outcome }: { outcome: SearchOutcome }) {

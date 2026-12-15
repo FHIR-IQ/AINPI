@@ -6,6 +6,7 @@ import PrintButton from '@/components/PrintButton';
 import RemovalRequestLink from '@/components/RemovalRequestLink';
 import ProfileHeader, { fmtUtc, PartialNotice } from './ProfileHeader';
 import { DIGEST_RELEASES } from '@/lib/provider-digest';
+import { EXCLUSION_SEARCH } from '@/lib/fix-links';
 import RecordCheckTable from './RecordCheckTable';
 import FixList from './FixList';
 import HistoryList from './HistoryList';
@@ -15,6 +16,14 @@ import { AffiliationsSection, DetailsSection, EndpointsSection, LocationsSection
 
 const PRINT_BTN =
   'border border-gray-400 bg-white px-3 py-1 text-xs font-semibold text-gray-900 hover:bg-gray-100';
+
+/** The date of our copy of one list, never the day the file was built. */
+function copyDate(ex: ProviderProfile['exclusions'], list: 'leie' | 'sam'): string {
+  if (!ex.checked) return 'Could not be read';
+  const { as_of, current } = ex.sources[list];
+  if (!as_of) return 'Our copy has no date';
+  return `Copy from ${as_of}${current ? '' : ', too old to count as a check'}`;
+}
 
 export function sourcesFor(profile: ProviderProfile): DataSource[] {
   const s = profile.record_source;
@@ -48,11 +57,13 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
       href: nppes.page_url || undefined,
       hrefLabel: 'NPPES record',
     },
-    {
-      name: 'OIG LEIE and SAM exclusions',
-      provides: 'Whether the NPI appears on a federal exclusion list.',
-      asOf: profile.exclusions.checked ? `Built ${profile.exclusions.generated_at.slice(0, 10)}` : 'Could not be read',
-    },
+    ...(['leie', 'sam'] as const).map((list) => ({
+      name: list === 'leie' ? 'OIG LEIE' : 'SAM exclusions',
+      provides: `Whether this NPI is on the federal exclusion list kept by ${list === 'leie' ? 'the HHS Office of Inspector General' : 'SAM.gov'}. Matched by NPI only.`,
+      asOf: copyDate(profile.exclusions, list),
+      href: EXCLUSION_SEARCH[list].url,
+      hrefLabel: 'Search by name',
+    })),
   ];
   if (individual) {
     out.push({

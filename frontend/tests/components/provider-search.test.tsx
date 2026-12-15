@@ -81,12 +81,15 @@ function answer(over: Partial<SearchOutcome> = {}) {
     query: { type: 'all', text: 'Jane Doe', state: 'PA', limit: 25 },
     total_results: hits.length,
     truncated: { individual: false, organization: false },
-    sources: { cms_live: 'checked', index: 'checked', exclusions: 'checked' },
+    sources: { cms_live: 'checked', index: 'checked', exclusions: READ },
     notes: [],
     ...over,
     hits,
   };
 }
+const READ = { leie: { status: 'checked', as_of: '2026-12-14' }, sam: { status: 'checked', as_of: '2026-12-01' } } as const;
+const UNREAD = { leie: { status: 'not_checked', as_of: null }, sam: { status: 'not_checked', as_of: null } } as const;
+const SAM_OLD = { ...READ, sam: { status: 'old_copy', as_of: '2026-04-30' } } as const;
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 
@@ -482,7 +485,7 @@ describe('results', () => {
 
   it('an empty group whose source was not read is not "none matched"', async () => {
     await results(
-      answer({ hits: [hit()], sources: { cms_live: 'checked', index: 'not_checked', exclusions: 'checked' }, notes: ['The search index could not be read.'] }),
+      answer({ hits: [hit()], sources: { cms_live: 'checked', index: 'not_checked', exclusions: READ }, notes: ['The search index could not be read.'] }),
     );
     const orgs = screen.getByRole('region', { name: /^Organizations/ });
     expect(orgs).toHaveTextContent('Organizations could not be checked.');
@@ -493,7 +496,7 @@ describe('results', () => {
   it('exclusions that were not checked are said above the results and on each group', async () => {
     const note = 'The federal exclusion lists could not be read, so no exclusion was checked for these results.';
     await results(
-      answer({ sources: { cms_live: 'checked', index: 'checked', exclusions: 'not_checked' }, notes: [note, 'Another note.'] }),
+      answer({ sources: { cms_live: 'checked', index: 'checked', exclusions: UNREAD }, notes: [note, 'Another note.'] }),
     );
     expect(screen.getAllByText(note, { exact: false })).toHaveLength(1);
     expect(screen.getByText(note, { exact: false })).toHaveTextContent('A result with no exclusion label has not been cleared.');
@@ -504,13 +507,31 @@ describe('results', () => {
     expect(status()).toHaveTextContent('Showing 1 person and 1 organization. Exclusions were not checked.');
   });
 
+  it('a list that is only an old copy is named as not checked, never as cleared', async () => {
+    const note = 'Exclusion labels come from a match by NPI only. Our copy of SAM is too old to count as a check.';
+    await results(answer({ sources: { cms_live: 'checked', index: 'checked', exclusions: SAM_OLD }, notes: [note] }));
+    expect(screen.getAllByText(note, { exact: false })).toHaveLength(1);
+    for (const name of [/^People/, /^Organizations/]) {
+      expect(screen.getByRole('region', { name })).toHaveTextContent('SAM not checked');
+      expect(screen.getByRole('region', { name })).not.toHaveTextContent('Exclusions not checked');
+    }
+    expect(status()).toHaveTextContent('Showing 1 person and 1 organization. SAM exclusions were not checked.');
+  });
+
+  it('the note about exclusions links both name searches', async () => {
+    await results(answer({ notes: ['Exclusion labels come from a match by NPI only.', 'Another note.'] }));
+    expect(screen.getByRole('link', { name: /OIG LEIE/ })).toHaveAttribute('href', 'https://exclusions.oig.hhs.gov/');
+    expect(screen.getByRole('link', { name: /SAM/ })).toHaveAttribute('href', 'https://sam.gov/search/?index=ex');
+    expect(screen.getAllByText(/Exclusion labels come from/)).toHaveLength(1);
+  });
+
   it('the status line says nothing about exclusions when they were checked', async () => {
     await results(answer());
     expect(status()).not.toHaveTextContent('Exclusions');
   });
 
   it('still says so when the answer carries no note about it', async () => {
-    await results(answer({ sources: { cms_live: 'checked', index: 'checked', exclusions: 'not_checked' } }));
+    await results(answer({ sources: { cms_live: 'checked', index: 'checked', exclusions: UNREAD } }));
     expect(screen.getByText(/A result with no exclusion label has not been cleared/)).toHaveTextContent('exclusion lists could not be read');
   });
 });
@@ -547,8 +568,8 @@ describe('no answer, four ways', () => {
   });
 
   it.each([
-    { cms_live: 'not_checked', index: 'checked', exclusions: 'checked' } as const,
-    { cms_live: 'checked', index: 'not_checked', exclusions: 'checked' } as const,
+    { cms_live: 'not_checked', index: 'checked', exclusions: READ } as const,
+    { cms_live: 'checked', index: 'not_checked', exclusions: READ } as const,
   ])('an empty answer with an unread source is not "no match": %j', async (sources) => {
     await results(answer({ ...none, sources, notes: ['A source was not read.'] }));
     expect(document.body).not.toHaveTextContent('No match in the CMS directory');

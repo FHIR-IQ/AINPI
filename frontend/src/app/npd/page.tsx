@@ -60,9 +60,11 @@ export default function NpdSearchPage() {
               </li>
               <li>You can search by distance from a ZIP code, and for people listed as accepting new patients.</li>
               <li>
-                A result says when the provider is on a federal exclusion list (OIG or SAM), or is no longer in the
-                current CMS file.
+                A result says when its NPI is in our copy of a federal exclusion list (OIG LEIE or SAM). Most entries
+                in both lists carry no NPI, so a result with no label is not cleared. The note above the results gives
+                the date of each copy and links both name searches.
               </li>
+              <li>A result also says when the provider is no longer in the current CMS file.</li>
             </ul>
             <p>
               Found an error in your own record? AINPI shows what the sources say and cannot change them. Open your

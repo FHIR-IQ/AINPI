@@ -25,3 +25,13 @@ export const FIX_LINKS: Record<FixTarget, { label: string; url: string | null; c
   organization: { label: 'The organization or its EHR vendor', url: null, checked_on: '2026-12-15' },
   practice: { label: 'The practice', url: null, checked_on: '2026-12-15' },
 };
+
+/**
+ * Where a person can search the two exclusion lists by name. These differ from
+ * `FIX_LINKS`, which lead to the pages about getting a listing removed. The
+ * same two addresses are used by the /npi pages and the roster check.
+ */
+export const EXCLUSION_SEARCH = {
+  leie: { label: 'OIG LEIE (exclusions.oig.hhs.gov)', url: 'https://exclusions.oig.hhs.gov/' },
+  sam: { label: 'SAM exclusions (sam.gov)', url: 'https://sam.gov/search/?index=ex' },
+} as const;

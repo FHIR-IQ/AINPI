@@ -22,6 +22,7 @@ import type { DigestRow } from '@/lib/provider-digest';
 import type { CmsIndividual, CmsOrganization, CmsPerson, CmsRecord } from '@/lib/cms-fhir';
 import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import type { History } from '@/lib/provider-history';
+import { lists } from '../profile-fixtures';
 
 type Res = Record<string, unknown>;
 
@@ -125,7 +126,7 @@ async function build(over: Partial<ProfileDeps>, npi = NPI): Promise<ProviderPro
     fetchCms: async () => cmsMissing,
     fetchNppes: async () => nppesDown,
     lookupDigest: async () => ({ checked: true as const, rows: [] }),
-    lookupExclusions: async () => ({ checked: true as const, hits: [], generated_at: NOW }),
+    lookupExclusions: async () => lists(),
     loadOrgIndex: async () => ({ index: {} as never, stale: false, loadedAt: 0 }),
     lookupOrg: () => ({ npi: ORG, found: false, names: [], state: null, states: [], endpoints: [], release_date: '', notes: '' }),
     now: () => NOW,

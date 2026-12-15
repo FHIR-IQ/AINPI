@@ -15,11 +15,11 @@
  */
 import type { CmsIndividual, CmsOrganization, CmsRecord } from '@/lib/cms-fhir';
 import { crossCheck, type NppesDetail } from '@/lib/nppes-crosscheck';
-import type { ExclusionHit, ExclusionLookup } from '@/lib/exclusions-index';
+import { EXCLUSIONS_MAX_AGE_DAYS, type ExclusionHit, type ExclusionLookup, type ExclusionSource } from '@/lib/exclusions-index';
 import type { DigestRow } from '@/lib/provider-digest';
 import { pickedName } from '@/lib/picked-name';
 import { nppesDetailToResult, normName, samNameMatches } from '@/lib/roster';
-import { FIX_LINKS, type FixTarget } from '@/lib/fix-links';
+import { EXCLUSION_SEARCH, FIX_LINKS, type FixTarget } from '@/lib/fix-links';
 
 export type Fact =
   | 'identity'
@@ -40,6 +40,8 @@ export interface CheckRow {
   detail: string | null;
   sources: SourceRef[];
   fix_at: FixTarget[];
+  /** Where a reader can search by name for what this row could only match by NPI. Exclusions only. */
+  links?: { label: string; url: string }[];
 }
 export interface RecordCheck {
   kind: 'individual' | 'organization';
@@ -130,7 +132,11 @@ const WORDS = {
     scope: 'This compares states, not license numbers or standing. Check the state board for either.',
   },
   exclusions: {
-    none: (date: string | null) => `No match in OIG LEIE or SAM${date ? ` as of ${date}` : ''}.`,
+    noMatch: (lists: string[]) => `No match for this NPI in ${lists.join(' or in ')}.`,
+    oldCopy: (name: string, as_of: string | null) =>
+      `${name} was not checked, because our copy ${as_of ? `is from ${as_of}` : 'has no date'}.`,
+    oldRule: `A copy more than ${EXCLUSIONS_MAX_AGE_DAYS} days old does not count as a check.`,
+    byNpi: 'Only the NPI was matched. Most entries in both lists carry no NPI, so also search both by name.',
     leie: 'This NPI appears in the OIG exclusion list (LEIE).',
     samMatch: 'This NPI appears in SAM exclusions under a name that matches NPPES.',
     cmsFlagged: 'The CMS record is flagged as on an HHS exclusion list.',
@@ -461,47 +467,68 @@ function licenseRow(i: RecordCheckInput): CheckRow {
   return row('license', 'review', WORDS.license.differs(a, b), sources, fix, WORDS.license.scope);
 }
 
-function describeHit(h: ExclusionHit, matches: boolean | null): string {
-  if (h.source === 'leie') return `OIG LEIE: listed ${h.date || 'on an unknown date'}${h.excl_type ? `, type ${h.excl_type}` : ''}.`;
-  const who = [h.sam_first, h.sam_last].filter(Boolean).join(' ');
+const LIST = { leie: 'OIG LEIE', sam: 'SAM' } as const;
+
+const listAsOf = (source: ExclusionHit['source'], s: ExclusionSource): string =>
+  `${LIST[source]}${s.as_of ? ` as of ${s.as_of}` : ' (our copy has no date)'}`;
+
+function describeHit(h: ExclusionHit, copy: ExclusionSource, matches: boolean | null): string {
+  const list = listAsOf(h.source, copy);
+  if (h.source === 'leie') return `${list}: listed ${h.date || 'on an unknown date'}${h.excl_type ? `, type ${h.excl_type}` : ''}.`;
+  const who = [h.sam_first, h.sam_last].filter(Boolean).join(' ') || h.sam_name;
   const m = matches === true ? 'matches' : matches === false ? 'does not match' : 'could not be compared with';
-  return `SAM: listed ${h.date || 'on an unknown date'}${who ? ` as ${who}` : ''}${h.sam_agency ? ` (${h.sam_agency})` : ''}; the name ${m} NPPES.`;
+  return `${list}: listed ${h.date || 'on an unknown date'}${who ? ` as ${who}` : ''}${h.sam_agency ? ` (${h.sam_agency})` : ''}; the name ${m} NPPES.`;
 }
 
 function exclusionsRow(i: RecordCheckInput): CheckRow {
   const ex = i.exclusions;
-  const as_of = ex.checked ? day(ex.generated_at) || null : null;
   const c = cmsFound(i.cms);
   const flag = c ? extBool(c.resource, 'base-ext-hhs-in-exclusion-list') : null;
   const sources: SourceRef[] = [
-    { name: 'OIG LEIE', as_of, url: FIX_LINKS.oig.url },
-    { name: 'SAM exclusions', as_of, url: FIX_LINKS.sam.url },
+    { name: 'OIG LEIE', as_of: ex.checked ? ex.sources.leie.as_of : null, url: FIX_LINKS.oig.url },
+    { name: 'SAM exclusions', as_of: ex.checked ? ex.sources.sam.as_of : null, url: FIX_LINKS.sam.url },
     // CMS is a source of this row only when its record carries the flag.
     ...(flag === null ? [] : [cmsSource(i.cms)]),
   ];
-  const listed = listedRow(i, sources, as_of);
+  const links = [EXCLUSION_SEARCH.leie, EXCLUSION_SEARCH.sam].map(({ label, url }) => ({ label, url }));
+  const listed: CheckRow = { ...listedRow(i, sources), links };
   if (flag === null) return listed;
   const join = (...parts: (string | null)[]) => parts.filter(Boolean).join(' ') || null;
   if (!flag) return { ...listed, detail: join(listed.detail, WORDS.exclusions.cmsClear(i.kind === 'organization')) };
   if (listed.verdict === 'problem') return { ...listed, detail: join(listed.detail, WORDS.exclusions.cmsFlagged) };
   // What CMS states is at least a review, whatever our own copy of the lists says or could not say.
   const own = ex.checked ? join(listed.summary, listed.detail) : WORDS.exclusions.listsUnread;
-  return row('exclusions', 'review', WORDS.exclusions.cmsFlagged, sources, ['oig', 'sam'], own);
+  return { ...row('exclusions', 'review', WORDS.exclusions.cmsFlagged, sources, ['oig', 'sam'], own), links };
 }
 
 /** The row as our own copy of the two lists has it. */
-function listedRow(i: RecordCheckInput, sources: SourceRef[], as_of: string | null): CheckRow {
+function listedRow(i: RecordCheckInput, sources: SourceRef[]): CheckRow {
   const ex = i.exclusions;
   if (!ex.checked) return notChecked('exclusions', [SRC.exclusions], [], sources, ['oig', 'sam']);
-  if (ex.hits.length === 0) return row('exclusions', 'none_found', WORDS.exclusions.none(as_of), sources, []);
+  const both = ['leie', 'sam'] as const;
+  const old = both.filter((s) => !ex.sources[s].current);
+  const oldText = (s: ExclusionHit['source']) => WORDS.exclusions.oldCopy(LIST[s], ex.sources[s].as_of);
+  if (ex.hits.length === 0) {
+    const read = both.filter((s) => ex.sources[s].current).map((s) => listAsOf(s, ex.sources[s]));
+    const summary = [...(read.length ? [WORDS.exclusions.noMatch(read)] : []), ...old.map(oldText)].join(' ');
+    return old.length
+      ? row('exclusions', 'not_checked', summary, sources, old.map((s) => (s === 'leie' ? 'oig' : 'sam')), `${WORDS.exclusions.oldRule} ${WORDS.exclusions.byNpi}`)
+      : row('exclusions', 'none_found', summary, sources, [], WORDS.exclusions.byNpi);
+  }
 
   const nres = nppesDetailToResult(i.nppes);
   const leie = ex.hits.filter((h) => h.source === 'leie');
   const sam = ex.hits.filter((h) => h.source === 'sam');
   const samMatch = sam.map((h) =>
-    samNameMatches({ active_date: h.date, name: null, first_name: h.sam_first, last_name: h.sam_last, agency: h.sam_agency }, nres),
+    samNameMatches({ active_date: h.date, name: h.sam_name, first_name: h.sam_first, last_name: h.sam_last, agency: h.sam_agency }, nres),
   );
-  const detail = [...leie.map((h) => describeHit(h, null)), ...sam.map((h, k) => describeHit(h, samMatch[k]))].join(' ');
+  // A hit in an old copy is still a hit. An old copy with no hit in it is said to be unchecked.
+  const silent = old.filter((s) => !ex.hits.some((h) => h.source === s));
+  const detail = [
+    ...leie.map((h) => describeHit(h, ex.sources.leie, null)),
+    ...sam.map((h, k) => describeHit(h, ex.sources.sam, samMatch[k])),
+    ...silent.map(oldText),
+  ].join(' ');
   if (leie.length) return row('exclusions', 'problem', WORDS.exclusions.leie, sources, ['oig'], detail);
   if (samMatch.some((m) => m === true)) return row('exclusions', 'problem', WORDS.exclusions.samMatch, sources, ['sam'], detail);
   return row('exclusions', 'review', WORDS.exclusions.samReview, sources, ['sam'], detail);

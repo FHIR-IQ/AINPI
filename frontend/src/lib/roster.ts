@@ -15,6 +15,7 @@
  *    (practice-wide lists), the same rule as the connectivity ledger.
  */
 import { isValidNpi } from '@/lib/suppression';
+import { EXCLUSION_SEARCH } from '@/lib/fix-links';
 import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import { VENDOR_NPI_LIST_THRESHOLD, lookupOrganization, type OrgIndex } from '@/lib/org-lookup';
 
@@ -178,8 +179,8 @@ const MEDICARE_NOTE = 'Not checked in this version; see https://data.cms.gov for
 export function verifyUrls(npi: string) {
   return {
     nppes: `https://npiregistry.cms.hhs.gov/provider-view/${npi}`,
-    oig_leie: 'https://exclusions.oig.hhs.gov/',
-    sam: 'https://sam.gov/search/?index=ex',
+    oig_leie: EXCLUSION_SEARCH.leie.url,
+    sam: EXCLUSION_SEARCH.sam.url,
   };
 }
 

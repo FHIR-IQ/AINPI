@@ -109,7 +109,7 @@ const LIVE_API: Endpoint[] = [
   {
     method: 'GET',
     path: '/api/npd/search?npi=<10-digit>',
-    summary: 'Provider profile by NPI, the same record the /provider/<NPI> page shows: the live CMS directory record (or the newest archived release), NPPES, OIG LEIE and SAM exclusions, Medicare clinician file, endpoints, and a record check with one row per fact. Every source is found, not found, or not checked; a not-checked source never reads as a clean result. For a person, cms.roles_read and cms.locations_read are whole, part or unread, so an empty list next to unread is not an answer. direct_addresses lists the Direct (secure messaging) addresses on the CMS record, apart from endpoints, which holds FHIR URLs. nppes carries every address, taxonomy and license number NPPES lists, and for an organization its other names and its parent\'s name. parity_gaps names each field that CMS\'s own page shows and the profile page does not, with the reason. For an organization, cms.staff (people with a role there) and cms.locations (locations it manages) each carry checked, complete, total and items: checked false means the list could not be read, and when complete is false, items holds some of them (at most the first 50 people for staff) and total is the number CMS states (roles, not people, for staff) or null. An invalid NPI returns 400; an NPI that is removed or found in no source returns 200 with data null.',
+    summary: 'Provider profile by NPI, the same record the /provider/<NPI> page shows: the live CMS directory record (or the newest archived release), NPPES, OIG LEIE and SAM exclusions, Medicare clinician file, endpoints, and a record check with one row per fact. Every source is found, not found, or not checked; a not-checked source never reads as a clean result. exclusions.sources gives each list its own date (as_of, the date of our copy, or null) and current, which is false when that copy is more than 45 days old or has no date: no hit then means not checked, while a hit is still a hit. exclusions.generated_at is when the index was built, not the date of a list. Lists are matched by NPI only, and most of their entries carry no NPI, so also search both by name. For a person, cms.roles_read and cms.locations_read are whole, part or unread, so an empty list next to unread is not an answer. direct_addresses lists the Direct (secure messaging) addresses on the CMS record, apart from endpoints, which holds FHIR URLs. nppes carries every address, taxonomy and license number NPPES lists, and for an organization its other names and its parent\'s name. parity_gaps names each field that CMS\'s own page shows and the profile page does not, with the reason. For an organization, cms.staff (people with a role there) and cms.locations (locations it manages) each carry checked, complete, total and items: checked false means the list could not be read, and when complete is false, items holds some of them (at most the first 50 people for staff) and total is the number CMS states (roles, not people, for staff) or null. An invalid NPI returns 400; an NPI that is removed or found in no source returns 200 with data null.',
     tier: 'experimental',
     exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?npi=1306378096" | jq',
     exampleResponse: `{
@@ -118,7 +118,11 @@ const LIVE_API: Endpoint[] = [
     "npi": "1306378096",
     "kind": "individual",
     "record_source": { "kind": "live", "fetched_at": "2026-12-15T12:00:00.000Z" },
-    "cms": { ... }, "nppes": { ... }, "exclusions": { ... }, "digest": { ... },
+    "cms": { ... }, "nppes": { ... }, "digest": { ... },
+    "exclusions": {
+      "checked": true, "hits": [], "generated_at": "...", // hits: source, date, excl_type, sam_first, sam_last, sam_agency, sam_name
+      "sources": { "leie": { "as_of": "2026-12-15", "current": true }, "sam": { "as_of": "2026-04-30", "current": false } }
+    },
     "history": { "releases": [...], "first_seen": "...", "entries": [...], "absent_from": [...] },
     "record_check": { "kind": "individual", "rows": [{ "fact": "identity", "verdict": "ok", "summary": "...", "sources": [...] }], "checked_at": "..." },
     "endpoints": [{ "url": "...", "source": "ndh", "tier": "deterministic" }],
@@ -131,7 +135,7 @@ const LIVE_API: Endpoint[] = [
     method: 'GET',
     path: '/api/npd/search?family=<name>&state=<XX>',
     summary:
-      'Provider search: people and organizations, one row per NPI. Use q for one box of text ("Jane Doe PA", "Doe, Jane", a ZIP code, or an NPI, which returns the profile above), or the fields family, given, gender, specialty (words or a NUCC code), credential, city, state, zip, exact, new_patients, near_zip with miles (1 to 50, default 10), type (individual, organization or all) and limit (1 to 50 of each kind, default 25). Every search needs a state or a ZIP code. A place is matched on one address per provider, so someone listed in two states may be found in only one. Each source is checked or not_checked; when none could be read the answer is 503, not an empty list. A search that cannot run returns 400 with a sentence and a code.',
+      'Provider search: people and organizations, one row per NPI. Use q for one box of text ("Jane Doe PA", "Doe, Jane", a ZIP code, or an NPI, which returns the profile above), or the fields family, given, gender, specialty (words or a NUCC code), credential, city, state, zip, exact, new_patients, near_zip with miles (1 to 50, default 10), type (individual, organization or all) and limit (1 to 50 of each kind, default 25). Every search needs a state or a ZIP code. A place is matched on one address per provider, so someone listed in two states may be found in only one. The index and the live directory are each checked, not_checked or not_used; when neither could be read the answer is 503, not an empty list. sources.exclusions gives OIG LEIE and SAM apart, each with the date of our copy: old_copy means it is more than 45 days old or has no date, so a hit in it is labelled, but a result with no label has not been cleared against it. Both lists are matched by NPI only. A search that cannot run returns 400 with a sentence and a code.',
     tier: 'experimental',
     exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?family=smith&state=VA" | jq',
     exampleResponse: `{
@@ -147,7 +151,8 @@ const LIVE_API: Endpoint[] = [
     "matched_other_name": false // true: the record lists the searched name, but not as its current name
   }],
   "truncated": { "individual": true, "organization": false },
-  "sources": { "cms_live": "checked", "index": "checked", "exclusions": "checked" },
+  "sources": { "cms_live": "checked", "index": "checked", 
+    "exclusions": { "leie": { "status": "checked", "as_of": "2026-12-15" }, "sam": { "status": "old_copy", "as_of": "2026-04-30" } } },
   "notes": ["..."]
 }
 // total_results counts the hits returned, not every match. "truncated" says when there are more.`,

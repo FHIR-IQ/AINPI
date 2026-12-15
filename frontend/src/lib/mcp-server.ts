@@ -340,7 +340,9 @@ export function buildMcpHandler(basePath: string) {
         'OIG LEIE and SAM exclusion files, the CMS Medicare clinician file, and the endpoint files. ' +
         'Every source is in one of three states: found, not found, or not checked (a timeout or ' +
         'outage). "not_checked" means no answer was obtained; it must not be read as a clean ' +
-        'result. The check is a comparison of public sources, not a CMS score. record_source says ' +
+        'result. The two exclusion lists are matched by NPI only and each carries the date of our copy; ' +
+        'when a copy is more than 45 days old and holds no hit, the exclusions row is not_checked. ' +
+        'The check is a comparison of public sources, not a CMS score. record_source says ' +
         'whether the CMS record was read live or came from an archived release. history_summary ' +
         'counts releases and changes since the record first appeared. endpoints lists FHIR ' +
         'endpoints with their attribution tier; direct_addresses lists the Direct secure messaging ' +

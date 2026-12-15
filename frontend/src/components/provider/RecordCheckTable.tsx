@@ -66,6 +66,19 @@ export default function RecordCheckTable({ check, actions }: { check: RecordChec
                   <NoBreakDates text={r.detail} />
                 </p>
               )}
+              {!!r.links?.length && (
+                <p className="text-gray-600 mt-1">
+                  Search by name:{' '}
+                  {r.links.map((l, i) => (
+                    <span key={l.url}>
+                      {i > 0 ? '; ' : ''}
+                      <a href={l.url} className="underline" target="_blank" rel="noopener noreferrer">
+                        {l.label}
+                      </a>
+                    </span>
+                  ))}
+                </p>
+              )}
               {r.sources.length > 0 && (
                 <p className="text-xs text-gray-500 mt-1">
                   Sources:{' '}

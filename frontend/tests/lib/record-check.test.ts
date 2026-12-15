@@ -4,6 +4,7 @@ import type { CmsIndividual, CmsOrganization, CmsRecord } from '@/lib/cms-fhir';
 import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import type { ExclusionLookup } from '@/lib/exclusions-index';
 import type { DigestRow } from '@/lib/provider-digest';
+import { exclusionHit, lists, nppesOrg, OLD_LEIE, OLD_SAM } from '../profile-fixtures';
 
 // Synthetic people and organizations; check-digit-valid test NPIs only.
 const NPI = '1234567893';
@@ -108,7 +109,7 @@ function digestRow(over: Partial<DigestRow> = {}): DigestRow {
   };
 }
 
-const EXCL_NONE: ExclusionLookup = { checked: true, hits: [], generated_at: '2026-12-01T00:00:00Z' };
+const EXCL_NONE = lists();
 
 function input(over: Partial<RecordCheckInput> = {}): RecordCheckInput {
   return {
@@ -404,35 +405,35 @@ describe('the exclusion flag CMS puts on its own record', () => {
     cmsInd({ extension: [{ url: 'https://directory.cms.gov/fhir/StructureDefinition/base-ext-hhs-in-exclusion-list', valueBoolean }] });
   const FLAG = 'The CMS record is flagged as on an HHS exclusion list.';
   const CLEAR = 'The CMS record states that this provider is not on an HHS exclusion list.';
-  const hit = { source: 'leie' as const, date: '2020-01-01', excl_type: null, sam_first: null, sam_last: null, sam_agency: null };
+  const hit = exclusionHit('leie');
   const at = (cms: CmsRecord, exclusions: ExclusionLookup = EXCL_NONE) => row({ cms, exclusions }, 'exclusions');
 
   it('true is at least a review, also when the lists were not read', () => {
     const read = at(flagged(true));
     expect(read).toMatchObject({ verdict: 'review', summary: FLAG, fix_at: ['oig', 'sam'] });
-    expect(read.detail).toContain('No match in OIG LEIE or SAM as of 2026-12-01.');
+    expect(read.detail).toContain('No match for this NPI in OIG LEIE as of 2026-12-14 or in SAM as of 2026-12-01.');
     const unread = at(flagged(true), { checked: false });
     expect(unread).toMatchObject({ verdict: 'review', summary: FLAG });
     expect(unread.detail).toContain('could not be read');
   });
   it('true does not soften a hit, and is named beside it', () => {
-    const r = at(flagged(true), { checked: true, hits: [hit], generated_at: NOW });
+    const r = at(flagged(true), lists([hit]));
     expect(r.verdict).toBe('problem');
     expect(r.detail).toContain(FLAG);
   });
   it('true with an unconfirmed SAM entry stays a review and says both', () => {
     const sam = { ...hit, source: 'sam' as const, sam_first: 'JANE', sam_last: 'JONES' };
-    const r = at(flagged(true), { checked: true, hits: [sam], generated_at: NOW });
+    const r = at(flagged(true), lists([sam]));
     expect(r.verdict).toBe('review');
     expect(`${r.summary} ${r.detail}`).toContain(FLAG);
     expect(`${r.summary} ${r.detail}`).toContain('needs a manual check');
   });
   it('false is reported as what CMS says and changes no verdict', () => {
-    expect(at(flagged(false))).toMatchObject({ verdict: 'none_found', detail: CLEAR });
+    expect(at(flagged(false))).toMatchObject({ verdict: 'none_found', detail: expect.stringContaining(CLEAR) });
     const unread = at(flagged(false), { checked: false });
     expect(unread.verdict).toBe('not_checked');
     expect(unread.detail).toContain(CLEAR);
-    expect(at(flagged(false), { checked: true, hits: [hit], generated_at: NOW }).verdict).toBe('problem');
+    expect(at(flagged(false), lists([hit])).verdict).toBe('problem');
   });
   it('absent, or a record that was not read, says nothing', () => {
     for (const cms of [cmsInd(), CMS_UNCHECKED, CMS_NOTFOUND]) expect(JSON.stringify(at(cms))).not.toContain('HHS');
@@ -477,31 +478,95 @@ describe('a Direct secure messaging address', () => {
 });
 
 describe('exclusions', () => {
-  const leie = { source: 'leie' as const, date: '2020-01-01', excl_type: '1128a1', sam_first: null, sam_last: null, sam_agency: null };
-  const sam = (last: string) => ({ source: 'sam' as const, date: '2021-02-02', excl_type: null, sam_first: 'JANE', sam_last: last, sam_agency: 'HHS' });
-  it('no hits is none_found with neutral wording', () => {
-    const r = row({}, 'exclusions');
-    expect(r.verdict).toBe('none_found');
-    expect(r.summary).toBe('No match in OIG LEIE or SAM as of 2026-12-01.');
+  const leie = exclusionHit('leie', { excl_type: '1128a1' });
+  const sam = (last: string, date = '2021-02-02') => exclusionHit('sam', { date, sam_first: 'JANE', sam_last: last, sam_agency: 'HHS' });
+  const BY_NPI = 'Only the NPI was matched. Most entries in both lists carry no NPI, so also search both by name.';
+  const OLD = 'A copy more than 45 days old does not count as a check.';
+  const at = (exclusions: ExclusionLookup, over: Partial<RecordCheckInput> = {}) => row({ exclusions, ...over }, 'exclusions');
+  const dates = (r: CheckRow) => r.sources.slice(0, 2).map((s) => s.as_of);
+
+  it('no hits in two current copies is none_found, and each list is named with its own date', () => {
+    const r = at(lists());
+    expect(r).toMatchObject({
+      verdict: 'none_found', summary: 'No match for this NPI in OIG LEIE as of 2026-12-14 or in SAM as of 2026-12-01.', detail: BY_NPI,
+    });
+    expect(dates(r)).toEqual(['2026-12-14', '2026-12-01']);
+  });
+  it('an old SAM copy is not a check, and the row says what was checked', () => {
+    const r = at(lists([], { sam: OLD_SAM }));
+    expect(r).toMatchObject({
+      verdict: 'not_checked',
+      summary: 'No match for this NPI in OIG LEIE as of 2026-12-14. SAM was not checked, because our copy is from 2026-04-30.',
+      detail: `${OLD} ${BY_NPI}`,
+    });
+    expect(dates(r)).toEqual(['2026-12-14', '2026-04-30']);
+  });
+  it('an old LEIE copy, and two old copies', () => {
+    expect(at(lists([], { leie: OLD_LEIE }))).toMatchObject({
+      verdict: 'not_checked', summary: 'No match for this NPI in SAM as of 2026-12-01. OIG LEIE was not checked, because our copy is from 2026-09-01.',
+    });
+    expect(at(lists([], { leie: OLD_LEIE, sam: OLD_SAM }))).toMatchObject({
+      verdict: 'not_checked',
+      summary: 'OIG LEIE was not checked, because our copy is from 2026-09-01. SAM was not checked, because our copy is from 2026-04-30.',
+    });
+  });
+  it('a copy with no date is not a check and prints no date', () => {
+    const r = at(lists([], { sam: { as_of: null, current: false } }));
+    expect(r.verdict).toBe('not_checked');
+    expect(r.summary).toContain('SAM was not checked, because our copy has no date.');
+    expect(dates(r)).toEqual(['2026-12-14', null]);
+    expect(JSON.stringify(r)).not.toContain(NOW.slice(0, 10));
+  });
+  it('a hit in an old copy stays a hit, with the date of that copy', () => {
+    const r = at(lists([sam('SMITH')], { sam: OLD_SAM }));
+    expect(r).toMatchObject({ verdict: 'problem', fix_at: ['sam'] });
+    expect(r.detail).toContain('SAM as of 2026-04-30: listed 2021-02-02 as JANE SMITH (HHS)');
+    expect(at(lists([leie], { leie: OLD_LEIE })).detail).toContain('OIG LEIE as of 2026-09-01: listed 2020-01-01');
+    expect(at(lists([sam('JONES')], { sam: OLD_SAM })).verdict).toBe('review');
+  });
+  it('a hit in one list does not hide that the other was not checked', () => {
+    const r = at(lists([leie], { sam: OLD_SAM }));
+    expect(r.verdict).toBe('problem');
+    expect(r.detail).toContain('SAM was not checked, because our copy is from 2026-04-30.');
+    expect(at(lists([sam('SMITH')], { sam: OLD_SAM })).detail).not.toContain('was not checked');
+  });
+  it('every result links both name searches, also when the lists could not be read', () => {
+    for (const ex of [lists(), lists([], { sam: OLD_SAM }), lists([leie]), { checked: false } as const]) {
+      expect(at(ex).links?.map((l) => l.url)).toEqual(['https://exclusions.oig.hhs.gov/', 'https://sam.gov/search/?index=ex']);
+    }
+    expect(row({}, 'identity').links).toBeUndefined();
+  });
+  it('two SAM names under one NPI: one match is enough, and both are printed', () => {
+    const r = at(lists([sam('JONES', '2015-01-01'), sam('SMITH', '2022-01-01')]));
+    expect(r).toMatchObject({ verdict: 'problem', fix_at: ['sam'] });
+    expect(r.detail).toContain('JANE JONES');
+    expect(r.detail).toContain('JANE SMITH');
+  });
+  it('a firm matches by its SAM name', () => {
+    const org = (sam_name: string) => at(lists([exclusionHit('sam', { sam_name })]), { kind: 'organization', cms: cmsOrg(), nppes: nppesOrg({ organization_name: 'Test Clinic' }) });
+    const r = org('TEST CLINIC, LLC');
+    expect(r).toMatchObject({ verdict: 'problem', fix_at: ['sam'] });
+    expect(r.detail).toContain('as TEST CLINIC, LLC');
+    expect(org('OTHER CLINIC').verdict).toBe('review');
   });
   it('LEIE hit is problem at oig', () => {
-    const r = row({ exclusions: { checked: true, hits: [leie], generated_at: NOW } }, 'exclusions');
+    const r = row({ exclusions: lists([leie]) }, 'exclusions');
     expect(r).toMatchObject({ verdict: 'problem', fix_at: ['oig'] });
   });
   it('SAM hit whose name matches NPPES is problem at sam', () => {
-    const r = row({ exclusions: { checked: true, hits: [sam('SMITH')], generated_at: NOW } }, 'exclusions');
+    const r = row({ exclusions: lists([sam('SMITH')]) }, 'exclusions');
     expect(r).toMatchObject({ verdict: 'problem', fix_at: ['sam'] });
   });
   it('SAM hit without NPPES name match is review', () => {
-    const r = row({ exclusions: { checked: true, hits: [sam('JONES')], generated_at: NOW } }, 'exclusions');
+    const r = row({ exclusions: lists([sam('JONES')]) }, 'exclusions');
     expect(r.verdict).toBe('review');
   });
   it('SAM hit with NPPES unchecked is review', () => {
-    const r = row({ nppes: NPPES_UNCHECKED, exclusions: { checked: true, hits: [sam('SMITH')], generated_at: NOW } }, 'exclusions');
+    const r = row({ nppes: NPPES_UNCHECKED, exclusions: lists([sam('SMITH')]) }, 'exclusions');
     expect(r.verdict).toBe('review');
   });
   it('LEIE outranks SAM but detail mentions both', () => {
-    const r = row({ exclusions: { checked: true, hits: [sam('JONES'), leie], generated_at: NOW } }, 'exclusions');
+    const r = row({ exclusions: lists([sam('JONES'), leie]) }, 'exclusions');
     expect(r.verdict).toBe('problem');
     expect(r.detail).toMatch(/LEIE/);
     expect(r.detail).toMatch(/SAM/);
@@ -642,7 +707,7 @@ describe('a person whose roles or locations were not all read', () => {
 describe('copy rules', () => {
   it('no em dashes, no accuracy-score or endorsement wording in any row', () => {
     const variants = [input(), input({ nppes: NPPES_NOTFOUND }), input({ cms: CMS_NOTFOUND }), input({ cms: CMS_UNCHECKED }),
-      input({ exclusions: { checked: true, hits: [{ source: 'leie', date: '2020-01-01', excl_type: null, sam_first: null, sam_last: null, sam_agency: null }], generated_at: NOW } })];
+      input({ exclusions: lists([exclusionHit('leie')]) })];
     for (const v of variants) {
       for (const r of buildRecordCheck(v).rows) {
         const text = r.summary + ' ' + (r.detail ?? '');

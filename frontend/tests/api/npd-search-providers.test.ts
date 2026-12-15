@@ -24,7 +24,7 @@ const m = vi.hoisted(() => ({
 vi.mock('@/lib/provider-profile', () => ({ getProviderProfile: m.getProviderProfile }));
 vi.mock('@/lib/bigquery', () => ({ getBigQueryClient: () => ({ query: m.legacyQuery }), queryBigQuery: m.queryBigQuery }));
 vi.mock('@/lib/cms-fhir', () => ({ searchCmsPractitioners: m.searchCmsPractitioners }));
-vi.mock('@/lib/exclusions-index', () => ({ lookupExclusions: m.lookupExclusions }));
+vi.mock('@/lib/exclusions-index', async (orig) => ({ ...(await orig<typeof import('@/lib/exclusions-index')>()), lookupExclusions: m.lookupExclusions }));
 vi.mock('@/lib/suppression', async (original) => ({
   ...(await original<typeof import('@/lib/suppression')>()),
   getSuppressedNpis: m.getSuppressedNpis,
@@ -39,6 +39,7 @@ vi.mock('@/lib/rate-limit', () => ({
 }));
 
 import { GET } from '@/app/api/npd/search/route';
+import { lists } from '../profile-fixtures';
 
 const row = (over: Record<string, unknown> = {}) => ({
   npi: IND, kind: 'individual', active: true, family_norm: 'DOE', given_norm: 'JANE', display_name: 'JANE DOE',
@@ -58,7 +59,7 @@ beforeEach(() => {
   m.legacyQuery.mockResolvedValue([[]]);
   m.queryBigQuery.mockResolvedValue([row()]);
   m.searchCmsPractitioners.mockResolvedValue({ checked: true, npis: [], practitioners: [], more: false });
-  m.lookupExclusions.mockResolvedValue({ checked: true, hits: [], generated_at: '2026-12-01' });
+  m.lookupExclusions.mockResolvedValue(lists());
 });
 
 describe('provider search', () => {
@@ -73,7 +74,10 @@ describe('provider search', () => {
       query: { type: 'all', text: 'Jane Doe', state: 'PA', limit: 25 },
       total_results: 1,
       truncated: { individual: false, organization: false },
-      sources: { cms_live: 'checked', index: 'checked', exclusions: 'checked' },
+      sources: {
+        cms_live: 'checked', index: 'checked',
+        exclusions: { leie: { status: 'checked', as_of: '2026-12-14' }, sam: { status: 'checked', as_of: '2026-12-01' } },
+      },
     });
     expect(body.hits[0]).toMatchObject({ npi: IND, display_name: 'JANE DOE', profile_url: `/provider/${IND}` });
     expect(shape()).toEqual(['npd/search:index']);
