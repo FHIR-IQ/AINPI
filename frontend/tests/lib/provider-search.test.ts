@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   parseOneBox,
   resolveSearch,
@@ -588,4 +588,9 @@ describe('searchProviders: notes', () => {
   });
 });
 
-afterEach(() => vi.useRealTimers());
+// The library logs an index failure; two tests cause one on purpose.
+beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => {}));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
