@@ -8,7 +8,7 @@
 
 **Script:** `frontend/scripts/profile-latency.ts`, run from `frontend/` with a local file of NPIs: `npx tsx --env-file=<env file> scripts/profile-latency.ts <sample.json>`
 
-**Cost:** 41 BigQuery queries for the latency and search runs, 3.10 GB billed, about $0.02 at $6.25 per TiB. Further page views of the same profiles added about $0.00006 each. The run after the fixes added 23 profile queries (0.24 GB, about $0.0014) and 10 searches (about 2.5 GB, about $0.015).
+**Cost:** 41 BigQuery queries for the latency and search runs, 3.10 GB billed, about $0.02 at $6.25 per TiB. Further page views of the same profiles added about $0.00006 each. The run after the fixes added 23 profile queries (0.24 GB, about $0.0014) and 10 searches. We did not record the bytes of those searches; at the first run's mean of 233 MB they come to about 2.3 GB, or $0.013.
 
 ## Result
 
@@ -140,11 +140,11 @@ All seven are fixed; see [After the fixes](#after-the-fixes).
 
 ## After the fixes
 
-Same day, same 23 records. We compared our verify sheet with the CMS pages saved in the first run and did not open CMS's pages again. "Shown" means that our page has the value. "Noted" means that the page names the field and gives the reason it is absent.
+Same day, same 23 records. We compared our verify sheet with the CMS pages saved in the first run and did not open CMS's pages again. "Shown" means that our page has the same value. "Noted" means that the page names the field and gives the reason it is absent.
 
 | | Shown in full | Shown where the public record has it, rest noted | Noted only | Missing |
 | --- | --- | --- | --- | --- |
-| People (20) | 19 fields | 10 fields | 9 fields | 0 |
+| People (20) | 18 fields | 11 fields | 9 fields | 0 |
 | Organizations (3) | 11 fields | 2 fields | 6 fields | 0 |
 
 The counts cover fields with a value on at least one CMS page. License dates, federal license portability and an organization's last verified date have no value on any of these pages; the notes name them too. Telehealth reads "Not available" on all 20 CMS pages, and ours shows it from the Medicare clinician file.
@@ -163,7 +163,7 @@ The record check now also reads CMS's own flag for an HHS exclusion list, which 
 
 ### People
 
-Shown in full (19): name, NPI, gender, other names, credential, primary specialty, secondary specialties, taxonomy codes, sole proprietor status, current affiliations, NPI of each affiliated organization, active or inactive status of an affiliation, fax numbers, Medicare participation, insurance participation, identity verification, enumeration date, Direct addresses, accepting new patients.
+Shown in full (18): name, NPI, gender, other names, credential, primary specialty, secondary specialties, taxonomy codes, sole proprietor status, current affiliations, NPI of each affiliated organization, fax numbers, Medicare participation, insurance participation, identity verification, enumeration date, Direct addresses, accepting new patients.
 
 | Shown in part | People with a value on CMS's page | All shown | Some shown | None shown |
 | --- | --- | --- | --- | --- |
@@ -171,15 +171,23 @@ Shown in full (19): name, NPI, gender, other names, credential, primary specialt
 | Medicare specialties | 8 | 6 | 0 | 2 |
 | License states | 17 | 12 | 5 | 0 |
 | License numbers | 17 | 12 | 5 | 0 |
+| Active or inactive status of an affiliation | 11 | 9 | 0 | 2 |
 | Start date of an affiliation | 11 | 9 | 0 | 2 |
 | Specialty per affiliation | 7 | 5 | 0 | 2 |
 | Practice locations of current affiliations | 13 | 10 | 3 | 0 |
 | Practice locations with no organization | 10 | 5 | 3 | 2 |
 | Mail addresses | 10 | 6 | 1 | 3 |
 | Phone numbers | 19 | 16 | 3 | 0 |
-| Status of a location | 13 | 10 | 0 | 3 |
+| Status of a location | 13 | 6 | 3 | 4 |
 
-The two practice location rows are one field. Twenty of the 26 license numbers are shown. Four of those 20 differ from CMS's page in a prefix, a suffix or punctuation.
+The two practice location rows are one field.
+
+**Two status fields can contradict CMS's page.** Our page follows CMS's public records, and CMS's page does not always agree with them.
+
+- Affiliations: CMS's page gives a status for 18. Ours agrees on 15. The other 3, at 2 people, read "Active" on CMS's page. The 2026-12-10 bulk file marks them inactive and the live API does not return them, so ours says "In the 2026-12-10 CMS file, not in today's live record, marked inactive".
+- Locations: CMS's page gives a status for 44 addresses. Ours agrees on 23. For 3, at 2 people, CMS's page says "Inactive" and the live record says active. The other 18 have no status on ours: 12 of those addresses are not in the records this page reads, and 6 come without a status.
+
+Twenty of the 26 license numbers are shown. Four of those 20 differ from CMS's page in a prefix, a suffix or punctuation.
 
 | Noted only | People with a value on CMS's page | Reason on our page |
 | --- | --- | --- |
