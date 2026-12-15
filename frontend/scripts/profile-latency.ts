@@ -13,6 +13,10 @@
  * lookup, as on a server that has already answered one. `--first N` skips that
  * and measures only row N, as a visitor to a new server instance sees it.
  *
+ * BigQuery's result cache is turned off for this run only. It answers a repeated
+ * query for 24 hours, so a second run on the same sample would look faster than
+ * a visitor's first lookup is.
+ *
  * Cost: one digest query per NPI (10 MB billed at least). Lookups are 5 s apart
  * because CMS answers 429 after about 18 reads in a burst.
  *
@@ -66,12 +70,13 @@ interface JobRef {
   location?: string;
 }
 
-/** Remember the job behind every query, so its billed bytes can be read afterwards. */
+/** Run every query without the result cache, and remember its job, so its billed bytes can be read afterwards. */
 function recordJobs(client: BigQuery): JobRef[] {
   const jobs: JobRef[] = [];
   const query = client.query.bind(client) as unknown as (...args: unknown[]) => Promise<unknown[]>;
-  (client as unknown as { query: typeof query }).query = async (...args) => {
-    const out = await query(...args);
+  (client as unknown as { query: typeof query }).query = async (options, ...rest) => {
+    const uncached = typeof options === 'object' ? { ...options, useQueryCache: false } : { query: options, useQueryCache: false };
+    const out = await query(uncached, ...rest);
     jobs.push((out[2] as { jobReference?: JobRef } | undefined)?.jobReference ?? {});
     return out;
   };
@@ -154,10 +159,19 @@ function summarize(label: string, rows: Measured[]): void {
     slowest[name] = (slowest[name] ?? 0) + 1;
   }
   console.log(`  slowest source: ${Object.entries(slowest).map(([k, n]) => `${k} in ${n}`).join(', ')}`);
-  for (const name of Object.keys(rows[0].spans)) {
-    console.log(`  ${line(name, rows.map((r) => r.spans[name]?.ms ?? 0))}`);
+  // A source counts only in the rows that called it.
+  for (const name of new Set(rows.flatMap((r) => Object.keys(r.spans)))) {
+    const ms = rows.flatMap((r) => (r.spans[name] ? [r.spans[name].ms] : []));
+    console.log(`  ${line(ms.length < rows.length ? `${name} (called in ${ms.length})` : name, ms)}`);
   }
+  const hits = rows.filter((r) => r.fromCache).length;
+  console.log(
+    `  digest queries answered from the BigQuery result cache: ${hits} of ${rows.length}${hits ? '. The p95 above is optimistic' : ''}`,
+  );
 }
+
+/** The row being measured, or 0 before the first. */
+let current = 0;
 
 async function main() {
   const file = process.argv[2];
@@ -175,6 +189,7 @@ async function main() {
 
   if (first !== null) {
     console.log('First lookup of a new process:');
+    current = first;
     await measure(first, samples[first - 1], client, jobs);
     return;
   }
@@ -185,6 +200,7 @@ async function main() {
   const rows: Measured[] = [];
   for (const [i, sample] of samples.entries()) {
     await pause(PAUSE_MS);
+    current = i + 1;
     rows.push(await measure(i + 1, sample, client, jobs));
   }
   summarize('Individuals', rows.filter((r) => r.sample.kind === 'individual'));
@@ -206,7 +222,8 @@ async function main() {
 
 main()
   .then(() => process.exit(0))
-  .catch((e) => {
-    console.error(e instanceof Error ? e.message : String(e));
+  .catch(() => {
+    // Never the error's own text: it can carry a URL with an NPI.
+    console.error(current ? `Stopped at row ${current}: the lookup or its BigQuery job failed.` : 'Stopped before the first lookup: check the arguments, the sample file and the credentials.');
     process.exit(1);
   });
