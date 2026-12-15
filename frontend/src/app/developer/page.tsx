@@ -109,22 +109,53 @@ const LIVE_API: Endpoint[] = [
   {
     method: 'GET',
     path: '/api/npd/search?npi=<10-digit>',
-    summary: 'NDH-only profile lookup by NPI. Returns Practitioner with name, gender, qualifications, addresses.',
-    tier: 'stable',
+    summary: 'Provider profile by NPI, the same record the /provider/<NPI> page shows: the live CMS directory record (or the newest archived release), NPPES, OIG LEIE and SAM exclusions, Medicare clinician file, endpoints, and a record check with one row per fact. Every source is found, not found, or not checked; a not-checked source never reads as a clean result. exclusions.sources gives each list its own date (as_of, the date of our copy, or null) and current, which is false when that copy is more than 45 days old or has no date: no hit then means not checked, while a hit is still a hit. exclusions.generated_at is when the index was built, not the date of a list. Lists are matched by NPI only, and most of their entries carry no NPI, so also search both by name. In record_check, a source carries as_of, its own date or null; the Medicare clinician file has joined_to instead, the CMS release it was joined to. For a person, cms.roles_read and cms.locations_read are whole, part or unread, so an empty list next to unread is not an answer. direct_addresses lists the Direct (secure messaging) addresses on the CMS record, apart from endpoints, which holds FHIR URLs. nppes carries every address, taxonomy and license number NPPES lists, and for an organization its other names and its parent\'s name. parity_gaps names each field that CMS\'s own page shows and the profile page does not, with the reason. For an organization, cms.staff (people with a role there) and cms.locations (locations it manages) each carry checked, complete, total and items: checked false means the list could not be read, and when complete is false, items holds some of them (at most the first 50 people for staff) and total is the number CMS states (roles, not people, for staff) or null. An invalid NPI returns 400; an NPI that is removed or found in no source returns 200 with data null.',
+    tier: 'experimental',
     exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?npi=1306378096" | jq',
     exampleResponse: `{
   "type": "provider_profile",
-  "data": { "practitioner": { "npi": "1306378096", "family_name": "...", "given_name": "...", "qualifications": [...] } },
-  "source": "cms_npd",
-  "release_date": "2026-08-20"
-}`,
+  "data": {
+    "npi": "1306378096",
+    "kind": "individual",
+    "record_source": { "kind": "live", "fetched_at": "2026-12-15T12:00:00.000Z" },
+    "cms": { ... }, "nppes": { ... }, "digest": { ... },
+    "exclusions": {
+      "checked": true, "hits": [], "generated_at": "...", // hits: source, date, excl_type, sam_first, sam_last, sam_agency, sam_name
+      "sources": { "leie": { "as_of": "2026-12-15", "current": true }, "sam": { "as_of": "2026-04-30", "current": false } }
+    },
+    "history": { "releases": [...], "first_seen": "...", "entries": [...], "absent_from": [...] },
+    "record_check": { "kind": "individual", "rows": [{ "fact": "identity", "verdict": "ok", "summary": "...", "sources": [...] }], "checked_at": "..." },
+    "endpoints": [{ "url": "...", "source": "ndh", "tier": "deterministic" }],
+    "direct_addresses": [{ "address": "...", "organization": "...", "organization_npi": "...", "active": true }]
+  }
+}
+// Not found (also what a removed NPI returns): { "type": "provider_profile", "data": null, "status": "not_found", "message": "..." }`,
   },
   {
     method: 'GET',
     path: '/api/npd/search?family=<name>&state=<XX>',
-    summary: 'Name-based NDH search across Practitioner + Organization + Location.',
-    tier: 'stable',
-    exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?family=smith&state=VA"',
+    summary:
+      'Provider search: people and organizations, one row per NPI. Use q for one box of text ("Jane Doe PA", "Doe, Jane", a ZIP code, or an NPI, which returns the profile above), or the fields family, given, gender, specialty (words or a NUCC code), credential, city, state, zip, exact, new_patients, near_zip with miles (1 to 50, default 10), type (individual, organization or all) and limit (1 to 50 of each kind, default 25). Every search needs a state or a ZIP code. A place is matched on one address per provider, so someone listed in two states may be found in only one. The index and the live directory are each checked, not_checked or not_used; when neither could be read the answer is 503, not an empty list. sources.exclusions gives OIG LEIE and SAM apart, each with the date of our copy: old_copy means it is more than 45 days old or has no date, so a result with no label has not been cleared against it. A LEIE hit is labelled on the NPI alone. A SAM hit is labelled only when the SAM name also matches; a SAM entry under another name is not labelled in search and reads as review in the profile. A search that cannot run returns 400 with a sentence and a code.',
+    tier: 'experimental',
+    exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?family=smith&state=VA" | jq',
+    exampleResponse: `{
+  "type": "provider_search",
+  "query": { "type": "individual", "family": "smith", "state": "VA", "limit": 25 },
+  "total_results": 25,
+  "hits": [{
+    "npi": "...", "kind": "individual", "display_name": "...", "specialty": "...",
+    "city": "...", "state": "VA", "new_patients": null,
+    "badges": [], // "excluded", "not_in_current_cms_file"
+    "source": "cms_live", // or "index"
+    "profile_url": "/provider/...", "active": true, "credentials": [], "approx_miles": null,
+    "matched_other_name": false // true: the record lists the searched name, but not as its current name
+  }],
+  "truncated": { "individual": true, "organization": false },
+  "sources": { "cms_live": "checked", "index": "checked", 
+    "exclusions": { "leie": { "status": "checked", "as_of": "2026-12-15" }, "sam": { "status": "old_copy", "as_of": "2026-04-30" } } },
+  "notes": ["..."]
+}
+// total_results counts the hits returned, not every match. "truncated" says when there are more.`,
   },
   {
     method: 'POST',
@@ -169,7 +200,9 @@ print(stats["counters"]["resources_processed"], "resources at", stats["release_d
 
 # Lookup an NPI
 r = requests.get("https://ainpi.dev/api/npd/search", params={"npi": "1306378096"})
-print(r.json()["data"]["practitioner"]["family_name"])`,
+data = r.json()["data"]  # None when no source holds the NPI
+if data:
+    print([(row["fact"], row["verdict"]) for row in data["record_check"]["rows"]])`,
   },
   {
     name: 'TypeScript / Node',
@@ -389,12 +422,43 @@ export default function DeveloperPage() {
               <code className="font-mono text-base">/api/provider-search</code>
             </h2>
             <span className="text-xs uppercase tracking-wider text-blue-700 font-semibold">
-              stable, live
+              live, no stability promise
             </span>
           </div>
           <p className="text-sm text-gray-600 mb-4">
             Per-request reads against BigQuery (NDH) + NPPES + 4 payer FHIR directories. Median
             latency ~400ms; tail latency depends on which payers respond. No auth today.
+          </p>
+          <p className="text-sm text-gray-600 mb-4">
+            <strong>2026-12-15:</strong> the response of{' '}
+            <code className="font-mono text-xs">/api/npd/search?npi=</code> changed shape. It now
+            returns the provider profile described below and no longer returns the earlier{' '}
+            <code className="font-mono text-xs">practitioner</code>, <code className="font-mono text-xs">roles</code>,{' '}
+            <code className="font-mono text-xs">specialties</code>, <code className="font-mono text-xs">source</code> and{' '}
+            <code className="font-mono text-xs">release_date</code> fields. These live routes carry no
+            stability promise, unlike <code className="font-mono text-xs">/api/v1/*</code>; read the
+            shape from a live call and expect it to change.
+          </p>
+          <p className="text-sm text-gray-600 mb-4">
+            <strong>2026-12-15:</strong> name, place and specialty searches on{' '}
+            <code className="font-mono text-xs">/api/npd/search</code> also changed shape. They now
+            return <code className="font-mono text-xs">provider_search</code> with one list of{' '}
+            <code className="font-mono text-xs">hits</code>, and no longer return{' '}
+            <code className="font-mono text-xs">data.practitioners</code> and{' '}
+            <code className="font-mono text-xs">data.organizations</code>. A name without a state or a
+            ZIP code is now refused. Searches with{' '}
+            <code className="font-mono text-xs">org=</code>,{' '}
+            <code className="font-mono text-xs">type=location</code> or{' '}
+            <code className="font-mono text-xs">type=endpoint</code>, and{' '}
+            <code className="font-mono text-xs">npi=</code> with a type, keep the earlier shape, but a search
+            with <code className="font-mono text-xs">org=</code> now always returns an empty{' '}
+            <code className="font-mono text-xs">data.practitioners</code> and{' '}
+            <code className="font-mono text-xs">data.locations</code>: they used to list people and
+            places in the same state, whether or not they had a tie to the organization. Its{' '}
+            <code className="font-mono text-xs">data.organizations</code> rows no longer carry{' '}
+            <code className="font-mono text-xs">part_of_ref</code>, the parent organization, and it
+            matches the organization name only. It also used to check aliases, but no organization in
+            the 2026-10-07 file has one. The same lack of a stability promise applies.
           </p>
           <div className="grid grid-cols-1 gap-3">
             {LIVE_API.map((ep) => (
@@ -556,7 +620,9 @@ export default function DeveloperPage() {
               <strong>NPI lookup tool:</strong>{' '}
               <code className="font-mono text-xs bg-gray-100 px-1.5 py-0.5 rounded">
                 GET /api/npd/search?npi=&lt;10-digit&gt;
-              </code>{' '}: returns a single Practitioner profile with FHIR-friendly fields.
+              </code>{' '}: returns the provider profile (record check rows, sources with dates, endpoints). The
+              MCP <code className="font-mono">lookup_npi</code> tool returns the same record_check, FHIR
+              endpoints and Direct secure messaging addresses.
             </li>
             <li>
               <strong>Cross-source verification tool:</strong>{' '}
@@ -593,9 +659,9 @@ export default function DeveloperPage() {
           </p>
           <p className="text-sm text-gray-700 max-w-3xl mb-4">
             Quota is counted in <strong>cost units</strong> rather than requests,
-            because the calls are not the same size. Looking up an NPI hits a
-            clustered column and scans about 0.04&nbsp;GB. Searching a state and
-            city scans about 9.7&nbsp;GB. Charging both as &ldquo;one
+            because the calls are not the same size. Looking up an NPI reads
+            about 10&nbsp;MB, the least BigQuery bills for. Searching locations by
+            place reads about 0.43&nbsp;GB. Charging both as &ldquo;one
             request&rdquo; would price a bulk extraction like a lookup.
           </p>
           <div className="overflow-x-auto">
@@ -650,13 +716,11 @@ export default function DeveloperPage() {
           </div>
           <p className="text-sm text-gray-700 max-w-3xl mb-4">
             Cost per call, measured rather than estimated:{' '}
-            <strong>NPI lookup 2 units</strong>, <strong>name search 25</strong>,{' '}
-            <strong>state or city search 27</strong>. Pass{' '}
-            <code className="font-mono text-xs">?scope=primary</code> on a
-            geography search to match only the provider&rsquo;s first listed
-            address for 25 units instead of 27. Be aware of what that costs you:
-            1,095,257 practitioners (14.85%) list addresses in more than one
-            state, and the cheap path will not find them outside their first one.
+            <strong>provider profile by NPI 1 unit</strong>,{' '}
+            <strong>provider search 18, or 28 with near_zip</strong>, <strong>search with{' '}
+            <code className="font-mono text-xs">org=</code> 23, or 10 with type=organization</strong>,{' '}
+            <strong>location search 25 by name or 27 by place</strong>. A search that is
+            refused with a 400 is not charged.
           </p>
           <p className="text-sm text-gray-700 max-w-3xl mb-4">
             Send a key as{' '}

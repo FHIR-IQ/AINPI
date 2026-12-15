@@ -15,6 +15,8 @@
  *    (practice-wide lists), the same rule as the connectivity ledger.
  */
 import { isValidNpi } from '@/lib/suppression';
+import { EXCLUSION_SEARCH } from '@/lib/fix-links';
+import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import { VENDOR_NPI_LIST_THRESHOLD, lookupOrganization, type OrgIndex } from '@/lib/org-lookup';
 
 export const BATCH_LIMITS: Record<string, number> = {
@@ -103,6 +105,27 @@ export type NppesResult =
       last_updated: string | null;
     };
 
+/** Adapt the profile's richer NPPES record to the shape the SAM name rule takes. */
+export function nppesDetailToResult(d: NppesDetail): NppesResult {
+  if (!d.checked) return { checked: false };
+  if (!d.found) return { checked: true, found: false };
+  const name =
+    d.enumeration_type === 'NPI-1'
+      ? [d.name.first, d.name.middle, d.name.last].filter(Boolean).join(' ')
+      : (d.organization_name ?? '');
+  return {
+    checked: true,
+    found: true,
+    enumeration_type: d.enumeration_type,
+    status: d.status,
+    name,
+    last_name: d.name.last,
+    first_name: d.name.first,
+    primary_taxonomy: d.primary_taxonomy ? { code: d.primary_taxonomy.code, desc: d.primary_taxonomy.desc } : null,
+    last_updated: d.last_updated,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Result
 // ---------------------------------------------------------------------------
@@ -156,8 +179,8 @@ const MEDICARE_NOTE = 'Not checked in this version; see https://data.cms.gov for
 export function verifyUrls(npi: string) {
   return {
     nppes: `https://npiregistry.cms.hhs.gov/provider-view/${npi}`,
-    oig_leie: 'https://exclusions.oig.hhs.gov/',
-    sam: 'https://sam.gov/search/?index=ex',
+    oig_leie: EXCLUSION_SEARCH.leie.url,
+    sam: EXCLUSION_SEARCH.sam.url,
   };
 }
 

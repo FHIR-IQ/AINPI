@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
  * Report cards exist only for the pre-rendered high-risk cohort (by design:
  * no runtime lookups on /npi). A HEAD request to the static page tells us
  * whether this NPI has one; if not, send the user to the directory profile
- * at /npd?npi=<npi> instead of a 404. The HEAD is served by the CDN, so it
+ * at /provider/<npi> instead of a 404. The HEAD is served by the CDN, so it
  * touches no lambda and no warehouse.
  */
 export default function NpiLookupForm() {
@@ -32,7 +32,7 @@ export default function NpiLookupForm() {
     } catch {
       hasCard = false;
     }
-    router.push(hasCard ? `/npi/${clean}` : `/npd?npi=${clean}`);
+    router.push(hasCard ? `/npi/${clean}` : `/provider/${clean}`);
   }
 
   return (

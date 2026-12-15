@@ -68,9 +68,20 @@ export const USD_PER_UNIT = 0.0001;
  */
 export const ROUTE_COST: Record<string, number> = {
   'npd/search:npi': 2, //        $0.0002  clustered lookup
-  'npd/search:name': 25, //      $0.0025  full column scan
-  'npd/search:geo': 27, //       $0.0027  flattened state/city
-  'npd/search:org': 25,
+  'npd/search:name': 25, //      $0.0025  full column scan (locations, endpoints)
+  'npd/search:geo': 27, //       $0.0027  flattened state/city (locations)
+  // An org= search reads organization and endpoint, 392,354,630 bytes together
+  // (22.3 units); with type=organization only the first, 174,459,072 bytes (9.9).
+  // Dry runs of 2026-12-15.
+  'npd/search:org': 23,
+  'npd/search:org-only': 10,
+  // Provider search over practitioner_search, clustered by state. Dry runs of
+  // 2026-12-15 at $6.25 per TiB; they are upper bounds. One state: the largest
+  // is words with every filter set in California, 300,540,053 bytes (17.1 units).
+  'npd/search:index': 18,
+  // Near me can touch several states: the largest is five states with every
+  // filter set, 451,734,429 bytes (25.7 units).
+  'npd/search:near': 28,
   // 0.26 GB measured; the box prefilter is the query, not an optimisation.
   'npd/geo-search': 17,
   'npd/state-detail': 40,
@@ -90,6 +101,12 @@ export const ROUTE_COST: Record<string, number> = {
   // 28.8 MB, 2026-11-22) plus live NPPES calls. Charged as units: base + per
   // NPI by the caller (src/lib/roster.ts rosterUnits), so this is the floor.
   'roster/verify': 5,
+  // Provider profile digest lookup (2026-12-15). Filtering on npi alone billed
+  // about 0.3 GB (300,941,312 and 314,572,800 bytes); the table is now range
+  // partitioned by npi_bucket and the query filters on it. Dry-run upper bound
+  // 8,416,570 and 8,427,677 bytes; real runs billed 10,485,760 (the 10 MB
+  // minimum) and 0. About $0.00005 at most, so 1 unit.
+  'provider/profile': 1,
   default: 25,
 };
 
@@ -200,20 +217,32 @@ export interface Caller {
   dailyUnitCap: number;
 }
 
-export function clientIp(req: NextRequest): string {
+export function clientIpFromHeaders(h: Headers): string {
   // Vercel sets x-forwarded-for; take the first hop, which is the client.
-  const fwd = req.headers.get('x-forwarded-for');
+  const fwd = h.get('x-forwarded-for');
   if (fwd) return fwd.split(',')[0].trim();
-  return req.headers.get('x-real-ip') ?? 'unknown';
+  return h.get('x-real-ip') ?? 'unknown';
+}
+
+export function clientIp(req: NextRequest): string {
+  return clientIpFromHeaders(req.headers);
 }
 
 /** Paths where an OAuth access token stands in for its API key. */
 export const TOKEN_PATHS = ['/api/mcp', '/api/account/mcp', '/api/npd/search'];
 
 export async function identify(req: NextRequest): Promise<Caller> {
+  return identifyFromHeaders(req.headers, req.nextUrl.pathname);
+}
+
+/**
+ * The one implementation behind `identify`. Server components have headers()
+ * but no request, so they pass the headers and the path they stand for.
+ */
+export async function identifyFromHeaders(h: Headers, path: string): Promise<Caller> {
   const header =
-    req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ??
-    req.headers.get('x-api-key') ??
+    h.get('authorization')?.replace(/^Bearer\s+/i, '') ??
+    h.get('x-api-key') ??
     '';
 
   if (header) {
@@ -224,7 +253,7 @@ export async function identify(req: NextRequest): Promise<Caller> {
       // Audience: a token is accepted only where MCP traffic arrives (the two
       // MCP endpoints, and the search route their tools call), never on the
       // REST API, so a token leaked from a connector is not the key itself.
-      const tokenAllowed = TOKEN_PATHS.some((p) => req.nextUrl.pathname.startsWith(p));
+      const tokenAllowed = TOKEN_PATHS.some((p) => path.startsWith(p));
       const tokenKeyId =
         header.startsWith(ACCESS_PREFIX) && tokenAllowed
           ? await keyIdForAccessToken(header, prisma as unknown as OAuthDb, Date.now())
@@ -264,7 +293,7 @@ export async function identify(req: NextRequest): Promise<Caller> {
       // so a sign-in-only surface can answer 503 instead of "invalid token"
       // (which would make an MCP client discard a good token).
       return {
-        subject: `dberror:${clientIp(req)}`,
+        subject: `dberror:${clientIpFromHeaders(h)}`,
         tier: TIERS.anonymous,
         keyId: null,
         dailyUnitCap: TIERS.anonymous.perDay,
@@ -272,7 +301,7 @@ export async function identify(req: NextRequest): Promise<Caller> {
     }
   }
   return {
-    subject: `ip:${clientIp(req)}`,
+    subject: `ip:${clientIpFromHeaders(h)}`,
     tier: TIERS.anonymous,
     keyId: null,
     dailyUnitCap: TIERS.anonymous.perDay,
@@ -385,6 +414,15 @@ export async function enforceRateLimit(
   opts: LimitOptions = {},
 ): Promise<LimitResult> {
   return enforceForCaller(await identify(req), opts);
+}
+
+/** `enforceRateLimit` for a server component, which has headers() and no request. */
+export async function enforceRateLimitFromHeaders(
+  h: Headers,
+  path: string,
+  opts: LimitOptions = {},
+): Promise<LimitResult> {
+  return enforceForCaller(await identifyFromHeaders(h, path), opts);
 }
 
 /**

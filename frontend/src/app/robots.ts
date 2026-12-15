@@ -16,6 +16,7 @@ export default function robots(): MetadataRoute.Robots {
           '/login',
           '/demo',
           '/providers/',
+          '/provider/',      // live CMS and NPPES reads per visit; never crawled
         ],
       },
     ],

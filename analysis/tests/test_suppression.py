@@ -289,3 +289,9 @@ def test_mark_applied_skips_rows_that_became_due_mid_run(monkeypatch):
     assert "coalesce(not_before, requested_at) <= %s::timestamp" in seen["sql"]
     assert "requested_at <= %s::timestamp" in seen["sql"]
     assert seen["params"] == ("2026-10-24T12:00:00", "2026-10-24T12:00:00")
+
+
+def test_exclusions_index_csv_reconciles_in_its_json(tmp_path):
+    (tmp_path / "exclusions-index.json").write_text("{}")
+    got = sp.sidecar_for("exclusions-index.csv", public_root=tmp_path)
+    assert got == tmp_path / "exclusions-index.json"

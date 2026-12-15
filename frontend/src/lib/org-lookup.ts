@@ -25,6 +25,7 @@
  * OrgLookupSourceError. It never produces an empty index, because an empty
  * index answers every NPI with a plausible "not found".
  */
+import { FAILED_LOAD_MS } from '@/lib/deadline';
 import { CURRENT_RELEASE } from '@/lib/release';
 
 export const CROSSWALK_PATH = '/api/v1/findings/endpoint-org-crosswalk.csv';
@@ -490,7 +491,8 @@ export interface LoadedIndex {
  *
  * On refresh failure with a previous index in hand, the old index is served
  * and marked stale. With no index at all, the error propagates: the caller
- * must report a tool error, never "not found".
+ * must report a tool error, never "not found". That error is remembered for a
+ * minute, so a fault is not fetched again on every call.
  */
 export function createOrgIndexLoader(opts: {
   base: string;
@@ -502,6 +504,7 @@ export function createOrgIndexLoader(opts: {
   const ttl = opts.ttlMs ?? 6 * 60 * 60 * 1000;
   let cached: LoadedIndex | null = null;
   let inflight: Promise<LoadedIndex> | null = null;
+  let failed: { at: number; error: OrgLookupSourceError } | null = null;
 
   async function refresh(): Promise<LoadedIndex> {
     const get = async (path: string) => {
@@ -525,6 +528,7 @@ export function createOrgIndexLoader(opts: {
 
   return async function load(): Promise<LoadedIndex> {
     if (cached && now() - cached.loadedAt < ttl) return cached;
+    if (!cached && failed && now() - failed.at < FAILED_LOAD_MS) throw failed.error;
     if (!inflight) {
       inflight = refresh()
         .then((fresh) => {
@@ -538,9 +542,11 @@ export function createOrgIndexLoader(opts: {
             cached = { ...cached, stale: true, loadedAt: now() };
             return cached;
           }
-          throw err instanceof OrgLookupSourceError
+          const error = err instanceof OrgLookupSourceError
             ? err
             : new OrgLookupSourceError(err instanceof Error ? err.message : String(err));
+          failed = { at: now(), error };
+          throw error;
         })
         .finally(() => {
           inflight = null;

@@ -253,6 +253,22 @@ describe('createOrgIndexLoader', () => {
     await expect(load()).rejects.toBeInstanceOf(OrgLookupSourceError);
   });
 
+  it('remembers a cold failure for 60 seconds, then tries again', async () => {
+    let t = 0;
+    const down = new Set(['vendor-endpoint-attribution.csv']);
+    const fetchText = fakeFetch(down);
+    const load = createOrgIndexLoader({ base: 'https://example.com', fetchText, now: () => t });
+    await expect(load()).rejects.toBeInstanceOf(OrgLookupSourceError);
+    expect(fetchText).toHaveBeenCalledTimes(3);
+    down.clear();
+    t = 59_999;
+    await expect(load()).rejects.toBeInstanceOf(OrgLookupSourceError);
+    expect(fetchText).toHaveBeenCalledTimes(3);
+    t = 60_000;
+    expect((await load()).stale).toBe(false);
+    expect(fetchText).toHaveBeenCalledTimes(6);
+  });
+
   it('degrades only the H50 sentence when the linkage JSON fails', async () => {
     const load = createOrgIndexLoader({
       base: 'https://example.com',

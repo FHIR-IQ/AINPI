@@ -25,8 +25,22 @@ describe('rate limit cost model', () => {
     expect(ROUTE_COST['mcp:static']).toBe(0);
   });
 
+  it('prices provider search by shape: one state, or near me across states', () => {
+    expect(ROUTE_COST['npd/search:index']).toBe(18);
+    expect(ROUTE_COST['npd/search:near']).toBe(28);
+    // Six searches a minute without a key.
+    expect(Math.floor(TIERS.anonymous.perMinute / ROUTE_COST['npd/search:index'])).toBe(6);
+  });
+
+  it('prices an org= search at everything it reads', () => {
+    // Organization 174,459,072 and endpoint 217,895,558 bytes, 2026-12-15.
+    const units = (bytes: number) => Math.ceil(((bytes / 2 ** 40) * 6.25) / USD_PER_UNIT);
+    expect(ROUTE_COST['npd/search:org']).toBe(units(174_459_072 + 217_895_558));
+    expect(ROUTE_COST['npd/search:org-only']).toBe(units(174_459_072));
+  });
+
   it('caps the worst case an anonymous caller can spend in a day', () => {
-    const worst = ROUTE_COST['npd/search:geo'];
+    const worst = ROUTE_COST['npd/search:near'];
     const callsPerDay = TIERS.anonymous.perDay / worst;
     const usd = TIERS.anonymous.perDay * USD_PER_UNIT;
     // Enough that a person exploring the site never notices.
@@ -71,7 +85,7 @@ describe('rate limit cost model', () => {
     // A shape missing from the table silently falls back to `default`, which
     // is cheaper than the expensive routes and would under-charge them.
     for (const shape of [
-      'npd/search:npi', 'npd/search:name', 'npd/search:geo', 'npd/search:org',
+      'npd/search:npi', 'npd/search:name', 'npd/search:geo', 'npd/search:org', 'npd/search:org-only', 'npd/search:index', 'npd/search:near',
       'npd/state-detail', 'npd/relationships', 'npd/org-analysis', 'npd/org',
       'npd/validation', 'provider-search', 'magic-scanner', 'mcp:lookup',
     ]) {

@@ -1,47 +1,59 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('NPD Search Page', () => {
+// The API is stubbed: a real search runs a paid query. Synthetic NPIs and invented names only.
+const ANSWER = {
+  type: 'provider_search',
+  query: { type: 'all', text: 'Jane Doe', state: 'PA', limit: 25 },
+  total_results: 1,
+  hits: [
+    {
+      npi: '1234567893', kind: 'individual', display_name: 'JANE DOE', specialty: 'Counselor', city: 'PITTSBURGH',
+      state: 'PA', new_patients: null, badges: [], source: 'index', profile_url: '/provider/1234567893', active: true,
+      credentials: ['MD'], approx_miles: null, matched_other_name: false,
+    },
+  ],
+  truncated: { individual: false, organization: false },
+  sources: { cms_live: 'checked', index: 'checked', exclusions: 'checked' },
+  notes: [],
+};
+
+test.describe('Provider search page', () => {
+  let searches: string[];
+
   test.beforeEach(async ({ page }) => {
+    searches = [];
+    await page.route('**/api/npd/search?**', (route) => {
+      searches.push(new URL(route.request().url()).search);
+      return route.fulfill({ json: ANSWER });
+    });
     await page.goto('/npd');
   });
 
-  test('loads the search page with title and form', async ({ page }) => {
-    await expect(page.locator('h1')).toContainText('National Provider Directory Search');
-    await expect(page.locator('button:has-text("Search by NPI")')).toBeVisible();
-    await expect(page.locator('button:has-text("Search by Name")')).toBeVisible();
-    await expect(page.locator('button:has-text("Search by Organization")')).toBeVisible();
-    await expect(page.locator('button:has-text("Search Directory")')).toBeVisible();
+  test('searches from one box and keeps the search in the URL', async ({ page }) => {
+    await page.getByLabel('Name, NPI, organization, city or ZIP').fill('Jane Doe');
+    await page.getByLabel('State', { exact: true }).selectOption('PA');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Jane Doe' })).toHaveAttribute('href', '/provider/1234567893');
+    await expect(page).toHaveURL(/\/npd\?q=Jane\+Doe&state=PA$/);
+    await page.goBack();
+    await expect(page.getByRole('link', { name: 'Jane Doe' })).toHaveCount(0);
+    await page.goForward();
+    await expect(page.getByRole('link', { name: 'Jane Doe' })).toBeVisible();
+    expect(searches).toEqual(['?q=Jane+Doe&state=PA']);
   });
 
-  test('NPI search field accepts 10 digits', async ({ page }) => {
-    const npiInput = page.locator('input[placeholder*="1234567890"]');
-    await npiInput.fill('1234567890');
-    await expect(npiInput).toHaveValue('1234567890');
+  test('a mistyped NPI is refused without a request', async ({ page }) => {
+    await page.getByLabel('Name, NPI, organization, city or ZIP').fill('1234567890');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page.getByText('That is not a valid NPI. Check the digits.')).toBeVisible();
+    expect(searches).toEqual([]);
   });
 
-  test('switches between search types', async ({ page }) => {
-    // Default is NPI
-    await expect(page.locator('input[placeholder*="1234567890"]')).toBeVisible();
-
-    // Switch to Name
-    await page.click('button:has-text("Search by Name")');
-    await expect(page.locator('input[placeholder*="Last name"]')).toBeVisible();
-
-    // Switch to Organization
-    await page.click('button:has-text("Search by Organization")');
-    await expect(page.locator('input[placeholder*="Mayo Clinic"]')).toBeVisible();
-  });
-
-  test('state field uppercases input', async ({ page }) => {
-    const stateInput = page.locator('input[placeholder*="CA"]');
-    await stateInput.fill('ca');
-    await expect(stateInput).toHaveValue('CA');
-  });
-
-  test('shows error on empty search', async ({ page }) => {
-    await page.click('button:has-text("Search Directory")');
-    // Should show an error since no params provided
-    await expect(page.locator('.bg-red-50')).toBeVisible({ timeout: 10000 });
+  test('fits a phone with every field open', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.getByRole('button', { name: 'All fields' }).click();
+    await expect(page.getByLabel('Last name')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   });
 });
 

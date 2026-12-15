@@ -5,6 +5,7 @@ import {
   isActiveSuppression,
   suppressionScope,
   extractNpis,
+  npisIn,
   filterSuppressed,
   isValidNpi,
   parseSuppressedNpis,
@@ -74,6 +75,11 @@ describe('NPI validation and parsing', () => {
 
   it('extracts only check-digit-valid NPIs from free text', () => {
     expect(extractNpis(`Please remove ${A}. Not ${BAD_CHECK} or 12345678931.`)).toEqual([A]);
+  });
+
+  it('finds the same numbers in any value, at any depth, as text or number', () => {
+    expect(npisIn({ a: [{ value: `NPI ${A}` }], b: Number(B), c: BAD_CHECK, d: `1${A}` })).toEqual([A, B]);
+    expect(npisIn(undefined)).toEqual([]);
   });
 
   it('filters rows on any named key', () => {

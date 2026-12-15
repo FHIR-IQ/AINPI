@@ -176,14 +176,21 @@ def test_issue_body_carries_the_checklist():
         "analysis/release.py",
         "frontend/src/lib/release.ts",
         "databricks_publish.py",
+        "provider-digest-refresh.yml for 2026-10-07",
         "build_stats.py",
         "build_manifest.py",
         "ndh_fingerprint.py",
         "dq_run.py",
         "dq_release_diff.py",
+        "DIGEST_RELEASES",
+        "DIRECTORY_WIDE_PCT",
+        "build_search_reference.py",
+        "in_current_release",
     ):
         assert needle in body
-    assert body.count("- [ ]") == 9
+    assert body.count("- [ ]") == 12
+    # The search reference files are read from the search index, so that is built first.
+    assert body.index("provider-digest-refresh.yml") < body.index("build_search_reference.py")
     # The four release-quality steps come before any derived output is committed.
     assert body.index("dq_release_diff.py") < body.index("build_stats.py")
     assert body.index("ndh_fingerprint.py") > body.index("databricks_publish.py")

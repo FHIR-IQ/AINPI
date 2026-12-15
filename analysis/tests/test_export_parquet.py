@@ -81,3 +81,16 @@ def test_returns_none_when_absent_rather_than_raising(tmp_path):
 def test_ignores_unrelated_files(tmp_path):
     d = _dir(tmp_path, ["manifest.json", "README.md", "06-Practitioner.ndjson.zst"])
     assert find_source_file(d, "Practitioner").name == "06-Practitioner.ndjson.zst"
+
+
+def test_release_argument_accepts_any_date_not_only_known_releases():
+    import argparse
+    import export_parquet as ep
+    assert ep.release_date_arg("2026-12-10") == "2026-12-10"
+    assert ep.release_date_arg("2099-01-02") == "2099-01-02"
+    for bad in ("2026-13-01", "latest", "2026-5-8", "../x"):
+        try:
+            ep.release_date_arg(bad)
+        except argparse.ArgumentTypeError:
+            continue
+        raise AssertionError(f"accepted {bad!r}")

@@ -1,11 +1,28 @@
+/**
+ * GET /api/npd/search, one address with three answers:
+ *
+ *   provider_profile  ?npi= alone, or a search box holding an NPI
+ *   provider_search   people and organizations (src/lib/provider-search.ts)
+ *   search            the older row shape, kept for ?org=, for locations and
+ *                     endpoints, and for ?npi= with a type
+ */
 import { NextRequest, NextResponse } from 'next/server';
 import { getBigQueryClient } from '@/lib/bigquery';
-import { parseNameQuery, groupRolesBySpecialty, type RoleRow } from '@/lib/npd-search-utils';
 import { enforceRateLimit, withRateLimitHeaders } from '@/lib/rate-limit';
 import { CURRENT_RELEASE } from '@/lib/release';
 import { env } from '@/lib/env';
 import { filterSuppressed, getOrgSuppressedNpis, getSuppressedNpis } from '@/lib/suppression';
-import { crossCheck, fetchNppesDetail, type NdhName } from '@/lib/nppes-crosscheck';
+import { getProviderProfile } from '@/lib/provider-profile';
+import { PROVIDER_NOT_FOUND_BODY } from '@/lib/provider-not-found';
+import {
+  DEFAULT_LIMIT,
+  SearchRefused,
+  parseOneBox,
+  resolveSearch,
+  searchProviders,
+  type SearchQuery,
+  type SearchType,
+} from '@/lib/provider-search';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -15,6 +32,7 @@ export const revalidate = 0;
 const PROJECT_ID = env('GCP_PROJECT_ID', 'thematic-fort-453901-t7');
 const DATASET_ID = env('BQ_DATASET_ID', 'cms_npd');
 const MAX_RESULTS = 50;
+const DEFAULT_NEAR_MILES = 10;
 
 function tbl(name: string): string {
   return PROJECT_ID + '.' + DATASET_ID + '.' + name;
@@ -37,12 +55,11 @@ interface SearchParams {
   org?: string;
   type?: string;
   limit?: number;
-  /** 'primary' restricts geography to address[0]; anything else searches all. */
-  scope?: string;
 }
 
 function parseSearchParams(req: NextRequest): SearchParams {
   const url = new URL(req.url);
+  const type = url.searchParams.get('type') || 'all';
   return {
     npi: url.searchParams.get('npi') || undefined,
     name: url.searchParams.get('name') || undefined,
@@ -50,74 +67,13 @@ function parseSearchParams(req: NextRequest): SearchParams {
     city: url.searchParams.get('city') || undefined,
     specialty: url.searchParams.get('specialty') || undefined,
     org: url.searchParams.get('org') || undefined,
-    scope: url.searchParams.get('scope') || undefined,
-    type: url.searchParams.get('type') || 'all',
+    type: type === 'individual' ? 'practitioner' : type,
     limit: Math.min(parseInt(url.searchParams.get('limit') || '20', 10), MAX_RESULTS),
   };
 }
 
-async function searchPractitioners(params: SearchParams) {
-  const where: string[] = [];
-  const qp: Record<string, string> = {};
-
-  if (params.npi) {
-    where.push('_npi = @npi');
-    qp.npi = params.npi;
-  }
-
-  if (params.name) {
-    const { family, given } = parseNameQuery(params.name);
-    if (family && given) {
-      where.push(
-        '((LOWER(_family_name) LIKE LOWER(@familyTok) AND LOWER(_given_name) LIKE LOWER(@givenTok)) ' +
-        'OR (LOWER(_family_name) LIKE LOWER(@givenTok) AND LOWER(_given_name) LIKE LOWER(@familyTok)))'
-      );
-      qp.familyTok = '%' + family + '%';
-      qp.givenTok = '%' + given + '%';
-    } else if (family) {
-      where.push('(LOWER(_family_name) LIKE LOWER(@name) OR LOWER(_given_name) LIKE LOWER(@name))');
-      qp.name = '%' + family + '%';
-    }
-  }
-
-  // Geography can be matched two ways and they differ 23x in cost.
-  //
-  //   deep (default)  every address in address[], via the resource JSON.
-  //                   9.74 GB per call. Measured 2026-08-22.
-  //   primary         the flattened _state / _city, which is address[0].
-  //                   0.43 GB per call.
-  //
-  // Deep stays the default because the recall is real, not theoretical:
-  // 1,095,257 practitioners (14.85%) list addresses in more than one state,
-  // and a patient searching their own state wants the clinician whose second
-  // office is there. `scope=primary` is offered for integrators doing bulk
-  // work who can accept address[0] only, and is priced accordingly.
-  const deepGeo = params.scope !== 'primary';
-
-  if (params.state) {
-    where.push(
-      deepGeo
-        ? '(_state = @state OR EXISTS(' +
-          'SELECT 1 FROM UNNEST(JSON_EXTRACT_ARRAY(resource, "$.address")) a ' +
-          'WHERE JSON_EXTRACT_SCALAR(a, "$.state") = @state))'
-        : '_state = @state'
-    );
-    qp.state = params.state;
-  }
-
-  if (params.city) {
-    where.push(
-      deepGeo
-        ? '(LOWER(_city) LIKE LOWER(@city) OR EXISTS(' +
-          'SELECT 1 FROM UNNEST(JSON_EXTRACT_ARRAY(resource, "$.address")) a ' +
-          'WHERE LOWER(JSON_EXTRACT_SCALAR(a, "$.city")) LIKE LOWER(@city)))'
-        : 'LOWER(_city) LIKE LOWER(@city)'
-    );
-    qp.city = '%' + params.city + '%';
-  }
-
-  if (where.length === 0) return [];
-
+/** One practitioner by NPI, the table's cluster key. Name and place searches go to searchProviders. */
+async function practitionerByNpi(npi: string) {
   // Return a deduplicated list of states across all addresses so the UI can
   // show "CA, NY, PA" rather than just the first one.
   return runQuery(
@@ -129,8 +85,8 @@ async function searchPractitioners(params: SearchParams) {
     ' FROM UNNEST(JSON_EXTRACT_ARRAY(resource, "$.address")) a ' +
     ' WHERE JSON_EXTRACT_SCALAR(a, "$.state") IS NOT NULL) AS all_states ' +
     'FROM ' + tbl('practitioner') + ' ' +
-    'WHERE ' + where.join(' AND ') + ' LIMIT ' + params.limit,
-    qp
+    'WHERE _npi = @npi LIMIT 1',
+    { npi }
   );
 }
 
@@ -144,14 +100,9 @@ async function searchOrganizations(params: SearchParams) {
   }
   if (params.org || params.name) {
     const q = (params.org || params.name || '').trim();
-    // Match _name OR any alias in resource.alias[] (alias array is 0%-populated
-    // in the 2026-05-08 release but including it keeps us forward-compatible
-    // and costs essentially nothing per query).
-    where.push(
-      '(LOWER(_name) LIKE LOWER(@orgName) OR EXISTS(' +
-      'SELECT 1 FROM UNNEST(JSON_EXTRACT_STRING_ARRAY(resource, "$.alias")) a ' +
-      'WHERE LOWER(a) LIKE LOWER(@orgName)))'
-    );
+    // Not Organization.alias: no organization in the 2026-10-07 file has one,
+    // and reading the resource JSON to check costs 2 GB a search.
+    where.push('LOWER(_name) LIKE LOWER(@orgName)');
     qp.orgName = '%' + q + '%';
   }
   // Organization _state is the physical address (FHI-84, 2026-10-26), not
@@ -162,11 +113,12 @@ async function searchOrganizations(params: SearchParams) {
   }
   if (where.length === 0) return [];
 
-  // Include partOf so the UI can show parent-org relationships.
+  // The parent reference is only in the resource JSON: cheap for one NPI on the
+  // cluster key, a 2 GB scan for a name.
+  const parent = params.npi ? ', JSON_EXTRACT_SCALAR(resource, "$.partOf.reference") AS part_of_ref' : '';
   return runQuery(
     'SELECT _id AS id, _npi AS npi, _name AS name, _org_type AS org_type, ' +
-    '_state AS state, _city AS city, _active AS active, ' +
-    'JSON_EXTRACT_SCALAR(resource, "$.partOf.reference") AS part_of_ref ' +
+    '_state AS state, _city AS city, _active AS active' + parent + ' ' +
     'FROM ' + tbl('organization') + ' ' +
     'WHERE ' + where.join(' AND ') + ' LIMIT ' + params.limit,
     qp
@@ -209,99 +161,118 @@ async function searchEndpoints(params: SearchParams) {
   );
 }
 
-function parseArray(v: unknown): unknown[] {
-  if (typeof v !== 'string') return [];
-  try {
-    const out = JSON.parse(v);
-    return Array.isArray(out) ? out : out && typeof out === 'object' ? [out] : [];
-  } catch {
-    return [];
+const PROVIDER_TYPES: Record<string, SearchType> = {
+  all: 'all',
+  individual: 'individual',
+  practitioner: 'individual',
+  organization: 'organization',
+};
+
+function flag(sp: URLSearchParams, name: string): boolean {
+  const v = (sp.get(name) ?? '').trim().toLowerCase();
+  if (['1', 'true', 'yes'].includes(v)) return true;
+  if (['', '0', 'false', 'no'].includes(v)) return false;
+  throw new SearchRefused('bad_flag', `${name} is true or false.`);
+}
+
+/** The provider search parameters. Throws `SearchRefused` on a value that has no meaning. */
+function providerQuery(sp: URLSearchParams): SearchQuery {
+  const get = (name: string) => sp.get(name)?.trim() || undefined;
+  const type = PROVIDER_TYPES[get('type') ?? 'all'];
+  if (!type) {
+    throw new SearchRefused('bad_type', 'The type is individual, organization, all, location or endpoint.');
   }
+  if (get('q') && get('name')) {
+    throw new SearchRefused('two_names', 'q and name are the same search box. Send one of them.');
+  }
+  const nearZip = get('near_zip');
+  if (get('miles') && !nearZip) {
+    throw new SearchRefused('bad_miles', 'A distance needs near_zip, the ZIP code to measure from.');
+  }
+  return {
+    type,
+    q: get('q') ?? get('name'),
+    family: get('family'),
+    given: get('given'),
+    gender: get('gender'),
+    specialty: get('specialty'),
+    credential: get('credential'),
+    city: get('city'),
+    state: get('state'),
+    zip: get('zip'),
+    exact: flag(sp, 'exact'),
+    newPatients: flag(sp, 'new_patients'),
+    near: nearZip ? { zip: nearZip, miles: Number(get('miles') ?? DEFAULT_NEAR_MILES) } : undefined,
+    limit: Number(get('limit') ?? DEFAULT_LIMIT),
+  };
+}
+
+async function providerSearchResponse(req: NextRequest, sp: URLSearchParams): Promise<Response> {
+  let q: SearchQuery;
+  try {
+    q = providerQuery(sp);
+    // Checked before the quota is charged: a refusal reads no source and costs nothing.
+    resolveSearch(q);
+  } catch (e) {
+    if (e instanceof SearchRefused) return NextResponse.json({ error: e.message, code: e.code }, { status: 400 });
+    throw e;
+  }
+  const limit = await enforceRateLimit(req, { shape: q.near ? 'npd/search:near' : 'npd/search:index' });
+  if (!limit.ok) return limit.response!;
+
+  const { query, hits, truncated, sources, notes } = await searchProviders(q);
+  if (sources.index !== 'checked' && sources.cms_live !== 'checked') {
+    return withRateLimitHeaders(
+      NextResponse.json(
+        { error: 'The provider sources could not be checked just now, so this is not an answer about who is listed. Try again in a minute.' },
+        { status: 503 },
+      ),
+      limit,
+    );
+  }
+  return withRateLimitHeaders(
+    NextResponse.json({ type: 'provider_search', query, total_results: hits.length, hits, truncated, sources, notes }),
+    limit,
+  );
 }
 
 /**
- * Every NUCC taxonomy code in Practitioner.qualification[].code.coding[].
- * Credential codes (FaCeT "MD") share the array and are not taxonomies.
+ * The profile the /provider/<NPI> page shows, from the same builder. The
+ * builder checks the suppression list before any outbound call, and a removed
+ * NPI answers exactly as an NPI found nowhere (one shared body, same status).
  */
-function qualificationCodes(quals: unknown[]): string[] {
-  const out: string[] = [];
-  for (const q of quals) {
-    const codings = (q as { code?: { coding?: unknown } })?.code?.coding;
-    if (!Array.isArray(codings)) continue;
-    for (const c of codings) {
-      const code = (c as { code?: unknown })?.code;
-      if (typeof code === 'string' && /^[0-9A-Z]{9}X$/.test(code)) out.push(code);
-    }
+async function profileResponse(req: NextRequest, npi: string): Promise<Response> {
+  const limit = await enforceRateLimit(req, { shape: 'provider/profile' });
+  if (!limit.ok) return limit.response!;
+  const outcome = await getProviderProfile(npi);
+  if (outcome.status === 'invalid') {
+    return withRateLimitHeaders(
+      NextResponse.json(
+        { error: 'The value is not a valid NPI: it must be 10 digits with a correct check digit.' },
+        { status: 400 },
+      ),
+      limit,
+    );
   }
-  return out;
-}
-
-async function getProviderProfile(npi: string) {
-  // Find the practitioner + all their addresses (parsed from resource JSON)
-  const practitioners = await runQuery(
-    'SELECT _id, _npi AS npi, _family_name AS family_name, _given_name AS given_name, ' +
-    '_gender AS gender, _active AS active, ' +
-    'TO_JSON_STRING(JSON_EXTRACT_ARRAY(resource, "$.address")) AS addresses_json, ' +
-    'TO_JSON_STRING(JSON_EXTRACT_ARRAY(resource, "$.telecom")) AS telecom_json, ' +
-    'TO_JSON_STRING(JSON_EXTRACT_ARRAY(resource, "$.qualification")) AS qualification_json, ' +
-    'TO_JSON_STRING(JSON_QUERY(resource, "$.name")) AS names_json, ' +
-    'JSON_VALUE(resource, "$.meta.lastUpdated") AS record_last_updated ' +
-    'FROM ' + tbl('practitioner') + ' WHERE _npi = @npi LIMIT 1',
-    { npi }
-  ) as Array<Record<string, unknown>>;
-
-  if (practitioners.length === 0) {
-    return { practitioner: null, roles: [], endpoints: [], specialties: [] };
+  if (outcome.status === 'ok') {
+    return withRateLimitHeaders(NextResponse.json({ type: 'provider_profile', data: outcome.profile }), limit);
   }
-
-  const practitionerRef = 'Practitioner/' + practitioners[0]._id;
-
-  // Live NPPES lookup runs alongside the two warehouse queries. The caller
-  // has already ruled out suppressed NPIs, which are never sent to NPPES.
-  const [rawRoles, endpoints, nppes] = await Promise.all([
-    runQuery(
-      'SELECT _practitioner_id, _org_id, _specialty_code, _specialty_display, _active ' +
-      'FROM ' + tbl('practitioner_role') + ' WHERE _practitioner_id = @ref LIMIT 200',
-      { ref: practitionerRef }
-    ) as Promise<RoleRow[]>,
-    runQuery(
-      'SELECT e._name AS name, e._status AS status, e._connection_type AS connection_type, ' +
-      'e._address AS endpoint_url, o._name AS managing_org ' +
-      'FROM ' + tbl('practitioner_role') + ' pr ' +
-      'JOIN ' + tbl('organization') + ' o ON pr._org_id = CONCAT("Organization/", o._id) ' +
-      'JOIN ' + tbl('endpoint') + ' e ON e._managing_org_id = CONCAT("Organization/", o._id) ' +
-      'WHERE pr._practitioner_id = @ref LIMIT 20',
-      { ref: practitionerRef }
-    ),
-    fetchNppesDetail(npi),
-  ]);
-
-  const specialties = groupRolesBySpecialty(rawRoles);
-  const p = practitioners[0];
-
-  return {
-    practitioner: p,
-    nppes,
-    cross_check: crossCheck(
-      {
-        shownFamily: (p.family_name as string | null) ?? null,
-        shownGiven: (p.given_name as string | null) ?? null,
-        names: parseArray(p.names_json) as NdhName[],
-        addresses: parseArray(p.addresses_json) as { line?: unknown; postalCode?: unknown }[],
-        taxonomyCodes: qualificationCodes(parseArray(p.qualification_json)),
-        recordLastUpdated: (p.record_last_updated as string | null) ?? null,
-      },
-      nppes,
-    ),
-    roles: rawRoles,           // raw list (for debugging / API consumers)
-    specialties,               // grouped view (for UI)
-    endpoints,
-  };
+  // suppressed and not_found
+  return withRateLimitHeaders(NextResponse.json(PROVIDER_NOT_FOUND_BODY), limit);
 }
 
 export async function GET(req: NextRequest) {
   try {
     const params = parseSearchParams(req);
+    const sp = new URL(req.url).searchParams;
+
+    if (params.npi && params.type === 'all') return await profileResponse(req, params.npi);
+
+    const olderShape = !!params.npi || !!params.org || params.type === 'location' || params.type === 'endpoint';
+    if (!olderShape) {
+      const boxNpi = parseOneBox(sp.get('q') || sp.get('name') || '').npi;
+      return boxNpi ? await profileResponse(req, boxNpi) : await providerSearchResponse(req, sp);
+    }
 
     if (!params.npi && !params.name && !params.state && !params.city && !params.specialty && !params.org) {
       return NextResponse.json(
@@ -313,44 +284,25 @@ export async function GET(req: NextRequest) {
     // Quota is charged by query shape, because these are not the same
     // purchase: an NPI hits the cluster key and scans ~0.04 GB, a name or
     // geography search scans ~0.4 GB. Charging per request would price a
-    // bulk extraction the same as a lookup.
+    // bulk extraction the same as a lookup. Headers carry the quota counters
+    // so a client can see its budget before a 429.
     const shape = params.npi
       ? 'npd/search:npi'
       : params.org
-        ? 'npd/search:org'
+        ? params.type === 'organization' ? 'npd/search:org-only' : 'npd/search:org'
         : params.name
           ? 'npd/search:name'
-          : params.scope === 'primary'
-            ? 'npd/search:name' // primary-only geo costs about what a name scan does
-            : 'npd/search:geo';
+          : 'npd/search:geo';
     const limit = await enforceRateLimit(req, { shape });
     if (!limit.ok) return limit.response!;
 
-    // `type` defaults to 'all', so a bare ?npi= lands here rather than in the
-    // search path below. This is the branch the MCP lookup_npi tool uses and
-    // the one an agent will hit hardest, so it needs the headers too: without
-    // them a client has no way to see its remaining budget before a 429.
-    // Individual NPIs removed on request (docs/privacy.md) answer exactly as
-    // an NPI that is not in the directory, and are dropped from practitioner
-    // results.
     const suppressed = await getSuppressedNpis();
-
-    if (params.npi && params.type === 'all') {
-      const profile = suppressed.has(params.npi)
-        ? { practitioner: null, roles: [], endpoints: [], specialties: [] }
-        : await getProviderProfile(params.npi);
-      const profileRes = NextResponse.json({
-        type: 'provider_profile',
-        data: profile,
-        source: 'cms_npd',
-        release_date: CURRENT_RELEASE,
-      });
-      return withRateLimitHeaders(profileRes, limit);
-    }
 
     const results: Record<string, unknown[]> = {};
     if (params.type === 'all' || params.type === 'practitioner') {
-      results.practitioners = filterSuppressed(await searchPractitioners(params), suppressed);
+      // Empty for an org= search. It used to hold people matched on the state
+      // alone, which read 9.4 GB and had nothing to do with the organization.
+      results.practitioners = params.npi ? filterSuppressed(await practitionerByNpi(params.npi), suppressed) : [];
     }
     // Organization results use the full-scope list only: an NPI whose type
     // is still unconfirmed (basis 'unverified') never touches organization
@@ -359,7 +311,10 @@ export async function GET(req: NextRequest) {
     if (params.type === 'all' || params.type === 'organization') {
       results.organizations = filterSuppressed(await searchOrganizations(params), await getOrgSuppressedNpis());
     }
-    if (params.type === 'all' || params.type === 'location') results.locations = await searchLocations(params);
+    if (params.type === 'all' || params.type === 'location') {
+      // Empty for an org= search, for the same reason as practitioners above.
+      results.locations = params.org ? [] : await searchLocations(params);
+    }
     if (params.type === 'all' || params.type === 'endpoint') results.endpoints = await searchEndpoints(params);
 
     const totalResults = Object.values(results).reduce((sum, arr) => sum + arr.length, 0);
@@ -371,12 +326,8 @@ export async function GET(req: NextRequest) {
       data: results,
       source: 'cms_npd',
       release_date: CURRENT_RELEASE,
-      // Hint for the UI about how we expanded the search
-      search_scope_notes: [
-        params.name ? 'Name matches use fuzzy multi-token + credential-suffix stripping.' : null,
-        params.state ? 'State matches any address in the practitioner\'s address[] array, not just the primary one.' : null,
-        params.org ? `Org matches both _name and Organization.alias[]. Note: alias was 0% populated as of ${CURRENT_RELEASE}.` : null,
-      ].filter(Boolean),
+      // Kept for the response shape; no note applies to these searches now.
+      search_scope_notes: [],
     });
     return withRateLimitHeaders(res, limit);
   } catch (error) {

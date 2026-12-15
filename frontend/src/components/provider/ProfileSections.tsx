@@ -1,0 +1,248 @@
+import { Fragment } from 'react';
+import Link from 'next/link';
+import type { ProviderProfile } from '@/lib/provider-profile';
+import { npiPath, safeHttpsUrl, type PlaceFact, type ProfileView } from '@/lib/provider-view';
+import { placeText } from '@/lib/provider-details';
+import { readableName } from '@/lib/readable-name';
+
+export function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+  return (
+    <section className="bg-white border border-gray-200 p-6 mb-6" aria-labelledby={id}>
+      <h2 id={id} className="eyebrow border-b border-gray-300 pb-2 mb-4 block">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** The page shows the first of a long list; the verify sheet shows all of it. */
+export type Variant = 'page' | 'sheet';
+const LIST_MAX = 10;
+const firstOf = <T,>(items: T[], variant: Variant, max = LIST_MAX): T[] => (variant === 'sheet' ? items : items.slice(0, max));
+
+function More({ total, shown }: { total: number; shown: number }) {
+  return total > shown ? <span className="block text-xs text-gray-600 mt-1">and {total - shown} more</span> : null;
+}
+
+export function AffiliationsSection({ view, variant }: { view: ProfileView; variant: Variant }) {
+  const a = view.affiliations;
+  const items = firstOf(a.items, variant);
+  return (
+    <Section id="affiliations-title" title="Practices and affiliations">
+      {a.withheld && (
+        <p className="text-sm text-gray-700 mb-2">
+          Affiliations could not be shown right now, because the list of organizations removed on request could not be
+          read.
+        </p>
+      )}
+      {!a.roles_read && !a.withheld && (
+        <p className="text-sm text-gray-700 mb-2">
+          {a.no_record
+            ? 'The CMS directory has no record of this provider, so it lists no practices.'
+            : 'The CMS practice list could not be read, so it is not shown.'}
+        </p>
+      )}
+      {a.partly_read && !a.withheld && (
+        <p className="text-sm text-gray-700 mb-2">
+          Not every practice in the CMS record was read, so some may be missing.
+        </p>
+      )}
+      {!a.medicare_read && !a.withheld && (
+        <p className="text-sm text-gray-700 mb-2">
+          The Medicare clinician file could not be read, so its groups are not shown.
+        </p>
+      )}
+      {a.items.length > 0 ? (
+        <>
+          <ul className="divide-y divide-gray-200">
+            {items.map((i, k) => {
+              const href = i.npi ? npiPath('/provider/', i.npi) : null;
+              return (
+                <li key={`${i.source}-${i.name}-${k}`} className="py-2 text-sm text-gray-800">
+                  <span className="font-semibold text-gray-900">{i.name}</span>{' '}
+                  <span className="text-xs border border-gray-300 px-1.5 py-0.5 rounded-sm text-gray-700">{i.source}</span>
+                  {i.file_note && <span className="text-xs text-gray-600"> {i.file_note}{i.inactive ? ', marked inactive' : ''}</span>}
+                  {i.inactive && !i.file_note && <span className="text-xs text-gray-600"> (marked inactive in the record)</span>}
+                  {href && (
+                    <span className="text-xs text-gray-600">
+                      {i.file_note ? '; ' : ' '}
+                      NPI{' '}
+                      <Link href={href} prefetch={false} className="font-mono underline">
+                        {i.npi}
+                      </Link>
+                    </span>
+                  )}
+                  {i.detail && <span className="block text-gray-600">{i.detail}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <More total={a.items.length} shown={items.length} />
+        </>
+      ) : (
+        a.roles_read && a.complete && a.medicare_read && !a.withheld && <p className="text-sm text-gray-700">No practice or group is named in the sources read.</p>
+      )}
+      {a.unread_orgs > 0 && (
+        <p className="text-xs text-gray-600 mt-2">
+          {a.unread_orgs} {a.unread_orgs === 1 ? 'practice' : 'practices'} in the{' '}
+          {a.archived_release
+            ? `${a.archived_release} release ${a.unread_orgs === 1 ? 'has no name there, so it is' : 'have no name there, so they are'} not shown.`
+            : 'CMS record could not be read just now.'}
+        </p>
+      )}
+      {a.unnamed_roles > 0 && (
+        <p className="text-xs text-gray-600 mt-2">
+          {a.unnamed_roles} {a.unnamed_roles === 1 ? 'role in the CMS record names' : 'roles in the CMS record name'} no
+          organization, so {a.unnamed_roles === 1 ? 'it is' : 'they are'} not shown as an affiliation.
+        </p>
+      )}
+    </Section>
+  );
+}
+
+function placeStatus(l: PlaceFact): string {
+  if (!l.status) return '';
+  return l.status === 'active' ? ' (active)' : ` (marked ${l.status})`;
+}
+
+/** Individuals only. An organization's people and locations are in OrganizationSections. */
+export function LocationsSection({ view, variant }: { view: ProfileView; variant: Variant }) {
+  const { unread } = view;
+  const places = firstOf(view.locations, variant);
+  const others = firstOf(view.other_places, variant);
+  return (
+    <Section id="locations-title" title="Locations">
+      {places.length > 0 ? (
+        <>
+          <p className="text-xs text-gray-500 mb-1">
+            From {view.locations_source}.
+            {view.locations.length > 1 && view.locations.some((l) => l.status) ? ' Active first.' : ''}
+          </p>
+          <ul className="divide-y divide-gray-200">
+            {places.map((l, i) => (
+              <li key={`${l.address}-${i}`} className="py-2 text-sm text-gray-800">
+                {l.name && <span className="font-semibold text-gray-900">{l.name}: </span>}
+                {l.address}
+                {l.phone && <span className="text-gray-600"> · {[l.phone, ...l.other_phones].join(', ')}</span>}
+                {l.fax && <span className="text-gray-600"> · fax {l.fax}</span>}
+                <span className="text-xs text-gray-600">{placeStatus(l)}</span>
+              </li>
+            ))}
+          </ul>
+          <More total={view.locations.length} shown={places.length} />
+        </>
+      ) : (
+        <p className="text-sm text-gray-700">
+          {unread.cms_locations
+            ? 'The locations in the CMS record could not be read just now, so none is shown.'
+            : `No location is listed in the sources read.${unread.nppes ? ' NPPES could not be read just now.' : ''}`}
+        </p>
+      )}
+      {others.length > 0 && (
+        <>
+          <h3 className="text-sm font-semibold text-gray-900 mt-4">Other addresses</h3>
+          <ul className="divide-y divide-gray-200">
+            {others.map((p) => (
+              <li key={p.address} className="py-2 text-sm text-gray-800">{placeText(p)}</li>
+            ))}
+          </ul>
+          <More total={view.other_places.length} shown={others.length} />
+        </>
+      )}
+    </Section>
+  );
+}
+
+/** What the sources state about the record itself, one fact a row, for either kind. */
+export function DetailsSection({ view, variant }: { view: ProfileView; variant: Variant }) {
+  return (
+    <Section id="details-title" title="Details on the record">
+      <dl className="grid gap-x-4 gap-y-1 text-sm text-gray-800 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-y-2">
+        {view.details.map((r) => {
+          const items = firstOf(r.items, variant, r.max);
+          return (
+            <Fragment key={r.label}>
+              <dt className="text-gray-600">{r.label}</dt>
+              <dd className="mb-2 break-words sm:mb-0">
+                {items.length > 0
+                  ? items.map((t, i) => (
+                      <span key={i} className="block">
+                        {t}
+                      </span>
+                    ))
+                  : r.empty}
+                <More total={r.items.length} shown={items.length} />
+                {r.note && <span className="block text-xs text-gray-600">{r.note}</span>}
+              </dd>
+            </Fragment>
+          );
+        })}
+      </dl>
+    </Section>
+  );
+}
+
+const SOURCE_WORDS: Record<string, string> = {
+  ndh: 'CMS directory',
+  vendor_file: 'EHR vendor file (the vendor’s own claim)',
+};
+
+export function EndpointsSection({ profile }: { profile: ProviderProfile }) {
+  const reach = profile.record_check.rows.find((r) => r.fact === 'reachable');
+  const { endpoints, direct_addresses: direct } = profile;
+  // With an address to show, the row's own sentence says what was and was not found beside it.
+  const none = direct.length
+    ? reach?.summary
+    : reach?.verdict === 'not_checked'
+      ? 'Endpoints could not be checked.'
+      : 'No endpoint was found in the sources checked.';
+  return (
+    <Section id="endpoints-title" title="Electronic endpoints">
+      {endpoints.length > 0 ? (
+        <>
+          <h3 className="text-sm font-semibold text-gray-900">FHIR endpoints</h3>
+          <ul className="divide-y divide-gray-200">
+            {endpoints.map((e) => {
+              const href = safeHttpsUrl(e.url);
+              return (
+                <li key={e.url} className="py-2 text-sm text-gray-800">
+                  <span className="font-mono break-all">
+                    {href ? (
+                      <a href={href} className="underline" target="_blank" rel="noopener noreferrer">
+                        {e.url}
+                      </a>
+                    ) : (
+                      e.url
+                    )}
+                  </span>
+                  <span className="block text-xs text-gray-600">
+                    {e.tier === 'deterministic' ? 'Direct link' : 'Inferred link'} · {SOURCE_WORDS[e.source] ?? e.source}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : (
+        <p className="text-sm text-gray-700">{none}</p>
+      )}
+      {direct.length > 0 && (
+        <>
+          <h3 className="text-sm font-semibold text-gray-900 mt-4">Direct address (secure messaging)</h3>
+          <ul className="divide-y divide-gray-200">
+            {direct.map((d, i) => (
+              <li key={`${d.address}-${i}`} className="py-2 text-sm text-gray-800">
+                <span className="font-mono break-all">{d.address}</span>
+                {!d.active && <span className="text-xs text-gray-600"> (marked inactive)</span>}
+                <span className="block text-xs text-gray-600">
+                  {d.organization ? `For ${readableName(d.organization, 'organization')} · ` : ''}CMS directory
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Section>
+  );
+}

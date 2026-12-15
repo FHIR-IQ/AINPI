@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime as dt
 import json
 import pathlib
 import re
@@ -42,7 +43,6 @@ import pyarrow.parquet as pq
 # Reuse the exact extraction logic the BQ ingest uses.
 from fast_ingest_ndh import RESOURCES, download_if_missing  # (name, table, extractor)
 from ndh_manifest import expected_compressed_size, fetch_manifest, parse_release_date, resolve_file_url
-from release import KNOWN_RELEASES
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT_ROOT = REPO_ROOT / "frontend" / "data" / "parquet-export"
@@ -57,6 +57,16 @@ OUT_ROOT = REPO_ROOT / "frontend" / "data" / "parquet-export"
 RELEASE_DIRS = {
     "2026-04-09": REPO_ROOT / "frontend" / "data" / "cms-npd",
 }
+
+
+def release_date_arg(value: str) -> str:
+    """argparse type: any real YYYY-MM-DD date. Not limited to KNOWN_RELEASES,
+    so a new release can be exported before the warehouse is bumped."""
+    try:
+        dt.date.fromisoformat(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"release must be a YYYY-MM-DD date, got {value!r}")
+    return value
 
 
 def release_dir(release: str) -> pathlib.Path:
@@ -210,7 +220,7 @@ def export_cohort() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--release", choices=sorted(KNOWN_RELEASES), help="NDH release to export")
+    parser.add_argument("--release", type=release_date_arg, help="NDH release to export (YYYY-MM-DD)")
     parser.add_argument(
         "--download",
         action="store_true",
