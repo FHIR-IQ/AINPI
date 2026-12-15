@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  isFormerType,
   crossCheck,
   fetchNppesDetail,
   headlineName,
@@ -106,7 +107,7 @@ describe('crossCheck name', () => {
         shownFamily: 'DOE',
         names: [
           { family: 'DOE', given: ['JANE'], use: 'official' },
-          { family: 'DOE', given: ['JANE', 'Q'], use: 'usual', period: { start: '2019-07-01T00:00:00Z' } },
+          { family: 'DOE', given: ['JANE', 'Q'], use: 'usual', period: { start: '2018-03-01T00:00:00Z' } },
           { family: 'SMITH', given: ['JANE', 'Q'], use: 'official' },
         ],
       }),
@@ -116,7 +117,26 @@ describe('crossCheck name', () => {
     expect(c.name.nppes_current).toBe('JANE Q SMITH');
     expect(c.name.directory_also_lists_current).toBe(true);
     expect(c.name.directory_names.map((n) => n.is_nppes_current)).toEqual([false, false, true]);
-    expect(c.name.directory_names[1]).toMatchObject({ use: 'usual', since: '2019-07-01' });
+    expect(c.name.directory_names[1]).toMatchObject({ use: 'usual', since: '2018-03-01' });
+  });
+
+  it('calls a match on a non-former NPPES other name other_name, not former_name', () => {
+    const nppes = found();
+    if (!nppes.checked || !nppes.found) throw new Error('fixture');
+    const professional = {
+      ...nppes,
+      other_names: [{ first: 'JANE', middle: 'Q', last: 'DOE', type: 'Professional Name' }],
+    };
+    const n = crossCheck(facts({ shownFamily: 'DOE' }), professional).name;
+    expect(n.verdict).toBe('other_name');
+    expect(n.matched_other_type).toBe('Professional Name');
+  });
+
+  it('treats the NPPES Former Name label and code 1 as former', () => {
+    expect(isFormerType('Former Name')).toBe(true);
+    expect(isFormerType('1')).toBe(true);
+    expect(isFormerType('Professional Name')).toBe(false);
+    expect(isFormerType(null)).toBe(false);
   });
 
   it('says differs when the name is neither current nor former', () => {
@@ -190,6 +210,7 @@ describe('headlineName', () => {
         directory_shown: 'JANE ROE',
         nppes_current: 'JANE Q DOE',
         nppes_other: [],
+        matched_other_type: null,
         directory_names: [
           { name: 'JANE ROE', use: 'official', since: null, is_nppes_current: false },
           { name: 'JANE Q DOE', use: 'official', since: null, is_nppes_current: true },
