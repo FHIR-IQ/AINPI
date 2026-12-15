@@ -3,10 +3,9 @@
  *
  * The directory (NDH) and NPPES are both CMS data, but they disagree, and
  * the disagreement is what a provider needs to see. The case that prompted
- * this: on 2026-10-07 the NDH record for NPI 1275768103 marks the provider's
- * former name official and lists her current name last, while NPPES has
- * carried the current name since 2015 with the former one under
- * "other names".
+ * this: an NDH record that marks the provider's former name official and
+ * lists the current name last, while NPPES carries the current name with
+ * the former one under "other names", typed "Former Name".
  *
  * Pure functions (parse, compare) are exported for tests. The fetch is the
  * same free public registry API roster verification uses, cached for six
@@ -63,7 +62,7 @@ export interface NdhName {
   period?: { start?: unknown; end?: unknown } | null;
 }
 
-export type NameVerdict = 'match' | 'former_name' | 'differs' | 'not_in_nppes' | 'not_checked';
+export type NameVerdict = 'match' | 'former_name' | 'other_name' | 'differs' | 'not_in_nppes' | 'not_checked';
 
 export interface NameCheck {
   verdict: NameVerdict;
@@ -71,6 +70,8 @@ export interface NameCheck {
   directory_shown: string;
   nppes_current: string | null;
   nppes_other: { name: string; type: string | null }[];
+  /** NPPES type of the other name the shown name matched, when it matched one. */
+  matched_other_type: string | null;
   /** Every name in the NDH record, in source order, with its use code. */
   directory_names: { name: string; use: string | null; since: string | null; is_nppes_current: boolean }[];
   /** True when the NPPES current name appears anywhere in the NDH record. */
@@ -95,7 +96,7 @@ export interface CrossCheck {
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
-/** Upper-case letters and digits only, so "Rey," and "REY" compare equal. */
+/** Upper-case letters and digits only, so "Doe," and "DOE" compare equal. */
 export function norm(s: string | null | undefined): string {
   return (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
@@ -163,6 +164,12 @@ function ndhLabel(n: NdhName): string {
   return [...ndhGiven(n), str(n.family)].filter(Boolean).join(' ');
 }
 
+/** NPPES other-name type 1. The registry API returns the label, not the code. */
+export function isFormerType(type: string | null): boolean {
+  const t = norm(type);
+  return t === 'FORMERNAME' || t === '1';
+}
+
 /** Same person-name test both ways: family equal and first given equal. */
 function sameName(family: unknown, given: string[], other: NppesName): boolean {
   return (
@@ -199,12 +206,22 @@ export function crossCheck(facts: ProfileFacts, nppes: NppesDetail): CrossCheck 
   }));
 
   let verdict: NameVerdict;
+  let matchedOtherType: string | null = null;
   if (!nppes.checked) verdict = 'not_checked';
   else if (!found) verdict = 'not_in_nppes';
   else if (sameName(facts.shownFamily, facts.shownGiven ? [facts.shownGiven] : [], found.name)) verdict = 'match';
-  else if (found.other_names.some((o) => sameName(facts.shownFamily, facts.shownGiven ? [facts.shownGiven] : [], o)))
-    verdict = 'former_name';
-  else verdict = 'differs';
+  else {
+    // Only an other name NPPES types "Former Name" is called former. A match
+    // on any other type (professional name, other name) is reported as such.
+    const hit = found.other_names.find((o) =>
+      sameName(facts.shownFamily, facts.shownGiven ? [facts.shownGiven] : [], o),
+    );
+    if (!hit) verdict = 'differs';
+    else {
+      matchedOtherType = hit.type;
+      verdict = isFormerType(hit.type) ? 'former_name' : 'other_name';
+    }
+  }
 
   const addresses = Array.isArray(facts.addresses) ? facts.addresses : [];
   const loc = found?.practice_location ?? null;
@@ -226,6 +243,7 @@ export function crossCheck(facts: ProfileFacts, nppes: NppesDetail): CrossCheck 
       directory_shown: shown,
       nppes_current: current ? joinName(current.first, current.middle, current.last) : null,
       nppes_other: (found?.other_names ?? []).map((o) => ({ name: joinName(o.first, o.middle, o.last), type: o.type })),
+      matched_other_type: matchedOtherType,
       directory_names,
       directory_also_lists_current: directory_names.some((n) => n.is_nppes_current),
     },

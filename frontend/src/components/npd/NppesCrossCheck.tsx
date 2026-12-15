@@ -9,6 +9,7 @@ import type { CrossCheck, NppesDetail } from '@/lib/nppes-crosscheck';
 const NAME_VERDICT: Record<CrossCheck['name']['verdict'], { label: string; tone: string }> = {
   match: { label: 'Matches NPPES', tone: 'bg-green-100 text-green-800' },
   former_name: { label: 'Directory shows a former name', tone: 'bg-red-100 text-red-800' },
+  other_name: { label: 'Directory shows another NPPES name', tone: 'bg-amber-100 text-amber-900' },
   differs: { label: 'Differs from NPPES', tone: 'bg-amber-100 text-amber-900' },
   not_in_nppes: { label: 'Not found in NPPES', tone: 'bg-amber-100 text-amber-900' },
   not_checked: { label: 'NPPES not checked', tone: 'bg-gray-100 text-gray-700' },
@@ -152,6 +153,17 @@ export default function NppesCrossCheck({ check, nppes }: { check: CrossCheck; n
         </div>
       )}
 
+      {n.verdict === 'other_name' && (
+        <div className="mt-5 text-sm text-gray-700 bg-amber-50 border border-amber-200 p-4">
+          <p>
+            NPPES lists <strong>{n.directory_shown}</strong> among the provider&apos;s other names
+            {n.matched_other_type ? ` (${n.matched_other_type})` : ''}{' '}
+            and <strong>{n.nppes_current}</strong> as the current legal name. An other name is not necessarily a former
+            one.
+          </p>
+        </div>
+      )}
+
       {n.verdict === 'former_name' && (
         <div className="mt-5 text-sm text-gray-700 bg-amber-50 border border-amber-200 p-4 space-y-2">
           <p>
@@ -161,8 +173,8 @@ export default function NppesCrossCheck({ check, nppes }: { check: CrossCheck; n
               <>
                 {' '}
                 The directory record does carry {n.nppes_current}, as the {ordinal(currentIdx + 1)} of its{' '}
-                {n.directory_names.length} names, but it marks the former name official first. AINPI shows the first
-                name the record marks official, so the order comes from the CMS record, not from AINPI.
+                {n.directory_names.length} names. AINPI shows the first name the record marks official, and in this
+                record that is the former name, so the order comes from the CMS record, not from AINPI.
               </>
             )}
           </p>

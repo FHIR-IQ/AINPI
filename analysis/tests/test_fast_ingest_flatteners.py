@@ -298,7 +298,7 @@ class TestSpecialty:
         assert "_specialty_displays" not in out
 
 
-def _nm(family, use=None, given=("LEAH", "C")):
+def _nm(family, use=None, given=("JANE", "Q")):
     n = {"family": family, "given": list(given)}
     if use is not None:
         n["use"] = use
@@ -309,11 +309,11 @@ class TestPractitionerName:
     """Practitioner.name is 0..* and the NDH does not guarantee the official
     name comes first, so the column must not read name[0]. The rule follows
     the record's own `use` codes; it cannot correct a record that marks a
-    former name official (NPI 1275768103 on 2026-10-07)."""
+    former name official, which the 2026-10-07 release does."""
 
     def test_official_beats_an_earlier_usual(self):
-        r = extract_practitioner({"id": "P", "name": [_nm("REY", "usual"), _nm("HOUSTON", "official")]})
-        assert (r["_family_name"], r["_given_name"]) == ("HOUSTON", "LEAH")
+        r = extract_practitioner({"id": "P", "name": [_nm("DOE", "usual"), _nm("SMITH", "official")]})
+        assert (r["_family_name"], r["_given_name"]) == ("SMITH", "JANE")
 
     def test_first_official_wins_among_several(self):
         assert picked_name([_nm("A", "official"), _nm("B", "official")])["family"] == "A"
@@ -330,13 +330,13 @@ class TestPractitionerName:
 
     def test_given_comes_from_the_same_name_as_family(self):
         r = extract_practitioner({"id": "P", "name": [
-            _nm("REY", "usual", given=("MAIDENGIVEN",)), _nm("HOUSTON", "official", given=("LEAH",))]})
-        assert r["_given_name"] == "LEAH"
+            _nm("DOE", "usual", given=("OTHERGIVEN",)), _nm("SMITH", "official", given=("JANE",))]})
+        assert r["_given_name"] == "JANE"
 
     def test_bare_object_and_junk_degrade(self):
         assert picked_name(_nm("SOLO"))["family"] == "SOLO"
         assert picked_name("x") == {} and picked_name(None) == {} and picked_name([None, 3]) == {}
-        r = extract_practitioner({"id": "P", "name": [{"use": "official", "family": 5, "given": "LEAH"}]})
+        r = extract_practitioner({"id": "P", "name": [{"use": "official", "family": 5, "given": "JANE"}]})
         assert r["_family_name"] is None and r["_given_name"] is None
 
 
