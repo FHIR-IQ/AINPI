@@ -485,10 +485,10 @@ def main(argv=None):
     t0 = time.time()
     stats: dict = {}
     active = duckdb.connect().execute(
-        f"SELECT count(*) FROM read_parquet('{parquet_dir}/practitioner.parquet') WHERE _active").fetchone()[0]
+        f"SELECT count(DISTINCT _npi) FROM read_parquet('{parquet_dir}/practitioner.parquet')").fetchone()[0]
     total, individuals, with_groups = write_digest(
         build_batches(parquet_dir, args.release, dac_path, args.temp_dir, stats), out, active)
-    print(f"rows={total:,} individuals={individuals:,} practitioner_active={active:,} "
+    print(f"rows={total:,} individuals={individuals:,} practitioners={active:,} "
           f"with_medicare_groups={with_groups:,} stats={stats} seconds={time.time() - t0:.0f}")
     print(f"wrote {out}")
 
@@ -517,8 +517,8 @@ def write_digest(batches, out: pathlib.Path, active_count: int):
             writer.close()
         if active_count <= 0 or abs(individuals - active_count) > 0.01 * active_count:
             raise SystemExit(
-                f"guard failed: {individuals:,} individual rows vs {active_count:,} active "
-                "practitioners (more than 1% apart); refusing to publish the digest")
+                f"guard failed: {individuals:,} individual rows vs {active_count:,} distinct "
+                "practitioner NPIs (more than 1% apart); refusing to publish the digest")
         if with_roles == 0:
             raise SystemExit("guard failed: no individual row has a role organization "
                              "(a silent-zero role join); refusing to publish the digest")
