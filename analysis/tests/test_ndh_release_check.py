@@ -176,6 +176,7 @@ def test_issue_body_carries_the_checklist():
         "analysis/release.py",
         "frontend/src/lib/release.ts",
         "databricks_publish.py",
+        "provider-digest-refresh.yml for 2026-10-07",
         "build_stats.py",
         "build_manifest.py",
         "ndh_fingerprint.py",
@@ -183,7 +184,7 @@ def test_issue_body_carries_the_checklist():
         "dq_release_diff.py",
     ):
         assert needle in body
-    assert body.count("- [ ]") == 9
+    assert body.count("- [ ]") == 10
     # The four release-quality steps come before any derived output is committed.
     assert body.index("dq_release_diff.py") < body.index("build_stats.py")
     assert body.index("ndh_fingerprint.py") > body.index("databricks_publish.py")

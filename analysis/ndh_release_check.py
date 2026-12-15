@@ -142,6 +142,7 @@ CMS serves only the current export, so the outgoing release must be snapshotted 
 - [ ] Ingest the new release: `python3 analysis/fast_ingest_ndh.py` (check `--print-manifest-only` first; key formats have changed between releases before)
 - [ ] Bump `CURRENT_RELEASE` and `KNOWN_RELEASES` in `analysis/release.py` and `frontend/src/lib/release.ts` together, in the same commit as the reload (`frontend/tests/lib/release.test.ts` asserts they match)
 - [ ] Load the new release as a partition of the Databricks archive (`analysis/databricks_publish.py`)
+- [ ] Dispatch provider-digest-refresh.yml for {live} (builds the per-NPI provider digest, loads it into BigQuery and rebuilds the search index; works only while CMS still serves that release)
 - [ ] Fingerprint the new release (needs the parquet export), then diff it against the previous one: `python3 analysis/ndh_fingerprint.py fingerprint --release {live}` and `python3 analysis/ndh_fingerprint.py diff --prev {outgoing} --new {live}`
 - [ ] Run the quality rules on the new release: `ndh_quality/.venv/bin/python analysis/dq_run.py --release {live}` (the ndh_quality environment, not the global python3)
 - [ ] Generate the release diff report: `python3 analysis/dq_release_diff.py {outgoing} {live}` (fingerprint changes, status changes, moves beyond the ordinary move, `control_failed` rows, `measure_agrees = false` rows)

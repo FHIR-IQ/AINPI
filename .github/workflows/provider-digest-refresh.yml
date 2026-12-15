@@ -1,0 +1,68 @@
+name: Provider digest refresh
+
+# Builds the per-NPI provider digest for one NDH release, loads it as a
+# partition of cms_npd.provider_npi_digest and rebuilds
+# cms_npd.practitioner_search.
+#
+# Downloads the release from CMS (export_parquet.py --download), so it works
+# only while CMS still serves that release. directory.cms.gov keeps only the
+# latest export; an earlier release must be backfilled from a local copy or
+# the Databricks raw archive (see the run doc under docs/methodology/runs/).
+#
+# Costs: partition loads are free load jobs. The index build scans the digest
+# table once under a 30 GB byte cap.
+#
+# Required secrets:
+#   GCP_SERVICE_ACCOUNT_KEY  - BigQuery jobUser and dataEditor on cms_npd.
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'NDH release date (YYYY-MM-DD). Must be the release CMS is serving now.'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provider-digest-refresh
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build digest and search index
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install google-cloud-bigquery duckdb pyarrow zstandard
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3.0.0
+        with:
+          credentials_json: ${{ secrets.GCP_SERVICE_ACCOUNT_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Validate release input
+        run: |
+          [[ "${{ github.event.inputs.release }}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "release must be YYYY-MM-DD"; exit 1; }
+
+      - name: Export parquet from CMS
+        run: python analysis/export_parquet.py --release "${{ github.event.inputs.release }}" --download
+
+      - name: Build digest
+        run: python analysis/provider_digest.py --release "${{ github.event.inputs.release }}"
+
+      - name: Load partition and rebuild search index
+        run: python analysis/publish_provider_digest.py --release "${{ github.event.inputs.release }}"
