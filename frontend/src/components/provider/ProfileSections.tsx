@@ -16,7 +16,13 @@ export function AffiliationsSection({ view }: { view: ProfileView }) {
   const a = view.affiliations;
   return (
     <Section id="affiliations-title" title="Practices and affiliations">
-      {!a.roles_read && (
+      {a.withheld && (
+        <p className="text-sm text-gray-700 mb-2">
+          Affiliations could not be shown right now, because the list of organizations removed on request could not be
+          read.
+        </p>
+      )}
+      {!a.roles_read && !a.withheld && (
         <p className="text-sm text-gray-700 mb-2">The CMS practice list could not be read, so it is not shown.</p>
       )}
       {!a.medicare_read && (
@@ -36,7 +42,7 @@ export function AffiliationsSection({ view }: { view: ProfileView }) {
           ))}
         </ul>
       ) : (
-        a.roles_read && a.medicare_read && <p className="text-sm text-gray-700">No practice or group is named in the sources read.</p>
+        a.roles_read && a.medicare_read && !a.withheld && <p className="text-sm text-gray-700">No practice or group is named in the sources read.</p>
       )}
       {a.unnamed_roles > 0 && (
         <p className="text-xs text-gray-600 mt-2">
@@ -55,7 +61,10 @@ export function RecordFactsSection({ profile, view }: { profile: ProviderProfile
       {individual && <h3 className="text-sm font-semibold text-gray-900">Locations</h3>}
       {view.locations.length > 0 ? (
         <>
-          <p className="text-xs text-gray-500 mb-1">From {view.locations_source}. Active first.</p>
+          <p className="text-xs text-gray-500 mb-1">
+            From {view.locations_source}.
+            {view.locations.length > 1 && view.locations.some((l) => l.has_status) ? ' Active first.' : ''}
+          </p>
           <ul className="divide-y divide-gray-200 mb-4">
             {view.locations.map((l, i) => (
               <li key={`${l.address}-${i}`} className="py-2 text-sm text-gray-800">

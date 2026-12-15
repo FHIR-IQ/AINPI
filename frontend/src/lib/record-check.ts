@@ -51,7 +51,8 @@ export interface RecordCheckInput {
   exclusions: ExclusionLookup;
   /** A failed lookup is `{ checked: false }`; it must never read as "no Medicare record". */
   digest: { checked: false } | { checked: true; latest: DigestRow | null };
-  reach: { tier: 'deterministic' | 'inferred' | 'none'; source: string } | { checked: false };
+  /** `as_of` is the release date of the endpoint files that were read. */
+  reach: { tier: 'deterministic' | 'inferred' | 'none'; source: string; as_of?: string | null } | { checked: false };
   now: string;
 }
 
@@ -59,10 +60,13 @@ export interface RecordCheckInput {
 
 const SRC = { cms: 'the CMS directory', nppes: 'NPPES', medicare: 'the Medicare clinician file', exclusions: 'the exclusion lists', reach: 'the endpoint lookup' };
 
+const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+
 const WORDS = {
-  unreadable: (list: string[]) => `${list.join(' and ')} could not be read, so this was not checked.`,
+  unreadable: (list: string[]) => `${cap(list.join(' and '))} could not be read, so this was not checked.`,
   unreadableDetail: (answered: string[]) =>
-    answered.length ? `${answered.join(' and ')} did answer. Try again later.` : null,
+    answered.length ? `${cap(answered.join(' and '))} did answer. Try again later.` : null,
+  noCmsAddress: 'The CMS directory lists no address for this NPI, so there is nothing to compare.',
   cmsMissing: 'The CMS directory has no record of this NPI, so there is nothing to compare.',
   nppesMissing: 'NPPES has no active record of this NPI, so there is nothing to compare.',
   identity: {
@@ -149,7 +153,8 @@ function cmsSource(c: CmsRecord): SourceRef {
 }
 function nppesSource(n: NppesDetail): SourceRef {
   if (!n.checked) return { name: 'NPPES registry', as_of: null, url: n.page_url };
-  return { name: 'NPPES registry', as_of: day(n.found ? n.last_updated ?? n.fetched_at : n.fetched_at), url: n.page_url };
+  // The registry was read at fetched_at; the record's own last-updated date is shown separately.
+  return { name: 'NPPES registry', as_of: day(n.fetched_at), url: n.page_url };
 }
 function medicareSource(d: RecordCheckInput['digest']): SourceRef {
   return {
@@ -347,6 +352,8 @@ function locationRow(i: RecordCheckInput): CheckRow {
   if (n.missing.length) return notChecked('practice_location', n.missing, n.answered, sources, ['nppes']);
   const c = cmsFound(cms);
   if (!c) return row('practice_location', 'review', WORDS.cmsMissing, sources, ['nppes']);
+  const anyAddress = arr(c.resource.address).some(isRes) || c.locations.some((l) => isRes(l.address));
+  if (!anyAddress) return row('practice_location', 'not_stated', WORDS.noCmsAddress, sources, []);
   if (!nppes.checked || !nppes.found) return row('practice_location', 'review', WORDS.nppesMissing, sources, ['nppes']);
   const np = nppesPlace(nppes);
   if (!np) return row('practice_location', 'review', WORDS.location.noNppesLocation, sources, ['nppes']);
@@ -395,8 +402,8 @@ function licenseRow(i: RecordCheckInput): CheckRow {
   if (!nppes.checked || !nppes.found) return row('license', 'review', WORDS.nppesMissing, sources, fix);
   const a = cmsLicenseStates(c).sort();
   const b = [...nppes.license_states].sort();
-  if (a.length === 0) return row('license', 'not_checked', WORDS.license.cmsNone, sources, fix, WORDS.license.scope);
-  if (b.length === 0) return row('license', 'not_checked', WORDS.license.nppesNone, sources, fix, WORDS.license.scope);
+  if (a.length === 0) return row('license', 'not_stated', WORDS.license.cmsNone, sources, fix, WORDS.license.scope);
+  if (b.length === 0) return row('license', 'not_stated', WORDS.license.nppesNone, sources, fix, WORDS.license.scope);
   if (sameSet(a, b)) return row('license', 'ok', WORDS.license.ok, sources, fix, WORDS.license.scope);
   return row('license', 'review', WORDS.license.differs(a, b), sources, fix, WORDS.license.scope);
 }
@@ -448,8 +455,8 @@ function medicareRow(i: RecordCheckInput): CheckRow {
 }
 
 function reachRow(i: RecordCheckInput): CheckRow {
-  const sources: SourceRef[] = [{ name: 'AINPI endpoint resolution', as_of: null, url: null }];
   const r = i.reach;
+  const sources: SourceRef[] = [{ name: 'AINPI endpoint resolution', as_of: 'checked' in r ? null : r.as_of ?? null, url: null }];
   if ('checked' in r) return notChecked('reachable', [SRC.reach], [], sources, ['organization']);
   const detail = r.source ? `Source: ${r.source}.` : null;
   if (r.tier === 'deterministic') return row('reachable', 'ok', WORDS.reach.deterministic, sources, ['organization'], detail);

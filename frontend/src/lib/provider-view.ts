@@ -6,6 +6,7 @@
  */
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { DigestRow } from '@/lib/provider-digest';
+import { NUCC_TAXONOMY } from '@/lib/nucc-taxonomy';
 import { crossCheck, headlineName, type NdhName } from '@/lib/nppes-crosscheck';
 
 type Res = Record<string, unknown>;
@@ -30,12 +31,43 @@ export function npiPath(prefix: string, npi: string): string | null {
   return /^\d{10}$/.test(npi) ? `${prefix}${npi}` : null;
 }
 
+/** (305) 555-0100 when the value has exactly ten digits; anything else is left as written. */
+export function fmtPhone(v: string | null | undefined): string | null {
+  if (!v) return null;
+  const d = v.replace(/\D/g, '');
+  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : v;
+}
+
+/** 71040-4916 when the value has exactly nine digits; anything else is left as written. */
+export function fmtZip(v: string | null | undefined): string | null {
+  if (!v) return null;
+  const d = v.replace(/\D/g, '');
+  return d.length === 9 ? `${d.slice(0, 5)}-${d.slice(5)}` : v;
+}
+
+/** A bare nine-digit run inside free text is a ZIP+4 (used for archived address text). */
+export function tidyZips(text: string): string {
+  return text.replace(/\b(\d{5})(\d{4})\b/g, '$1-$2');
+}
+
+/** Display text for a taxonomy code: the known name when the site has one, else the bare code. */
+export function taxonomyText(code: string, display?: string | null): string {
+  const known = display ?? NUCC_TAXONOMY.find((t) => t.code === code)?.display ?? null;
+  return known ? known : `Taxonomy code ${code}`;
+}
+export function taxonomyTextWithCode(code: string): string {
+  const known = NUCC_TAXONOMY.find((t) => t.code === code)?.display;
+  return known ? `${known} (${code})` : `Taxonomy code ${code}`;
+}
+
 export interface PlaceFact {
   name: string | null;
   address: string;
   phone: string | null;
   /** false when the record marks the location inactive. */
   active: boolean;
+  /** true when the record carries a status for this location at all. */
+  has_status: boolean;
 }
 export interface AffiliationFact {
   name: string;
@@ -52,6 +84,8 @@ export interface ProfileView {
     specialty: string | null;
     location: string | null;
     phone: string | null;
+    /** "Phone" belongs to the location shown; "Phone on the record" does not. */
+    phone_label: 'Phone' | 'Phone on the record';
   };
   affiliations: {
     items: AffiliationFact[];
@@ -59,6 +93,8 @@ export interface ProfileView {
     /** false when neither the live CMS record nor the archive supplied the role list. */
     roles_read: boolean;
     medicare_read: boolean;
+    /** The removal-request list could not be read, so no affiliation is shown. */
+    withheld: boolean;
   };
   specialties: string[];
   locations: PlaceFact[];
@@ -76,18 +112,24 @@ function fmtAddress(a: Res | null | undefined): string | null {
   const line = arr(a.line).map(str).filter(Boolean).join(', ');
   const city = str(a.city);
   const state = str(a.state);
-  const zip = str(a.postalCode) ?? str(a.postal_code);
+  const zip = fmtZip(str(a.postalCode) ?? str(a.postal_code));
   const tail = [state, zip].filter(Boolean).join(' ');
   const out = [line, city, tail].filter(Boolean).join(', ');
   return out || null;
 }
+
+function streetOf(a: Res | null | undefined): string {
+  return a ? arr(a.line).map(str).filter(Boolean).join(', ') : '';
+}
+const sameText = (a: string | null, b: string): boolean =>
+  !!a && !!b && a.toLowerCase().replace(/[^a-z0-9]+/g, '') === b.toLowerCase().replace(/[^a-z0-9]+/g, '');
 
 function phoneOf(r: Res | null | undefined): string | null {
   if (!r) return null;
   for (const t of arr(r.telecom)) {
     if (isRes(t) && t.system === 'phone') {
       const v = str(t.value);
-      if (v) return v;
+      if (v) return fmtPhone(v);
     }
   }
   return null;
@@ -113,15 +155,15 @@ function latestDigest(profile: ProviderProfile): DigestRow | null {
     : null;
 }
 
-function cmsTaxonomyDisplays(resource: Res, roles: Res[]): string[] {
-  const out: string[] = [];
+/** NUCC-shaped codes with their text, by code; the record's own display text wins. */
+function cmsTaxonomy(resource: Res, roles: Res[]): Map<string, string> {
+  const out = new Map<string, string>();
   const take = (cc: unknown) => {
     if (!isRes(cc)) return;
     for (const co of arr(cc.coding)) {
       if (!isRes(co)) continue;
       const code = str(co.code);
-      const disp = str(co.display);
-      if (code && NUCC.test(code) && disp && !out.includes(disp)) out.push(disp);
+      if (code && NUCC.test(code) && !out.has(code)) out.set(code, taxonomyText(code, str(co.display)));
     }
   };
   for (const q of arr(resource.qualification)) if (isRes(q)) take(q.code);
@@ -147,6 +189,7 @@ function digestAddress(a: DigestRow['addresses']): PlaceFact[] {
       address: fmtAddress({ line: x.line, city: x.city, state: x.state, postalCode: x.postal_code }) ?? '',
       phone: null,
       active: true,
+      has_status: false,
     }))
     .filter((p) => p.address);
 }
@@ -196,27 +239,38 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     : null;
 
   // ---- specialty ----
-  const specialties = live && individual ? cmsTaxonomyDisplays(live.resource, live.roles) : [];
-  if (individual && nppesOk?.primary_taxonomy?.desc && !specialties.includes(nppesOk.primary_taxonomy.desc)) {
-    specialties.push(nppesOk.primary_taxonomy.desc);
+  const byCode = new Map<string, string>();
+  if (individual) {
+    if (live) for (const [c, t] of cmsTaxonomy(live.resource, live.roles)) byCode.set(c, t);
+    // An archived row holds codes without text: show each code, with its name when the site knows it.
+    if (archive) for (const c of archive.taxonomy_codes ?? []) if (!byCode.has(c)) byCode.set(c, taxonomyText(c));
+    const prim = nppesOk?.primary_taxonomy;
+    if (prim && !byCode.has(prim.code)) byCode.set(prim.code, taxonomyText(prim.code, prim.desc));
   }
+  const specialties = [...byCode.values()];
 
   // ---- locations ----
   let locations: PlaceFact[] = [];
   let locations_source = '';
   if (live) {
     locations = live.locations
-      .map((l) => ({
-        name: str(l.name),
-        address: fmtAddress(isRes(l.address) ? l.address : null) ?? '',
-        phone: phoneOf(l),
-        active: l.status !== 'inactive' && l.status !== 'suspended',
-      }))
+      .map((l) => {
+        const addr = isRes(l.address) ? l.address : null;
+        const nm = str(l.name);
+        return {
+          // A name that only repeats the street line adds nothing.
+          name: sameText(nm, streetOf(addr)) ? null : nm,
+          address: fmtAddress(addr) ?? '',
+          phone: phoneOf(l),
+          active: l.status !== 'inactive' && l.status !== 'suspended',
+          has_status: typeof l.status === 'string',
+        };
+      })
       .filter((p) => p.address);
     if (!locations.length && individual) {
       locations = arr(live.resource.address)
         .filter(isRes)
-        .map((a) => ({ name: null, address: fmtAddress(a) ?? '', phone: null, active: true }))
+        .map((a) => ({ name: null, address: fmtAddress(a) ?? '', phone: null, active: true, has_status: false }))
         .filter((p) => p.address);
     }
     locations_source = 'the CMS directory, read live';
@@ -228,7 +282,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     const p = nppesOk.practice_location;
     const address = fmtAddress({ line: p.line, city: p.city, state: p.state, postal_code: p.postal_code });
     if (address) {
-      locations = [{ name: null, address, phone: p.phone, active: true }];
+      locations = [{ name: null, address, phone: fmtPhone(p.phone), active: true, has_status: false }];
       locations_source = 'NPPES (the practice location)';
     }
   }
@@ -295,9 +349,13 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       credential,
       specialty: specialties[0] ?? null,
       location: firstActive?.address ?? null,
-      phone: (live ? phoneOf(live.resource) : null) ?? firstActive?.phone ?? nppesOk?.practice_location?.phone ?? null,
+      // The phone of the location shown, never another place's. The record's own
+      // number is labelled as the record's.
+      ...(firstActive?.phone
+        ? { phone: firstActive.phone, phone_label: 'Phone' as const }
+        : { phone: live ? phoneOf(live.resource) : null, phone_label: 'Phone on the record' as const }),
     },
-    affiliations: { items, unnamed_roles: unnamed, roles_read: rolesRead, medicare_read: profile.digest.checked },
+    affiliations: { items, unnamed_roles: unnamed, roles_read: rolesRead && !profile.affiliations_withheld, medicare_read: profile.digest.checked, withheld: profile.affiliations_withheld },
     specialties,
     locations,
     locations_source,

@@ -365,6 +365,50 @@ describe('getProviderProfile', () => {
     });
   });
 
+  describe('hidden organizations are removed from the whole profile', () => {
+    const index = { index: fakeIndex(), stale: false, loadedAt: 0 };
+    const roleOrgs = [
+      { org_npi: ORG, org_name: 'Shown Clinic', active: true, new_patients: null },
+      { org_npi: ORG_B, org_name: 'Hidden Clinic', active: true, new_patients: null },
+    ];
+    const rows = [
+      row('2026-11-03', { role_orgs: [roleOrgs[0]] }),
+      row('2026-12-10', { role_orgs: roleOrgs }),
+    ];
+    it('drops them from CMS roles and organizations, digest role_orgs and history', async () => {
+      const cms = cmsInd([ORG, ORG_B]);
+      if (cms.checked && cms.found) cms.organizations = [{ id: ORG, name: 'Shown Clinic' }, { id: ORG_B, name: 'Hidden Clinic' }];
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => cms), loadOrgIndex: vi.fn(async () => index),
+        lookupDigest: vi.fn(async () => ({ checked: true as const, rows })),
+        getOrgSuppressedNpis: vi.fn(async () => new Set([ORG_B])),
+      }));
+      const text = JSON.stringify(p);
+      expect(text).not.toContain(ORG_B);
+      expect(text).not.toContain('Hidden Clinic');
+      expect(p.affiliations_withheld).toBe(false);
+    });
+    it('shows no affiliations and no organization history when the lookup fails', async () => {
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => cmsInd([ORG, ORG_B])), loadOrgIndex: vi.fn(async () => index),
+        lookupDigest: vi.fn(async () => ({ checked: true as const, rows })),
+        getOrgSuppressedNpis: vi.fn(async () => { throw new Error('x'); }),
+      }));
+      expect(p.affiliations_withheld).toBe(true);
+      if (p.cms.checked && p.cms.found) expect(p.cms.roles).toEqual([]);
+      expect(JSON.stringify(p)).not.toContain('Hidden Clinic');
+      expect(JSON.stringify(p)).not.toContain('Shown Clinic');
+      expect(p.history?.entries.some((e) => e.changes.some((c) => c.field === 'affiliation'))).toBe(false);
+    });
+    it('reach carries the endpoint file date', async () => {
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => cmsInd([ORG])), loadOrgIndex: vi.fn(async () => index),
+        lookupOrg: (() => ({ ...orgResult(ORG, [ep('https://a.example/fhir', 'ndh', null)]), release_date: '2026-10-07' })) as never,
+      }));
+      expect(p.record_check.rows.find((r) => r.fact === 'reachable')?.sources[0].as_of).toBe('2026-10-07');
+    });
+  });
+
   it('parity_gaps names the fields CMS shows from data it does not publish', async () => {
     const p = await ok(deps({ fetchNppes: vi.fn(async () => nppesFound('NPI-1')) }));
     expect(p.parity_gaps.join(' ')).toMatch(/former affiliations/i);

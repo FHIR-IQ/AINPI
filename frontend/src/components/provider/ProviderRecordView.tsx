@@ -4,7 +4,8 @@ import { buildProfileView, npiPath } from '@/lib/provider-view';
 import DataSources, { type DataSource } from '@/components/DataSources';
 import PrintButton from '@/components/PrintButton';
 import RemovalRequestLink from '@/components/RemovalRequestLink';
-import ProfileHeader, { fmtUtc } from './ProfileHeader';
+import ProfileHeader, { fmtUtc, PartialNotice } from './ProfileHeader';
+import { DIGEST_RELEASES } from '@/lib/provider-digest';
 import RecordCheckTable from './RecordCheckTable';
 import FixList from './FixList';
 import HistoryList from './HistoryList';
@@ -17,6 +18,9 @@ const PRINT_BTN =
 export function sourcesFor(profile: ProviderProfile): DataSource[] {
   const s = profile.record_source;
   const individual = profile.kind === 'individual';
+  const rows = profile.digest.checked ? profile.digest.rows : [];
+  const newest = rows.length ? rows[rows.length - 1].release_date : null;
+  const nppes = profile.nppes;
   const out: DataSource[] = [
     {
       name: 'CMS National Provider Directory',
@@ -37,8 +41,10 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
       provides: individual
         ? 'Whether the NPI is active, the current and former names, practice location, taxonomy and license states.'
         : 'Whether the NPI is active, the organization name and practice location.',
-      asOf: profile.nppes.checked ? `Fetched ${fmtUtc(profile.nppes.fetched_at)}` : 'Could not be read',
-      href: profile.nppes.page_url || undefined,
+      asOf: !nppes.checked
+        ? 'Could not be read'
+        : `Read live ${fmtUtc(nppes.fetched_at)}${nppes.found && nppes.last_updated ? `. Record last updated ${nppes.last_updated}` : ''}`,
+      href: nppes.page_url || undefined,
       hrefLabel: 'NPPES record',
     },
     {
@@ -46,14 +52,19 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
       provides: 'Whether the NPI appears on a federal exclusion list.',
       asOf: profile.exclusions.checked ? `Built ${profile.exclusions.generated_at.slice(0, 10)}` : 'Could not be read',
     },
-    {
-      name: individual ? 'CMS Doctors and Clinicians file' : 'Archived CMS releases',
-      provides: individual
-        ? 'Medicare groups, credentials and telehealth, and the release history on this page.'
-        : 'The release history on this page.',
-      asOf: profile.digest.checked ? 'Archived releases' : 'Could not be read',
-    },
   ];
+  if (individual) {
+    out.push({
+      name: 'CMS Doctors and Clinicians file',
+      provides: 'Medicare groups, credentials and telehealth.',
+      asOf: !profile.digest.checked ? 'Could not be read' : newest ? `Release ${newest}` : 'No row for this NPI',
+    });
+  }
+  out.push({
+    name: 'Archived CMS releases',
+    provides: 'The release history on this page.',
+    asOf: !profile.digest.checked ? 'Could not be read' : `Newest archived release ${newest ?? DIGEST_RELEASES[DIGEST_RELEASES.length - 1]}`,
+  });
   return out;
 }
 
@@ -102,6 +113,7 @@ export default function ProviderRecordView({
         </p>
       )}
       <RecordCheckTable check={profile.record_check} actions={actions} />
+      <PartialNotice profile={profile} />
       {individual && <AffiliationsSection view={view} />}
       {!individual && <EndpointsSection profile={profile} />}
       <RecordFactsSection profile={profile} view={view} />

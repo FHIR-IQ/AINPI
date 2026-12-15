@@ -1,4 +1,5 @@
 import type { CheckRow, Fact, RecordCheck, Verdict } from '@/lib/record-check';
+import NoBreakDates from '@/components/NoBreakDates';
 import { safeHttpsUrl } from '@/lib/provider-view';
 
 export const FACT_LABEL: Record<Fact, string> = {
@@ -50,7 +51,7 @@ export default function RecordCheckTable({ check, actions }: { check: RecordChec
       </div>
       <p className="text-xs text-gray-600 mb-3">
         Each row compares public sources for one fact. A result is a comparison of those sources, not a score and not a
-        judgment by CMS. Checked {check.checked_at.slice(0, 10)}.
+        judgment by CMS. Checked <NoBreakDates text={check.checked_at.slice(0, 10)} />.
       </p>
       <ul className="divide-y divide-gray-200">
         {check.rows.map((r) => (
@@ -58,9 +59,13 @@ export default function RecordCheckTable({ check, actions }: { check: RecordChec
             <div className="text-sm font-semibold text-gray-900">{FACT_LABEL[r.fact]}</div>
             <div className="text-sm text-gray-800">
               <p>
-                <VerdictBadge row={r} /> <span>{r.summary}</span>
+                <VerdictBadge row={r} /> <span><NoBreakDates text={r.summary} /></span>
               </p>
-              {r.detail && <p className="text-gray-600 mt-1">{r.detail}</p>}
+              {r.detail && (
+                <p className="text-gray-600 mt-1">
+                  <NoBreakDates text={r.detail} />
+                </p>
+              )}
               {r.sources.length > 0 && (
                 <p className="text-xs text-gray-500 mt-1">
                   Sources:{' '}
@@ -72,10 +77,10 @@ export default function RecordCheckTable({ check, actions }: { check: RecordChec
                         {i > 0 ? '; ' : ''}
                         {href ? (
                           <a href={href} className="underline" target="_blank" rel="noopener noreferrer">
-                            {label}
+                            <NoBreakDates text={label} />
                           </a>
                         ) : (
-                          label
+                          <NoBreakDates text={label} />
                         )}
                       </span>
                     );

@@ -1,4 +1,5 @@
 import type { RecordCheck } from '@/lib/record-check';
+import NoBreakDates from '@/components/NoBreakDates';
 import { FIX_LINKS } from '@/lib/fix-links';
 import { FACT_LABEL, VerdictBadge } from './RecordCheckTable';
 
@@ -19,7 +20,9 @@ export default function FixList({ check }: { check: RecordCheck }) {
               <p className="font-semibold text-gray-900">
                 {FACT_LABEL[r.fact]} <VerdictBadge row={r} />
               </p>
-              <p className="mt-1">{r.summary}</p>
+              <p className="mt-1">
+                <NoBreakDates text={r.summary} />
+              </p>
               {r.fix_at.length > 0 && (
                 <p className="mt-1 text-gray-700">
                   Fix it at:{' '}

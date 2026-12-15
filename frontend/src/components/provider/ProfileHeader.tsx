@@ -28,6 +28,17 @@ export function SourceBanner({ profile }: { profile: ProviderProfile }) {
   );
 }
 
+/** A partial CMS read means some roles or locations may be missing from what follows. */
+export function PartialNotice({ profile }: { profile: ProviderProfile }) {
+  if (!(profile.cms.checked && profile.cms.found && profile.cms.partial)) return null;
+  return (
+    <p role="status" className="border border-amber-700 bg-amber-50 text-sm text-amber-900 px-4 py-3 mb-6">
+      CMS did not return all of this record just now, so some practices or locations may be missing. Reload in a few
+      minutes.
+    </p>
+  );
+}
+
 export default function ProfileHeader({ profile, view }: { profile: ProviderProfile; view: ProfileView }) {
   const h = view.header;
   const individual = profile.kind === 'individual';
@@ -54,7 +65,7 @@ export default function ProfileHeader({ profile, view }: { profile: ProviderProf
         )}
         <dt className="text-gray-600">Practice location</dt>
         <dd>{h.location ?? 'No active location listed'}</dd>
-        <dt className="text-gray-600">Phone</dt>
+        <dt className="text-gray-600">{h.phone_label}</dt>
         <dd>{h.phone ?? 'Not listed'}</dd>
         <dt className="text-gray-600">NPI</dt>
         <dd className="font-mono">{profile.npi}</dd>

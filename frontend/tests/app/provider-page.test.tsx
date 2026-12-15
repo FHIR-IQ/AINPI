@@ -405,3 +405,129 @@ describe('verify sheet', () => {
     expect(container.querySelector('.print\\:hidden')).toBeTruthy();
   });
 });
+
+describe('live-smoke fixes', () => {
+  const liveWith = (mut: (c: Extract<CmsRecord, { found: true }>) => void, nppes: NppesDetail = nppesInd()) => {
+    const c = cmsInd() as Extract<CmsRecord, { found: true }>;
+    mut(c);
+    return build({ fetchCms: async () => c, fetchNppes: async () => nppes, lookupDigest: async () => ({ checked: true, rows: [drow('2026-12-10')] }) });
+  };
+
+  it('a partial CMS read shows one notice above the affiliations, on the page and the verify sheet', async () => {
+    const p = await liveWith((c) => { c.partial = true; });
+    const { container, unmount } = render(<ProviderRecordView profile={p} />);
+    const notice = 'CMS did not return all of this record just now, so some practices or locations may be missing. Reload in a few minutes.';
+    expect(container.textContent).toContain(notice);
+    expect(container.textContent!.split(notice).length).toBe(2);
+    expect(container.textContent!.indexOf(notice)).toBeLessThan(container.textContent!.indexOf('Practices and affiliations'));
+    unmount();
+    const sheet = render(<ProviderRecordView profile={p} variant="sheet" />);
+    expect(sheet.container.textContent).toContain(notice);
+    sheet.unmount();
+    const full = render(<ProviderRecordView profile={await liveInd()} />);
+    expect(full.container.textContent).not.toContain('did not return all of this record');
+  });
+
+  it('header phone belongs to the location shown, else is labelled as the record phone', async () => {
+    const a = render(<ProviderRecordView profile={await liveWith(() => {})} />);
+    expect(a.container.textContent).toContain('Phone555-0100');
+    a.unmount();
+    // Active location has no phone, and the record carries another number.
+    const p = await liveWith((c) => {
+      c.locations = [{ resourceType: 'Location', status: 'active', address: { line: ['1 Test St'], city: 'Testville', state: 'PA', postalCode: '19000' } }];
+      c.resource.telecom = [{ system: 'phone', value: '3055550100' }];
+    });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    const dts = [...container.querySelectorAll('header dt')].map((d) => d.textContent);
+    expect(dts).toContain('Phone on the record');
+    expect(dts).not.toContain('Phone');
+    expect(container.querySelector('header')!.textContent).toContain('(305) 555-0100');
+  });
+
+  it('formats ten-digit phones and nine-digit ZIPs, and leaves other lengths alone', async () => {
+    const p = await liveWith((c) => {
+      c.locations = [{ resourceType: 'Location', status: 'active', address: { line: ['1 Test St'], city: 'T', state: 'PA', postalCode: '710404916' }, telecom: [{ system: 'phone', value: '3055550100' }] },
+        { resourceType: 'Location', status: 'active', address: { line: ['2 Test St'], city: 'T', state: 'PA', postalCode: '19000' }, telecom: [{ system: 'phone', value: '5550100' }] }];
+    });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.textContent).toContain('PA 71040-4916');
+    expect(container.textContent).toContain('(305) 555-0100');
+    expect(container.textContent).toContain('5550100');
+    expect(container.textContent).not.toContain('(555) 0100');
+  });
+
+  it('drops a location name that repeats its street line, and "Active first" without status or a second place', async () => {
+    const p = await liveWith((c) => {
+      c.locations = [{ resourceType: 'Location', name: '1 Test St', address: { line: ['1 Test St'], city: 'T', state: 'PA', postalCode: '19000' } }];
+    });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.textContent).not.toContain('1 Test St: 1 Test St');
+    expect(container.textContent).not.toContain('Active first');
+    const two = render(<ProviderRecordView profile={await liveInd()} />);
+    expect(two.container.textContent).toContain('Active first');
+  });
+
+  it('an archive profile shows taxonomy codes, with the known name, when there is no display text', async () => {
+    const p = await build({
+      fetchCms: async () => cmsDown,
+      lookupDigest: async () => ({ checked: true, rows: [drow('2026-12-10', { taxonomy_codes: ['207R00000X', '999Z00000X'] })] }),
+    });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.textContent).toContain('Internal Medicine');
+    expect(container.textContent).toContain('Taxonomy code 999Z00000X');
+    expect(container.textContent).not.toMatch(/Specialty\s*Not listed/);
+  });
+
+  it('withheld affiliations are said to be unavailable', async () => {
+    const p = await build({
+      fetchCms: async () => cmsInd(), fetchNppes: async () => nppesInd(),
+      getOrgSuppressedNpis: async () => { throw new Error('x'); },
+    });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.textContent).toContain('Affiliations could not be shown right now');
+    expect(container.textContent).not.toContain('Example Clinic');
+  });
+
+  it('history: one line per field, rate sentence once, names de-duplicated, codes named', async () => {
+    const h: History = {
+      releases: ['2026-10-07', '2026-11-03'], first_seen: '2026-10-07', absent_from: [],
+      entries: [{
+        from_release: '2026-10-07', to_release: '2026-11-03',
+        changes: [
+          { field: 'name', change: 'changed', before: 'Smith, Jane; Smith, Jane', after: 'Smith, Jane; SMITH, JANE', directory_wide_pct: 34 },
+          { field: 'specialty', change: 'added', before: null, after: '207Q00000X', directory_wide_pct: 8 },
+          { field: 'specialty', change: 'added', before: null, after: '207R00000X', directory_wide_pct: 8 },
+          { field: 'specialty', change: 'removed', before: '363L00000X', after: null, directory_wide_pct: 8 },
+          { field: 'address', change: 'added', before: null, after: '1 A St, T, PA 710404916', directory_wide_pct: null },
+        ],
+      }],
+    };
+    const { container } = render(<ProviderRecordView profile={{ ...(await liveInd()), history: h }} />);
+    const sec = container.querySelector('#history-title')!.closest('section')!;
+    const lis = [...sec.querySelectorAll('ol ul > li')].map((l) => l.textContent ?? '');
+    expect(lis.length).toBe(3);
+    expect(lis[0]).toContain('Name: name labels changed, names did not.');
+    expect(lis[1]).toContain('Specialty: added Family Medicine (207Q00000X); Internal Medicine (207R00000X). removed Nurse Practitioner (363L00000X)');
+    expect(sec.textContent!.split('CMS changed this field').length).toBe(3); // name and specialty, once each
+    expect(lis[2]).toContain('71040-4916');
+  });
+
+  it('sources panel splits the clinician file from the archived releases, and dates NPPES by fetch', async () => {
+    const { container } = render(<ProviderRecordView profile={await liveInd()} />);
+    const src = container.querySelector('#data-sources-title')!.closest('section')!;
+    const names = [...src.querySelectorAll('dt')].map((d) => d.textContent ?? '');
+    expect(names.some((n) => n.startsWith('CMS Doctors and Clinicians file') && n.includes('Release 2026-12-10'))).toBe(true);
+    expect(names.some((n) => n.startsWith('Archived CMS releases') && n.includes('Newest archived release 2026-12-10'))).toBe(true);
+    const clin = [...src.querySelectorAll('div')].find((d) => d.textContent?.startsWith('CMS Doctors and Clinicians file'))!;
+    expect(clin.textContent).not.toContain('release history');
+    const nppes = names.find((n) => n.startsWith('NPPES registry'))!;
+    expect(nppes).toContain('Read live 2026-12-15 12:00 UTC');
+    expect(nppes).toContain('Record last updated 2026-11-01');
+  });
+
+  it('keeps ISO dates on one line', async () => {
+    const { container } = render(<ProviderRecordView profile={await liveInd()} />);
+    const spans = [...container.querySelectorAll('span.whitespace-nowrap')].map((s) => s.textContent);
+    expect(spans).toContain('2026-12-15');
+  });
+});

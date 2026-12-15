@@ -271,6 +271,15 @@ describe('practice_location', () => {
     const d = digestRow({ medicare_groups: [{ org_pac_id: '9', org_name: 'G', city: 'Reno', state: 'WA', zip: '98001', specialty: null }] });
     expect(row({ cms, digest: { checked: true, latest: d } }, 'practice_location').fix_at).toEqual(['nppes', 'pecos']);
   });
+  it('CMS read and lists no address anywhere is not_stated with nothing to fix', () => {
+    const base = cmsInd({ address: [] }) as Extract<CmsRecord, { found: true }>;
+    const r = row({ cms: { ...base, locations: [] } }, 'practice_location');
+    expect(r).toMatchObject({
+      verdict: 'not_stated',
+      summary: 'The CMS directory lists no address for this NPI, so there is nothing to compare.',
+      fix_at: [],
+    });
+  });
   it('CMS unchecked is not_checked and digest data is not used instead', () => {
     const r = row({ cms: CMS_UNCHECKED }, 'practice_location');
     expect(r.verdict).toBe('not_checked');
@@ -308,12 +317,12 @@ describe('license', () => {
     expect(r.verdict).toBe('review');
     expect(r.summary + (r.detail ?? '')).toMatch(/NV/);
   });
-  it('CMS lists no license state is not_checked', () => {
+  it('CMS lists no license state is not_stated (the source was read)', () => {
     const cms = cmsInd({ qualification: [] });
-    expect(row({ cms }, 'license').verdict).toBe('not_checked');
+    expect(row({ cms }, 'license').verdict).toBe('not_stated');
   });
-  it('NPPES lists no license state is not_checked', () => {
-    expect(row({ nppes: nppesInd({ license_states: [] }) }, 'license').verdict).toBe('not_checked');
+  it('NPPES lists no license state is not_stated', () => {
+    expect(row({ nppes: nppesInd({ license_states: [] }) }, 'license').verdict).toBe('not_stated');
   });
 });
 
@@ -439,5 +448,26 @@ describe('copy rules', () => {
         expect(text).not.toMatch(/accuracy score|verified by CMS|endorse/i);
       }
     }
+  });
+});
+
+describe('source dates and wording (live-smoke fixes)', () => {
+  it('NPPES as_of is the fetch date, not the record last-updated date', () => {
+    const r = row({}, 'identity');
+    const src = r.sources.find((x) => x.name === 'NPPES registry')!;
+    expect(src.as_of).toBe(NOW.slice(0, 10));
+    expect(src.as_of).not.toBe('2025-08-26');
+  });
+  it('reach carries the endpoint file date; unread source keeps no date', () => {
+    const r = row({ reach: { tier: 'none', source: '', as_of: '2026-10-07' } }, 'reachable');
+    expect(r.sources[0].as_of).toBe('2026-10-07');
+    expect(row({ reach: { checked: false } }, 'reachable').sources[0].as_of).toBeNull();
+  });
+  it('a sentence that starts with a source name is capitalised', () => {
+    const r = row({ exclusions: { checked: false } }, 'exclusions');
+    expect(r.summary.startsWith('The exclusion lists')).toBe(true);
+    const n = row({ cms: CMS_UNCHECKED }, 'identity');
+    expect(n.summary[0]).toBe(n.summary[0].toUpperCase());
+    expect(n.detail?.[0]).toBe(n.detail?.[0].toUpperCase());
   });
 });

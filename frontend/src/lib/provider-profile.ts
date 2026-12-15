@@ -42,6 +42,8 @@ export interface ProviderProfile {
   history: History | null;
   record_check: RecordCheck;
   endpoints: { url: string; source: string; tier: string }[];
+  /** True when the org-suppression list could not be read, so no affiliation is shown. */
+  affiliations_withheld: boolean;
   /** Fields the CMS page shows from data it does not publish (spec "Parity gap"). */
   parity_gaps: string[];
   cms_page_url: string;
@@ -153,6 +155,7 @@ async function endpointsAndReach(
   digest: DigestLookup,
   d: ProfileDeps,
   indexP: Promise<LoadedIndex | null>,
+  hidden: Set<string> | null,
 ): Promise<{ endpoints: ProviderProfile['endpoints']; reach: RecordCheckInput['reach'] }> {
   const unchecked = { endpoints: [], reach: { checked: false as const } };
   const found = kind === 'organization' ? { npis: [npi], incomplete: false } : individualOrgNpis(cms, digest);
@@ -160,17 +163,15 @@ async function endpointsAndReach(
   const { npis: orgNpis, incomplete } = found;
   const loaded = await indexP;
   if (!loaded) return unchecked;
-  let hidden: Set<string>;
-  try {
-    hidden = await d.getOrgSuppressedNpis();
-  } catch {
-    return unchecked; // fail closed: show no organization we could not screen
-  }
+  if (!hidden) return unchecked; // fail closed: show no organization we could not screen
+  let asOf: string | null = null;
   const byUrl = new Map<string, { url: string; source: string; tier: EndpointTier }>();
   try {
     for (const org of orgNpis) {
       if (hidden.has(org)) continue;
-      for (const e of d.lookupOrg(loaded.index, org).endpoints) {
+      const res = d.lookupOrg(loaded.index, org);
+      asOf = asOf ?? (res.release_date || null);
+      for (const e of res.endpoints) {
         const tier = tierOf(e);
         const cur = byUrl.get(e.base_url);
         if (!cur || TIER_RANK[tier] < TIER_RANK[cur.tier]) {
@@ -183,12 +184,34 @@ async function endpointsAndReach(
   }
   const endpoints = [...byUrl.values()].sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
   const best = endpoints[0];
+  asOf = asOf ?? loaded.index.h50?.release_date ?? null;
   // Nothing found over roles we could not fully read is "not checked", never "none".
   if (!best && incomplete) return unchecked;
   return {
     endpoints,
-    reach: best ? { tier: best.tier, source: best.source } : { tier: 'none', source: '' },
+    reach: best ? { tier: best.tier, source: best.source, as_of: asOf } : { tier: 'none', source: '', as_of: asOf },
   };
+}
+
+/** Drop organizations hidden by a removal request; with no list, drop every affiliation. */
+function scrubCms(cms: CmsRecord, hidden: Set<string> | null): CmsRecord {
+  if (!(cms.checked && cms.found)) return cms;
+  if (!hidden) return { ...cms, roles: [], organizations: [] };
+  return {
+    ...cms,
+    roles: cms.roles.filter((r) => {
+      const npi = orgNpiOfRef((r.organization as { reference?: unknown } | undefined)?.reference);
+      return !(npi && hidden.has(npi));
+    }),
+    organizations: cms.organizations.filter((o) => !(typeof o.id === 'string' && hidden.has(o.id.replace(/^.*\//, '')))),
+  };
+}
+
+function scrubRows(rows: DigestRow[], hidden: Set<string> | null): DigestRow[] {
+  return rows.map((r) => ({
+    ...r,
+    role_orgs: !hidden ? null : r.role_orgs ? r.role_orgs.filter((o) => !(o.org_npi && hidden.has(o.org_npi))) : r.role_orgs,
+  }));
 }
 
 function decideKind(cms: CmsRecord, nppes: NppesDetail, latest: DigestRow | null): 'individual' | 'organization' {
@@ -226,12 +249,15 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
   const now = d.now();
   const cmsDown: CmsRecord = { checked: false, fetched_at: now, reason: 'network' };
   const indexP: Promise<LoadedIndex | null> = settle(() => d.loadOrgIndex(), null);
-  const [cms, nppes, digest, exclusions] = await Promise.all([
+  const [rawCms, nppes, rawDigest, exclusions, hidden] = await Promise.all([
     settle(() => d.fetchCms(npi), cmsDown),
     settle(() => d.fetchNppes(npi), { checked: false, fetched_at: now, page_url: '' } as NppesDetail),
     settle<DigestLookup>(() => d.lookupDigest(npi), { checked: false }),
     settle<ExclusionLookup>(() => d.lookupExclusions(npi), { checked: false }),
+    settle<Set<string> | null>(() => d.getOrgSuppressedNpis(), null),
   ]);
+  const cms = scrubCms(rawCms, hidden);
+  const digest: DigestLookup = rawDigest.checked ? { checked: true, rows: scrubRows(rawDigest.rows, hidden) } : rawDigest;
 
   const rows = digest.checked ? digest.rows : [];
   const latest = rows.length ? rows[rows.length - 1] : null;
@@ -240,7 +266,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
   if (cmsNone && nppesNone && digest.checked && rows.length === 0) return { status: 'not_found' };
 
   const kind = decideKind(cms, nppes, latest);
-  const { endpoints, reach } = await endpointsAndReach(npi, kind, cms, digest, d, indexP);
+  const { endpoints, reach } = await endpointsAndReach(npi, kind, cms, digest, d, indexP, hidden);
   const record_check = buildRecordCheck({
     npi,
     kind,
@@ -265,6 +291,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
       history: rows.length ? buildHistory(rows, DIGEST_RELEASES) : null,
       record_check,
       endpoints,
+      affiliations_withheld: hidden === null,
       parity_gaps: PARITY_GAPS,
       cms_page_url: kind === 'individual' ? `${CMS_PAGE}/provider/${npi}` : CMS_ORG_PAGE,
     },
