@@ -181,6 +181,13 @@ jobs:
         # One capped scan each of practitioner, practitioner_role, location.
         run: python analysis/h43_practitioner_phone.py
 
+      - name: Build exclusions index (LEIE + SAM by NPI)
+        # Weekly CSV the provider profile pages read in memory so they never
+        # query BigQuery for exclusions. Refuses to publish if either source
+        # table is empty. Must run before the removal step below, which
+        # scrubs suppressed NPIs from it.
+        run: python analysis/build_exclusions_index.py
+
       - name: Apply individual NPI removal requests
         # Removes suppressed NPIs from every per-NPI CSV/JSON any generator
         # above wrote. Aggregates are untouched; payloads that lost rows carry
