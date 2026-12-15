@@ -131,7 +131,7 @@ def main() -> None:
                 {"path": "/api/v1/networks.json", "summary": "Health data networks, routes by use case, sources"},
             ],
             "live_api": [
-                {"path": "/api/npd/search?npi={npi}", "summary": "NDH-only NPI lookup"},
+                {"path": "/api/npd/search?npi={npi}", "summary": "Provider profile by NPI: CMS directory record, NPPES, exclusions, endpoints and a per-fact record check"},
                 {"path": "/api/npd/search?family={name}&state={XX}", "summary": "NDH name search"},
                 {"path": "/api/provider-search", "summary": "Cross-source merged search (POST)", "method": "POST"},
                 {"path": "/api/npd/data-quality?view={summary|states|specialties|endpoints}", "summary": "Pre-aggregated quality summary"},
@@ -140,7 +140,7 @@ def main() -> None:
         },
         "ai_agent_tools": {
             "lookup_npi": {
-                "description": "Look up a provider by 10-digit NPI in the federal NDH bulk export.",
+                "description": "Look up a provider by 10-digit NPI and return the profile: CMS directory record, NPPES, exclusion checks, endpoints and a per-fact record check.",
                 "endpoint": "GET /api/npd/search?npi={npi}",
                 "input_schema": {
                     "type": "object",

@@ -39,6 +39,8 @@ import { lookupOrganization } from '@/lib/org-lookup';
 import { loadOrgIndex } from '@/lib/org-index';
 import { runRoster } from '@/lib/roster-run';
 import { getOrgSuppressedNpis, getSuppressedNpis } from '@/lib/suppression';
+import type { ProviderProfile } from '@/lib/provider-profile';
+import { PROVIDER_NOT_FOUND_MESSAGE } from '@/lib/provider-not-found';
 
 const BASE = 'https://ainpi.dev';
 
@@ -60,13 +62,30 @@ const requestCaller = new AsyncLocalStorage<{ caller: Caller; keyPresented: bool
  * anonymous bucket of this lambda's outbound IP, which every keyless MCP user
  * shares.
  */
-async function fetchJsonAsCaller(url: string): Promise<unknown> {
+async function fetchAsCaller(url: string): Promise<Response> {
   const key = requestCaller.getStore()?.keyHeader;
-  const res = await fetch(url, {
+  return fetch(url, {
     headers: { accept: 'application/json', ...(key ? { 'x-api-key': key } : {}) },
   });
+}
+
+async function fetchJsonAsCaller(url: string): Promise<unknown> {
+  const res = await fetchAsCaller(url);
   if (!res.ok) throw new Error(`${url} returned ${res.status}`);
   return res.json();
+}
+
+/** Small, derived only from profile.history: when the record first appeared and how it changed. */
+function historySummary(history: ProviderProfile['history']) {
+  if (!history) return null;
+  const changed = history.entries.filter((e) => e.changes.length > 0);
+  return {
+    first_seen: history.first_seen,
+    releases: history.releases.length,
+    absent_from: history.absent_from,
+    changes: history.entries.reduce((n, e) => n + e.changes.length, 0),
+    last_change: changed.length ? changed[changed.length - 1].to_release : null,
+  };
 }
 
 function storeResultToTool(r: StoreResult) {
@@ -312,31 +331,48 @@ export function buildMcpHandler(basePath: string) {
 
     server.tool(
       'lookup_npi',
-      'Look up a provider record by 10-digit NPI in the federal NDH bulk export ' +
-        '(names, addresses, phone, active flag, roles), with a live NPPES cross-check: ' +
-        'nppes holds the registry record and cross_check compares name, practice location ' +
-        'and primary taxonomy (cross_check.name.verdict is match, former_name, differs, ' +
-        'not_in_nppes or not_checked). Wraps the public /api/npd/search route.',
+      'Look up a provider by 10-digit NPI and return the same profile the ainpi.dev ' +
+        '/provider/<NPI> page shows. record_check is a list of rows (identity, name, ' +
+        'practice_location, specialty, license, exclusions, medicare, reachable, new_patients ' +
+        'for an individual; fewer for an organization). Each row has a verdict, a plain summary, ' +
+        'and the sources it compared with their dates, so each verdict is traceable to where it ' +
+        'came from: the CMS National Provider Directory FHIR API, the live NPPES registry, the ' +
+        'OIG LEIE and SAM exclusion files, the CMS Medicare clinician file, and the endpoint files. ' +
+        'Every source is in one of three states: found, not found, or not checked (a timeout or ' +
+        'outage). "not_checked" means no answer was obtained; it must not be read as a clean ' +
+        'result. The check is a comparison of public sources, not a CMS score. record_source says ' +
+        'whether the CMS record was read live or came from an archived release. history_summary ' +
+        'counts releases and changes since the record first appeared. endpoints lists FHIR ' +
+        'endpoints with their attribution tier; profile_url is the full page. An NPI that is ' +
+        'removed on request, or that every source was checked for and none holds, returns ' +
+        'found: false. A failed or rate-limited read is a tool error, never "not found". ' +
+        'Wraps the public /api/npd/search route.',
       { npi: z.string().regex(/^\d{10}$/).describe('10-digit NPI') },
       async ({ npi }) => {
-        if ((await getSuppressedNpis()).has(npi)) {
-          // Same body /api/npd/search returns for an NPI not in the directory.
-          const { CURRENT_RELEASE } = await import('@/lib/release');
-          return text(
-            JSON.stringify(
-              {
-                type: 'provider_profile',
-                data: { practitioner: null, roles: [], endpoints: [], specialties: [] },
-                source: 'cms_npd',
-                release_date: CURRENT_RELEASE,
-              },
-              null,
-              1,
-            ),
-          );
-        }
-        const data = await fetchJsonAsCaller(`${BASE}/api/npd/search?npi=${npi}`);
-        return text(JSON.stringify(data, null, 1));
+        const notFound = () => text(JSON.stringify({ npi, found: false, message: PROVIDER_NOT_FOUND_MESSAGE }, null, 1));
+        // Same message /api/npd/search returns for an NPI not in the sources.
+        if ((await getSuppressedNpis()).has(npi)) return notFound();
+        const res = await fetchAsCaller(`${BASE}/api/npd/search?npi=${npi}`);
+        if (res.status === 400) throw new Error(`${npi} is not a valid NPI (10 digits with a correct check digit).`);
+        if (!res.ok) throw new Error(`NPI lookup failed: ${BASE}/api/npd/search returned ${res.status}`);
+        const body = (await res.json()) as { data?: ProviderProfile | null };
+        const profile = body.data;
+        if (!profile) return notFound();
+        return text(
+          JSON.stringify(
+            {
+              npi: profile.npi,
+              kind: profile.kind,
+              record_source: profile.record_source,
+              record_check: profile.record_check,
+              history_summary: historySummary(profile.history),
+              endpoints: profile.endpoints,
+              profile_url: `${BASE}/provider/${profile.npi}`,
+            },
+            null,
+            1,
+          ),
+        );
       },
     );
 

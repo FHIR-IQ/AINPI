@@ -109,15 +109,22 @@ const LIVE_API: Endpoint[] = [
   {
     method: 'GET',
     path: '/api/npd/search?npi=<10-digit>',
-    summary: 'NDH-only profile lookup by NPI. Returns Practitioner with name, gender, qualifications, addresses.',
-    tier: 'stable',
+    summary: 'Provider profile by NPI, the same record the /provider/<NPI> page shows: the live CMS directory record (or the newest archived release), NPPES, OIG LEIE and SAM exclusions, Medicare clinician file, endpoints, and a record check with one row per fact. Every source is found, not found, or not checked; a not-checked source never reads as a clean result. An invalid NPI returns 400; an NPI that is removed or found in no source returns 200 with data null.',
+    tier: 'experimental',
     exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?npi=1306378096" | jq',
     exampleResponse: `{
   "type": "provider_profile",
-  "data": { "practitioner": { "npi": "1306378096", "family_name": "...", "given_name": "...", "qualifications": [...] } },
-  "source": "cms_npd",
-  "release_date": "2026-08-20"
-}`,
+  "data": {
+    "npi": "1306378096",
+    "kind": "individual",
+    "record_source": { "kind": "live", "fetched_at": "2026-12-15T12:00:00.000Z" },
+    "cms": { ... }, "nppes": { ... }, "exclusions": { ... }, "digest": { ... },
+    "history": { "releases": [...], "first_seen": "...", "entries": [...], "absent_from": [...] },
+    "record_check": { "kind": "individual", "rows": [{ "fact": "identity", "verdict": "ok", "summary": "...", "sources": [...] }], "checked_at": "..." },
+    "endpoints": [{ "url": "...", "source": "ndh", "tier": "deterministic" }]
+  }
+}
+// Not found (also what a removed NPI returns): { "type": "provider_profile", "data": null, "status": "not_found", "message": "..." }`,
   },
   {
     method: 'GET',
@@ -169,7 +176,9 @@ print(stats["counters"]["resources_processed"], "resources at", stats["release_d
 
 # Lookup an NPI
 r = requests.get("https://ainpi.dev/api/npd/search", params={"npi": "1306378096"})
-print(r.json()["data"]["practitioner"]["family_name"])`,
+data = r.json()["data"]  # None when no source holds the NPI
+if data:
+    print([(row["fact"], row["verdict"]) for row in data["record_check"]["rows"]])`,
   },
   {
     name: 'TypeScript / Node',
@@ -389,12 +398,22 @@ export default function DeveloperPage() {
               <code className="font-mono text-base">/api/provider-search</code>
             </h2>
             <span className="text-xs uppercase tracking-wider text-blue-700 font-semibold">
-              stable, live
+              live, no stability promise
             </span>
           </div>
           <p className="text-sm text-gray-600 mb-4">
             Per-request reads against BigQuery (NDH) + NPPES + 4 payer FHIR directories. Median
             latency ~400ms; tail latency depends on which payers respond. No auth today.
+          </p>
+          <p className="text-sm text-gray-600 mb-4">
+            <strong>2026-12-15:</strong> the response of{' '}
+            <code className="font-mono text-xs">/api/npd/search?npi=</code> changed shape. It now
+            returns the provider profile described below and no longer returns the earlier{' '}
+            <code className="font-mono text-xs">practitioner</code>, <code className="font-mono text-xs">roles</code>,{' '}
+            <code className="font-mono text-xs">specialties</code>, <code className="font-mono text-xs">source</code> and{' '}
+            <code className="font-mono text-xs">release_date</code> fields. These live routes carry no
+            stability promise, unlike <code className="font-mono text-xs">/api/v1/*</code>; read the
+            shape from a live call and expect it to change.
           </p>
           <div className="grid grid-cols-1 gap-3">
             {LIVE_API.map((ep) => (
@@ -556,7 +575,8 @@ export default function DeveloperPage() {
               <strong>NPI lookup tool:</strong>{' '}
               <code className="font-mono text-xs bg-gray-100 px-1.5 py-0.5 rounded">
                 GET /api/npd/search?npi=&lt;10-digit&gt;
-              </code>{' '}: returns a single Practitioner profile with FHIR-friendly fields.
+              </code>{' '}: returns the provider profile (record check rows, sources with dates, endpoints). The
+              MCP <code className="font-mono">lookup_npi</code> tool returns the same record_check.
             </li>
             <li>
               <strong>Cross-source verification tool:</strong>{' '}
