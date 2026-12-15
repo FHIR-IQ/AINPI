@@ -74,6 +74,9 @@ export async function cmsGet(path: string, fetchImpl: typeof fetch = fetch): Pro
     const call = fetchImpl(`${CMS_FHIR}${path}`, {
       headers: { Accept: 'application/fhir+json' },
       signal: ctl.signal,
+      // Next 14 defaults server-side GETs to force-cache; that would outlive our own
+      // 6 h / 5 min lifetimes and could pin a not-found or partial record.
+      cache: 'no-store',
     }).then(async (res) => {
       if (res.status === 404 || res.status === 410) return { notFound: true as const };
       if (!res.ok) return { reason: 'http_error' as const };

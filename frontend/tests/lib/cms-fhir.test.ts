@@ -256,3 +256,20 @@ describe('resourceNpis', () => {
     ).toEqual([IND]);
   });
 });
+
+describe('fetch options', () => {
+  it('every call, round 1, round 2 and search, passes cache no-store', async () => {
+    const inits: (RequestInit | undefined)[] = [];
+    const impl = ((url: string, init?: RequestInit) => {
+      inits.push(init);
+      const u = url.replace(CMS_FHIR, '');
+      if (u.startsWith('/Practitioner?')) return json(bundle([]));
+      return happy(u);
+    }) as unknown as typeof fetch;
+    await fetchCmsRecord(IND, undefined, impl);
+    await searchCmsPractitioners({ family: 'Test' }, impl);
+    // practitioner + roles + organization + location + search
+    expect(inits).toHaveLength(5);
+    for (const init of inits) expect(init?.cache).toBe('no-store');
+  });
+});
