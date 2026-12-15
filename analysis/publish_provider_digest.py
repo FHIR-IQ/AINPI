@@ -72,7 +72,7 @@ def _check_date(value: str) -> str:
     return value
 
 
-def load_command(release: str, parquet: pathlib.Path) -> list[str]:
+def load_command(release: str, parquet: pathlib.Path, staging_table: str = STAGING_TABLE) -> list[str]:
     """Free load job into the staging table, with list inference so the list
     columns arrive as ARRAY<STRING> (without it parquet lists load as
     RECORD{list: REPEATED RECORD{element}})."""
@@ -82,7 +82,7 @@ def load_command(release: str, parquet: pathlib.Path) -> list[str]:
         "--replace",
         "--source_format=PARQUET",
         "--parquet_enable_list_inference",
-        STAGING_TABLE,
+        staging_table,
         str(parquet),
     ]
 
@@ -100,22 +100,37 @@ def check_staging_schema(fields: list[dict]) -> None:
                 "was the load run without --parquet_enable_list_inference?")
 
 
-def create_table_sql() -> str:
+def create_table_sql(digest_table: str = DIGEST_TABLE) -> str:
     cols = ",\n  ".join(f"{n} {t}" for n, t in DIGEST_COLUMNS)
-    return (f"CREATE TABLE IF NOT EXISTS `{PROJECT}.{DIGEST_TABLE}` (\n  {cols},\n  npi_bucket INT64\n)\n"
+    return (f"CREATE TABLE IF NOT EXISTS `{PROJECT}.{digest_table}` (\n  {cols},\n  npi_bucket INT64\n)\n"
             f"{PARTITION_CLAUSE}\n")
 
 
-def publish_sql(release: str, existing: bool) -> str:
-    """DELETE (when the release is already loaded) and INSERT in one transaction."""
+def check_staging_counts(release: str, total: int, matching: int) -> None:
+    """Refuse an empty or mixed-release staging table before anything is deleted."""
+    if matching == 0:
+        raise SystemExit(f"staging has no rows for release {release} ({total} rows in all); "
+                         "refusing to replace the release with nothing")
+    if total != matching:
+        raise SystemExit(f"staging holds {total - matching} rows of another release_date; refusing to load")
+
+
+def publish_sql(release: str, existing: bool, staging_rows: int,
+                digest_table: str = DIGEST_TABLE, staging_table: str = STAGING_TABLE) -> str:
+    """DELETE (when the release is already loaded), INSERT and a row-count
+    ASSERT in one transaction: a mismatch aborts the script and rolls back."""
     _check_date(release)
+    if not isinstance(staging_rows, int) or isinstance(staging_rows, bool) or staging_rows <= 0:
+        raise ValueError(f"staging_rows must be a positive integer, got {staging_rows!r}")
     names = ", ".join(n for n, _ in DIGEST_COLUMNS)
-    delete = (f"DELETE FROM `{PROJECT}.{DIGEST_TABLE}` WHERE release_date = DATE '{release}';\n"
-              if existing else "")
+    digest = f"`{PROJECT}.{digest_table}`"
+    delete = f"DELETE FROM {digest} WHERE release_date = DATE '{release}';\n" if existing else ""
     return (f"BEGIN TRANSACTION;\n{delete}"
-            f"INSERT INTO `{PROJECT}.{DIGEST_TABLE}` ({names}, npi_bucket)\n"
-            f"SELECT {names}, {BUCKET_EXPR} FROM `{PROJECT}.{STAGING_TABLE}` "
+            f"INSERT INTO {digest} ({names}, npi_bucket)\n"
+            f"SELECT {names}, {BUCKET_EXPR} FROM `{PROJECT}.{staging_table}` "
             f"WHERE release_date = DATE '{release}';\n"
+            f"ASSERT (SELECT COUNT(*) FROM {digest} WHERE release_date = DATE '{release}') = {staging_rows} "
+            "AS 'digest row count for the release does not match staging';\n"
             "COMMIT TRANSACTION;\n")
 
 
@@ -194,27 +209,35 @@ def run(cmd: list[str]) -> None:
     raise SystemExit(f"command failed after 3 attempts: {cmd[:5]}")
 
 
-def load_release(release: str, load_cmd: list[str]) -> None:
-    """Stage, check the schema, then replace the release in one transaction."""
+def load_release(release: str, parquet: pathlib.Path, digest_table: str = DIGEST_TABLE,
+                 staging_table: str = STAGING_TABLE) -> None:
+    """Stage, check the schema and counts, then replace the release in one
+    transaction. Staging is dropped only after the transaction succeeded."""
     import json
     from google.cloud import bigquery
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     from claims_sources._cohorts import bq_job_config
 
-    run(load_cmd)
-    shown = subprocess.run(["bq", f"--project_id={PROJECT}", "show", "--format=json", STAGING_TABLE],
+    run(load_command(release, parquet, staging_table))
+    shown = subprocess.run(["bq", f"--project_id={PROJECT}", "show", "--format=json", staging_table],
                            capture_output=True, text=True, check=True)
     check_staging_schema(json.loads(shown.stdout)["schema"]["fields"])
 
     client = bigquery.Client(project=PROJECT)
-    client.query(create_table_sql(), job_config=bq_job_config()).result()
+    cap = bq_job_config(INSERT_BYTES_CAP)
+    counts = next(iter(client.query(
+        f"SELECT COUNT(*) AS total, COUNTIF(release_date = DATE '{release}') AS matching "
+        f"FROM `{PROJECT}.{staging_table}`", job_config=bq_job_config()).result()))
+    check_staging_counts(release, counts.total, counts.matching)
+    client.query(create_table_sql(digest_table), job_config=bq_job_config()).result()
     existing = next(iter(client.query(
-        f"SELECT COUNT(*) AS n FROM `{PROJECT}.{DIGEST_TABLE}` WHERE release_date = DATE '{release}'",
+        f"SELECT COUNT(*) AS n FROM `{PROJECT}.{digest_table}` WHERE release_date = DATE '{release}'",
         job_config=bq_job_config()).result())).n > 0
-    job = client.query(publish_sql(release, existing), job_config=bq_job_config(INSERT_BYTES_CAP))
+    job = client.query(publish_sql(release, existing, counts.matching, digest_table, staging_table), job_config=cap)
     job.result()
-    print(f"release {release} loaded (replaced={existing}): bytes_billed={job.total_bytes_billed:,}")
-    client.delete_table(f"{PROJECT}.{STAGING_TABLE}", not_found_ok=True)
+    print(f"release {release} loaded (replaced={existing}, rows={counts.matching:,}): "
+          f"bytes_billed={job.total_bytes_billed:,}")
+    client.delete_table(f"{PROJECT}.{staging_table}", not_found_ok=True)
 
 
 def main(argv=None) -> None:
@@ -234,11 +257,11 @@ def main(argv=None) -> None:
         if args.dry_run:
             print(" ".join(cmd))
             print(create_table_sql())
-            print(publish_sql(args.release, existing=True))
+            print(publish_sql(args.release, existing=True, staging_rows=1))
         else:
             if not parquet.exists():
                 raise SystemExit(f"{parquet} does not exist; run provider_digest.py first")
-            load_release(args.release, cmd)
+            load_release(args.release, parquet)
 
     if args.skip_index:
         return
