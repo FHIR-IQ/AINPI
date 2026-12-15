@@ -1,0 +1,407 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import { createRequire } from 'module';
+
+// Synthetic, check-digit-valid NPIs and made-up names only. No network, no BigQuery.
+const NPI = '1234567893';
+const ORG = '2000000002';
+const NOW = '2026-12-15T12:00:00.000Z';
+
+vi.mock('next/headers', () => ({ headers: () => new Headers() }));
+vi.mock('@/components/Navbar', () => ({ default: () => <nav /> }));
+const { enforce, getProfile } = vi.hoisted(() => ({ enforce: vi.fn(), getProfile: vi.fn() }));
+vi.mock('@/lib/rate-limit', () => ({ enforceRateLimitFromHeaders: enforce }));
+vi.mock('@/lib/provider-profile', () => ({ getProviderProfile: getProfile }));
+
+import ProviderPage, { metadata as pageMetadata } from '@/app/provider/[npi]/page';
+import VerifySheetPage, { metadata as verifyMetadata } from '@/app/provider/[npi]/verify/page';
+import ProviderRecordView from '@/components/provider/ProviderRecordView';
+import robots from '@/app/robots';
+import type { ProviderProfile, ProfileDeps } from '@/lib/provider-profile';
+import type { DigestRow } from '@/lib/provider-digest';
+import type { CmsRecord } from '@/lib/cms-fhir';
+import type { NppesDetail } from '@/lib/nppes-crosscheck';
+import type { History } from '@/lib/provider-history';
+
+type Res = Record<string, unknown>;
+
+const allow = { ok: true, caller: {}, units: 1 };
+const refuse = (status = 429, retry = '42') => ({
+  ok: false,
+  caller: {},
+  units: 1,
+  response: new Response('{}', { status, headers: { 'retry-after': retry } }),
+});
+
+// ---- fixtures, built through the real builder so the record check is real ----
+
+const cmsDown: CmsRecord = { checked: false, fetched_at: NOW, reason: 'timeout' };
+const cmsMissing: CmsRecord = { checked: true, found: false, fetched_at: NOW };
+const nppesDown: NppesDetail = { checked: false, fetched_at: NOW, page_url: 'https://npiregistry.example/x' };
+function nppesInd(over: Partial<Extract<NppesDetail, { found: true }>> = {}): NppesDetail {
+  return {
+    checked: true, found: true, fetched_at: NOW, page_url: 'https://npiregistry.example/x', enumeration_type: 'NPI-1',
+    status: 'A', name: { first: 'JANE', middle: null, last: 'EXAMPLE', type: null }, credential: 'MD', other_names: [],
+    enumeration_date: null, last_updated: '2026-11-01', primary_taxonomy: { code: '207Q00000X', desc: 'Family Medicine', state: 'PA' },
+    practice_location: { line: '1 Test St', city: 'Testville', state: 'PA', postal_code: '19000', phone: '555-0100' },
+    organization_name: null, license_states: ['PA'], ...over,
+  } as NppesDetail;
+}
+const nppesOrg: NppesDetail = {
+  checked: true, found: true, fetched_at: NOW, page_url: 'https://npiregistry.example/o', enumeration_type: 'NPI-2', status: 'A',
+  name: { first: null, middle: null, last: null, type: null }, credential: null, other_names: [], enumeration_date: null,
+  last_updated: null, practice_location: null, primary_taxonomy: null, organization_name: 'EXAMPLE CLINIC', license_states: [],
+} as NppesDetail;
+
+function newPt(code: string): Res {
+  return {
+    url: 'http://example/base-ext-newpatients',
+    extension: [{ url: 'acceptingPatients', valueCodeableConcept: { coding: [{ code }] } }],
+  };
+}
+function cmsInd(opts: { newpt?: string; unnamed?: number } = {}): CmsRecord {
+  const roles: Res[] = [
+    { resourceType: 'PractitionerRole', active: true, organization: { reference: `Organization/${ORG}`, display: 'Example Clinic' }, ...(opts.newpt ? { extension: [newPt(opts.newpt)] } : {}) },
+  ];
+  for (let i = 0; i < (opts.unnamed ?? 0); i++) roles.push({ resourceType: 'PractitionerRole', active: true });
+  return {
+    checked: true, found: true, fetched_at: NOW, kind: 'individual',
+    resource: {
+      resourceType: 'Practitioner', id: NPI,
+      name: [{ use: 'official', family: 'Example', given: ['Jane'] }],
+      telecom: [{ system: 'phone', value: '555-0100' }],
+      qualification: [
+        { code: { coding: [{ code: '207Q00000X', display: 'Family Medicine' }] } },
+        { identifier: [{ value: 'L1' }], issuer: { reference: 'Organization/State-PA' }, code: { coding: [{ code: '207Q00000X' }] } },
+      ],
+    },
+    roles,
+    organizations: [],
+    locations: [
+      { resourceType: 'Location', name: 'Old Office', status: 'inactive', address: { line: ['9 Old Rd'], city: 'Oldtown', state: 'PA', postalCode: '19001' } },
+      { resourceType: 'Location', name: 'Main Office', status: 'active', address: { line: ['1 Test St'], city: 'Testville', state: 'PA', postalCode: '19000' }, telecom: [{ system: 'phone', value: '555-0100' }] },
+    ],
+    endpoints: [],
+    partial: false,
+  } as CmsRecord;
+}
+const cmsOrg: CmsRecord = {
+  checked: true, found: true, fetched_at: NOW, kind: 'organization',
+  resource: { resourceType: 'Organization', id: ORG, name: 'EXAMPLE CLINIC' }, roles: [], organizations: [],
+  locations: [{ resourceType: 'Location', name: 'Clinic Site', status: 'active', address: { line: ['5 Org Way'], city: 'Orgville', state: 'PA', postalCode: '19002' } }],
+  endpoints: [], partial: false,
+} as CmsRecord;
+
+function drow(release: string, over: Partial<DigestRow> = {}): DigestRow {
+  return {
+    npi: NPI, release_date: release, kind: 'individual', active: true,
+    names: [{ use: 'official', family: 'Example', given: ['Jane'], period_end: null }],
+    addresses: [{ use: null, type: null, line: ['7 Archive Ave'], city: 'Oldtown', state: 'PA', postal_code: '19001' }],
+    taxonomy_codes: [], role_orgs: [{ org_npi: ORG, org_name: 'Archive Clinic', active: true, new_patients: null }],
+    new_patients: null, identity_verified: null, medicare_enrolled: null,
+    medicare_groups: [{ org_pac_id: '1', org_name: 'Medicare Group LLC', city: 'Testville', state: 'PA', zip: '19000', specialty: 'Family Medicine' }],
+    medicare_accepts_assignment: null, telehealth: true, gender: null, credentials: ['MD'],
+    family_norm: null, given_norm: null, state: null, city: null, zip5: null, lat: null, lng: null, ...over,
+  };
+}
+
+async function build(over: Partial<ProfileDeps>, npi = NPI): Promise<ProviderProfile> {
+  const actual = await vi.importActual<typeof import('@/lib/provider-profile')>('@/lib/provider-profile');
+  const d = {
+    getSuppressedNpis: async () => new Set<string>(),
+    getOrgSuppressedNpis: async () => new Set<string>(),
+    fetchCms: async () => cmsMissing,
+    fetchNppes: async () => nppesDown,
+    lookupDigest: async () => ({ checked: true as const, rows: [] }),
+    lookupExclusions: async () => ({ checked: true as const, hits: [], generated_at: NOW }),
+    loadOrgIndex: async () => ({ index: {} as never, stale: false, loadedAt: 0 }),
+    lookupOrg: () => ({ npi: ORG, found: false, names: [], state: null, states: [], endpoints: [], release_date: '', notes: '' }),
+    now: () => NOW,
+    ...over,
+  } as ProfileDeps;
+  const out = await actual.getProviderProfile(npi, d);
+  if (out.status !== 'ok') throw new Error('fixture: ' + out.status);
+  return out.profile;
+}
+
+const liveInd = () =>
+  build({
+    fetchCms: async () => cmsInd({ newpt: 'newpt', unnamed: 2 }),
+    fetchNppes: async () => nppesInd(),
+    lookupDigest: async () => ({ checked: true, rows: [drow('2026-11-03'), drow('2026-12-10')] }),
+  });
+
+function headingsOf(c: HTMLElement): string[] {
+  return [...c.querySelectorAll('h1, h2')].map((h) => h.textContent ?? '');
+}
+
+beforeEach(() => {
+  enforce.mockReset();
+  getProfile.mockReset();
+  enforce.mockResolvedValue(allow);
+});
+
+describe('crawl controls', () => {
+  it('rate limited page makes no outbound calls', async () => {
+    enforce.mockResolvedValue(refuse(429, '42'));
+    const { container } = render(await ProviderPage({ params: { npi: NPI } }));
+    expect(getProfile).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('Too many lookups from this address; try again in 42 seconds');
+    expect(enforce.mock.calls[0][1]).toBe('/provider');
+    expect(enforce.mock.calls[0][2]).toEqual({ shape: 'provider/profile' });
+  });
+
+  it('rate limited verify sheet makes no outbound calls either', async () => {
+    enforce.mockResolvedValue(refuse(429, '7'));
+    const { container } = render(await VerifySheetPage({ params: { npi: NPI } }));
+    expect(getProfile).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('try again in 7 seconds');
+  });
+
+  it('noindex metadata present', () => {
+    expect(pageMetadata.robots).toEqual({ index: false, follow: false });
+    expect(verifyMetadata.robots).toEqual({ index: false, follow: false });
+  });
+
+  it('robots disallows /provider/', () => {
+    const r = robots();
+    const rules = Array.isArray(r.rules) ? r.rules : [r.rules];
+    expect(rules.some((x) => [x.disallow].flat().includes('/provider/'))).toBe(true);
+  });
+
+  it('next.config sets X-Robots-Tag on /provider/:path* and redirects /npd?npi=', async () => {
+    const cfg = createRequire(import.meta.url)('../../next.config.js');
+    const headers = await cfg.headers();
+    const h = headers.find((x: { source: string }) => x.source === '/provider/:path*');
+    expect(h.headers).toContainEqual({ key: 'X-Robots-Tag', value: 'noindex, nofollow' });
+    const redirects = await cfg.redirects();
+    const r = redirects.find((x: { source: string }) => x.source === '/npd');
+    expect(r.destination).toBe('/provider/:npi');
+    expect(r.permanent).toBe(false);
+    // Only a 10-digit value redirects; a malformed one stays on /npd.
+    const re = new RegExp(`^${r.has[0].value}$`);
+    expect(r.has[0].key).toBe('npi');
+    expect(re.test('1234567893')).toBe(true);
+    expect(re.test('12345')).toBe(false);
+    expect(re.test('1234567893x')).toBe(false);
+    expect(re.test('12345678901')).toBe(false);
+  });
+
+  it('invalid, suppressed and unknown NPIs are a 404 after the limiter', async () => {
+    for (const status of ['invalid', 'suppressed', 'not_found']) {
+      getProfile.mockResolvedValue({ status });
+      await expect(ProviderPage({ params: { npi: NPI } })).rejects.toMatchObject({ digest: expect.stringContaining('NEXT_NOT_FOUND') });
+    }
+  });
+});
+
+describe('record source banner', () => {
+  it('archive banner shows release date', async () => {
+    const p = await build({ fetchCms: async () => cmsDown, lookupDigest: async () => ({ checked: true, rows: [drow('2026-10-07'), drow('2026-12-10')] }) });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.textContent).toContain('Showing the CMS record as of 2026-12-10; the live record could not be read at 2026-12-15 12:00 UTC.');
+    expect(container.textContent).not.toMatch(/read live/i);
+  });
+
+  it('archive after CMS answered with no record says so, not "could not be read"', async () => {
+    const p = await build({ fetchCms: async () => cmsMissing, lookupDigest: async () => ({ checked: true, rows: [drow('2026-12-10')] }) });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.textContent).toContain('The CMS directory has no current record of this NPI.');
+    expect(container.textContent).not.toContain('could not be read at');
+  });
+
+  it('none shows its reason and no live label', async () => {
+    const p = await build({ fetchCms: async () => cmsDown, fetchNppes: async () => nppesInd(), lookupDigest: async () => ({ checked: false }) });
+    expect(p.record_source.kind).toBe('none');
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.textContent).toContain(p.record_source.kind === 'none' ? p.record_source.reason : '');
+    expect(screen.getByRole('status').textContent).toMatch(/could not be read/);
+  });
+
+  it('live shows no banner', async () => {
+    render(<ProviderRecordView profile={await liveInd()} />);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('individual profile', () => {
+  it('follows the spec order and labels each affiliation by source', async () => {
+    const { container } = render(<ProviderRecordView profile={await liveInd()} />);
+    const hs = headingsOf(container);
+    const order = [
+      'Jane Example',
+      'Record check',
+      'Practices and affiliations',
+      'Locations, licenses, credentials, languages, telehealth',
+      'What changed across releases',
+      'For providers: what to fix and where',
+      'Where this data comes from',
+    ];
+    const idx = order.map((o) => hs.findIndex((h) => h.startsWith(o)));
+    expect(idx.every((i) => i >= 0)).toBe(true);
+    expect([...idx].sort((a, b) => a - b)).toEqual(idx);
+    expect(screen.getByText('Example Clinic').parentElement?.textContent).toContain('CMS directory role');
+    expect(screen.getByText('Medicare Group LLC').parentElement?.textContent).toContain('Medicare clinician file');
+    // header facts
+    expect(container.textContent).toContain('Family Medicine');
+    expect(container.textContent).toContain('1 Test St, Testville, PA 19000');
+    expect(container.textContent).toContain(NPI);
+    expect(screen.getByText('Request removal of this page')).toBeTruthy();
+    expect(screen.getByText('Verify sheet').getAttribute('href')).toBe(`/provider/${NPI}/verify`);
+    expect(screen.getByText('Print')).toBeTruthy();
+  });
+
+  it('roles that name no organization are one count line, never blank rows', async () => {
+    render(<ProviderRecordView profile={await liveInd()} />);
+    const sec = screen.getByRole('heading', { name: 'Practices and affiliations' }).closest('section')!;
+    expect(sec.querySelectorAll('li').length).toBe(2); // Example Clinic + Medicare Group LLC
+    expect(sec.textContent).toContain('2 roles in the CMS record name no organization');
+  });
+
+  it('shows a verdict as a labelled badge; not checked differs from none found and ok', async () => {
+    // NPPES down: identity is not checked. Exclusions index answers none found.
+    const p = await build({ fetchCms: async () => cmsInd(), fetchNppes: async () => nppesDown });
+    render(<ProviderRecordView profile={p} />);
+    const identity = screen.getByText('Identity').closest('li')!;
+    const excl = screen.getByText('Exclusions').closest('li')!;
+    expect(within(identity).getByText('Not checked').className).toMatch(/dashed/);
+    expect(within(excl).getByText('None found').className).not.toMatch(/dashed/);
+    expect(within(identity).queryByText('OK')).toBeNull();
+    expect(within(identity).getByText('Not checked').textContent).not.toBe(within(excl).getByText('None found').textContent);
+  });
+
+  it('new patients shows its summary with no OK badge, even when the answer is "not accepting"', async () => {
+    const p = await build({ fetchCms: async () => cmsInd({ newpt: 'nopt' }), fetchNppes: async () => nppesInd() });
+    render(<ProviderRecordView profile={p} />);
+    const row = screen.getByText('Accepting new patients', { selector: 'div' }).closest('li')!;
+    expect(within(row).queryByText('OK')).toBeNull();
+    expect(row.textContent).toContain('not accepting new patients');
+    expect(within(row).getByText('As stated')).toBeTruthy();
+  });
+
+  it('"not stated" reads as not stated in any federal file in the header', async () => {
+    const p = await build({ fetchCms: async () => cmsInd(), fetchNppes: async () => nppesInd() });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.textContent).toContain('Not stated in any federal file');
+  });
+
+  it('a fix target with no url is plain text; one with a url is a link', async () => {
+    // Specialty from NPPES that the CMS record lacks makes a failed row with nppes + (license) targets.
+    const p = await build({
+      fetchCms: async () => cmsInd(),
+      fetchNppes: async () => nppesInd({ license_states: ['NY'], primary_taxonomy: { code: '363L00000X', desc: 'Nurse Practitioner', state: 'PA' } }),
+    });
+    render(<ProviderRecordView profile={p} />);
+    const fix = screen.getByRole('heading', { name: 'For providers: what to fix and where' }).closest('section')!;
+    expect(within(fix).getByText('Your state licensing board').closest('a')).toBeNull();
+    for (const a of within(fix).getAllByText('NPPES (update your NPI record)')) {
+      expect(a.closest('a')?.getAttribute('href')).toBe('https://nppes.cms.hhs.gov/');
+    }
+    // Only failed rows appear.
+    expect(within(fix).queryByText('Exclusions')).toBeNull();
+  });
+
+  it('parity note carries the sentence and the CMS link', async () => {
+    const p = await liveInd();
+    render(<ProviderRecordView profile={p} />);
+    const sec = screen.getByRole('heading', { name: 'What this page cannot show' }).closest('section')!;
+    expect(sec.textContent).toContain("CMS's site shows this from data it does not publish");
+    expect(within(sec).getByRole('link').getAttribute('href')).toBe(`https://directory.cms.gov/provider/${NPI}`);
+  });
+
+  it('headline prefers the current NPPES name when CMS lists a former name first, and says which', async () => {
+    const cms = cmsInd();
+    if (cms.checked && cms.found) {
+      cms.resource.name = [
+        { use: 'official', family: 'Former', given: ['Jane'] },
+        { use: 'official', family: 'Example', given: ['Jane'] },
+      ];
+    }
+    const nppes = nppesInd({ other_names: [{ first: 'JANE', middle: null, last: 'FORMER', type: 'Former Name' }] });
+    render(<ProviderRecordView profile={await build({ fetchCms: async () => cms, fetchNppes: async () => nppes })} />);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Jane Example');
+    expect(document.body.textContent).toContain('The CMS directory lists this provider first as Jane Former.');
+  });
+
+  it('CMS text is rendered as text and an unsafe value never becomes an href', async () => {
+    const cms = cmsInd();
+    if (cms.checked && cms.found) {
+      cms.roles = [{ active: true, organization: { reference: `Organization/${ORG}`, display: '<img src=x onerror=alert(1)>' } }];
+    }
+    const lookupOrg = () => ({
+      npi: ORG, found: true, names: [], state: null, states: [], release_date: '', notes: '',
+      endpoints: [{ base_url: 'javascript:alert(1)', vendor: null, source: 'ndh', sources: ['ndh'], ndh: null, vendor_file: null }],
+    });
+    const p = await build({ fetchCms: async () => cms, fetchNppes: async () => nppesInd(), lookupOrg: lookupOrg as never });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toContain('<img src=x onerror=alert(1)>');
+    expect(container.textContent).toContain('javascript:alert(1)');
+    expect([...container.querySelectorAll('a')].some((a) => (a.getAttribute('href') ?? '').startsWith('javascript:'))).toBe(false);
+  });
+});
+
+describe('history', () => {
+  function withHistory(p: ProviderProfile, h: History | null): ProviderProfile {
+    return { ...p, history: h };
+  }
+  const hist = (pct: number | null): History => ({
+    releases: ['2026-10-07', '2026-11-03'], first_seen: '2026-10-07', absent_from: [],
+    entries: [{ from_release: '2026-10-07', to_release: '2026-11-03', changes: [{ field: 'address', change: 'changed', before: '1 A St', after: '2 B St', directory_wide_pct: pct }] }],
+  });
+
+  it('a positive directory-wide rate is explained', async () => {
+    const { container } = render(<ProviderRecordView profile={withHistory(await liveInd(), hist(25))} />);
+    expect(container.textContent).toContain('CMS changed this field for about 25% of providers between these releases');
+    expect(container.textContent).toContain('Address: 1 A St to 2 B St');
+  });
+
+  it('a null or zero rate says nothing about the rate and never prints 0%', async () => {
+    for (const pct of [null, 0]) {
+      const { container, unmount } = render(<ProviderRecordView profile={withHistory(await liveInd(), hist(pct))} />);
+      expect(container.textContent).not.toContain('CMS changed this field');
+      expect(container.textContent).not.toContain('0%');
+      unmount();
+    }
+  });
+
+  it('states where Medicare group history starts, and that a missing history could not be read', async () => {
+    const p = await build({ fetchCms: async () => cmsInd(), fetchNppes: async () => nppesInd(), lookupDigest: async () => ({ checked: false }) });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.textContent).toContain('Medicare group history starts at 2026-12-10');
+    expect(container.textContent).toContain('The release history could not be read.');
+  });
+});
+
+describe('organization profile', () => {
+  it('shows header, record check, endpoints, locations and sources, with no individual-only sections or removal link', async () => {
+    const p = await build(
+      { fetchCms: async () => cmsOrg, fetchNppes: async () => nppesOrg },
+      ORG,
+    );
+    const { container } = render(<ProviderRecordView profile={p} />);
+    const hs = headingsOf(container);
+    expect(hs[0]).toBe('EXAMPLE CLINIC');
+    for (const h of ['Record check', 'Electronic endpoints', 'Locations', 'Where this data comes from']) {
+      expect(hs).toContain(h);
+    }
+    for (const h of ['Practices and affiliations', 'What this page cannot show']) expect(hs).not.toContain(h);
+    expect(container.textContent?.match(/Accepting new patients|License|Medicare|Specialty|Telehealth/)).toBeNull();
+    expect(screen.queryByText('Request removal of this page')).toBeNull();
+    expect(container.textContent).toContain('5 Org Way, Orgville, PA 19002');
+  });
+});
+
+describe('verify sheet', () => {
+  it('renders the record check and full record, stamped, with the JSON link, and no history or fix list', async () => {
+    getProfile.mockResolvedValue({ status: 'ok', profile: await liveInd() });
+    const { container } = render(await VerifySheetPage({ params: { npi: NPI } }));
+    const hs = headingsOf(container);
+    expect(hs).toContain('Record check');
+    expect(hs).toContain('Practices and affiliations');
+    expect(hs).not.toContain('What changed across releases');
+    expect(container.textContent).toContain('Checked 2026-12-15 12:00 UTC');
+    expect(screen.getByText('The same record as JSON').getAttribute('href')).toBe(`/api/npd/search?npi=${NPI}`);
+    expect(container.querySelector('.print\\:hidden')).toBeTruthy();
+  });
+});

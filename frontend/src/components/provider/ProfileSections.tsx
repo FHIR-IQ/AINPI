@@ -1,0 +1,139 @@
+import type { ProviderProfile } from '@/lib/provider-profile';
+import { safeHttpsUrl, type ProfileView } from '@/lib/provider-view';
+
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+  return (
+    <section className="bg-white border border-gray-200 p-6 mb-6" aria-labelledby={id}>
+      <h2 id={id} className="eyebrow border-b border-gray-300 pb-2 mb-4 block">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+export function AffiliationsSection({ view }: { view: ProfileView }) {
+  const a = view.affiliations;
+  return (
+    <Section id="affiliations-title" title="Practices and affiliations">
+      {!a.roles_read && (
+        <p className="text-sm text-gray-700 mb-2">The CMS practice list could not be read, so it is not shown.</p>
+      )}
+      {!a.medicare_read && (
+        <p className="text-sm text-gray-700 mb-2">
+          The Medicare clinician file could not be read, so its groups are not shown.
+        </p>
+      )}
+      {a.items.length > 0 ? (
+        <ul className="divide-y divide-gray-200">
+          {a.items.map((i, k) => (
+            <li key={`${i.source}-${i.name}-${k}`} className="py-2 text-sm text-gray-800">
+              <span className="font-semibold text-gray-900">{i.name}</span>{' '}
+              <span className="text-xs border border-gray-300 px-1.5 py-0.5 rounded-sm text-gray-700">{i.source}</span>
+              {i.inactive && <span className="text-xs text-gray-600"> (marked inactive in the record)</span>}
+              {i.detail && <span className="block text-gray-600">{i.detail}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        a.roles_read && a.medicare_read && <p className="text-sm text-gray-700">No practice or group is named in the sources read.</p>
+      )}
+      {a.unnamed_roles > 0 && (
+        <p className="text-xs text-gray-600 mt-2">
+          {a.unnamed_roles} {a.unnamed_roles === 1 ? 'role in the CMS record names' : 'roles in the CMS record name'} no
+          organization, so {a.unnamed_roles === 1 ? 'it is' : 'they are'} not shown as an affiliation.
+        </p>
+      )}
+    </Section>
+  );
+}
+
+export function RecordFactsSection({ profile, view }: { profile: ProviderProfile; view: ProfileView }) {
+  const individual = profile.kind === 'individual';
+  return (
+    <Section id="locations-title" title={individual ? 'Locations, licenses, credentials, languages, telehealth' : 'Locations'}>
+      {individual && <h3 className="text-sm font-semibold text-gray-900">Locations</h3>}
+      {view.locations.length > 0 ? (
+        <>
+          <p className="text-xs text-gray-500 mb-1">From {view.locations_source}. Active first.</p>
+          <ul className="divide-y divide-gray-200 mb-4">
+            {view.locations.map((l, i) => (
+              <li key={`${l.address}-${i}`} className="py-2 text-sm text-gray-800">
+                {l.name && <span className="font-semibold text-gray-900">{l.name}: </span>}
+                {l.address}
+                {l.phone && <span className="text-gray-600"> · {l.phone}</span>}
+                {!l.active && <span className="text-xs text-gray-600"> (marked inactive)</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="text-sm text-gray-700 mb-4">No location is listed in the sources read.</p>
+      )}
+      {individual && (
+        <dl className="grid gap-2 text-sm text-gray-800 sm:grid-cols-[11rem_1fr]">
+          <dt className="text-gray-600">Specialties</dt>
+          <dd>{view.specialties.length ? view.specialties.join('; ') : 'Not listed'}</dd>
+          <dt className="text-gray-600">License states</dt>
+          <dd>
+            CMS directory: {view.license_states_cms.length ? view.license_states_cms.join(', ') : 'none listed'}. NPPES:{' '}
+            {view.license_states_nppes.length ? view.license_states_nppes.join(', ') : 'none listed'}. License numbers
+            are not published.
+          </dd>
+          <dt className="text-gray-600">Credentials</dt>
+          <dd>{view.credentials.length ? view.credentials.join(', ') : 'Not listed'}</dd>
+          <dt className="text-gray-600">Languages</dt>
+          <dd>{view.languages.length ? view.languages.join(', ') : 'No spoken language is listed in the record'}</dd>
+          <dt className="text-gray-600">Telehealth</dt>
+          <dd>
+            {view.telehealth === null
+              ? 'Not stated'
+              : view.telehealth
+                ? 'Offered, per the Medicare clinician file'
+                : 'Not offered, per the Medicare clinician file'}
+          </dd>
+        </dl>
+      )}
+    </Section>
+  );
+}
+
+const SOURCE_WORDS: Record<string, string> = {
+  ndh: 'CMS directory',
+  vendor_file: 'EHR vendor file (the vendor’s own claim)',
+};
+
+export function EndpointsSection({ profile }: { profile: ProviderProfile }) {
+  const reach = profile.record_check.rows.find((r) => r.fact === 'reachable');
+  return (
+    <Section id="endpoints-title" title="Electronic endpoints">
+      {profile.endpoints.length > 0 ? (
+        <ul className="divide-y divide-gray-200">
+          {profile.endpoints.map((e) => {
+            const href = safeHttpsUrl(e.url);
+            return (
+              <li key={e.url} className="py-2 text-sm text-gray-800">
+                <span className="font-mono break-all">
+                  {href ? (
+                    <a href={href} className="underline" target="_blank" rel="noopener noreferrer">
+                      {e.url}
+                    </a>
+                  ) : (
+                    e.url
+                  )}
+                </span>
+                <span className="block text-xs text-gray-600">
+                  {e.tier === 'deterministic' ? 'Direct link' : 'Inferred link'} · {SOURCE_WORDS[e.source] ?? e.source}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-sm text-gray-700">
+          {reach?.verdict === 'not_checked' ? 'Endpoints could not be checked.' : 'No endpoint was found in the sources checked.'}
+        </p>
+      )}
+    </Section>
+  );
+}

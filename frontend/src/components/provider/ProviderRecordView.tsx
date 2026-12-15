@@ -1,0 +1,120 @@
+import Link from 'next/link';
+import type { ProviderProfile } from '@/lib/provider-profile';
+import { buildProfileView, npiPath } from '@/lib/provider-view';
+import DataSources, { type DataSource } from '@/components/DataSources';
+import PrintButton from '@/components/PrintButton';
+import RemovalRequestLink from '@/components/RemovalRequestLink';
+import ProfileHeader, { fmtUtc } from './ProfileHeader';
+import RecordCheckTable from './RecordCheckTable';
+import FixList from './FixList';
+import HistoryList from './HistoryList';
+import ParityNote from './ParityNote';
+import { AffiliationsSection, EndpointsSection, RecordFactsSection } from './ProfileSections';
+
+const PRINT_BTN =
+  'border border-gray-400 bg-white px-3 py-1 text-xs font-semibold text-gray-900 hover:bg-gray-100';
+
+export function sourcesFor(profile: ProviderProfile): DataSource[] {
+  const s = profile.record_source;
+  const individual = profile.kind === 'individual';
+  const out: DataSource[] = [
+    {
+      name: 'CMS National Provider Directory',
+      provides: individual
+        ? 'The directory record: names, locations, roles, specialties and Medicare enrollment flag.'
+        : 'The directory record: name, locations and endpoints.',
+      asOf:
+        s.kind === 'live'
+          ? `Read live ${fmtUtc(s.fetched_at)}`
+          : s.kind === 'archive'
+            ? `Archived release ${s.release}`
+            : 'Not available',
+      href: 'https://directory.cms.gov/fhir',
+      hrefLabel: 'CMS FHIR API',
+    },
+    {
+      name: 'NPPES registry',
+      provides: individual
+        ? 'Whether the NPI is active, the current and former names, practice location, taxonomy and license states.'
+        : 'Whether the NPI is active, the organization name and practice location.',
+      asOf: profile.nppes.checked ? `Fetched ${fmtUtc(profile.nppes.fetched_at)}` : 'Could not be read',
+      href: profile.nppes.page_url || undefined,
+      hrefLabel: 'NPPES record',
+    },
+    {
+      name: 'OIG LEIE and SAM exclusions',
+      provides: 'Whether the NPI appears on a federal exclusion list.',
+      asOf: profile.exclusions.checked ? `Built ${profile.exclusions.generated_at.slice(0, 10)}` : 'Could not be read',
+    },
+    {
+      name: individual ? 'CMS Doctors and Clinicians file' : 'Archived CMS releases',
+      provides: individual
+        ? 'Medicare groups, credentials and telehealth, and the release history on this page.'
+        : 'The release history on this page.',
+      asOf: profile.digest.checked ? 'Archived releases' : 'Could not be read',
+    },
+  ];
+  return out;
+}
+
+/**
+ * The whole profile for a built `ProviderProfile`. The page and the verify
+ * sheet differ only in `variant`.
+ */
+export default function ProviderRecordView({
+  profile,
+  variant = 'page',
+}: {
+  profile: ProviderProfile;
+  variant?: 'page' | 'sheet';
+}) {
+  const view = buildProfileView(profile);
+  const individual = profile.kind === 'individual';
+  const verifyHref = npiPath('/provider/', profile.npi);
+  const sheetHref = verifyHref ? `${verifyHref}/verify` : null;
+  const jsonHref = npiPath('/api/npd/search?npi=', profile.npi);
+  const actions =
+    variant === 'page' ? (
+      <>
+        {sheetHref && (
+          <Link href={sheetHref} className={PRINT_BTN} rel="nofollow">
+            Verify sheet
+          </Link>
+        )}
+        <PrintButton label="Print" className={PRINT_BTN} />
+      </>
+    ) : (
+      <PrintButton label="Print" className={PRINT_BTN} />
+    );
+
+  return (
+    <>
+      <ProfileHeader profile={profile} view={view} />
+      {variant === 'sheet' && (
+        <p className="text-sm text-gray-800 mb-6">
+          Checked {fmtUtc(profile.record_check.checked_at)}.{' '}
+          {jsonHref && (
+            <Link href={jsonHref} className="underline print:no-underline" rel="nofollow">
+              The same record as JSON
+            </Link>
+          )}{' '}
+          <span className="hidden print:inline">({jsonHref ? `ainpi.dev${jsonHref}` : ''})</span>
+        </p>
+      )}
+      <RecordCheckTable check={profile.record_check} actions={actions} />
+      {individual && <AffiliationsSection view={view} />}
+      {!individual && <EndpointsSection profile={profile} />}
+      <RecordFactsSection profile={profile} view={view} />
+      {individual && <EndpointsSection profile={profile} />}
+      {individual && <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />}
+      {variant === 'page' && (
+        <>
+          <HistoryList history={profile.history} historyReadable={profile.digest.checked} medicareNote={individual} />
+          <FixList check={profile.record_check} />
+        </>
+      )}
+      <DataSources sources={sourcesFor(profile)} />
+      {variant === 'page' && individual && <RemovalRequestLink npi={profile.npi} />}
+    </>
+  );
+}

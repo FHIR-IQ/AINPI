@@ -42,6 +42,13 @@ const nextConfig = {
         ],
       },
       {
+        // Provider profiles read CMS and NPPES live on every visit. They must
+        // never be crawled or indexed. robots.ts and the page metadata say the
+        // same; this header covers a crawler that ignores both.
+        source: '/provider/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
+      {
         // OAuth sign-in. Listed after the rule above so its CSP replaces the
         // site-wide one: form-action governs where the form's 303 may land,
         // which for desktop clients is a loopback URL or an app scheme
@@ -66,6 +73,14 @@ const nextConfig = {
       // the homepage renders the same content directly; keep external bookmarks
       // and the social-share-card URL working.
       { source: '/landscape', destination: '/', permanent: true },
+      // The old NPI deep link on /npd moves to the provider page. Only a
+      // 10-digit value matches, so a malformed one stays on /npd.
+      {
+        source: '/npd',
+        has: [{ type: 'query', key: 'npi', value: '(?<npi>\\d{10})' }],
+        destination: '/provider/:npi',
+        permanent: false,
+      },
     ];
   },
   webpack(config) {

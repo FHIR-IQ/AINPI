@@ -206,20 +206,32 @@ export interface Caller {
   dailyUnitCap: number;
 }
 
-export function clientIp(req: NextRequest): string {
+export function clientIpFromHeaders(h: Headers): string {
   // Vercel sets x-forwarded-for; take the first hop, which is the client.
-  const fwd = req.headers.get('x-forwarded-for');
+  const fwd = h.get('x-forwarded-for');
   if (fwd) return fwd.split(',')[0].trim();
-  return req.headers.get('x-real-ip') ?? 'unknown';
+  return h.get('x-real-ip') ?? 'unknown';
+}
+
+export function clientIp(req: NextRequest): string {
+  return clientIpFromHeaders(req.headers);
 }
 
 /** Paths where an OAuth access token stands in for its API key. */
 export const TOKEN_PATHS = ['/api/mcp', '/api/account/mcp', '/api/npd/search'];
 
 export async function identify(req: NextRequest): Promise<Caller> {
+  return identifyFromHeaders(req.headers, req.nextUrl.pathname);
+}
+
+/**
+ * The one implementation behind `identify`. Server components have headers()
+ * but no request, so they pass the headers and the path they stand for.
+ */
+export async function identifyFromHeaders(h: Headers, path: string): Promise<Caller> {
   const header =
-    req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ??
-    req.headers.get('x-api-key') ??
+    h.get('authorization')?.replace(/^Bearer\s+/i, '') ??
+    h.get('x-api-key') ??
     '';
 
   if (header) {
@@ -230,7 +242,7 @@ export async function identify(req: NextRequest): Promise<Caller> {
       // Audience: a token is accepted only where MCP traffic arrives (the two
       // MCP endpoints, and the search route their tools call), never on the
       // REST API, so a token leaked from a connector is not the key itself.
-      const tokenAllowed = TOKEN_PATHS.some((p) => req.nextUrl.pathname.startsWith(p));
+      const tokenAllowed = TOKEN_PATHS.some((p) => path.startsWith(p));
       const tokenKeyId =
         header.startsWith(ACCESS_PREFIX) && tokenAllowed
           ? await keyIdForAccessToken(header, prisma as unknown as OAuthDb, Date.now())
@@ -270,7 +282,7 @@ export async function identify(req: NextRequest): Promise<Caller> {
       // so a sign-in-only surface can answer 503 instead of "invalid token"
       // (which would make an MCP client discard a good token).
       return {
-        subject: `dberror:${clientIp(req)}`,
+        subject: `dberror:${clientIpFromHeaders(h)}`,
         tier: TIERS.anonymous,
         keyId: null,
         dailyUnitCap: TIERS.anonymous.perDay,
@@ -278,7 +290,7 @@ export async function identify(req: NextRequest): Promise<Caller> {
     }
   }
   return {
-    subject: `ip:${clientIp(req)}`,
+    subject: `ip:${clientIpFromHeaders(h)}`,
     tier: TIERS.anonymous,
     keyId: null,
     dailyUnitCap: TIERS.anonymous.perDay,
@@ -391,6 +403,15 @@ export async function enforceRateLimit(
   opts: LimitOptions = {},
 ): Promise<LimitResult> {
   return enforceForCaller(await identify(req), opts);
+}
+
+/** `enforceRateLimit` for a server component, which has headers() and no request. */
+export async function enforceRateLimitFromHeaders(
+  h: Headers,
+  path: string,
+  opts: LimitOptions = {},
+): Promise<LimitResult> {
+  return enforceForCaller(await identifyFromHeaders(h, path), opts);
 }
 
 /**
