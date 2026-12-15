@@ -1,0 +1,339 @@
+/**
+ * Live client for the documented public CMS National Provider Directory FHIR
+ * API. This is the only CMS source the provider pages use; never the
+ * directory.cms.gov/api/search routes.
+ *
+ * Measured with curl on 2026-12-15 (a handful of requests, no credentials):
+ * - `Organization?identifier=<NPI>` with the bare 10 digits returns the record;
+ *   so does `<us-npi system>|<NPI>`. The `terminology.hl7.org/NamingSystem/npi`
+ *   system form returns an empty bundle, so the bare form is pinned here.
+ *   Organization ids are the bare NPI (`Organization/<NPI>`), so a read by id
+ *   also works, but the identifier search is the documented contract.
+ * - `Practitioner/Practitioner-<NPI>` and `Practitioner/<NPI>` both read the
+ *   record; the stored id is the bare NPI. A missing one answers 404 with an
+ *   OperationOutcome.
+ * - `PractitionerRole?practitioner=<NPI>` (bare) works. A role references its
+ *   practitioner as `Practitioner/<bare NPI>`, its practice as
+ *   `organization.reference = Organization/<NPI>`, and its sites as
+ *   `location[].reference = Location/<uuid>`. A role may carry none of them
+ *   (the network-reference extension points at network organizations, which
+ *   are not read here). `_count` is honoured and paging adds a `next` link.
+ * - Location and Organization reads answer 200 with the resource.
+ */
+
+export const CMS_FHIR = 'https://directory.cms.gov/fhir';
+
+const CALL_TIMEOUT_MS = 4000;
+const ROLE_COUNT = 200;
+const MAX_ROUND2_READS = 25;
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const PARTIAL_TTL_MS = 5 * 60 * 1000;
+const CACHE_MAX = 5000;
+const SEARCH_COUNT = 20;
+
+type Res = Record<string, unknown>;
+
+export type CmsRecord =
+  | { checked: false; fetched_at: string; reason: 'timeout' | 'http_error' | 'network' }
+  | { checked: true; found: false; fetched_at: string }
+  | {
+      checked: true;
+      found: true;
+      fetched_at: string;
+      kind: 'individual' | 'organization';
+      resource: Res;
+      roles: Res[];
+      organizations: Res[];
+      locations: Res[];
+      endpoints: Res[];
+      partial: boolean;
+    };
+
+type Unchecked = Extract<CmsRecord, { checked: false }>;
+type FailReason = Unchecked['reason'];
+
+export type CmsGet =
+  | { ok: true; body: Res }
+  | { ok: false; notFound: true }
+  | { ok: false; notFound: false; reason: FailReason };
+
+/**
+ * One GET against the CMS FHIR API. 404 and 410 are "not found"; a 200 whose
+ * body is not JSON, or is an OperationOutcome, is http_error. Never throws.
+ */
+export async function cmsGet(path: string, fetchImpl: typeof fetch = fetch): Promise<CmsGet> {
+  const ctl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => {
+      ctl.abort();
+      resolve('timeout');
+    }, CALL_TIMEOUT_MS);
+  });
+  try {
+    const call = fetchImpl(`${CMS_FHIR}${path}`, {
+      headers: { Accept: 'application/fhir+json' },
+      signal: ctl.signal,
+    }).then(async (res) => {
+      if (res.status === 404 || res.status === 410) return { notFound: true as const };
+      if (!res.ok) return { reason: 'http_error' as const };
+      let body: unknown;
+      try {
+        body = await res.json();
+      } catch {
+        return { reason: 'http_error' as const };
+      }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return { reason: 'http_error' as const };
+      }
+      if ((body as Res).resourceType === 'OperationOutcome') return { reason: 'http_error' as const };
+      return { body: body as Res };
+    });
+    // The call's own rejection after a timeout must not become unhandled.
+    call.catch(() => undefined);
+    const out = await Promise.race([call, timeout]);
+    if (out === 'timeout') return { ok: false, notFound: false, reason: 'timeout' };
+    if ('body' in out && out.body) return { ok: true, body: out.body };
+    if ('notFound' in out) return { ok: false, notFound: true };
+    return { ok: false, notFound: false, reason: 'reason' in out && out.reason ? out.reason : 'http_error' };
+  } catch (e) {
+    const aborted = e instanceof Error && e.name === 'AbortError';
+    return { ok: false, notFound: false, reason: aborted ? 'timeout' : 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const NPI_SYSTEMS = new Set([
+  'http://hl7.org/fhir/sid/us-npi',
+  'http://terminology.hl7.org/NamingSystem/npi',
+]);
+
+/** Same three-way match the repo uses elsewhere: either system URL, or a type coded NPI. */
+export function resourceNpis(resource: Res): string[] {
+  const ids = Array.isArray(resource.identifier) ? (resource.identifier as Res[]) : [];
+  const out: string[] = [];
+  for (const id of ids) {
+    const value = typeof id.value === 'string' ? id.value : '';
+    if (!/^\d{10}$/.test(value)) continue;
+    const type = (id.type ?? {}) as Res;
+    const codings = Array.isArray(type.coding) ? (type.coding as Res[]) : [];
+    const coded = codings.some((c) => c.code === 'NPI') || type.text === 'NPI';
+    if ((typeof id.system === 'string' && NPI_SYSTEMS.has(id.system)) || coded) out.push(value);
+  }
+  return out;
+}
+
+function bundleResources(body: Res): Res[] {
+  const entries = Array.isArray(body.entry) ? (body.entry as Res[]) : [];
+  return entries
+    .map((e) => e.resource as Res | undefined)
+    .filter((r): r is Res => !!r && typeof r === 'object');
+}
+
+function hasNext(body: Res): boolean {
+  const links = Array.isArray(body.link) ? (body.link as Res[]) : [];
+  return links.some((l) => l.relation === 'next');
+}
+
+const REF_TYPES = ['Organization', 'Location', 'Endpoint'] as const;
+type RefType = (typeof REF_TYPES)[number];
+
+/** `Type/id` or an absolute URL ending in it; anything else is ignored. */
+function parseRef(ref: unknown): { type: RefType; id: string } | null {
+  if (!ref || typeof ref !== 'object') return null;
+  const r = (ref as Res).reference;
+  if (typeof r !== 'string') return null;
+  const m = /(?:^|\/)(Organization|Location|Endpoint)\/([A-Za-z0-9\-.]{1,64})$/.exec(r);
+  return m ? { type: m[1] as RefType, id: m[2] } : null;
+}
+
+function refsOf(resource: Res, field: string): unknown[] {
+  const v = resource[field];
+  return Array.isArray(v) ? v : v ? [v] : [];
+}
+
+function collectRefs(sources: Res[], fields: string[]): { type: RefType; id: string }[] {
+  const seen = new Set<string>();
+  const out: { type: RefType; id: string }[] = [];
+  for (const s of sources) {
+    for (const f of fields) {
+      for (const raw of refsOf(s, f)) {
+        const p = parseRef(raw);
+        if (!p) continue;
+        const k = `${p.type}/${p.id}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        out.push(p);
+      }
+    }
+  }
+  return out;
+}
+
+// ---- cache -----------------------------------------------------------------
+
+const cache = new Map<string, { at: number; ttl: number; value: CmsRecord }>();
+
+export function clearCmsCache(): void {
+  cache.clear();
+}
+
+function cacheGet(key: string): CmsRecord | undefined {
+  const hit = cache.get(key);
+  if (!hit) return undefined;
+  if (Date.now() - hit.at > hit.ttl) {
+    cache.delete(key);
+    return undefined;
+  }
+  return hit.value;
+}
+
+function cachePut(key: string, value: CmsRecord): void {
+  if (!value.checked) return;
+  const partial = value.found && value.partial;
+  if (cache.size >= CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, { at: Date.now(), ttl: partial ? PARTIAL_TTL_MS : CACHE_TTL_MS, value });
+}
+
+// ---- record ----------------------------------------------------------------
+
+function unchecked(reason: FailReason): Unchecked {
+  return { checked: false, fetched_at: new Date().toISOString(), reason };
+}
+
+async function readRound2(
+  refs: { type: RefType; id: string }[],
+  fetchImpl: typeof fetch,
+): Promise<{ organizations: Res[]; locations: Res[]; endpoints: Res[]; partial: boolean }> {
+  let partial = refs.length > MAX_ROUND2_READS;
+  const wanted = refs.slice(0, MAX_ROUND2_READS);
+  const results = await Promise.all(
+    wanted.map((r) => cmsGet(`/${r.type}/${encodeURIComponent(r.id)}`, fetchImpl)),
+  );
+  const organizations: Res[] = [];
+  const locations: Res[] = [];
+  const endpoints: Res[] = [];
+  results.forEach((res, i) => {
+    if (!res.ok) {
+      partial = true;
+      return;
+    }
+    const t = wanted[i].type;
+    (t === 'Organization' ? organizations : t === 'Location' ? locations : endpoints).push(res.body);
+  });
+  return { organizations, locations, endpoints, partial };
+}
+
+async function organizationRecord(npi: string, fetchImpl: typeof fetch): Promise<CmsRecord> {
+  const search = await cmsGet(`/Organization?identifier=${npi}`, fetchImpl);
+  if (!search.ok) {
+    return search.notFound ? { checked: true, found: false, fetched_at: new Date().toISOString() } : unchecked(search.reason);
+  }
+  const match = bundleResources(search.body).find(
+    (r) => r.resourceType === 'Organization' && resourceNpis(r).includes(npi),
+  );
+  if (!match) return { checked: true, found: false, fetched_at: new Date().toISOString() };
+  const round2 = await readRound2(collectRefs([match], ['endpoint']), fetchImpl);
+  return {
+    checked: true,
+    found: true,
+    fetched_at: new Date().toISOString(),
+    kind: 'organization',
+    resource: match,
+    roles: [],
+    organizations: [],
+    locations: [],
+    endpoints: round2.endpoints,
+    partial: round2.partial,
+  };
+}
+
+export async function fetchCmsRecord(
+  npi: string,
+  kindHint?: 'individual' | 'organization',
+  fetchImpl: typeof fetch = fetch,
+): Promise<CmsRecord> {
+  if (typeof npi !== 'string' || !/^\d{10}$/.test(npi)) {
+    throw new TypeError('fetchCmsRecord needs a 10-digit NPI; validate before calling');
+  }
+  const key = `${npi}:${kindHint ?? ''}`;
+  const cached = cacheGet(key);
+  if (cached) return cached;
+
+  const record = await load(npi, kindHint, fetchImpl);
+  cachePut(key, record);
+  return record;
+}
+
+async function load(
+  npi: string,
+  kindHint: 'individual' | 'organization' | undefined,
+  fetchImpl: typeof fetch,
+): Promise<CmsRecord> {
+  if (kindHint === 'organization') return organizationRecord(npi, fetchImpl);
+
+  const [prac, roleRes] = await Promise.all([
+    cmsGet(`/Practitioner/Practitioner-${npi}`, fetchImpl),
+    cmsGet(`/PractitionerRole?practitioner=${npi}&_count=${ROLE_COUNT}`, fetchImpl),
+  ]);
+
+  if (!prac.ok) {
+    if (!prac.notFound) return unchecked(prac.reason);
+    if (kindHint === 'individual') {
+      return { checked: true, found: false, fetched_at: new Date().toISOString() };
+    }
+    return organizationRecord(npi, fetchImpl);
+  }
+  if (prac.body.resourceType !== 'Practitioner') return unchecked('http_error');
+
+  let partial = false;
+  let roles: Res[] = [];
+  if (roleRes.ok) {
+    roles = bundleResources(roleRes.body).filter((r) => r.resourceType === 'PractitionerRole');
+    if (hasNext(roleRes.body)) partial = true;
+  } else {
+    // A role search that 404s is a failed search, not an empty one.
+    partial = true;
+  }
+
+  const round2 = await readRound2(collectRefs(roles, ['organization', 'location', 'endpoint']), fetchImpl);
+  return {
+    checked: true,
+    found: true,
+    fetched_at: new Date().toISOString(),
+    kind: 'individual',
+    resource: prac.body,
+    roles,
+    organizations: round2.organizations,
+    locations: round2.locations,
+    endpoints: round2.endpoints,
+    partial: partial || round2.partial,
+  };
+}
+
+/** Name search over practitioners. Any failure is { checked: false }; never throws. */
+export async function searchCmsPractitioners(
+  q: { family: string; given?: string; state?: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ checked: boolean; npis: string[] }> {
+  try {
+    const params = new URLSearchParams({ family: q.family });
+    if (q.given) params.set('given', q.given);
+    if (q.state) params.set('address-state', q.state);
+    params.set('_count', String(SEARCH_COUNT));
+    const res = await cmsGet(`/Practitioner?${params.toString()}`, fetchImpl);
+    if (!res.ok) return { checked: false, npis: [] };
+    const npis = new Set<string>();
+    for (const r of bundleResources(res.body)) {
+      if (r.resourceType !== 'Practitioner') continue;
+      for (const n of resourceNpis(r)) npis.add(n);
+    }
+    return { checked: true, npis: [...npis] };
+  } catch {
+    return { checked: false, npis: [] };
+  }
+}
