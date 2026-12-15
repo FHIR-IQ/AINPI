@@ -122,6 +122,7 @@ COUNT_SIDECARS = (
     ("states/*/*.csv", "states/{st}.json"),
     ("states/pa-enrollment-endpoint.csv", "states/pa-connectivity.json"),
     ("states/pa-org-endpoint-resolution.csv", "states/pa-connectivity.json"),
+    ("exclusions-index.csv", "exclusions-index.json"),
 )
 
 TEXT_SUFFIXES = {".csv", ".json"}
