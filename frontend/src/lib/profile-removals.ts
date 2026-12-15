@@ -1,14 +1,16 @@
 /**
  * What leaves a profile before anyone sees it: people and organizations removed
- * on request, and every tax identifier. Runs once over the CMS record, the
+ * on request, every tax identifier, and a social security number typed into a
+ * name. Runs once over the CMS record, the
  * NPPES answer and the archived rows, because a name can come back through any
  * of them. The result must look the same as if the sources had never listed
  * what was removed: a list or an object emptied here goes with its key.
  */
 import { resourceNpis, UNREAD_LIST, type CmsIndividual, type CmsOrganization, type CmsPerson, type CmsRecord } from '@/lib/cms-fhir';
-import type { NppesDetail } from '@/lib/nppes-crosscheck';
+import type { NppesAddress, NppesDetail, NppesName } from '@/lib/nppes-crosscheck';
 import type { DigestLookup, DigestRow } from '@/lib/provider-digest';
 import { npisIn } from '@/lib/suppression';
+import { hasDashedSsn, withoutSsn } from '@/lib/ssn';
 
 /** The id in a reference or on a resource, as written and without an `Organization-` prefix. */
 export function orgKeys(value: unknown): string[] {
@@ -263,11 +265,11 @@ const hiddenDisplays = (links: unknown[], hidden: Set<string>, hiddenIds: Set<st
 const TAX_SYSTEM = /(^|[^a-z])(ein|tin|itin|ssn)([^a-z]|$)|2\.16\.840\.1\.113883\.4\.[14]$/i;
 const TAX_TYPES = new Set(['TAX', 'EIN', 'EN', 'TIN', 'ITIN', 'SS', 'SSN']);
 
-/** An identifier that is a tax or social security number, by its system, its type, or how it is written. */
+/** An identifier that is a tax or social security number, by its system or its type, or that holds one written with dashes (no NPI can). */
 function isTaxId(v: unknown): boolean {
   if (!isRes(v) || typeof v.value !== 'string') return false;
   if (typeof v.system === 'string' && TAX_SYSTEM.test(v.system)) return true;
-  if (/^\d{3}-\d{2}-\d{4}$/.test(v.value.trim())) return true;
+  if (hasDashedSsn(v.value)) return true;
   const coding = isRes(v.type) && Array.isArray(v.type.coding) ? v.type.coding : [];
   return coding.some((c) => isRes(c) && typeof c.code === 'string' && TAX_TYPES.has(c.code.toUpperCase()));
 }
@@ -283,6 +285,66 @@ function withoutTaxIds<T>(v: T): T {
     if (!(Array.isArray(left) && !left.length && (x as unknown[]).length)) out[k] = left;
   }
   return out as T;
+}
+
+const nameOrNull = (s: string | null): string | null => (s && withoutSsn(s)) || null;
+const HUMAN = ['family', 'given', 'text', 'prefix', 'suffix'];
+
+/** A copy of a CMS resource in which no name holds a social security number: of a person, an organization, a place or a reference. */
+function withoutSsnInNames(r: Res): Res {
+  const cleaned = (v: unknown): unknown => {
+    if (typeof v === 'string') return withoutSsn(v) || undefined;
+    if (!Array.isArray(v)) return isRes(v) ? human(v) : v;
+    const left = v.map(cleaned).filter((x) => x !== undefined);
+    return left.length || !v.length ? left : undefined;
+  };
+  /** A person's name. With no part left but its use, it is no name. */
+  const human = (n: Res): Res | undefined => {
+    const out = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, HUMAN.includes(k) ? cleaned(v) : v]).filter(([, v]) => v !== undefined));
+    return HUMAN.some((k) => k in out) || !HUMAN.some((k) => k in n) ? out : undefined;
+  };
+  const walk = (v: unknown): unknown => (Array.isArray(v) ? v.map(walk) : isRes(v) ? withoutSsnInNames(v) : v);
+  const out: Res = {};
+  for (const [k, v] of Object.entries(r)) {
+    // What a reference is called. The words of a code are not a name.
+    const isName = k === 'name' || k === 'alias' || (k === 'display' && !('code' in r));
+    const left = isName ? cleaned(v) : walk(v);
+    if (left !== undefined) out[k] = left;
+  }
+  return out;
+}
+
+function withoutSsnInRecord(c: CmsIndividual | CmsOrganization): CmsIndividual | CmsOrganization {
+  const all = (list: Res[]) => list.map(withoutSsnInNames);
+  if (c.kind === 'individual') {
+    return { ...c, resource: withoutSsnInNames(c.resource), roles: all(c.roles), organizations: all(c.organizations), locations: all(c.locations), endpoints: all(c.endpoints) };
+  }
+  return {
+    ...c,
+    resource: withoutSsnInNames(c.resource),
+    staff: { ...c.staff, items: c.staff.items.map((p) => ({ ...p, name: nameOrNull(p.name) })) },
+    locations: { ...c.locations, items: all(c.locations.items) },
+  };
+}
+
+function withoutSsnInNppes(n: NppesDetail): NppesDetail {
+  if (!(n.checked && n.found)) return n;
+  const person = (x: NppesName): NppesName => ({ ...x, first: nameOrNull(x.first), middle: nameOrNull(x.middle), last: nameOrNull(x.last) });
+  const out = { ...n, name: person(n.name), other_names: n.other_names.map(person).filter((o) => o.first || o.last), organization_name: nameOrNull(n.organization_name) };
+  if (out.organization_other_names) out.organization_other_names = out.organization_other_names.flatMap((o) => (withoutSsn(o.name) ? [{ ...o, name: withoutSsn(o.name) }] : []));
+  if (out.parent_organization_name) out.parent_organization_name = nameOrNull(out.parent_organization_name);
+  return out;
+}
+
+/** The history of changes is built from these rows, so it is clean too. */
+function withoutSsnInRow(r: DigestRow): DigestRow {
+  const org = <T extends { org_name: string | null }>(o: T): T => ({ ...o, org_name: nameOrNull(o.org_name) });
+  return {
+    ...r,
+    names: r.names?.map((n) => ({ ...n, family: nameOrNull(n.family), given: n.given.map(withoutSsn).filter(Boolean) })).filter((n) => n.family || n.given.length) ?? null,
+    role_orgs: r.role_orgs?.map(org) ?? null,
+    medicare_groups: r.medicare_groups?.map(org) ?? null,
+  };
 }
 
 /** Contacts are named people with no NPI, so no removal could reach them. They are left out for everyone. */
@@ -337,6 +399,7 @@ function scrubIndividual(cms: CmsIndividual, hidden: Set<string> | null, screen:
   return {
     cms: {
       ...cms,
+      resource: 'address' in cms.resource ? { ...cms.resource, address: withoutNamedLines(cms.resource.address, screen.line) } : cms.resource,
       roles: roles.map((r) => withoutNames(withoutWithheld(r), screen, ['practitioner'])),
       organizations: organizations.map((o) => scrubLinked(withoutContact(o), 'partOf', npis, screen, hiddenIds)),
       locations: cms.locations.filter((l) => !goneLocations.has(String(l.id))).map((l) => scrubLinked(l, 'managingOrganization', npis, screen, hiddenIds)),
@@ -402,13 +465,18 @@ export interface ProfileSources {
  * also hide organization data, or null when that list could not be read: then no
  * affiliation is kept at all.
  */
-export function applyRemovals(s: ProfileSources, removed: Set<string>, hidden: Set<string> | null): ProfileSources {
-  const live = s.cms.checked && s.cms.found ? withoutTaxIds(s.cms) : null;
+export function applyRemovals(sources: ProfileSources, removed: Set<string>, hidden: Set<string> | null): ProfileSources {
+  const s: ProfileSources = {
+    cms: sources.cms.checked && sources.cms.found ? withoutSsnInRecord(withoutTaxIds(sources.cms)) : sources.cms,
+    nppes: withoutSsnInNppes(sources.nppes),
+    digest: sources.digest.checked ? { checked: true, rows: sources.digest.rows.map(withoutSsnInRow) } : sources.digest,
+  };
+  const live = s.cms.checked && s.cms.found ? s.cms : null;
   const rows = s.digest.checked ? s.digest.rows : [];
 
   if (live?.kind === 'organization') {
     const out = scrubOrganization(live, removed, hidden ?? removed);
-    return { cms: out.cms, nppes: scrubNppes(s.nppes, out.screen.named), digest: withRows(s.digest, scrubRows(rows, hidden, out.screen.named)) };
+    return { cms: out.cms, nppes: scrubNppes(s.nppes, out.screen), digest: withRows(s.digest, scrubRows(rows, hidden, out.screen)) };
   }
 
   // The one removed can be listed again without an NPI, so the name is screened too, from wherever it is known.
@@ -436,26 +504,57 @@ export function applyRemovals(s: ProfileSources, removed: Set<string>, hidden: S
   const person = live ? scrubIndividual(live, orgs, screen) : null;
   return {
     cms: person ? person.cms : s.cms,
-    nppes: s.nppes,
-    digest: withRows(s.digest, scrubRows(rows, person ? person.npis : orgs, named)),
+    nppes: scrubNppes(s.nppes, screen),
+    digest: withRows(s.digest, scrubRows(rows, person ? person.npis : orgs, screen)),
   };
 }
 
 const withRows = (d: DigestLookup, rows: DigestRow[]): DigestLookup => (d.checked ? { checked: true, rows } : d);
 
-/** An organization's other names and its parent's name are free text, as an alias is. Its legal name stays. */
-function scrubNppes(n: NppesDetail, named: Screen['named']): NppesDetail {
+/**
+ * NPPES joins the two lines of an address with ", ", and a name can hold the
+ * same comma ("ROE, SAM"). So the longest run of parts that is read as a name
+ * goes, and every other part stays as written.
+ */
+function withoutNamedParts(address: NppesAddress, line: Screen['line']): NppesAddress {
+  const parts = address.line.split(', ');
+  const left: string[] = [];
+  for (let i = 0; i < parts.length; ) {
+    let taken = 1;
+    let text: string | null = parts[i];
+    for (let n = Math.min(3, parts.length - i); n > 0; n--) {
+      const run = parts.slice(i, i + n).join(', ');
+      const shown = line(run);
+      if (shown === run) continue;
+      [taken, text] = [n, shown];
+      break;
+    }
+    if (text) left.push(text);
+    i += taken;
+  }
+  return { ...address, line: left.join(', ') };
+}
+
+/**
+ * An organization's other names and its parent's name are free text, as an
+ * alias is. Its legal name stays. Addresses lose the lines that are a name.
+ */
+function scrubNppes(n: NppesDetail, { named, line }: Screen): NppesDetail {
   if (!(n.checked && n.found)) return n;
   const out = { ...n };
+  if (out.practice_location) out.practice_location = withoutNamedParts(out.practice_location, line);
+  if (out.mailing_address) out.mailing_address = withoutNamedParts(out.mailing_address, line);
+  if (out.other_practice_locations) out.other_practice_locations = out.other_practice_locations.map((a) => withoutNamedParts(a, line));
   if (out.organization_other_names) out.organization_other_names = out.organization_other_names.filter((o) => !named(o.name));
   if (named(out.parent_organization_name)) out.parent_organization_name = null;
   return out;
 }
 
-/** Both lists name organizations. null is "withheld or not read", never "none". */
-function scrubRows(rows: DigestRow[], hidden: Set<string> | null, named: Screen['named']): DigestRow[] {
+/** Both lists name organizations. null is "withheld or not read", never "none". Addresses lose the lines that are a name. */
+function scrubRows(rows: DigestRow[], hidden: Set<string> | null, { named, line }: Screen): DigestRow[] {
   return rows.map((r) => ({
     ...r,
+    addresses: r.addresses?.map((a) => ({ ...a, line: a.line.map(line).filter((l): l is string => l !== null) })) ?? null,
     role_orgs: (hidden && r.role_orgs?.filter((o) => !(o.org_npi && hidden.has(o.org_npi)) && !named(o.org_name))) ?? null,
     medicare_groups: (hidden && r.medicare_groups?.filter((g) => !named(g.org_name))) ?? null,
   }));

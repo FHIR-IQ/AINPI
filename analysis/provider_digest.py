@@ -97,6 +97,38 @@ def _str_list(value) -> list[str]:
     return []
 
 
+# ###-##-####, with or without its dashes, not part of a longer run of digits.
+# The same rule as frontend/src/lib/ssn.ts; change both together.
+SSN_RE = re.compile(r"(?<!\d)\d{3}-?\d{2}-?\d{4}(?!\d)", re.ASCII)
+
+
+def without_ssn(name):
+    """A name without the words that hold a social security number somebody
+    typed into it. Never print or log a value found here."""
+    if not isinstance(name, str) or not SSN_RE.search(name):
+        return name
+    return " ".join(w for w in name.split() if not SSN_RE.search(w))
+
+
+def without_ssn_names(raw):
+    """A FHIR name list with every family and given name cleaned, so that the
+    name picked for the search index is clean too."""
+    out = []
+    for n in [raw] if isinstance(raw, dict) else raw if isinstance(raw, list) else []:
+        if isinstance(n, dict) and SSN_RE.search(_dumps([n.get("family"), n.get("given")])):
+            n = {**n, "family": without_ssn(n.get("family")) or None,
+                 "given": [g for g in map(without_ssn, _str_list(n.get("given"))) if g]}
+            if not n["family"] and not n["given"]:
+                continue
+        out.append(n)
+    return out
+
+
+def named_rows(rows) -> list[dict]:
+    """Copies with a clean org_name."""
+    return [{**r, "org_name": without_ssn(r["org_name"]) or None} if r.get("org_name") else r for r in rows]
+
+
 def names_of(raw) -> list[dict]:
     if isinstance(raw, dict):
         raw = [raw]
@@ -225,8 +257,9 @@ def digest_practitioner(resource, release_date, roles, role_codes, lat, lng, dac
     npi = extract_npi(resource.get("identifier"))
     if not npi:
         return None
-    names = names_of(resource.get("name"))
-    picked = picked_name(resource.get("name"))
+    clean = without_ssn_names(resource.get("name"))
+    names = names_of(clean)
+    picked = picked_name(clean)
     given = picked.get("given")
     first_given = given[0] if isinstance(given, list) and given and isinstance(given[0], str) else None
     state, city, zip5 = _place(resource)
@@ -247,11 +280,11 @@ def digest_practitioner(resource, release_date, roles, role_codes, lat, lng, dac
         "names_json": _dumps(names),
         "addresses_json": _dumps(addresses_of(resource.get("address"))),
         "taxonomy_codes": taxonomy,
-        "role_orgs_json": _dumps(role_orgs),
+        "role_orgs_json": _dumps(named_rows(role_orgs)),
         "new_patients": new_patients,
         "identity_verified": identity_verified_of(resource),
         "medicare_enrolled": medicare_enrolled_of(resource),
-        "medicare_groups_json": _dumps(groups),
+        "medicare_groups_json": _dumps(named_rows(groups)),
         "medicare_accepts_assignment": accepts,
         "telehealth": telehealth,
         "gender": resource.get("gender") if isinstance(resource.get("gender"), str) else None,
@@ -268,7 +301,7 @@ def digest_organization(resource, release_date, lat, lng):
     if not npi:
         return None
     state, city, zip5 = _place(resource)
-    name = resource.get("name")
+    name = without_ssn(resource.get("name"))
     return {
         "npi": npi, "release_date": release_date, "kind": "organization",
         "active": resource.get("active") is True,

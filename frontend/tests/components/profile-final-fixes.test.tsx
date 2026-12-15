@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import ProviderRecordView from '@/components/provider/ProviderRecordView';
 import type { ProviderProfile } from '@/lib/provider-profile';
-import { buildProfile, cmsPerson, exclusionHit, lists, OLD_LEIE, OLD_SAM } from '../profile-fixtures';
+import {
+  NOW, ORG, REMOVED, archived, buildProfile, cmsOrg, cmsPerson, digest, digestRow, exclusionHit, lists, npiId, nppes, nppesOrg, OLD_LEIE, OLD_SAM, place, refs, removal, role,
+  whole, worker, type Res,
+} from '../profile-fixtures';
 
 // What the last review of the whole branch found, as the page and the verify sheet show it.
 
@@ -51,5 +54,140 @@ describe('the exclusion lists, each with its own date', () => {
     const r = rowOf(show(await withLists([exclusionHit('leie')], { leie: OLD_LEIE })), 'Exclusions').textContent!;
     expect(r).toContain('Problem');
     expect(r).toContain('OIG LEIE as of 2026-09-01: listed 2020-01-01');
+  });
+});
+
+describe('a social security number typed into a name', () => {
+  // 900 and up, and 000, are never issued.
+  const DASHED = '900-12-3456';
+  const PLAIN = '000123456';
+  const clean = (p: ProviderProfile) => {
+    const json = JSON.stringify(p);
+    expect(json).not.toContain(DASHED);
+    expect(json).not.toContain(PLAIN);
+    for (const v of BOTH) {
+      const t = show(p, v).textContent!;
+      expect(t).not.toContain(DASHED);
+      expect(t).not.toContain(PLAIN);
+    }
+    return json;
+  };
+  const human = (over: Res) => ({ family: 'EXAMPLE', given: ['JANE'], ...over });
+
+  it.each([
+    ['family', { family: `EXAMPLE ${DASHED}` }],
+    ['given', { given: ['JANE', PLAIN] }],
+    ['text', { text: `Jane Example ${DASHED}` }],
+    ['prefix', { prefix: ['Dr', DASHED] }],
+    ['suffix', { suffix: [`MD(${PLAIN})`] }],
+  ])('goes from %s, and the name around it stays', async (_part, over) => {
+    const json = clean(await buildProfile(cmsPerson({}, { name: [human({ use: 'official', ...over }), human({ use: 'old', ...over })] })));
+    expect(json).toContain('EXAMPLE');
+    expect(json).toContain('JANE');
+  });
+
+  it('a name that is nothing else goes whole, and a list of names left empty goes with its key', async () => {
+    const p = await buildProfile(cmsPerson({}, { name: [{ use: 'official', family: DASHED }] }));
+    clean(p);
+    expect(p.cms.checked && p.cms.found && 'name' in p.cms.resource).toBe(false);
+  });
+
+  it('goes from NPPES names, current and other, a person and an organization', async () => {
+    clean(await buildProfile(cmsPerson(), {
+      fetchNppes: async () => nppes({
+        name: { first: `JANE ${DASHED}`, middle: PLAIN, last: 'EXAMPLE', type: null },
+        other_names: [{ first: 'JANE', middle: null, last: `ROE ${DASHED}`, type: 'Former Name' }, { first: null, middle: null, last: PLAIN, type: 'Other Name' }],
+      }),
+    }));
+    clean(await buildProfile(cmsOrg(), {
+      fetchNppes: async () => nppesOrg({
+        organization_name: `EXAMPLE CLINIC ${PLAIN}`, organization_other_names: [{ name: `OTHER ${DASHED}`, type: null }, { name: DASHED, type: null }],
+        parent_organization_name: `PARENT ${PLAIN}`,
+      }),
+    }));
+  });
+
+  it('goes from staff, organization and place names, and from what a reference is called', async () => {
+    const json = clean(await buildProfile(cmsOrg(
+      { staff: whole([worker('1234567802', `SAM ROE ${DASHED}`), worker(null, PLAIN)]), locations: whole([place('l1', '1 Test St', { name: `MAIN OFFICE ${DASHED}` })]) },
+      { name: `EXAMPLE CLINIC ${DASHED}`, alias: [PLAIN, `THE CLINIC ${PLAIN}`], partOf: { reference: 'Organization/uuid-1', display: `PARENT ${DASHED}` } },
+    )));
+    for (const kept of ['SAM ROE', 'MAIN OFFICE', 'EXAMPLE CLINIC', 'THE CLINIC', 'PARENT']) expect(json).toContain(kept);
+  });
+
+  it('goes from archived names, so it is in no history line either', async () => {
+    const at = (release_date: string, family: string, org_name: string) => digestRow({
+      release_date, names: [{ use: 'official', family, given: ['JANE', PLAIN], period_end: null }], role_orgs: [archived(ORG, org_name)],
+      medicare_groups: [{ org_pac_id: '1', org_name: `GROUP ${DASHED}`, city: null, state: null, zip: null, specialty: null }],
+    });
+    const json = clean(await buildProfile(cmsPerson(), digest(at('2026-11-03', `OLDNAME ${DASHED}`, `CLINIC ${DASHED}`), at('2026-12-10', 'EXAMPLE', 'CLINIC'))));
+    expect(json).toContain('OLDNAME');
+    expect(json).toContain('GROUP');
+  });
+
+  it('an identifier that contains one is dropped; an NPI, a license number and plain digits stay', async () => {
+    const id = (system: string, value: string) => ({ system, value });
+    const json = clean(await buildProfile(cmsPerson({}, {
+      identifier: [npiId('1234567893'), id('https://x.example/state', `LIC ${DASHED}`), id('https://x.example/other', '900654321')],
+      qualification: [{ identifier: [{ value: 'MD-123456' }] }, { identifier: [{ value: `PA#${DASHED}/1` }] }],
+    })));
+    for (const kept of ['1234567893', '900654321', 'MD-123456']) expect(json).toContain(kept);
+  });
+
+  it('digits that are part of a longer number, and a ZIP code, stay', async () => {
+    const p = await buildProfile(cmsPerson({ locations: [place('l1', '1 Test St', { address: { text: '1 TEST ST TESTVILLE PA 190001111', line: ['1 TEST ST'] } })] }, { name: [human({ suffix: ['1234567893'] })] }));
+    const json = JSON.stringify(p);
+    expect(json).toContain('"suffix":["1234567893"]');
+    expect(json).toContain('190001111');
+  });
+});
+
+describe('a removed person named in an address line', () => {
+  const NAMED = 'C/O SAM ROE';
+  const STREET = '12 SAM ROE ST';
+  const sources = (over: Res = {}) => ({
+    ...digest(digestRow({ addresses: [
+      { use: 'work', type: 'postal', line: [NAMED, STREET], city: 'SAM ROE', state: 'PA', postal_code: '19000' },
+      { use: 'work', type: 'postal', line: ['SAM ROE MD'], city: 'TESTVILLE', state: 'PA', postal_code: '19000' },
+    ], ...over })),
+  });
+  const addr = (line: string) => ({ line, city: 'SAM ROE', state: 'PA', postal_code: '19000', phone: null, fax: null });
+  const registry = {
+    practice_location: addr(`${NAMED}, ${STREET}`), mailing_address: addr('ROE, SAM, PO BOX 9'), other_practice_locations: [addr(`SAM ROE MD, ${STREET}`), addr(`${STREET}, STE 4`)],
+  };
+  const own = { address: [{ line: [NAMED, STREET], city: 'SAM ROE', state: 'PA', postalCode: '19000' }] };
+  const lines = (p: ProviderProfile) => ({
+    cms: p.cms.checked && p.cms.found ? (p.cms.resource.address as { line: string[] }[]).map((a) => a.line) : null,
+    file: p.digest.checked ? p.digest.rows[0].addresses!.map((a) => a.line) : null,
+    nppes: p.nppes.checked && p.nppes.found ? [p.nppes.practice_location!.line, p.nppes.mailing_address!.line, ...p.nppes.other_practice_locations!.map((a) => a.line)] : null,
+  });
+  const CLEAN = { cms: [[STREET]], file: [[STREET], []], nppes: [STREET, 'PO BOX 9', STREET, `${STREET}, STE 4`] };
+  const check3 = (p: ProviderProfile) => {
+    expect(lines(p)).toEqual(CLEAN);
+    const json = JSON.stringify(p);
+    expect(json).not.toMatch(/C\/O|SAM ROE MD|ROE, SAM/);
+    // Never the city, and never a street named after somebody.
+    expect(json).toContain('"city":"SAM ROE"');
+    for (const v of BOTH) expect(show(p, v).textContent).not.toMatch(/c\/o sam roe/i);
+  };
+
+  it('goes from the CMS record, the archived file and NPPES on another person', async () => {
+    const roe = { resourceType: 'Organization', id: REMOVED, name: 'ROE SAM', identifier: [npiId(REMOVED)] };
+    check3(await buildProfile(cmsPerson({ roles: [role(REMOVED)], organizations: [roe] }, own), { ...removal(REMOVED), ...sources(), fetchNppes: async () => nppes(registry) }));
+  });
+
+  it('goes from all three on an organization', async () => {
+    check3(await buildProfile(cmsOrg({ staff: whole([worker(REMOVED, 'SAM ROE')]) }, own), { ...removal(REMOVED), ...sources({ kind: 'organization' }), fetchNppes: async () => nppesOrg(registry) }));
+  });
+
+  it('goes when the name is known from the archived file alone', async () => {
+    const p = await buildProfile({ checked: false, fetched_at: NOW, reason: 'timeout' }, { ...removal(REMOVED), ...sources({ role_orgs: [archived(REMOVED, 'ROE SAM')] }), fetchNppes: async () => nppes(registry) });
+    expect(lines(p)).toEqual({ ...CLEAN, cms: null });
+  });
+
+  it('with nobody removed, every line stays as written', async () => {
+    const p = await buildProfile(cmsPerson({}, own), { ...sources(), fetchNppes: async () => nppes(registry) });
+    expect(lines(p).nppes![0]).toBe(`${NAMED}, ${STREET}`);
+    expect(lines(p).file![0]).toEqual([NAMED, STREET]);
   });
 });

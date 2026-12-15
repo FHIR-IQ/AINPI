@@ -23,6 +23,7 @@ import { env } from '@/lib/env';
 import { lookupExclusions, type ExclusionHit, type ExclusionLookup } from '@/lib/exclusions-index';
 import { taxonomyText } from '@/lib/provider-view';
 import { samNameMatches } from '@/lib/roster';
+import { withoutSsn } from '@/lib/ssn';
 import { getOrgSuppressedNpis, getSuppressedNpis } from '@/lib/suppression';
 
 export type SearchType = 'individual' | 'organization' | 'all';
@@ -918,7 +919,7 @@ function toFound(r: ResolvedSearch, rank: number, row: IndexRow | null, live: Cm
     hit: {
       npi,
       kind,
-      display_name: live?.display_name || row?.display_name || 'Name not listed',
+      display_name: withoutSsn(live?.display_name || row?.display_name || '') || 'Name not listed',
       specialty: code ? taxonomyText(code) : null,
       city: place.city?.toUpperCase() ?? null,
       state: place.state ?? null,

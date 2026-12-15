@@ -855,6 +855,17 @@ describe('searchProviders: suppression', () => {
   });
 });
 
+describe('searchProviders: a social security number typed into a name', () => {
+  it('is in no result, live or from the index', async () => {
+    const r = await searchProviders(q({ q: 'Jane Doe PA' }), deps({
+      searchCms: vi.fn(async () => liveOk([live({ npi: P1, display_name: 'JANE 900-12-3456 DOE' })])),
+      queryIndex: vi.fn(async () => [row({ npi: P2, display_name: 'JANE DOE 000123456' }), orgRow({ display_name: '900-12-3456' })]),
+    }));
+    expect(r.hits.map((h) => h.display_name)).toEqual(['JANE DOE', 'JANE DOE', 'Name not listed']);
+    expect(JSON.stringify(r)).not.toMatch(/900-12-3456|000123456/);
+  });
+});
+
 describe('searchProviders: badges', () => {
   const badgesOf = async (rows: Record<string, unknown>[], hits: Record<string, ExclusionHit[]>) =>
     (await searchProviders(q({ q: 'Jane Doe PA' }), deps({ queryIndex: vi.fn(async () => rows), lookupExclusions: exclusionsFor(hits) }))).hits.map((h) => h.badges);

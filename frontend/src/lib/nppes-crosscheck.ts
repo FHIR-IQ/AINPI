@@ -13,6 +13,8 @@
  * checked", never "not in NPPES". Callers must never pass a suppressed NPI.
  */
 
+import { hasDashedSsn } from '@/lib/ssn';
+
 const NPPES_API = 'https://npiregistry.cms.hhs.gov/api/?version=2.1&number=';
 const NPPES_PAGE = 'https://npiregistry.cms.hhs.gov/provider-view/';
 const TIMEOUT_MS = 4000;
@@ -151,7 +153,7 @@ function nppesAddress(a: Record<string, unknown> | undefined): NppesAddress | nu
 /** A license field can hold a social security number by mistake. It is never read. */
 const licenseNumber = (v: unknown): string | null => {
   const s = str(v);
-  return s && !/^\d{3}-\d{2}-\d{4}$/.test(s) ? s : null;
+  return s && !hasDashedSsn(s) ? s : null;
 };
 
 /**

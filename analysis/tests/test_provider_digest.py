@@ -12,7 +12,8 @@ from export_parquet import schema_for  # noqa: E402
 from fast_ingest_ndh import (  # noqa: E402
     extract_location, extract_organization, extract_practitioner,
     extract_practitioner_role)
-from provider_digest import build, build_batches, write_digest  # noqa: E402
+from provider_digest import (  # noqa: E402
+    build, build_batches, digest_organization, digest_practitioner, without_ssn, write_digest, Dac)
 
 IND = "1234567893"
 ORG = "2000000002"
@@ -252,3 +253,38 @@ def test_guard_no_role_orgs(tmp_path):
     with pytest.raises(SystemExit):
         write_digest(build_batches(d, "2026-11-03", None), out, 1)
     assert not out.exists()
+
+
+# 900 to 999 and 000 are never issued, so none of these can be a real number.
+@pytest.mark.parametrize("raw,kept", [
+    ("JANE 900-12-3456 DOE", "JANE DOE"), ("DOE 900123456", "DOE"), ("DOE(900-12-3456)", ""),
+    ("JANE  DOE", "JANE  DOE"), ("CLINIC 1234567893", "CLINIC 1234567893"), ("1900-12-34567", "1900-12-34567"),
+])
+def test_without_ssn(raw, kept):
+    assert without_ssn(raw) == kept
+
+
+def test_no_social_security_number_reaches_the_digest():
+    dac = Dac(None)
+    dac.lookup = lambda npi: ([{"org_pac_id": "1", "org_name": "GROUP 900-12-3456", "city": None,
+                                "state": None, "zip": None, "specialty": None}], None, None)
+    roles = [{"id": "r1", "org_npi": ORG, "org_name": "CLINIC 000123456", "active": True, "new_patients": None}]
+    person = digest_practitioner(
+        prac(name=[{"use": "official", "family": "Doe 900-12-3456", "given": ["Jane", "900123456"]},
+                   {"use": "old", "family": "000-12-3456", "given": []}]),
+        None, roles, None, None, None, dac)
+    names = json.loads(person["names_json"])
+    assert [(n["family"], n["given"]) for n in names] == [("Doe", ["Jane"])]
+    assert person["family_norm"] == "DOE"
+    assert json.loads(person["role_orgs_json"])[0]["org_name"] == "CLINIC"
+    assert json.loads(person["medicare_groups_json"])[0]["org_name"] == "GROUP"
+    firm = digest_organization({**org(), "name": "EXAMPLE CLINIC 900-12-3456"}, None, None, None)
+    assert json.loads(firm["names_json"])[0]["family"] == "EXAMPLE CLINIC"
+    for row in (person, firm):
+        assert not any(n in json.dumps(row, default=str) for n in ("900-12-3456", "900123456", "000123456"))
+
+
+def test_the_name_picked_for_search_is_not_a_number():
+    row = digest_practitioner(prac(name=[{"use": "official", "family": "900-12-3456", "given": ["900123456"]}]),
+                              None, [], None, None, None, Dac(None))
+    assert (json.loads(row["names_json"]), row["family_norm"], row["given_norm"]) == ([], None, None)
