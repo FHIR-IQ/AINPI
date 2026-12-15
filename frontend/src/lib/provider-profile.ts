@@ -252,12 +252,23 @@ type Res = Record<string, unknown>;
 
 const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
-/** The text carries both the first and the last word of the person's name. */
+/** Titles, suffixes and credentials, which one record of a name carries and another does not. */
+const NOT_A_NAME = new Set(
+  'dr mr mrs ms prof jr sr ii iii iv md do dds dmd dpm dc od phd psyd np fnp dnp pa rn aprn crna cnm lcsw lpc pt dpt ot slp'.split(' '),
+);
+
+/**
+ * The text carries both the first and the last word of the person's name. The
+ * name is tried as written and without titles and initials, because "Do" and
+ * "Pa" are also surnames.
+ */
 function namesPerson(value: unknown, person: string): boolean {
   if (typeof value !== 'string') return false;
-  const name = words(person);
   const has = new Set(words(value));
-  return name.length > 1 && has.has(name[0]) && has.has(name[name.length - 1]);
+  const written = words(person);
+  return [written, written.filter((w) => w.length > 1 && !NOT_A_NAME.has(w))].some(
+    (name) => name.length > 1 && has.has(name[0]) && has.has(name[name.length - 1]),
+  );
 }
 
 /** A resource without the fields, or the entries of a list field, that hold a hidden NPI. */
@@ -300,7 +311,9 @@ function scrubOrganization(cms: CmsOrganization, removed: Set<string>, hidden: S
 
   const locations = cms.locations.items.map((l) => {
     const out = withoutNpis(l, hidden);
-    for (const field of ['name', 'description']) if (gone.some((g) => namesPerson(out[field], g))) delete out[field];
+    const named = (v: unknown) => gone.some((g) => namesPerson(v, g));
+    for (const field of ['name', 'description']) if (named(out[field])) delete out[field];
+    if (Array.isArray(out.alias)) out.alias = out.alias.filter((v) => !named(v));
     return out;
   });
   // Contacts are named people with no NPI, so no removal could reach them. They are left out for everyone.

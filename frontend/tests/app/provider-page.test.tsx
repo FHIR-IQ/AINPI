@@ -532,6 +532,13 @@ describe('organization profile', () => {
     expect(bare.querySelector('header')!.textContent).toContain('TypeNot listed');
   });
 
+  it('a person whose CMS record was not read has no header fact called "Not listed"', async () => {
+    const p = await build({ fetchCms: async () => cmsDown, fetchNppes: async () => ({ checked: false, fetched_at: NOW, page_url: '' }) });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    expect(container.querySelector('header')!.textContent).toContain('SpecialtyCould not be read just now');
+    expect(container.querySelector('header')!.textContent).not.toMatch(/Not listed|No active location/);
+  });
+
   it('an organization CMS has no record of has no list to show', async () => {
     const container = await show(cmsMissing);
     for (const t of [PEOPLE, LOCATIONS]) {

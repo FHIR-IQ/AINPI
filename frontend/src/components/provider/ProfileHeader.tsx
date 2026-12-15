@@ -62,7 +62,7 @@ export default function ProfileHeader({ profile, view }: { profile: ProviderProf
         {individual && (
           <>
             <dt className="text-gray-600">Specialty</dt>
-            <dd>{h.specialty ?? 'Not listed'}</dd>
+            <dd>{h.specialty ?? missing}</dd>
           </>
         )}
         {!individual && (
@@ -72,7 +72,7 @@ export default function ProfileHeader({ profile, view }: { profile: ProviderProf
           </>
         )}
         <dt className="text-gray-600">{h.location_label}</dt>
-        <dd>{h.location ?? (individual ? 'No active location listed' : missing)}</dd>
+        <dd>{h.location ?? (individual && profile.cms.checked ? 'No active location listed' : missing)}</dd>
         <dt className="text-gray-600">{h.phone_label}</dt>
         <dd>{h.phone ?? missing}</dd>
         <dt className="text-gray-600">NPI</dt>

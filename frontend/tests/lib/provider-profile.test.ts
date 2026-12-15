@@ -553,6 +553,19 @@ describe('getProviderProfile', () => {
       ]);
     });
 
+    it('a title, suffix or credential on either side does not hide the match, and other names of a location are screened too', async () => {
+      const { cms, json } = await build(org({
+        staff: full([someone(REMOVED, 'DR. SAM Q ROE JR., M.D.'), someone(null, 'Sam Roe'), someone(null, 'ROE, SAM DO')]),
+        locations: full<Res>([{ resourceType: 'Location', id: 'l1', name: 'Sam Roe MD PC', alias: ['Office of Sam Roe', 'Test Street'] }]),
+      }));
+      expect(json).not.toMatch(/\broe\b/i);
+      expect(cms.staff).toMatchObject({ total: 0, items: [] });
+      expect(cms.locations.items).toEqual([{ resourceType: 'Location', id: 'l1', alias: ['Test Street'] }]);
+      // A surname that is also a credential still counts as a name.
+      const b = await build(org({ staff: full([someone(REMOVED, 'KIM L DO'), someone(null, 'Kim Do'), someone(null, 'Kim L Poe')]) }));
+      expect(b.cms.staff.items.map((x) => x.name)).toEqual(['Kim L Poe']);
+    });
+
     it('contact names on the organization record never leave the builder, and an identifier holding a removed NPI is dropped', async () => {
       const npiSystem = 'http://hl7.org/fhir/sid/us-npi';
       const { json } = await build(
