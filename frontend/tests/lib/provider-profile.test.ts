@@ -388,6 +388,45 @@ describe('getProviderProfile', () => {
       expect(text).not.toContain('Hidden Clinic');
       expect(p.affiliations_withheld).toBe(false);
     });
+    it('drops an organization held under a UUID id when its NPI identifier is hidden', async () => {
+      const UUID_HIDDEN = 'a1b2c3d4-0000-4000-8000-000000000001';
+      const UUID_OTHER = 'a1b2c3d4-0000-4000-8000-000000000002';
+      const cms = cmsInd([UUID_HIDDEN, UUID_OTHER]);
+      if (cms.checked && cms.found) {
+        cms.organizations = [
+          { id: UUID_HIDDEN, name: 'Uuid Hidden Clinic', identifier: [{ system: 'http://hl7.org/fhir/sid/us-npi', value: ORG_B }] },
+          { id: UUID_OTHER, name: 'Uuid Other Clinic', identifier: [{ system: 'http://hl7.org/fhir/sid/us-npi', value: ORG }] },
+        ];
+      }
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => cms), loadOrgIndex: vi.fn(async () => index),
+        getOrgSuppressedNpis: vi.fn(async () => new Set([ORG_B])),
+      }));
+      const text = JSON.stringify(p);
+      expect(text).not.toContain('Uuid Hidden Clinic');
+      expect(text).not.toContain(UUID_HIDDEN);
+      expect(text).toContain('Uuid Other Clinic');
+      if (p.cms.checked && p.cms.found) {
+        expect(p.cms.organizations).toHaveLength(1);
+        expect(p.cms.roles).toHaveLength(1);
+      }
+    });
+    it('drops an Organization-<NPI> id form of a hidden organization and its roles', async () => {
+      const cms = cmsInd([ORG, ORG_B]);
+      if (cms.checked && cms.found) {
+        cms.organizations = [{ id: `Organization-${ORG_B}`, name: 'Prefixed Hidden Clinic' }, { id: ORG, name: 'Shown Clinic' }];
+        cms.roles = [
+          { resourceType: 'PractitionerRole', active: true, organization: { reference: `Organization/Organization-${ORG_B}` } },
+          { resourceType: 'PractitionerRole', active: true, organization: { reference: `Organization/${ORG}` } },
+        ];
+      }
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => cms), loadOrgIndex: vi.fn(async () => index),
+        getOrgSuppressedNpis: vi.fn(async () => new Set([ORG_B])),
+      }));
+      expect(JSON.stringify(p)).not.toContain('Prefixed Hidden Clinic');
+      if (p.cms.checked && p.cms.found) expect(p.cms.roles).toHaveLength(1);
+    });
     it('shows no affiliations and no organization history when the lookup fails', async () => {
       const p = await ok(deps({
         fetchCms: vi.fn(async () => cmsInd([ORG, ORG_B])), loadOrgIndex: vi.fn(async () => index),

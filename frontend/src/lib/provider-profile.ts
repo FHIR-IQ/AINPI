@@ -4,7 +4,7 @@
  * a source that throws or times out is "not checked", never "not found".
  * The only throw is the suppression lookup: that fails closed.
  */
-import { fetchCmsRecord, type CmsRecord } from '@/lib/cms-fhir';
+import { fetchCmsRecord, resourceNpis, type CmsRecord } from '@/lib/cms-fhir';
 import { fetchNppesDetail, type NppesDetail } from '@/lib/nppes-crosscheck';
 import { DIGEST_RELEASES, lookupDigest, type DigestLookup, type DigestRow } from '@/lib/provider-digest';
 import { lookupExclusions, type ExclusionLookup } from '@/lib/exclusions-index';
@@ -194,17 +194,37 @@ async function endpointsAndReach(
   };
 }
 
-/** Drop organizations hidden by a removal request; with no list, drop every affiliation. */
+/** Last path segment of a reference or id, with an `Organization-` prefix removed. */
+function orgKeys(value: unknown): string[] {
+  if (typeof value !== 'string' || !value) return [];
+  const last = value.replace(/^.*\//, '');
+  const bare = last.replace(/^Organization-/, '');
+  return bare === last ? [last] : [last, bare];
+}
+
+/**
+ * Drop organizations hidden by a removal request; with no list, drop every affiliation.
+ * Organization ids are a mix of NPIs and UUIDs, so an organization is hidden when its id
+ * or any of its NPI identifiers is in the set, and every role pointing at one goes too.
+ */
 function scrubCms(cms: CmsRecord, hidden: Set<string> | null): CmsRecord {
   if (!(cms.checked && cms.found)) return cms;
   if (!hidden) return { ...cms, roles: [], organizations: [] };
+  const hiddenIds = new Set<string>();
+  const organizations = cms.organizations.filter((o) => {
+    const ids = orgKeys(o.id);
+    const isHidden = ids.some((k) => hidden.has(k)) || resourceNpis(o).some((n) => hidden.has(n));
+    if (isHidden) for (const k of ids) hiddenIds.add(k);
+    return !isHidden;
+  });
   return {
     ...cms,
     roles: cms.roles.filter((r) => {
-      const npi = orgNpiOfRef((r.organization as { reference?: unknown } | undefined)?.reference);
-      return !(npi && hidden.has(npi));
+      const ref = (r.organization as { reference?: unknown } | undefined)?.reference;
+      const keys = orgKeys(ref);
+      return !keys.some((k) => hidden.has(k) || hiddenIds.has(k));
     }),
-    organizations: cms.organizations.filter((o) => !(typeof o.id === 'string' && hidden.has(o.id.replace(/^.*\//, '')))),
+    organizations,
   };
 }
 
