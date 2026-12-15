@@ -408,6 +408,104 @@ describe('fetchCmsRecord', () => {
     });
   });
 
+  describe('one 8 second limit for the whole record', () => {
+    const after = (ms: number, r: () => Promise<Response>) =>
+      new Promise<Response>((resolve) => setTimeout(() => resolve(r()), ms));
+    const never = () => new Promise<Response>(() => undefined);
+    /** Like `mock`, and keeps each request's abort signal. */
+    function mockSignals(handler: Handler) {
+      const signals: AbortSignal[] = [];
+      const { impl, calls } = mock(handler);
+      const wrapped = ((u: string, init?: RequestInit) => {
+        if (init?.signal) signals.push(init.signal);
+        return impl(u, init);
+      }) as unknown as typeof fetch;
+      return { impl: wrapped, calls, signals };
+    }
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('a main record that was read comes back partial, and the open request is ended', async () => {
+      let n = 0;
+      const { impl, calls, signals } = mockSignals((u) => {
+        // Refused at 3.9 s, tried again at 4.4 s: alone that could run to 8.4 s.
+        if (u.startsWith('/PractitionerRole?')) return n++ === 0 ? after(3900, () => json({}, 429)) : never();
+        return happy(u);
+      });
+      let rec: unknown;
+      void fetchCmsRecord(IND, undefined, impl).then((r) => (rec = r));
+      await vi.advanceTimersByTimeAsync(7999);
+      expect(rec).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(rec).toMatchObject({ checked: true, found: true, partial: true, roles: [] });
+      expect(signals[signals.length - 1].aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+      const before = calls.length;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(calls).toHaveLength(before);
+    });
+
+    it('no main record by then is unchecked for a timeout', async () => {
+      let n = 0;
+      const { impl, calls, signals } = mockSignals((u) => {
+        if (u.startsWith('/Practitioner/')) return n++ === 0 ? after(3900, () => json({}, 429)) : never();
+        return happy(u);
+      });
+      let rec: unknown;
+      void fetchCmsRecord(IND, undefined, impl).then((r) => (rec = r));
+      await vi.advanceTimersByTimeAsync(7999);
+      expect(rec).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(rec).toMatchObject({ checked: false, reason: 'timeout' });
+      expect(signals[signals.length - 1].aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+      const before = calls.length;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(calls).toHaveLength(before);
+    });
+
+    it('a wait before a retry ends with the limit, and the retry is not sent', async () => {
+      const { impl, calls } = mockSignals((u) => {
+        if (u.includes('_include=')) return after(3900, () => json({}, 400));
+        if (u.startsWith('/PractitionerRole?')) return after(3800, () => json(bundle([role(), LOC_RES])));
+        if (u.startsWith('/Organization?_id=')) return json({}, 429); // 7.7 s; the retry would go at 8.2 s
+        return happy(u);
+      });
+      let rec: unknown;
+      void fetchCmsRecord(IND, undefined, impl).then((r) => (rec = r));
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(rec).toMatchObject({ found: true, partial: true, organizations: [] });
+      expect((rec as { roles: unknown[]; locations: unknown[] }).roles).toHaveLength(1);
+      expect((rec as { locations: unknown[] }).locations).toHaveLength(1);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(calls.filter((c) => c.startsWith('/Organization?_id='))).toHaveLength(1);
+    });
+
+    it('the limit covers the organization search that follows a missing practitioner', async () => {
+      let n = 0;
+      const { impl } = mockSignals((u) => {
+        if (u.startsWith('/Practitioner/')) return after(3900, notFound);
+        if (u.startsWith('/Organization?')) return n++ === 0 ? after(3000, () => json({}, 429)) : never();
+        return json(bundle([]));
+      });
+      let rec: unknown;
+      void fetchCmsRecord(ORG, undefined, impl).then((r) => (rec = r));
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(rec).toMatchObject({ checked: false, reason: 'timeout' });
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('a quick answer leaves no timer running', async () => {
+      const { impl } = mockSignals(happy);
+      expect(await fetchCmsRecord(IND, undefined, impl)).toMatchObject({ found: true, partial: false });
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it('invalid NPI never fetches', async () => {
     const { impl, calls } = mock(happy);
     await expect(fetchCmsRecord('123', undefined, impl)).rejects.toThrow(TypeError);

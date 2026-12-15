@@ -26,6 +26,8 @@ import { pickedName } from '@/lib/picked-name';
 export const CMS_FHIR = 'https://directory.cms.gov/fhir';
 
 const CALL_TIMEOUT_MS = 4000;
+/** Everything one `fetchCmsRecord` does: first reads, retries, fallbacks and follow-up reads. */
+const RECORD_TIMEOUT_MS = 8000;
 const ROLE_COUNT = 200;
 const MAX_ROUND2_READS = 25;
 const MAX_ENDPOINT_READS = 10;
@@ -253,14 +255,17 @@ function unchecked(reason: FailReason): Unchecked {
   return { checked: false, fetched_at: new Date().toISOString(), reason };
 }
 
+/** `cmsGet` bound to one record's fetch and its overall time limit. */
+type Get = (path: string) => Promise<CmsGet>;
+
 async function readRound2(
   refs: { type: RefType; id: string }[],
-  fetchImpl: typeof fetch,
+  get: Get,
 ): Promise<{ organizations: Res[]; locations: Res[]; endpoints: Res[]; partial: boolean }> {
   let partial = refs.length > MAX_ROUND2_READS;
   const wanted = refs.slice(0, MAX_ROUND2_READS);
   const results = await Promise.all(
-    wanted.map((r) => cmsGet(`/${r.type}/${encodeURIComponent(r.id)}`, fetchImpl)),
+    wanted.map((r) => get(`/${r.type}/${encodeURIComponent(r.id)}`)),
   );
   const organizations: Res[] = [];
   const locations: Res[] = [];
@@ -276,8 +281,8 @@ async function readRound2(
   return { organizations, locations, endpoints, partial };
 }
 
-async function organizationRecord(npi: string, fetchImpl: typeof fetch): Promise<CmsRecord> {
-  const search = await cmsGet(`/Organization?identifier=${npi}`, fetchImpl);
+async function organizationRecord(npi: string, get: Get): Promise<CmsRecord> {
+  const search = await get(`/Organization?identifier=${npi}`);
   if (!search.ok) {
     return search.notFound ? { checked: true, found: false, fetched_at: new Date().toISOString() } : unchecked(search.reason);
   }
@@ -288,7 +293,7 @@ async function organizationRecord(npi: string, fetchImpl: typeof fetch): Promise
   const epRefs = collectRefs([match], ['endpoint']);
   const round2 = await readRound2(
     epRefs.Endpoint.map((id) => ({ type: 'Endpoint' as const, id })),
-    fetchImpl,
+    get,
   );
   return {
     checked: true,
@@ -316,22 +321,30 @@ export async function fetchCmsRecord(
   const cached = cacheGet(key);
   if (cached) return cached;
 
-  const record = await load(npi, kindHint, fetchImpl);
-  cachePut(key, record);
-  return record;
+  // Past the limit every open read ends and no new one starts, so what was read
+  // by then comes back partial, or unchecked when that is not even the main record.
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), RECORD_TIMEOUT_MS);
+  try {
+    const record = await load(npi, kindHint, (path) => cmsGet(path, fetchImpl, limit.signal));
+    cachePut(key, record);
+    return record;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function load(
   npi: string,
   kindHint: 'individual' | 'organization' | undefined,
-  fetchImpl: typeof fetch,
+  get: Get,
 ): Promise<CmsRecord> {
-  if (kindHint === 'organization') return organizationRecord(npi, fetchImpl);
+  if (kindHint === 'organization') return organizationRecord(npi, get);
 
   const roleUrl = `/PractitionerRole?practitioner=${npi}&_count=${ROLE_COUNT}`;
   const [prac, withIncludes] = await Promise.all([
-    cmsGet(`/Practitioner/Practitioner-${npi}`, fetchImpl),
-    cmsGet(`${roleUrl}&_include=PractitionerRole:organization&_include=PractitionerRole:location`, fetchImpl),
+    get(`/Practitioner/Practitioner-${npi}`),
+    get(`${roleUrl}&_include=PractitionerRole:organization&_include=PractitionerRole:location`),
   ]);
 
   if (!prac.ok) {
@@ -339,7 +352,7 @@ async function load(
     if (kindHint === 'individual') {
       return { checked: true, found: false, fetched_at: new Date().toISOString() };
     }
-    return organizationRecord(npi, fetchImpl);
+    return organizationRecord(npi, get);
   }
   if (prac.body.resourceType !== 'Practitioner') return unchecked('http_error');
 
@@ -347,7 +360,7 @@ async function load(
   // timeout do not, because the plain search would meet the same trouble.
   const roleRes =
     !withIncludes.ok && !withIncludes.notFound && withIncludes.status === 400
-      ? await cmsGet(roleUrl, fetchImpl)
+      ? await get(roleUrl)
       : withIncludes;
 
   let partial = false;
@@ -384,12 +397,12 @@ async function load(
   for (const t of ['Organization', 'Location'] as const) {
     const missing = refs[t].filter((id) => !found[t].has(id));
     for (let i = 0; i < missing.length && i < BATCH_IDS * MAX_BATCHES; i += BATCH_IDS) {
-      tasks.push(batchRead(t, missing.slice(i, i + BATCH_IDS), wantedIds[t], found[t], fetchImpl));
+      tasks.push(batchRead(t, missing.slice(i, i + BATCH_IDS), wantedIds[t], found[t], get));
     }
   }
   for (const id of refs.Endpoint.slice(0, MAX_ENDPOINT_READS)) {
     tasks.push(
-      cmsGet(`/Endpoint/${encodeURIComponent(id)}`, fetchImpl).then((res) => {
+      get(`/Endpoint/${encodeURIComponent(id)}`).then((res) => {
         if (res.ok) found.Endpoint.set(id, res.body);
       }),
     );
@@ -423,12 +436,9 @@ async function batchRead(
   ids: string[],
   wanted: Set<string>,
   into: Map<string, Res>,
-  fetchImpl: typeof fetch,
+  get: Get,
 ): Promise<void> {
-  const res = await cmsGet(
-    `/${type}?_id=${ids.map(encodeURIComponent).join(',')}&_count=100`,
-    fetchImpl,
-  );
+  const res = await get(`/${type}?_id=${ids.map(encodeURIComponent).join(',')}&_count=100`);
   if (!res.ok) return;
   for (const r of bundleResources(res.body)) {
     if (r.resourceType === type && typeof r.id === 'string' && wanted.has(r.id) && !into.has(r.id)) {
