@@ -24,6 +24,12 @@ export function npiBucket(npi: string): number | null {
   if (!/^\d{1,15}$/.test(npi)) return null;
   return Number(npi) % NPI_BUCKETS;
 }
+/**
+ * Releases loaded into `cms_npd.provider_npi_digest`, oldest first. Add a date
+ * here when a release is loaded into the table, or history cannot tell
+ * "absent from that release" from "release not loaded".
+ */
+export const DIGEST_RELEASES: readonly string[] = ['2026-05-08', '2026-08-20', '2026-10-07', '2026-11-03', '2026-12-10'];
 const DIGEST_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface DigestName { use: string | null; family: string | null; given: string[]; period_end: string | null }
