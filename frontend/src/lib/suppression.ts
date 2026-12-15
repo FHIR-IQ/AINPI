@@ -285,7 +285,7 @@ export function filterSuppressed<T>(
   });
 }
 
-/** Every 10-digit, check-digit-valid NPI in free text (an emailed request). */
+/** Every 10-digit, check-digit-valid NPI in free text (an emailed request, a record). */
 export function extractNpis(text: string): string[] {
   const found = new Set<string>();
   for (const m of text.matchAll(/(?<!\d)\d{10}(?!\d)/g)) {
@@ -293,3 +293,6 @@ export function extractNpis(text: string): string[] {
   }
   return [...found];
 }
+
+/** The same for any value, whatever field holds the number and however deep. */
+export const npisIn = (value: unknown): string[] => extractNpis(JSON.stringify(value ?? null));

@@ -23,7 +23,7 @@ function cmsInd(orgs: string[] = [ORG], extraRoles: Res[] = []): CmsRecord {
       ...orgs.map((o) => ({ resourceType: 'PractitionerRole', active: true, organization: { reference: `Organization/${o}` } })),
       ...extraRoles,
     ],
-    organizations: [], locations: [], endpoints: [], partial: false,
+    organizations: [], locations: [], endpoints: [], partial: false, roles_read: 'whole', locations_read: 'whole',
   };
 }
 const nppesMissing: NppesDetail = { checked: true, found: false, fetched_at: NOW, page_url: 'p' };
@@ -251,7 +251,7 @@ describe('getProviderProfile', () => {
     const reachVerdict = (p: Awaited<ReturnType<typeof ok>>) => p.record_check.rows.find((r) => r.fact === 'reachable')?.verdict;
 
     it('a partial CMS record with no endpoint found is not checked, not none_found', async () => {
-      const partial = { ...(cmsInd() as CmsIndividual), partial: true };
+      const partial: CmsIndividual = { ...(cmsInd() as CmsIndividual), partial: true, roles_read: 'part' };
       const p = await ok(deps({
         fetchCms: vi.fn(async () => partial), loadOrgIndex: vi.fn(async () => index),
         lookupOrg: (() => orgResult(ORG, [])) as never,
@@ -260,7 +260,7 @@ describe('getProviderProfile', () => {
     });
 
     it('a partial CMS record that does reach an endpoint keeps it', async () => {
-      const partial = { ...(cmsInd() as CmsIndividual), partial: true };
+      const partial: CmsIndividual = { ...(cmsInd() as CmsIndividual), partial: true, roles_read: 'part' };
       const p = await ok(deps({
         fetchCms: vi.fn(async () => partial), loadOrgIndex: vi.fn(async () => index),
         lookupOrg: (() => orgResult(ORG, [ep('https://a.example/fhir', 'ndh', null)])) as never,
@@ -441,7 +441,7 @@ describe('getProviderProfile', () => {
     });
     it('a partial CMS read leaves reach unchecked because of the practices, not the index', async () => {
       const cms = cmsInd([ORG]);
-      if (cms.checked && cms.found && cms.kind === 'individual') cms.partial = true;
+      if (cms.checked && cms.found && cms.kind === 'individual') Object.assign(cms, { partial: true, roles_read: 'part' });
       const p = await ok(deps({
         fetchCms: vi.fn(async () => cms), loadOrgIndex: vi.fn(async () => index),
         lookupOrg: (() => orgResult(ORG, [])) as never,
@@ -449,6 +449,25 @@ describe('getProviderProfile', () => {
       const r = p.record_check.rows.find((x) => x.fact === 'reachable')!;
       expect(r.verdict).toBe('not_checked');
       expect(r.summary).toBe('Not every practice for this provider could be read, so this was not checked.');
+    });
+    it('unread roles say the practices were not read; a missing location says nothing about practices', async () => {
+      const at = async (over: Partial<CmsIndividual>) => {
+        const cms = { ...(cmsInd(over.roles_read === 'unread' ? [] : [ORG]) as CmsIndividual), partial: true, ...over };
+        const p = await ok(deps({ fetchCms: vi.fn(async () => cms), loadOrgIndex: vi.fn(async () => index), lookupOrg: (() => orgResult(ORG, [])) as never }));
+        return p.record_check.rows.find((x) => x.fact === 'reachable')!;
+      };
+      expect(await at({ roles_read: 'unread', locations_read: 'unread' })).toMatchObject({
+        verdict: 'not_checked', summary: 'The practices for this provider could not be read, so this was not checked.',
+      });
+      expect((await at({ locations_read: 'unread' })).verdict).toBe('none_found');
+    });
+    it('roles withheld because they could not be screened are not read as "none"', async () => {
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => cmsInd([ORG])), fetchNppes: vi.fn(async () => nppesFound('NPI-1')),
+        getOrgSuppressedNpis: vi.fn(async () => { throw new Error('x'); }),
+      }));
+      expect(p.record_check.rows.find((x) => x.fact === 'new_patients')!.verdict).toBe('not_checked');
+      expect(p.cms).toMatchObject({ roles: [], roles_read: 'unread' });
     });
     it('an unreadable index keeps the endpoint lookup wording', async () => {
       const p = await ok(deps({ fetchCms: vi.fn(async () => cmsInd([ORG])), loadOrgIndex: vi.fn(async () => { throw new Error('x'); }) }));
@@ -488,6 +507,8 @@ describe('getProviderProfile', () => {
       if (!(p.cms.checked && p.cms.found && p.cms.kind === 'organization')) throw new Error('expected an organization');
       return { p, cms: p.cms, json: JSON.stringify(p) };
     }
+
+    const confirmed = { getOrgSuppressedNpis: vi.fn(async () => new Set([REMOVED])) };
 
     it('organization practitioner list drops suppressed NPIs', async () => {
       const { cms, json } = await build(org({ staff: full([someone(NPI, 'PAT DOE'), someone(REMOVED, 'SAM ROE'), someone('2000000036', 'KIM POE')]) }));
@@ -545,7 +566,7 @@ describe('getProviderProfile', () => {
           { resourceType: 'Location', id: 'l1', name: 'ROE, SAM MD', description: 'Office of Sam Roe', address: at },
           { resourceType: 'Location', id: 'l2', name: 'SAMPLE ROAD OFFICE', address: at },
         ]),
-      }));
+      }), [REMOVED], confirmed);
       expect(json).not.toMatch(/\broe\b/i);
       expect(cms.locations.items).toEqual([
         { resourceType: 'Location', id: 'l1', address: at },
@@ -557,7 +578,7 @@ describe('getProviderProfile', () => {
       const { cms, json } = await build(org({
         staff: full([someone(REMOVED, 'DR. SAM Q ROE JR., M.D.'), someone(null, 'Sam Roe'), someone(null, 'ROE, SAM DO')]),
         locations: full<Res>([{ resourceType: 'Location', id: 'l1', name: 'Sam Roe MD PC', alias: ['Office of Sam Roe', 'Test Street'] }]),
-      }));
+      }), [REMOVED], confirmed);
       expect(json).not.toMatch(/\broe\b/i);
       expect(cms.staff).toMatchObject({ total: 0, items: [] });
       expect(cms.locations.items).toEqual([{ resourceType: 'Location', id: 'l1', alias: ['Test Street'] }]);
@@ -589,6 +610,31 @@ describe('getProviderProfile', () => {
       expect(cms.resource.identifier).toEqual(ids);
     });
 
+    describe('free text on organization and location data', () => {
+      const PLACE: Res = {
+        resourceType: 'Location', id: 'l1', name: 'Sam Roe MD PC', description: 'Office of Sam Roe', alias: ['Dr Sam Roe', 'Test Street'],
+        managingOrganization: { reference: `Organization/${ORG}`, display: 'SAM ROE MD PC' },
+      };
+      const record = () => org({
+        resource: { resourceType: 'Organization', id: 'o', name: 'SAM ROE MD PC', alias: ['Roe, Sam', 'Testville Family Care'] },
+        staff: full([someone(REMOVED, 'SAM ROE'), someone(null, 'Sam Roe')]), locations: full<Res>([PLACE]),
+      });
+
+      it('a confirmed removal clears the name everywhere but the legal name', async () => {
+        const { cms } = await build(record(), [REMOVED], confirmed);
+        expect(cms.staff.items).toEqual([]);
+        expect(cms.locations.items).toEqual([{ resourceType: 'Location', id: 'l1', alias: ['Test Street'], managingOrganization: { reference: `Organization/${ORG}` } }]);
+        expect(cms.resource).toEqual({ resourceType: 'Organization', id: 'o', name: 'SAM ROE MD PC', alias: ['Testville Family Care'] });
+      });
+
+      it('an unconfirmed removal touches the people and nothing else', async () => {
+        const { cms } = await build(record(), [REMOVED]);
+        expect(cms.staff.items).toEqual([]);
+        expect(cms.locations.items).toEqual([PLACE]);
+        expect(cms.resource).toEqual(record().resource);
+      });
+    });
+
     it('reads the removal list once and leaves the cached CMS record as it was', async () => {
       const cached = org({ staff: full([someone(REMOVED, 'SAM ROE')]) });
       const before = JSON.stringify(cached);
@@ -605,6 +651,25 @@ describe('getProviderProfile', () => {
       const individual = vi.fn(async () => cmsInd() as CmsRecord);
       await ok(deps({ fetchCms: individual, fetchNppes: vi.fn(async () => nppesFound('NPI-1')) }));
       expect(individual).toHaveBeenCalledWith(NPI, undefined);
+    });
+
+    it('a cached CMS record is used without waiting for NPPES', async () => {
+      vi.useFakeTimers();
+      try {
+        const fetchCms = vi.fn(async () => cmsMissing);
+        const cachedCms = vi.fn(() => cmsInd());
+        let answer: (n: NppesDetail) => void = () => undefined;
+        const done = getProviderProfile(NPI, deps({ fetchCms, cachedCms, fetchNppes: () => new Promise<NppesDetail>((res) => (answer = res)) }));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(cachedCms).toHaveBeenCalledWith(NPI);
+        expect(vi.getTimerCount()).toBe(0);
+        answer(nppesFound('NPI-1'));
+        const out = await done;
+        expect(out.status === 'ok' && out.profile.record_source.kind).toBe('live');
+        expect(fetchCms).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('a slow NPPES answer holds the CMS read for 700 ms at most', async () => {

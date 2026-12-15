@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CMS_FHIR,
+  cachedCmsRecord,
   clearCmsCache,
   fetchCmsRecord,
   resourceNpis,
@@ -306,16 +307,109 @@ describe('fetchCmsRecord', () => {
   it('kindHint organization skips the practitioner read; individual hint does not fall back', async () => {
     const org = mock((u) => (u.startsWith('/Organization?') ? json(bundle([])) : notFound()));
     expect(await fetchCmsRecord(ORG, 'organization', org.impl)).toMatchObject({ checked: true, found: false });
-    expect(org.calls).toEqual([`/Organization?identifier=${ORG}`]);
+    expect(org.calls[0]).toBe(`/Organization?identifier=${ORG}`);
+    clearCmsCache();
+    const found = mock(orgApi({}));
+    await fetchCmsRecord(ORG, 'organization', found.impl);
+    expect(found.calls.some((c) => c.startsWith('/Practitioner/'))).toBe(false);
     clearCmsCache();
     const ind = mock((u) => (u.startsWith('/Practitioner/') ? notFound() : json(bundle([]))));
     await fetchCmsRecord(ORG, 'individual', ind.impl);
     expect(ind.calls.some((c) => c.startsWith('/Organization?'))).toBe(false);
   });
 
+  it('an organization search that finds nothing reads the practitioner before saying not found', async () => {
+    const { impl, calls } = mock((u) => (u.startsWith('/Organization?identifier=') ? json(bundle([])) : happy(u)));
+    expect(await fetchCmsRecord(IND, 'organization', impl)).toMatchObject({ checked: true, found: true, kind: 'individual' });
+    expect(calls.slice(0, 2)).toEqual([`/Organization?identifier=${IND}`, `/Practitioner/Practitioner-${IND}`]);
+    clearCmsCache();
+    // Not found needs both answers: a practitioner read that failed leaves the NPI unchecked.
+    const down = mock((u) => (u.startsWith('/Organization?identifier=') ? json(bundle([])) : json({}, 500)));
+    expect(await fetchCmsRecord(IND, 'organization', down.impl)).toMatchObject({ checked: false, reason: 'http_error' });
+  });
+
+  describe('what was read of a person', () => {
+    const readInd = async (handler: Handler) => {
+      const rec = await fetchCmsRecord(IND, undefined, mock(handler).impl);
+      if (!(rec.checked && rec.found && rec.kind === 'individual')) throw new Error('expected a person');
+      return { roles: rec.roles_read, locations: rec.locations_read, partial: rec.partial };
+    };
+    const roles = (r: () => Promise<Response>): Handler => (u) => (u.startsWith('/PractitionerRole?') ? r() : happy(u));
+    const two = role({ location: [{ reference: 'Location/loc-1' }, { reference: 'Location/loc-2' }] });
+
+    it('whole lists are whole, also when there are none', async () => {
+      expect(await readInd(happy)).toEqual({ roles: 'whole', locations: 'whole', partial: false });
+      clearCmsCache();
+      expect(await readInd(roles(() => json(bundle([]))))).toEqual({ roles: 'whole', locations: 'whole', partial: false });
+    });
+
+    it('a failed role search leaves roles and locations unread', async () => {
+      expect(await readInd(roles(() => json({}, 500)))).toEqual({ roles: 'unread', locations: 'unread', partial: true });
+    });
+
+    it('a 200 that is not a list of roles is a failed search', async () => {
+      expect(await readInd(roles(() => json({ message: 'ok' })))).toEqual({ roles: 'unread', locations: 'unread', partial: true });
+    });
+
+    it('a longer role list is read in part, and so are its locations', async () => {
+      expect(await readInd(roles(() => json(bundle([role(), ORG_RES, LOC_RES], true))))).toEqual({ roles: 'part', locations: 'part', partial: true });
+    });
+
+    it('a failed location batch leaves the locations read in part, or unread when none came', async () => {
+      const noBatch = (list: unknown[]): Handler => (u) =>
+        u.startsWith('/Location?') ? json({}, 500) : u.startsWith('/PractitionerRole?') ? json(bundle(list)) : happy(u);
+      expect(await readInd(noBatch([two, ORG_RES, LOC_RES]))).toEqual({ roles: 'whole', locations: 'part', partial: true });
+      clearCmsCache();
+      expect(await readInd(noBatch([two, ORG_RES]))).toEqual({ roles: 'whole', locations: 'unread', partial: true });
+    });
+
+    it('a location id that could not be requested counts as missing; a missing organization does not', async () => {
+      const bad = role({ location: [{ reference: 'Location/loc-1' }, { reference: 'Location/a b' }] });
+      expect((await readInd(roles(() => json(bundle([bad, ORG_RES, LOC_RES]))))).locations).toBe('part');
+      clearCmsCache();
+      const noOrg: Handler = (u) => (u.startsWith('/Organization?_id=') ? json({}, 500) : roles(() => json(bundle([role(), LOC_RES])))(u));
+      expect(await readInd(noOrg)).toEqual({ roles: 'whole', locations: 'whole', partial: true });
+    });
+
+    it('the limit passing after the main record leaves both unread', async () => {
+      vi.useFakeTimers();
+      const p = readInd(roles(() => new Promise<Response>(() => undefined)));
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(await p).toEqual({ roles: 'unread', locations: 'unread', partial: true });
+    });
+  });
+
+  describe('one cache entry for one NPI', () => {
+    it('a call without a hint reuses what a hinted call read, and the other way round', async () => {
+      const a = mock(orgApi({ roles: () => json(bundle([staffRole(IND), person(IND, 'DOE')], true)) }));
+      const hinted = await fetchCmsRecord(ORG, 'organization', a.impl);
+      const n = a.calls.length;
+      expect(await fetchCmsRecord(ORG, undefined, a.impl)).toBe(hinted);
+      expect(cachedCmsRecord(ORG)).toBe(hinted);
+      expect(a.calls).toHaveLength(n);
+      clearCmsCache();
+      expect(cachedCmsRecord(ORG)).toBeUndefined();
+      const plain = await fetchCmsRecord(ORG, undefined, a.impl);
+      expect(await fetchCmsRecord(ORG, 'organization', a.impl)).toBe(plain);
+    });
+
+    it('a longer list read without its count is kept only briefly, so the count can follow', async () => {
+      vi.useFakeTimers();
+      const { impl } = mock(orgApi({ roles: () => json(bundle([staffRole(IND), person(IND, 'DOE')], true)) }));
+      expect(await fetchCmsRecord(ORG, undefined, impl)).toMatchObject({ staff: { total: null }, partial: false });
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000 + 1);
+      expect(await fetchCmsRecord(ORG, 'organization', impl)).toMatchObject({ staff: { total: 658 } });
+    });
+
+    it('a person-only lookup that finds nothing does not answer for the NPI', async () => {
+      await fetchCmsRecord(ORG, 'individual', mock(() => notFound()).impl);
+      expect(cachedCmsRecord(ORG)).toBeUndefined();
+    });
+  });
+
   it('an organization search result with a different NPI is not a match', async () => {
     const other = { resourceType: 'Organization', identifier: [{ system: 'http://hl7.org/fhir/sid/us-npi', value: '1234567893' }] };
-    const { impl } = mock(() => json(bundle([other])));
+    const { impl } = mock((u) => (u.startsWith('/Practitioner/') ? notFound() : json(bundle([other]))));
     expect(await fetchCmsRecord(ORG, 'organization', impl)).toMatchObject({ checked: true, found: false });
   });
 
@@ -613,6 +707,31 @@ describe('fetchCmsRecord', () => {
       }));
       expect(rec.staff.items.map((p) => [p.npi, p.name])).toEqual([[null, 'SAM ROE'], [IND, null]]);
       expect(rec.staff.total).toBe(2);
+    });
+
+    it('a role whose person CMS did not return and no NPI identifies leaves the list incomplete, and is not listed', async () => {
+      for (const ref of [{ reference: 'Practitioner/uuid-9' }, { reference: 'Practitioner/uuid-9', display: 'Sam Roe' }, { display: 'Sam Roe' }]) {
+        clearCmsCache();
+        const { rec } = await read(orgApi({ roles: () => json(bundle([staffRole(IND), person(IND, 'DOE'), staffRole('x', { practitioner: ref })])) }));
+        expect(rec.staff).toMatchObject({ checked: true, complete: false, total: null });
+        expect(rec.staff.items.map((p) => p.npi)).toEqual([IND]);
+        expect(rec.partial).toBe(true);
+      }
+      // A reference that carries the NPI itself identifies the person.
+      clearCmsCache();
+      const byNumber = { identifier: { system: 'http://hl7.org/fhir/sid/us-npi', value: P2 }, display: 'Sam Roe' };
+      const { rec } = await read(orgApi({ roles: () => json(bundle([staffRole('x', { practitioner: byNumber })])) }));
+      expect(rec.staff).toMatchObject({ complete: true, total: 1 });
+      expect(rec.staff.items[0]).toMatchObject({ npi: P2, name: 'Sam Roe' });
+    });
+
+    it('a 200 that is not a list is a list that was not read, and no proof that the organization is missing', async () => {
+      const { rec } = await read(orgApi({ roles: () => json({}), locations: () => json({ resourceType: 'Location' }) }));
+      expect(rec.staff).toEqual({ checked: false, complete: false, total: null, items: [] });
+      expect(rec.locations).toEqual({ checked: false, complete: false, total: null, items: [] });
+      expect(rec.partial).toBe(true);
+      clearCmsCache();
+      expect(await fetchCmsRecord(ORG, 'organization', mock(() => json({})).impl)).toMatchObject({ checked: false, reason: 'http_error' });
     });
 
     it('every NPI-shaped number on the role or the person is kept for the removal check', async () => {

@@ -67,6 +67,9 @@ export function taxonomyTextWithCode(code: string): string {
   return known ? `${known} (${code})` : `Taxonomy code ${code}`;
 }
 
+/** Shown for a fact whose source was not read. "Not listed" is only for one that was. */
+export const NOT_READ = 'Could not be read just now';
+
 export interface PlaceFact {
   name: string | null;
   address: string;
@@ -107,10 +110,16 @@ export interface ProfileView {
     archived_release: string | null;
     /** false when neither the live CMS record nor the archive supplied the role list. */
     roles_read: boolean;
+    /** false when some roles, or a practice one names, could not be read: no list here proves there is none. */
+    complete: boolean;
+    /** CMS holds more roles than were read. */
+    partly_read: boolean;
     medicare_read: boolean;
     /** The removal-request list could not be read, so no affiliation is shown. */
     withheld: boolean;
   };
+  /** A source of this fact was not read whole, so an empty one is unknown, not "none". */
+  unread: { specialty: boolean; cms_locations: boolean; cms: boolean; nppes: boolean; clinician_file: boolean };
   specialties: string[];
   locations: PlaceFact[];
   locations_source: string;
@@ -202,9 +211,10 @@ function physicalAddress<A extends { type?: unknown; use?: unknown }>(addresses:
 export function placeFact(l: Res): PlaceFact {
   const addr = isRes(l.address) ? l.address : null;
   const nm = str(l.name);
+  // A name that only repeats the street, with or without its suite line, adds nothing.
+  const isStreet = [streetOf(addr), str(arr(addr?.line)[0]) ?? ''].some((street) => sameText(nm, street));
   return {
-    // A name that only repeats the street line adds nothing.
-    name: nm && !sameText(nm, streetOf(addr)) ? readableName(nm, 'organization') : null,
+    name: nm && !isStreet ? readableName(nm, 'organization') : null,
     address: fmtAddress(addr) ?? '',
     phone: phoneOf(l),
     active: l.status !== 'inactive' && l.status !== 'suspended',
@@ -355,7 +365,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   const unread = new Set<string>();
   let rolesRead = false;
   if (person) {
-    rolesRead = true;
+    rolesRead = person.roles_read !== 'unread';
     for (const role of person.roles) {
       const ref = isRes(role.organization) ? str((role.organization as Res).reference) : null;
       let orgName = isRes(role.organization) ? str((role.organization as Res).display) : null;
@@ -419,7 +429,14 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       location_label: place_label,
       organization_type: org ? organizationType(org.resource) : null,
     },
-    affiliations: { items, unnamed_roles: unnamed, unread_orgs: unread.size, archived_release: archive?.release_date ?? null, roles_read: rolesRead && !profile.affiliations_withheld, medicare_read: profile.digest.checked, withheld: profile.affiliations_withheld },
+    affiliations: { items, unnamed_roles: unnamed, unread_orgs: unread.size, archived_release: archive?.release_date ?? null, roles_read: rolesRead && !profile.affiliations_withheld, complete: person ? person.roles_read === 'whole' && unread.size === 0 : rolesRead, partly_read: person?.roles_read === 'part', medicare_read: profile.digest.checked, withheld: profile.affiliations_withheld },
+    unread: {
+      specialty: !cms.checked || !nppes.checked || (!!person && person.roles_read !== 'whole'),
+      cms_locations: !cms.checked || (!!person && person.locations_read !== 'whole'),
+      cms: !cms.checked,
+      nppes: !nppes.checked,
+      clinician_file: !profile.digest.checked,
+    },
     specialties,
     locations,
     locations_source,

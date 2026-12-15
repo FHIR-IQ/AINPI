@@ -83,6 +83,8 @@ function cmsInd(opts: { newpt?: string; unnamed?: number } = {}): CmsRecord {
     ],
     endpoints: [],
     partial: false,
+    roles_read: 'whole',
+    locations_read: 'whole',
   } as CmsRecord;
 }
 const SITE: Res = { resourceType: 'Location', name: 'Clinic Site', status: 'active', address: { line: ['5 Org Way'], city: 'Orgville', state: 'PA', postalCode: '190021234' }, telecom: [{ system: 'phone', value: '2155550100' }] };
@@ -351,6 +353,60 @@ describe('individual profile', () => {
   });
 });
 
+describe('a person whose roles or locations were not read', () => {
+  const show = async (over: Partial<CmsIndividual>, resource: Res = {}) => {
+    const c = cmsInd() as CmsIndividual;
+    const p = await build({
+      fetchCms: async () => ({ ...c, partial: true, ...over, resource: { ...c.resource, qualification: [], ...resource } }),
+      fetchNppes: async () => nppesInd({ practice_location: null, primary_taxonomy: null }),
+    });
+    return render(<ProviderRecordView profile={p} />).container;
+  };
+  const sectionOf = (c: HTMLElement, id: string) => c.querySelector(`#${id}`)!.closest('section')!.textContent!;
+  const NONE = 'No practice or group is named in the sources read.';
+
+  it('an unread role list is said to be unread, in every place that rests on it', async () => {
+    const c = await show({ roles: [], locations: [], roles_read: 'unread', locations_read: 'unread' });
+    expect(sectionOf(c, 'affiliations-title')).toContain('The CMS practice list could not be read, so it is not shown.');
+    expect(sectionOf(c, 'affiliations-title')).not.toContain(NONE);
+    const header = c.querySelector('header')!.textContent!;
+    expect(header).toContain('SpecialtyCould not be read just now');
+    expect(header).toContain('Practice locationCould not be read just now');
+    expect(header).not.toContain('Not stated in any federal file');
+    const facts = sectionOf(c, 'locations-title');
+    expect(facts).toContain('The locations in the CMS record could not be read just now, so none is shown.');
+    expect(facts).toContain('SpecialtiesCould not be read just now');
+    expect(facts).not.toContain('No location is listed');
+  });
+
+  it('a role list read in part never says there is no practice', async () => {
+    const c = await show({ roles: [], locations: [], roles_read: 'part', locations_read: 'part' });
+    expect(sectionOf(c, 'affiliations-title')).toContain('Not every practice in the CMS record was read, so some may be missing.');
+    expect(sectionOf(c, 'affiliations-title')).not.toContain(NONE);
+  });
+
+  it('a practice whose record was not returned is not "no practice"', async () => {
+    const c = await show({ roles: [{ active: true, organization: { reference: `Organization/${ORG}` } }] });
+    expect(sectionOf(c, 'affiliations-title')).toContain('1 practice in the CMS record could not be read just now.');
+    expect(sectionOf(c, 'affiliations-title')).not.toContain(NONE);
+  });
+
+  it('facts from a source that was not read are not called "none"', async () => {
+    const p = await build({ fetchCms: async () => cmsDown, fetchNppes: async () => nppesDown, lookupDigest: async () => ({ checked: false }) });
+    const { container } = render(<ProviderRecordView profile={p} />);
+    const facts = sectionOf(container, 'locations-title');
+    expect(facts).toContain('CMS directory: could not be read. NPPES: could not be read.');
+    expect(facts).not.toMatch(/none listed|Not listed|Not stated|No spoken language|No location/);
+  });
+
+  it('whole and empty lists still say none', async () => {
+    const c = await show({ roles: [], locations: [], partial: false });
+    expect(sectionOf(c, 'affiliations-title')).toContain(NONE);
+    expect(c.querySelector('header')!.textContent).toContain('SpecialtyNot listed');
+    expect(sectionOf(c, 'locations-title')).toContain('No location is listed in the sources read.');
+  });
+});
+
 describe('history', () => {
   function withHistory(p: ProviderProfile, h: History | null): ProviderProfile {
     return { ...p, history: h };
@@ -371,6 +427,26 @@ describe('history', () => {
       const { container, unmount } = render(<ProviderRecordView profile={withHistory(await liveInd(), hist(pct))} />);
       expect(container.textContent).not.toContain('CMS changed this field');
       expect(container.textContent).not.toContain('0%');
+      unmount();
+    }
+  });
+
+  it('shows at most 5 values for each group, and how many more there are', async () => {
+    const street = (n: number) => `${n} Test St, Testville, PA 19000`;
+    const changes = (n: number, change: 'added' | 'removed') =>
+      Array.from({ length: n }, (_, i) => ({
+        field: 'address' as const, change, before: change === 'removed' ? street(i + 1) : null, after: change === 'added' ? street(i + 1) : null, directory_wide_pct: null,
+      }));
+    const h = { ...hist(null), entries: [{ from_release: '2026-10-07', to_release: '2026-11-03', changes: [...changes(6, 'added'), ...changes(5, 'removed')] }] };
+    const first5 = [1, 2, 3, 4, 5].map(street).join('; ');
+    for (const variant of ['page', 'sheet'] as const) {
+      const p = withHistory(await liveInd(), h);
+      const { container, unmount } = render(<ProviderRecordView profile={p} variant={variant} />);
+      if (container.querySelector('#history-title')) {
+        expect(container.textContent).toContain(`Address: added ${first5} and 1 more. removed ${first5}.`);
+      }
+      expect(container.textContent).not.toContain(`added ${first5}; `);
+      expect(JSON.stringify(p)).toContain(street(6));
       unmount();
     }
   });
@@ -419,6 +495,14 @@ describe('organization profile', () => {
     expect(sec.querySelectorAll('li')[1].textContent).toBe('Annex: no address listed');
   });
 
+  it('a location named by its own street line shows that line once', async () => {
+    const at = (line: string[], name: string): Res => ({ resourceType: 'Location', name, address: { line, city: 'Testville', state: 'PA', postalCode: '19000' } });
+    const sec = section(await show(cmsOrg({ locations: whole([at(['1625 SE 3rd Ave', 'Ste 709'], '1625 S.E. 3RD AVE'), at(['1 Test St'], '1 Test St Clinic')]) })), LOCATIONS);
+    expect([...sec.querySelectorAll('li')].map((l) => l.textContent)).toEqual([
+      '1625 SE 3rd Ave, Ste 709, Testville, PA 19000', '1 Test St Clinic: 1 Test St, Testville, PA 19000',
+    ]);
+  });
+
   it('shows 50 locations at most, with the number CMS lists', async () => {
     const many = Array.from({ length: 100 }, () => SITE);
     const sec = section(await show(cmsOrg({ locations: { checked: true, complete: false, total: 1293, items: many } })), LOCATIONS);
@@ -465,7 +549,7 @@ describe('organization profile', () => {
     expect(known.querySelectorAll('li')).toHaveLength(50);
     expect(known.textContent).toContain('CMS lists 658 roles here; the first 50 people are shown.');
     const unknown = section(await show(paged(null)), PEOPLE);
-    expect(unknown.textContent).toContain('CMS lists more roles here than were read; the first 50 people are shown.');
+    expect(unknown.textContent).toContain('CMS lists more roles here than could be read in full; the first 50 people are shown.');
     const few = section(await show(cmsOrg({ staff: { checked: true, complete: false, total: 120, items: crowd(1) } })), PEOPLE);
     expect(few.textContent).toContain('CMS lists 120 roles here; the first person is shown.');
     const whole60 = section(await show(cmsOrg({ staff: whole(crowd(60)) })), PEOPLE);

@@ -4,7 +4,7 @@
  * a source that throws or times out is "not checked", never "not found".
  * The only throw is the suppression lookup: that fails closed.
  */
-import { fetchCmsRecord, resourceNpis, UNREAD_LIST, type CmsOrganization, type CmsPerson, type CmsRecord } from '@/lib/cms-fhir';
+import { cachedCmsRecord, fetchCmsRecord, resourceNpis, UNREAD_LIST, type CmsOrganization, type CmsPerson, type CmsRecord } from '@/lib/cms-fhir';
 import { fetchNppesDetail, type NppesDetail } from '@/lib/nppes-crosscheck';
 import { DIGEST_RELEASES, lookupDigest, type DigestLookup, type DigestRow } from '@/lib/provider-digest';
 import { lookupExclusions, type ExclusionLookup } from '@/lib/exclusions-index';
@@ -18,7 +18,7 @@ import {
   type OrgIndex,
   type OrgLookupResult,
 } from '@/lib/org-lookup';
-import { getOrgSuppressedNpis, getSuppressedNpis, isValidNpi } from '@/lib/suppression';
+import { getOrgSuppressedNpis, getSuppressedNpis, isValidNpi, npisIn } from '@/lib/suppression';
 
 export type EndpointTier = 'deterministic' | 'inferred';
 
@@ -58,6 +58,8 @@ export type ProfileOutcome =
 export interface ProfileDeps {
   getSuppressedNpis: () => Promise<Set<string>>;
   getOrgSuppressedNpis: () => Promise<Set<string>>;
+  /** The CMS record already held for this NPI, if any. */
+  cachedCms: (npi: string) => CmsRecord | undefined;
   fetchCms: (npi: string, kind?: 'organization') => Promise<CmsRecord>;
   fetchNppes: (npi: string) => Promise<NppesDetail>;
   lookupDigest: (npi: string) => Promise<DigestLookup>;
@@ -70,6 +72,7 @@ export interface ProfileDeps {
 const defaultDeps: ProfileDeps = {
   getSuppressedNpis,
   getOrgSuppressedNpis,
+  cachedCms: cachedCmsRecord,
   fetchCms: (npi, kind) => fetchCmsRecord(npi, kind),
   fetchNppes: fetchNppesDetail,
   lookupDigest,
@@ -132,15 +135,15 @@ function orgNpiOfRef(reference: unknown): string | null {
 
 /**
  * Organization NPIs an individual works for, or null when no source can say.
- * `incomplete` means some roles could not be turned into an organization (the
- * read was partial, or a reference is not `Organization/<NPI>`), so finding no
- * endpoint says nothing about those roles.
+ * `incomplete` means some roles could not be turned into an organization (not
+ * every role was read, or a reference is not `Organization/<NPI>`), so finding
+ * no endpoint says nothing about those roles.
  */
 function individualOrgNpis(cms: CmsRecord, digest: DigestLookup): { npis: string[]; incomplete: boolean } | null {
   if (cms.checked && cms.found) {
-    if (cms.kind !== 'individual') return null;
+    if (cms.kind !== 'individual' || cms.roles_read === 'unread') return null;
     const out = new Set<string>();
-    let incomplete = cms.partial;
+    let incomplete = cms.roles_read !== 'whole';
     for (const role of cms.roles) {
       if (role.active === false) continue;
       const ref = (role.organization as { reference?: unknown } | undefined)?.reference;
@@ -228,7 +231,7 @@ function orgKeys(value: unknown): string[] {
 function scrubCms(cms: CmsRecord, removed: Set<string>, hidden: Set<string> | null): CmsRecord {
   if (!(cms.checked && cms.found)) return cms;
   if (cms.kind === 'organization') return scrubOrganization(cms, removed, hidden ?? removed);
-  if (!hidden) return { ...cms, roles: [], organizations: [] };
+  if (!hidden) return { ...cms, roles: [], organizations: [], roles_read: 'unread' };
   const hiddenIds = new Set<string>();
   const organizations = cms.organizations.filter((o) => {
     const ids = orgKeys(o.id);
@@ -273,7 +276,7 @@ function namesPerson(value: unknown, person: string): boolean {
 
 /** A resource without the fields, or the entries of a list field, that hold a hidden NPI. */
 function withoutNpis(resource: Res, hidden: Set<string>): Res {
-  const holds = (v: unknown) => (JSON.stringify(v ?? null).match(/(?<!\d)\d{10}(?!\d)/g) ?? []).some((n) => hidden.has(n));
+  const holds = (v: unknown) => npisIn(v).some((n) => hidden.has(n));
   const out: Res = {};
   for (const [k, v] of Object.entries(resource)) {
     if (Array.isArray(v)) out[k] = v.filter((x) => !holds(x));
@@ -290,15 +293,19 @@ function withoutNpis(resource: Res, hidden: Set<string>): Res {
  * not read. Nothing here may say that something was dropped.
  *
  * `removed` is the individual list and applies to people. `hidden` holds
- * confirmed removals only and applies to the organization's own data.
+ * confirmed removals only and applies to organization and location data: the
+ * fields that hold such an NPI, and free text that carries the person's name.
+ * The organization's own legal name stays.
  */
 function scrubOrganization(cms: CmsOrganization, removed: Set<string>, hidden: Set<string>): CmsOrganization {
   const gone: string[] = [];
+  const confirmed: string[] = [];
   const left: CmsPerson[] = [];
   for (const { npis_on_record, ...person } of cms.staff.items) {
-    if ([person.npi, ...(npis_on_record ?? [])].some((n) => n !== null && removed.has(n))) {
-      if (person.name) gone.push(person.name);
-    } else left.push(person);
+    const on = (list: Set<string>) => [person.npi, ...(npis_on_record ?? [])].some((n) => n !== null && list.has(n));
+    if (person.name && on(hidden)) confirmed.push(person.name);
+    if (!on(removed)) left.push(person);
+    else if (person.name) gone.push(person.name);
   }
   // The same person can be listed again without an NPI.
   const people = left.filter((p) => p.npi !== null || !gone.some((g) => namesPerson(p.name, g)));
@@ -309,15 +316,20 @@ function scrubOrganization(cms: CmsOrganization, removed: Set<string>, hidden: S
     ? UNREAD_LIST
     : { checked, complete, total: complete ? people.length : total, items: complete ? people : people.slice(0, PEOPLE_MAX) };
 
+  const named = (v: unknown) => confirmed.some((c) => namesPerson(v, c));
+  const withoutAliases = (r: Res): Res => (Array.isArray(r.alias) ? { ...r, alias: r.alias.filter((v) => !named(v)) } : r);
   const locations = cms.locations.items.map((l) => {
     const out = withoutNpis(l, hidden);
-    const named = (v: unknown) => gone.some((g) => namesPerson(v, g));
     for (const field of ['name', 'description']) if (named(out[field])) delete out[field];
-    if (Array.isArray(out.alias)) out.alias = out.alias.filter((v) => !named(v));
-    return out;
+    const manager = out.managingOrganization as Res | undefined;
+    if (named(manager?.display)) {
+      const { display: _display, ...rest } = manager as Res;
+      out.managingOrganization = rest;
+    }
+    return withoutAliases(out);
   });
   // Contacts are named people with no NPI, so no removal could reach them. They are left out for everyone.
-  const { contact: _contact, ...resource } = withoutNpis(cms.resource, hidden);
+  const { contact: _contact, ...resource } = withoutAliases(withoutNpis(cms.resource, hidden));
   return { ...cms, resource, staff, locations: { ...cms.locations, items: locations }, partial: cms.partial || nobodyYet };
 }
 
@@ -366,7 +378,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
   const indexP: Promise<LoadedIndex | null> = settle(() => d.loadOrgIndex(), null);
   const nppesP = settle(() => d.fetchNppes(npi), { checked: false, fetched_at: now, page_url: '' } as NppesDetail);
   const [rawCms, nppes, rawDigest, exclusions, hidden] = await Promise.all([
-    settle(async () => d.fetchCms(npi, await organizationHint(nppesP)), cmsDown),
+    settle(async () => d.cachedCms(npi) ?? d.fetchCms(npi, await organizationHint(nppesP)), cmsDown),
     nppesP,
     settle<DigestLookup>(() => d.lookupDigest(npi), { checked: false }),
     settle<ExclusionLookup>(() => d.lookupExclusions(npi), { checked: false }),

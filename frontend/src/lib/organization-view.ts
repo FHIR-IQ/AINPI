@@ -40,7 +40,7 @@ function show<In, Out>(
   const items = toItems(list.items).slice(0, SHOWN_MAX);
   const shown = firstShown(items.length, words.one, words.many);
   if (!list.complete) {
-    const listed = list.total === null ? `CMS lists more ${words.entries} here than were read` : `CMS lists ${count(list.total)} ${words.entries} here`;
+    const listed = list.total === null ? `CMS lists more ${words.entries} here than could be read in full` : `CMS lists ${count(list.total)} ${words.entries} here`;
     return { summary: `${listed}; ${shown}.`, items };
   }
   if (items.length === 0) return { summary: words.none, items };

@@ -35,6 +35,14 @@ function itemText(field: HistoryField, v: string): string {
   return v;
 }
 
+const SHOWN_MAX = 5;
+
+/** The first few values, then how many more there are. The JSON holds them all. */
+function someOf(items: string[]): string {
+  const more = items.length - SHOWN_MAX;
+  return items.slice(0, SHOWN_MAX).join('; ') + (more > 0 ? ` and ${more.toLocaleString('en-US')} more` : '');
+}
+
 /** One line for one field in one release pair: what was added and what was removed. */
 export function fieldLine(field: HistoryField, changes: HistoryChange[], kind: 'individual' | 'organization' = 'individual'): string {
   const label = FIELD[field];
@@ -48,14 +56,14 @@ export function fieldLine(field: HistoryField, changes: HistoryChange[], kind: '
     const added = after.filter((n) => !bk.has(key(n))).map(read);
     const removed = before.filter((n) => !ak.has(key(n))).map(read);
     if (added.length === 0 && removed.length === 0) return `${label}: name labels changed, names did not.`;
-    return `${label}: ${[added.length ? `added ${added.join('; ')}` : '', removed.length ? `removed ${removed.join('; ')}` : ''].filter(Boolean).join('. ')}.`;
+    return `${label}: ${[added.length ? `added ${someOf(added)}` : '', removed.length ? `removed ${someOf(removed)}` : ''].filter(Boolean).join('. ')}.`;
   }
   const added = uniq(changes.filter((c) => c.change === 'added' && c.after).map((c) => itemText(field, c.after as string)));
   const removed = uniq(changes.filter((c) => c.change === 'removed' && c.before).map((c) => itemText(field, c.before as string)));
   const swaps = changes.filter((c) => c.change === 'changed').map((c) => `${c.before ?? 'none'} to ${c.after ?? 'none'}`);
   const parts = [
-    added.length ? `added ${added.join('; ')}` : '',
-    removed.length ? `removed ${removed.join('; ')}` : '',
+    added.length ? `added ${someOf(added)}` : '',
+    removed.length ? `removed ${someOf(removed)}` : '',
     ...swaps,
   ].filter(Boolean);
   return `${label}: ${parts.join('. ')}${parts.length ? '.' : ''}`;

@@ -1,5 +1,5 @@
 import type { ProviderProfile } from '@/lib/provider-profile';
-import type { ProfileView } from '@/lib/provider-view';
+import { NOT_READ, type ProfileView } from '@/lib/provider-view';
 
 export function fmtUtc(iso: string): string {
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
@@ -44,7 +44,7 @@ export default function ProfileHeader({ profile, view }: { profile: ProviderProf
   const individual = profile.kind === 'individual';
   const patients = profile.record_check.rows.find((r) => r.fact === 'new_patients');
   // A record that was not read cannot say a fact is missing from it.
-  const missing = profile.cms.checked ? 'Not listed' : 'Could not be read just now';
+  const missing = profile.cms.checked ? 'Not listed' : NOT_READ;
   return (
     <header className="mb-6">
       <SourceBanner profile={profile} />
@@ -62,7 +62,7 @@ export default function ProfileHeader({ profile, view }: { profile: ProviderProf
         {individual && (
           <>
             <dt className="text-gray-600">Specialty</dt>
-            <dd>{h.specialty ?? missing}</dd>
+            <dd>{h.specialty ?? (view.unread.specialty ? NOT_READ : 'Not listed')}</dd>
           </>
         )}
         {!individual && (
@@ -72,7 +72,7 @@ export default function ProfileHeader({ profile, view }: { profile: ProviderProf
           </>
         )}
         <dt className="text-gray-600">{h.location_label}</dt>
-        <dd>{h.location ?? (individual && profile.cms.checked ? 'No active location listed' : missing)}</dd>
+        <dd>{h.location ?? (!individual ? missing : view.unread.cms_locations || view.unread.nppes ? NOT_READ : 'No active location listed')}</dd>
         <dt className="text-gray-600">{h.phone_label}</dt>
         <dd>{h.phone ?? missing}</dd>
         <dt className="text-gray-600">NPI</dt>

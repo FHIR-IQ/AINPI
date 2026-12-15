@@ -78,6 +78,8 @@ function cmsInd(over: Partial<Res> = {}, extra: Partial<CmsIndividual> = {}): Cm
     locations: [],
     endpoints: [],
     partial: false,
+    roles_read: 'whole',
+    locations_read: 'whole',
     ...extra,
   };
 }
@@ -505,6 +507,58 @@ describe('new_patients', () => {
   });
   it('CMS unchecked is not_checked', () => {
     expect(row({ cms: CMS_UNCHECKED }, 'new_patients').verdict).toBe('not_checked');
+  });
+});
+
+describe('a person whose roles or locations were not all read', () => {
+  const elsewhere = { address: [{ state: 'NV', postalCode: '89101' }], qualification: [] };
+  const part = (roles_read: 'whole' | 'part' | 'unread', locations_read: 'whole' | 'part' | 'unread', over: Partial<CmsIndividual> = {}, resource: Res = elsewhere) =>
+    ({ cms: cmsInd(resource, { roles: [], roles_read, locations_read, partial: true, ...over }) });
+  const noGroups = { digest: { checked: true as const, latest: digestRow({ medicare_groups: [] }) } };
+
+  it('no match, or nothing stated, over an unread list is not checked and says what was not read', () => {
+    const c = part('unread', 'unread');
+    expect(row(c, 'practice_location')).toMatchObject({ verdict: 'not_checked', summary: 'The locations of this provider could not be read, so this was not checked.' });
+    expect(row(c, 'specialty')).toMatchObject({ verdict: 'not_checked', summary: 'The roles of this provider could not be read, so this was not checked.' });
+    expect(row(c, 'new_patients')).toMatchObject({ verdict: 'not_checked', summary: 'The roles of this provider could not be read, so this was not checked.' });
+    expect(row(part('unread', 'unread', {}, { address: [], qualification: [] }), 'practice_location').verdict).toBe('not_checked');
+  });
+
+  it('the same over a list read in part', () => {
+    const c = part('part', 'part');
+    expect(row(c, 'practice_location')).toMatchObject({ verdict: 'not_checked', summary: 'Not every location of this provider was read, and none that was matches NPPES, so this was not checked.' });
+    expect(row(c, 'specialty')).toMatchObject({ verdict: 'not_checked', summary: 'Not every role of this provider was read, and no specialty that was matches NPPES, so this was not checked.' });
+    expect(row(c, 'new_patients')).toMatchObject({ verdict: 'not_checked', summary: 'Not every role and location of this provider was read, and those that were do not say, so this was not checked.' });
+  });
+
+  it('whole roles with missing locations: the specialty is compared, the other two are not', () => {
+    const c = part('whole', 'unread');
+    expect(row(c, 'specialty').verdict).toBe('review');
+    expect(row(c, 'practice_location').verdict).toBe('not_checked');
+    expect(row(c, 'new_patients').verdict).toBe('not_checked');
+    expect(row(part('whole', 'whole'), 'practice_location').verdict).toBe('review');
+    expect(row(part('whole', 'whole'), 'new_patients').verdict).toBe('not_stated');
+  });
+
+  it('a match, and a stated answer, stand whatever was not read', () => {
+    const roles = (cmsInd() as CmsIndividual).roles;
+    const c = { ...part('part', 'part', { roles }, {}), ...noGroups };
+    for (const f of ['practice_location', 'specialty', 'new_patients'] as const) expect(row(c, f).verdict).toBe('ok');
+  });
+
+  it('a Medicare address that matches nothing read is no difference while locations are missing', () => {
+    const digest = { checked: true as const, latest: digestRow({ medicare_groups: [{ org_pac_id: '1', org_name: 'Test Group', city: 'Reno', state: 'NV', zip: '89501', specialty: null }] }) };
+    expect(row({ ...part('whole', 'whole', {}, {}), digest }, 'practice_location').verdict).toBe('review');
+    expect(row({ ...part('whole', 'part', {}, {}), digest }, 'practice_location')).toMatchObject({
+      verdict: 'ok', detail: 'Not every location of this provider was read, so the Medicare clinician file was not compared.',
+    });
+    expect(row({ ...part('whole', 'part'), digest }, 'practice_location').verdict).toBe('not_checked');
+  });
+
+  it('rows that rest on the main record alone keep their verdict', () => {
+    for (const f of ['identity', 'name', 'license', 'medicare', 'exclusions'] as const) {
+      expect(row(part('unread', 'unread', {}, {}), f)).toEqual(row({ cms: cmsInd() }, f));
+    }
   });
 });
 

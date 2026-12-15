@@ -1,5 +1,5 @@
 import type { ProviderProfile } from '@/lib/provider-profile';
-import { safeHttpsUrl, type ProfileView } from '@/lib/provider-view';
+import { NOT_READ, safeHttpsUrl, type ProfileView } from '@/lib/provider-view';
 
 export function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -25,6 +25,11 @@ export function AffiliationsSection({ view }: { view: ProfileView }) {
       {!a.roles_read && !a.withheld && (
         <p className="text-sm text-gray-700 mb-2">The CMS practice list could not be read, so it is not shown.</p>
       )}
+      {a.partly_read && !a.withheld && (
+        <p className="text-sm text-gray-700 mb-2">
+          Not every practice in the CMS record was read, so some may be missing.
+        </p>
+      )}
       {!a.medicare_read && (
         <p className="text-sm text-gray-700 mb-2">
           The Medicare clinician file could not be read, so its groups are not shown.
@@ -42,7 +47,7 @@ export function AffiliationsSection({ view }: { view: ProfileView }) {
           ))}
         </ul>
       ) : (
-        a.roles_read && a.medicare_read && !a.withheld && <p className="text-sm text-gray-700">No practice or group is named in the sources read.</p>
+        a.roles_read && a.complete && a.medicare_read && !a.withheld && <p className="text-sm text-gray-700">No practice or group is named in the sources read.</p>
       )}
       {a.unread_orgs > 0 && (
         <p className="text-xs text-gray-600 mt-2">
@@ -64,6 +69,7 @@ export function AffiliationsSection({ view }: { view: ProfileView }) {
 
 /** Individuals only. An organization's people and locations are in OrganizationSections. */
 export function RecordFactsSection({ view }: { view: ProfileView }) {
+  const { unread } = view;
   return (
     <Section id="locations-title" title="Locations, licenses, credentials, languages, telehealth">
       <h3 className="text-sm font-semibold text-gray-900">Locations</h3>
@@ -85,25 +91,31 @@ export function RecordFactsSection({ view }: { view: ProfileView }) {
           </ul>
         </>
       ) : (
-        <p className="text-sm text-gray-700 mb-4">No location is listed in the sources read.</p>
+        <p className="text-sm text-gray-700 mb-4">
+          {unread.cms_locations
+            ? 'The locations in the CMS record could not be read just now, so none is shown.'
+            : `No location is listed in the sources read.${unread.nppes ? ' NPPES could not be read just now.' : ''}`}
+        </p>
       )}
       <dl className="grid gap-2 text-sm text-gray-800 sm:grid-cols-[11rem_1fr]">
         <dt className="text-gray-600">Specialties</dt>
-        <dd>{view.specialties.length ? view.specialties.join('; ') : 'Not listed'}</dd>
+        <dd>{view.specialties.length ? view.specialties.join('; ') : unread.specialty ? NOT_READ : 'Not listed'}</dd>
         <dt className="text-gray-600">License states</dt>
         <dd>
-          CMS directory: {view.license_states_cms.length ? view.license_states_cms.join(', ') : 'none listed'}. NPPES:{' '}
-          {view.license_states_nppes.length ? view.license_states_nppes.join(', ') : 'none listed'}. License numbers
+          CMS directory: {view.license_states_cms.length ? view.license_states_cms.join(', ') : unread.cms ? 'could not be read' : 'none listed'}. NPPES:{' '}
+          {view.license_states_nppes.length ? view.license_states_nppes.join(', ') : unread.nppes ? 'could not be read' : 'none listed'}. License numbers
           are not published.
         </dd>
         <dt className="text-gray-600">Credentials</dt>
-        <dd>{view.credentials.length ? view.credentials.join(', ') : 'Not listed'}</dd>
+        <dd>{view.credentials.length ? view.credentials.join(', ') : unread.nppes || unread.clinician_file ? NOT_READ : 'Not listed'}</dd>
         <dt className="text-gray-600">Languages</dt>
-        <dd>{view.languages.length ? view.languages.join(', ') : 'No spoken language is listed in the record'}</dd>
+        <dd>{view.languages.length ? view.languages.join(', ') : unread.cms ? NOT_READ : 'No spoken language is listed in the record'}</dd>
         <dt className="text-gray-600">Telehealth</dt>
         <dd>
           {view.telehealth === null
-            ? 'Not stated'
+            ? unread.clinician_file
+              ? NOT_READ
+              : 'Not stated'
             : view.telehealth
               ? 'Offered, per the Medicare clinician file'
               : 'Not offered, per the Medicare clinician file'}

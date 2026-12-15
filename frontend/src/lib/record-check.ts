@@ -7,7 +7,9 @@
  *   verdict. When other sources still answer, the row says which one could not
  *   be read. If the CMS directory is unchecked, no row uses digest data in its
  *   place: the digest only supplies the Medicare clinician-file groups.
- * - "Checked and found nothing" is its own state and is worded as such.
+ * - "Checked and found nothing" is its own state and is worded as such. A
+ *   difference, or nothing stated, only counts over a whole list: while part of
+ *   it was not read the row is `not_checked`. One match is enough either way.
  * - Wording is plain: no FHIR terms, no hypothesis numbers, and a verdict is
  *   never described as a score or as something CMS vouches for.
  */
@@ -101,6 +103,9 @@ const WORDS = {
     both: 'The NPPES practice location is not in the CMS directory, and the Medicare clinician file matches neither.',
     noNppesLocation: 'NPPES lists no practice location for this NPI.',
     medicareUnread: 'The Medicare clinician file could not be read, so its address was not compared.',
+    part: 'Not every location of this provider was read, and none that was matches NPPES, so this was not checked.',
+    unread: 'The locations of this provider could not be read, so this was not checked.',
+    medicarePart: 'Not every location of this provider was read, so the Medicare clinician file was not compared.',
     orgNotInCms: 'The NPPES practice location is not among the addresses the CMS directory lists for this organization.',
     orgPart: 'Not every location of this organization was read, and none that was matches NPPES, so this was not checked.',
     orgUnread: 'The locations this organization manages could not be read, so this was not checked.',
@@ -109,6 +114,8 @@ const WORDS = {
     ok: 'The NPPES primary specialty is also listed by the CMS directory.',
     differs: 'The NPPES primary specialty is not among the specialties in the CMS directory.',
     noPrimary: 'NPPES lists no primary specialty for this NPI.',
+    part: 'Not every role of this provider was read, and no specialty that was matches NPPES, so this was not checked.',
+    unread: 'The roles of this provider could not be read, so this was not checked.',
   },
   license: {
     ok: 'The CMS directory and NPPES list the same license states.',
@@ -146,6 +153,8 @@ const WORDS = {
     yes: 'A record states this provider is accepting new patients.',
     no: 'A record states this provider is not accepting new patients.',
     notStated: 'No record states whether this provider is accepting new patients.',
+    part: 'Not every role and location of this provider was read, and those that were do not say, so this was not checked.',
+    unread: 'The roles of this provider could not be read, so this was not checked.',
     conflict: 'Records disagree on whether this provider is accepting new patients.',
   },
 };
@@ -361,14 +370,18 @@ function locationRow(i: RecordCheckInput): CheckRow {
   const c = cmsFound(cms);
   if (!c) return row('practice_location', 'review', WORDS.cmsMissing, sources, ['nppes']);
   if (c.kind === 'organization') return orgLocationRow(c, nppes, sources);
+  const whole = c.locations_read === 'whole';
+  const unread = () =>
+    row('practice_location', 'not_checked', c.locations_read === 'unread' ? WORDS.location.unread : WORDS.location.part, sources, ['nppes']);
   const anyAddress = arr(c.resource.address).some(isRes) || c.locations.some((l) => isRes(l.address));
-  if (!anyAddress) return row('practice_location', 'not_stated', WORDS.noCmsAddress, sources, []);
+  if (!anyAddress) return whole ? row('practice_location', 'not_stated', WORDS.noCmsAddress, sources, []) : unread();
   if (!nppes.checked || !nppes.found) return row('practice_location', 'review', WORDS.nppesMissing, sources, ['nppes']);
   const np = nppesPlace(nppes);
   if (!np) return row('practice_location', 'review', WORDS.location.noNppesLocation, sources, ['nppes']);
 
   const cmsKeys = new Set(cmsPlaces(c).map(placeKey));
   const inCms = cmsKeys.has(placeKey(np));
+  if (!inCms && !whole) return unread();
   const groups =
     medicare && i.digest.checked && i.digest.latest ? (i.digest.latest.medicare_groups ?? []) : [];
   const groupPlaces = groups.map((g) => place(g.state, g.zip)).filter((p): p is Place => !!p);
@@ -379,6 +392,7 @@ function locationRow(i: RecordCheckInput): CheckRow {
   if (inCms && medicareMatches) {
     return row('practice_location', 'ok', groupPlaces.length ? WORDS.location.okMedicare : WORDS.location.ok, sources, ['nppes'], detail);
   }
+  if (!whole) return row('practice_location', 'ok', WORDS.location.ok, sources, ['nppes'], WORDS.location.medicarePart);
   if (!inCms && !medicareMatches) return row('practice_location', 'review', WORDS.location.both, sources, ['nppes', 'pecos'], detail);
   if (!inCms) return row('practice_location', 'review', WORDS.location.notInCms, sources, ['nppes'], detail);
   return row('practice_location', 'review', WORDS.location.medicareDiffers, sources, ['pecos'], detail);
@@ -412,6 +426,9 @@ function specialtyRow(i: RecordCheckInput): CheckRow {
   if (!primary) return row('specialty', 'review', WORDS.specialty.noPrimary, sources, ['nppes']);
   const codes = cmsTaxonomyCodes(c);
   if (codes.includes(primary.code)) return row('specialty', 'ok', WORDS.specialty.ok, sources, ['nppes']);
+  if (c.roles_read !== 'whole') {
+    return row('specialty', 'not_checked', c.roles_read === 'unread' ? WORDS.specialty.unread : WORDS.specialty.part, sources, ['nppes']);
+  }
   return row('specialty', 'review', WORDS.specialty.differs, sources, ['nppes'],
     `NPPES primary: ${primary.desc ?? primary.code} (${primary.code}). CMS directory: ${codes.length ? codes.join(', ') : 'none listed'}.`);
 }
@@ -501,6 +518,9 @@ function newPatientsRow(i: RecordCheckInput): CheckRow {
   if (!i.cms.checked) return notChecked('new_patients', [SRC.cms], [], sources, ['practice']);
   const c = cmsPerson(i.cms);
   const vals = c ? newPatientValues(c) : [];
+  if (c && vals.length === 0 && !(c.roles_read === 'whole' && c.locations_read === 'whole')) {
+    return row('new_patients', 'not_checked', c.roles_read === 'unread' ? WORDS.patients.unread : WORDS.patients.part, sources, ['practice']);
+  }
   if (vals.length === 0) return row('new_patients', 'not_stated', WORDS.patients.notStated, sources, ['practice']);
   const yes = vals.some((v) => v);
   const no = vals.some((v) => !v);
