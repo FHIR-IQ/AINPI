@@ -663,7 +663,8 @@ describe('getProviderProfile', () => {
         const done = getProviderProfile(NPI, deps({ fetchCms, cachedCms, fetchNppes: () => new Promise<NppesDetail>((res) => (answer = res)) }));
         await vi.advanceTimersByTimeAsync(0);
         expect(cachedCms).toHaveBeenCalledWith(NPI);
-        expect(vi.getTimerCount()).toBe(0);
+        // Only the time limit on NPPES itself: the CMS read is not waiting for it.
+        expect(vi.getTimerCount()).toBe(1);
         answer(nppesFound('NPI-1'));
         const out = await done;
         expect(out.status === 'ok' && out.profile.record_source.kind).toBe('live');

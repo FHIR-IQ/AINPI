@@ -667,6 +667,51 @@ describe('searchProviders: sources', () => {
     expect(signal?.aborted).toBe(true);
   });
 
+  it('an index query that never answers ends at 8 seconds as not_checked, and the live hits still come back', async () => {
+    vi.useFakeTimers();
+    let settled = false;
+    const p = searchProviders(
+      q({ family: 'Doe', state: 'PA' }),
+      deps({ searchCms: vi.fn(async () => liveOk([live()])), queryIndex: vi.fn(() => new Promise<never>(() => undefined)) }),
+    ).finally(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(7900);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    const r = await p;
+    expect(r.sources).toMatchObject({ cms_live: 'checked', index: 'not_checked' });
+    expect(npis(r)).toEqual([IND]);
+    expect(r.notes.join(' ')).toMatch(/search index could not be read/);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('exclusion lists that never load end at 8 seconds as not_checked, never as no label', async () => {
+    vi.useFakeTimers();
+    let settled = false;
+    const p = searchProviders(
+      q({ family: 'Doe', state: 'PA' }),
+      deps({ queryIndex: vi.fn(async () => [row(), row({ npi: P2 })]), lookupExclusions: vi.fn(() => new Promise<never>(() => undefined)) }),
+    ).finally(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(7900);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    const r = await p;
+    expect(r.hits).toHaveLength(2);
+    expect(r.sources.exclusions).toEqual({ leie: { status: 'not_checked', as_of: null }, sam: { status: 'not_checked', as_of: null } });
+    expect(r.notes.join(' ')).toMatch(/no exclusion was checked/);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(['getSuppressed', 'getOrgSuppressed'] as const)('a removal list that never answers fails the search: %s', async (list) => {
+    vi.useFakeTimers();
+    const d = deps({ [list]: vi.fn(() => new Promise<never>(() => undefined)) });
+    const end = vi.fn();
+    const p = searchProviders(q({ family: 'Doe', state: 'PA' }), d).catch(end);
+    await vi.advanceTimersByTimeAsync(5000);
+    await p;
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(d.queryIndex).not.toHaveBeenCalled();
+  });
+
   it('an index failure is not_checked with a note, and the live hits still come back', async () => {
     const r = await searchProviders(
       q({ family: 'Doe', state: 'PA' }),

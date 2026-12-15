@@ -6,8 +6,8 @@
  * two things only the route can get wrong: a source that cannot be fetched
  * surfaces as a tool error (never as "not found"), and a successful load is
  * served through the MCP envelope. Global fetch is stubbed, so nothing here
- * touches the network. Order matters: the index is cached in module scope, so
- * the failure case runs before anything has loaded.
+ * touches the network. The index, and a failure to load it, are kept in module
+ * scope, so the failure case runs first and the next one loads a fresh copy.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
@@ -92,7 +92,10 @@ describe('lookup_organization via /api/mcp', () => {
 
   it('serves a merged, de-duplicated result once the sources load', async () => {
     failCsv = false;
-    const r = await result(await POST(callTool(NPI)));
+    // A fresh instance: this one remembers the failure above for a minute.
+    vi.resetModules();
+    const fresh = await import('@/app/api/mcp/route');
+    const r = await result(await fresh.POST(callTool(NPI)));
     expect(r.isError).toBeFalsy();
     const payload = JSON.parse(r.content[0].text);
     expect(payload.found).toBe(true);

@@ -9,6 +9,7 @@
  * is not a "no history" answer. Only checked results are cached.
  */
 import { getDatasetId, getProjectId, queryBigQuery } from '@/lib/bigquery';
+import { LOAD_ABORT_MS, withDeadline } from '@/lib/deadline';
 
 export const PROFILE_MAX_BYTES = 1_000_000_000;
 export const DIGEST_CACHE_MAX = 5000;
@@ -143,10 +144,14 @@ const inflight = new Map<string, Promise<DigestLookup>>();
 
 async function fetchDigest(npi: string, bucket: number): Promise<DigestLookup> {
   try {
-    const raw = await queryBigQuery<Record<string, unknown>>(
-      digestSql(getProjectId(), getDatasetId()),
-      { npi, npi_bucket: bucket },
-      { maximumBytesBilled: PROFILE_MAX_BYTES },
+    // Without a limit, a query that never answers would stay the shared one for this NPI.
+    const raw = await withDeadline(
+      () => queryBigQuery<Record<string, unknown>>(
+        digestSql(getProjectId(), getDatasetId()),
+        { npi, npi_bucket: bucket },
+        { maximumBytesBilled: PROFILE_MAX_BYTES },
+      ),
+      LOAD_ABORT_MS,
     );
     const value = { checked: true as const, rows: raw.map(parseDigestRow) };
     cache.delete(npi);

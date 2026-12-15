@@ -136,3 +136,24 @@ describe('lookupDigest', () => {
     expect(queryBigQuery).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a query that never answers', () => {
+  it('is given up after 20 seconds, so a later visit can ask again', async () => {
+    vi.useFakeTimers();
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { lookupDigest } = await load();
+      queryBigQuery.mockReturnValueOnce(new Promise(() => undefined));
+      const first = lookupDigest('1234567893');
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await first).toEqual({ checked: false });
+      queryBigQuery.mockResolvedValueOnce([raw()]);
+      expect((await lookupDigest('1234567893')).checked).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(JSON.stringify(spy.mock.calls)).not.toContain('1234567893');
+    } finally {
+      vi.useRealTimers();
+      spy.mockRestore();
+    }
+  });
+});

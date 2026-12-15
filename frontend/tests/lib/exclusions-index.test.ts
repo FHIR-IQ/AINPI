@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createExclusionsLoader, createExclusionsLookup, EXCLUSIONS_MAX_AGE_DAYS } from '@/lib/exclusions-index';
 
 const HEADER = 'npi,source,date,excl_type,sam_first,sam_last,sam_agency,sam_name';
@@ -180,5 +180,38 @@ describe('the date of each list, and whether a copy counts as a check', () => {
   it('a file with no sam_name column is refused', async () => {
     const csv = CSV.replace(/,sam_name/, '').replace(/,$/gm, '');
     await expect(loaderWith({ ...FILES, '/api/v1/exclusions-index.csv': csv })()).rejects.toThrow(/sam_name/);
+  });
+});
+
+describe('a failed load is remembered for a minute', () => {
+  it('is not tried again for 60 seconds, then is', async () => {
+    let t = 0;
+    let up = false;
+    const fetchText = vi.fn(async (url: string) => {
+      if (!up) throw new Error('503');
+      return url.endsWith('.csv') ? CSV : SIDE;
+    });
+    const load = createExclusionsLoader({ base: 'https://example.test', fetchText, now: () => t });
+    await expect(load()).rejects.toThrow('503');
+    const first = fetchText.mock.calls.length;
+    up = true;
+    t = 59_999;
+    await expect(load()).rejects.toThrow('503');
+    expect(fetchText).toHaveBeenCalledTimes(first);
+    t = 60_000;
+    expect((await load()).byNpi.size).toBe(1);
+    expect(fetchText.mock.calls.length).toBeGreaterThan(first);
+  });
+
+  it('counts the minute from the failure, not from the start of a slow load', async () => {
+    let t = 0;
+    const fetchText = vi.fn(async () => { t += 20_000; throw new Error('slow'); });
+    const load = createExclusionsLoader({ base: 'https://example.test', fetchText, now: () => t });
+    await expect(load()).rejects.toThrow('slow');
+    const failed = t;
+    const calls = fetchText.mock.calls.length;
+    t = failed + 59_000;
+    await expect(load()).rejects.toThrow('slow');
+    expect(fetchText).toHaveBeenCalledTimes(calls);
   });
 });

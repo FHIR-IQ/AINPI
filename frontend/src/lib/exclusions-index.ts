@@ -4,7 +4,8 @@
  *
  * Fetched from the site's own CDN, like org-lookup.ts, because public/api/v1
  * is not in the lambda bundle. Shares that module's loader shape: one shared
- * in-flight promise, 6 h TTL, stale copy served when a refresh fails.
+ * in-flight promise, 6 h TTL, stale copy served when a refresh fails, and a
+ * failed first load not tried again for a minute.
  *
  * Silent-zero rule: a failed fetch, a missing column, a CSV with no rows or a
  * sidecar reporting `leie_rows === 0` rejects. `lookupExclusions` turns that
@@ -17,6 +18,7 @@
  * a copy kept in memory, or served because a refresh fails, ages like any
  * other. `generated_at` is when the file was built, not the date of a list.
  */
+import { FAILED_LOAD_MS, fetchText } from '@/lib/deadline';
 import { parseCsv } from '@/lib/org-lookup';
 
 export type ExclusionHit = {
@@ -141,6 +143,7 @@ export function createExclusionsLoader(opts: {
   const ttl = opts.ttlMs ?? 6 * 60 * 60 * 1000;
   let cached: (LoadedExclusions & { loadedAt: number }) | null = null;
   let inflight: Promise<LoadedExclusions & { loadedAt: number }> | null = null;
+  let failed: { at: number; error: ExclusionsSourceError } | null = null;
 
   async function refresh() {
     const get = async (path: string) => {
@@ -158,6 +161,7 @@ export function createExclusionsLoader(opts: {
 
   return async function load() {
     if (cached && now() - cached.loadedAt < ttl) return cached;
+    if (!cached && failed && now() - failed.at < FAILED_LOAD_MS) throw failed.error;
     if (!inflight) {
       inflight = refresh()
         .then((fresh) => (cached = fresh))
@@ -167,9 +171,11 @@ export function createExclusionsLoader(opts: {
             cached = { ...cached, stale: true, loadedAt: now() };
             return cached;
           }
-          throw err instanceof ExclusionsSourceError
+          const error = err instanceof ExclusionsSourceError
             ? err
             : new ExclusionsSourceError(err instanceof Error ? err.message : String(err));
+          failed = { at: now(), error };
+          throw error;
         })
         .finally(() => {
           inflight = null;
@@ -181,12 +187,8 @@ export function createExclusionsLoader(opts: {
 
 const loadDefault = createExclusionsLoader({
   base: 'https://ainpi.dev',
-  fetchText: async (url) => {
-    // no-store: Next 14's patched fetch would otherwise cache the file past the TTL.
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`${url} returned ${res.status}`);
-    return res.text();
-  },
+  // no-store: Next 14's patched fetch would otherwise cache the file past the TTL.
+  fetchText: (url) => fetchText(url, { cache: 'no-store' }),
 });
 
 /** Never throws. Any load problem is `checked: false`, never an empty hit list. */

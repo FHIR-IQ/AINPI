@@ -19,6 +19,7 @@ import zip3States from '@/data/zip3-states.json';
 import { SEARCH_STATE_NAMES, STATE_FIELD_ONLY } from '@/data/states';
 import { queryBigQuery } from '@/lib/bigquery';
 import { searchCmsPractitioners, type CmsPractitionerHit, type CmsPractitionerSearch } from '@/lib/cms-fhir';
+import { withDeadline } from '@/lib/deadline';
 import { env } from '@/lib/env';
 import { lookupExclusions, type ExclusionHit, type ExclusionLookup } from '@/lib/exclusions-index';
 import { taxonomyText } from '@/lib/provider-view';
@@ -811,6 +812,9 @@ const defaultDeps: SearchDeps = {
 
 /** The whole live call, its retry included. Past this the answer is "not checked". */
 const CMS_LIVE_MS = 3000;
+/** The index query and the exclusion lists, each. Past it they are reported as not read. */
+const SOURCE_MS = 8000;
+const REMOVALS_MS = 5000;
 
 /**
  * Extra index rows read per kind so that dropping removed records still leaves
@@ -840,18 +844,12 @@ async function liveSearch(
   call: (signal: AbortSignal) => Promise<CmsPractitionerSearch>,
 ): Promise<CmsPractitionerSearch | null> {
   const ctl = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => {
-      ctl.abort();
-      resolve(null);
-    }, CMS_LIVE_MS);
-  });
   try {
-    const found = await Promise.race([Promise.resolve(ctl.signal).then(call).catch(() => null), late]);
-    return found?.checked ? found : null;
-  } finally {
-    clearTimeout(timer);
+    const found = await withDeadline(() => call(ctl.signal), CMS_LIVE_MS);
+    return found.checked ? found : null;
+  } catch {
+    ctl.abort();
+    return null;
   }
 }
 
@@ -1000,7 +998,7 @@ export async function searchProviders(q: SearchQuery, deps: Partial<SearchDeps> 
   const d: SearchDeps = { ...defaultDeps, ...deps };
   const r = resolveSearch(q);
   const { limit, exact = false, state } = r.query;
-  const [suppressed, orgSuppressed] = await Promise.all([d.getSuppressed(), d.getOrgSuppressed()]);
+  const [suppressed, orgSuppressed] = await withDeadline(() => Promise.all([d.getSuppressed(), d.getOrgSuppressed()]), REMOVALS_MS);
 
   const who = r.people[0];
   const narrowed = !!(r.query.gender || r.specialty_codes || r.query.credential || r.query.city || r.query.zip || r.near || r.query.newPatients);
@@ -1016,7 +1014,7 @@ export async function searchProviders(q: SearchQuery, deps: Partial<SearchDeps> 
     (async () => {
       try {
         const { sql, params } = buildIndexSql(r, PROJECT_ID, DATASET_ID, extraRows);
-        return (await d.queryIndex(sql, params)) as unknown as IndexRow[];
+        return (await withDeadline(() => d.queryIndex(sql, params), SOURCE_MS)) as unknown as IndexRow[];
       } catch (e) {
         console.error('provider search index error:', e instanceof Error ? e.message : String(e));
         return null;
@@ -1050,7 +1048,7 @@ export async function searchProviders(q: SearchQuery, deps: Partial<SearchDeps> 
   const shown = [...visiblePeople.slice(0, limit), ...visibleOrgs.slice(0, limit)];
 
   const checks = await Promise.all(
-    shown.map((f) => d.lookupExclusions(f.hit.npi).catch((): ExclusionLookup => ({ checked: false }))),
+    shown.map((f) => withDeadline(() => d.lookupExclusions(f.hit.npi), SOURCE_MS).catch((): ExclusionLookup => ({ checked: false }))),
   );
   checks.forEach((c, i) => {
     if (c.checked && isExcluded(shown[i], c.hits)) shown[i].hit.badges.unshift('excluded');

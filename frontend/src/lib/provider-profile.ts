@@ -2,9 +2,10 @@
  * The one provider-profile builder, shared by the page, the API and the MCP
  * tool. Every source is one of three states (found, not found, not checked);
  * a source that throws or times out is "not checked", never "not found".
- * The only throw is the suppression lookup: that fails closed.
+ * The only throw is the suppression lookup, late or failed: that fails closed.
  */
 import { cachedCmsRecord, fetchCmsRecord, resourceNpis, type CmsRecord } from '@/lib/cms-fhir';
+import { withDeadline } from '@/lib/deadline';
 import { fetchNppesDetail, type NppesDetail } from '@/lib/nppes-crosscheck';
 import { DIGEST_RELEASES, lookupDigest, type DigestLookup, type DigestRow } from '@/lib/provider-digest';
 import { lookupExclusions, type ExclusionLookup } from '@/lib/exclusions-index';
@@ -128,10 +129,17 @@ export const PARITY_GAPS: Record<'individual' | 'organization', string[]> = {
 
 const CMS_PAGE = 'https://directory.cms.gov';
 
-/** A rejected dep is "not checked". */
-async function settle<T>(call: () => Promise<T>, fallback: T): Promise<T> {
+/**
+ * How long each source may hold the page. CMS and NPPES end their own reads
+ * (8 s after the wait for `KIND_WAIT_MS`, and 4 s); the limit here covers
+ * whatever those do not.
+ */
+const LIMIT_MS = { removals: 5000, cms: 10_000, nppes: 6000, digest: 5000, files: 8000 };
+
+/** A dep that rejects, or is late, is "not checked". Its work goes on and can still fill a cache. */
+async function settle<T>(call: () => Promise<T>, ms: number, fallback: T): Promise<T> {
   try {
-    return await call();
+    return await withDeadline(call, ms);
   } catch {
     return fallback;
   }
@@ -144,12 +152,7 @@ const KIND_WAIT_MS = 700;
  * practitioner lookups, which is what leaves room for the two list counts.
  */
 async function organizationHint(nppes: Promise<NppesDetail>): Promise<'organization' | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), KIND_WAIT_MS);
-  });
-  const n = await Promise.race([nppes, late]);
-  clearTimeout(timer);
+  const n = await withDeadline(() => nppes, KIND_WAIT_MS).catch(() => null);
   return n?.checked && n.found && n.enumeration_type === 'NPI-2' ? 'organization' : undefined;
 }
 
@@ -337,20 +340,20 @@ function recordSource(cms: CmsRecord, digest: DigestLookup, latest: DigestRow | 
 export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps> = {}): Promise<ProfileOutcome> {
   const d: ProfileDeps = { ...defaultDeps, ...deps };
   if (!isValidNpi(npi)) return { status: 'invalid' };
-  // Fail closed: a throwing suppression lookup propagates, before any outbound call.
-  const removed = await d.getSuppressedNpis();
+  // Fail closed: a suppression lookup that throws or is late propagates, before any outbound call.
+  const removed = await withDeadline(() => d.getSuppressedNpis(), LIMIT_MS.removals);
   if (removed.has(npi)) return { status: 'suppressed' };
 
   const now = d.now();
   const cmsDown: CmsRecord = { checked: false, fetched_at: now, reason: 'network' };
-  const indexP: Promise<LoadedIndex | null> = settle(() => d.loadOrgIndex(), null);
-  const nppesP = settle(() => d.fetchNppes(npi), { checked: false, fetched_at: now, page_url: '' } as NppesDetail);
+  const indexP: Promise<LoadedIndex | null> = settle(() => d.loadOrgIndex(), LIMIT_MS.files, null);
+  const nppesP = settle(() => d.fetchNppes(npi), LIMIT_MS.nppes, { checked: false, fetched_at: now, page_url: '' } as NppesDetail);
   const [rawCms, rawNppes, rawDigest, exclusions, hidden] = await Promise.all([
-    settle(async () => d.cachedCms(npi) ?? d.fetchCms(npi, await organizationHint(nppesP)), cmsDown),
+    settle(async () => d.cachedCms(npi) ?? d.fetchCms(npi, await organizationHint(nppesP)), LIMIT_MS.cms, cmsDown),
     nppesP,
-    settle<DigestLookup>(() => d.lookupDigest(npi), { checked: false }),
-    settle<ExclusionLookup>(() => d.lookupExclusions(npi), { checked: false }),
-    settle<Set<string> | null>(() => d.getOrgSuppressedNpis(), null),
+    settle<DigestLookup>(() => d.lookupDigest(npi), LIMIT_MS.digest, { checked: false }),
+    settle<ExclusionLookup>(() => d.lookupExclusions(npi), LIMIT_MS.files, { checked: false }),
+    settle<Set<string> | null>(() => d.getOrgSuppressedNpis(), LIMIT_MS.removals, null),
   ]);
   const { cms, nppes, digest } = applyRemovals({ cms: rawCms, nppes: rawNppes, digest: rawDigest }, removed, hidden);
 
