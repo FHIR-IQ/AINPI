@@ -233,7 +233,9 @@ def digest_practitioner(resource, release_date, roles, role_codes, lat, lng, dac
     # aggregated in.
     role_orgs = [{k: v for k, v in r.items() if k != "id"}
                  for r in sorted(roles or [], key=lambda r: r.get("id") or "")]
-    flags = [r.get("new_patients") for r in role_orgs if r.get("new_patients") is not None]
+    # Active roles only: an inactive role must not make a provider accepting.
+    flags = [r.get("new_patients") for r in role_orgs
+             if r.get("active") is True and r.get("new_patients") is not None]
     new_patients = True if any(flags) else (False if flags else None)
     taxonomy = _dedupe(taxonomy_of_practitioner(resource)
                        + [c for c in (role_codes or "").split("|") if c])
@@ -335,7 +337,10 @@ WITH roles AS (
   GROUP BY r._practitioner_id)
 SELECT p.resource, ro.roles, ro.codes, ro.lat, ro.lng
 FROM practitioner p LEFT JOIN roles ro ON ro.pref = 'Practitioner/' || p._id
-WHERE hash('Practitioner/' || p._id) % __PARTS__ = __PART__
+WHERE (p._npi IS NULL OR p._id IN (
+        SELECT _id FROM (SELECT _id, row_number() OVER (PARTITION BY _npi ORDER BY _active DESC, _id) AS rn
+                         FROM practitioner WHERE _npi IS NOT NULL) WHERE rn = 1))
+  AND hash('Practitioner/' || p._id) % __PARTS__ = __PART__
 """
 
 ORGANIZATION_SQL = """
@@ -350,6 +355,10 @@ WITH orgloc AS (
   FROM location WHERE _managing_org_id IS NOT NULL GROUP BY 1)
 SELECT o.resource, ol.lat, ol.lng
 FROM organization o LEFT JOIN orgloc ol ON ol.oref = 'Organization/' || o._id
+WHERE o._npi IS NULL OR o._id IN (
+        SELECT _id FROM (SELECT _id, row_number() OVER (PARTITION BY _npi ORDER BY _active DESC, _id) AS rn
+                         FROM organization WHERE _npi IS NOT NULL) WHERE rn = 1)
+ORDER BY o._id
 """
 
 

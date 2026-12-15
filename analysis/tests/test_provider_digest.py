@@ -181,3 +181,39 @@ def test_lat_lng_from_role_location_and_org_location(tmp_path):
     d2 = make_dir(tmp_path, [prac()], [role()], [org()], [], name="nolocs")
     r2 = rows_by_npi(build(d2, "2026-11-03", None))[IND]
     assert r2["lat"] is None and r2["lng"] is None
+
+
+def test_duplicate_org_npi_is_deterministic(tmp_path):
+    def dup(oid, active, name):
+        o = org()
+        o["id"], o["active"], o["name"] = oid, active, name
+        return o
+    cands = [dup("Organization-b", True, "B ACTIVE"), dup("Organization-a", False, "A INACTIVE"),
+             dup("Organization-c", True, "C ACTIVE")]
+    names = set()
+    for i, order in enumerate([cands, cands[::-1]]):
+        d = make_dir(tmp_path, [prac()], [], order, name=f"dup{i}")
+        t = build(d, "2026-11-03", None)
+        assert sum(r["npi"] == ORG for r in t.to_pylist()) == 1
+        names.add(json.loads(rows_by_npi(t)[ORG]["names_json"])[0]["family"])
+    assert names == {"B ACTIVE"}
+
+
+def test_duplicate_individual_npi_prefers_active_then_id(tmp_path):
+    a = prac(active=False, id="Practitioner-a")
+    b = prac(id="Practitioner-b", gender="male")
+    c = prac(id="Practitioner-c", gender="other")
+    for i, order in enumerate([[a, b, c], [c, b, a]]):
+        d = make_dir(tmp_path, order, [], [org()], name=f"pdup{i}")
+        assert rows_by_npi(build(d, "2026-11-03", None))[IND]["gender"] == "male"
+
+
+def test_new_patients_ignores_inactive_roles(tmp_path):
+    ext = [{"url": EXT + "base-ext-newpatients", "extension": [
+        {"url": "acceptingPatients", "valueCodeableConcept": {"coding": [{"code": "newpt"}]}}]}]
+    r = role(ext)
+    r["active"] = False
+    d = make_dir(tmp_path, [prac()], [r], [org()])
+    row = rows_by_npi(build(d, "2026-11-03", None))[IND]
+    assert row["new_patients"] is None
+    assert json.loads(row["role_orgs_json"])[0]["new_patients"] is True
