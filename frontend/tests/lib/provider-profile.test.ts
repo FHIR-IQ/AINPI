@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getProviderProfile, type ProfileDeps } from '@/lib/provider-profile';
+import { getProviderProfile, PARITY_GAPS, type ProfileDeps } from '@/lib/provider-profile';
 import { DIGEST_RELEASES, type DigestRow } from '@/lib/provider-digest';
 import type { CmsIndividual, CmsOrganization, CmsPerson, CmsRecord } from '@/lib/cms-fhir';
 import type { NppesDetail } from '@/lib/nppes-crosscheck';
@@ -703,10 +703,13 @@ describe('getProviderProfile', () => {
     });
   });
 
-  it('parity_gaps names the fields CMS shows from data it does not publish', async () => {
+  it('parity_gaps names the fields CMS shows and this profile does not, and does not call license numbers unpublished', async () => {
     const p = await ok(deps({ fetchNppes: vi.fn(async () => nppesFound('NPI-1')) }));
     expect(p.parity_gaps.join(' ')).toMatch(/former affiliations/i);
     expect(p.parity_gaps.join(' ')).toMatch(/license numbers/i);
     expect(p.parity_gaps.join(' ')).toMatch(/active/i);
+    expect(p.parity_gaps.find((g) => /^license numbers/i.test(g))).not.toMatch(/does not publish/);
+    // The page prints the part before the colon, so each entry has exactly one.
+    for (const g of [...PARITY_GAPS.individual, ...PARITY_GAPS.organization]) expect(g.split(':')).toHaveLength(2);
   });
 });

@@ -104,7 +104,7 @@ export function RecordFactsSection({ view }: { view: ProfileView }) {
         <dd>
           CMS directory: {view.license_states_cms.length ? view.license_states_cms.join(', ') : unread.cms ? 'could not be read' : 'none listed'}. NPPES:{' '}
           {view.license_states_nppes.length ? view.license_states_nppes.join(', ') : unread.nppes ? 'could not be read' : 'none listed'}. License numbers
-          are not published.
+          are not shown here.
         </dd>
         <dt className="text-gray-600">Credentials</dt>
         <dd>{view.credentials.length ? view.credentials.join(', ') : unread.nppes || unread.clinician_file ? NOT_READ : 'Not listed'}</dd>

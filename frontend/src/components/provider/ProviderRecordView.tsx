@@ -119,7 +119,7 @@ export default function ProviderRecordView({
       {!individual && <EndpointsSection profile={profile} />}
       {individual ? <RecordFactsSection view={view} /> : <OrganizationSections profile={profile} />}
       {individual && <EndpointsSection profile={profile} />}
-      {individual && <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />}
+      <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />
       {variant === 'page' && (
         <>
           <HistoryList history={profile.history} historyReadable={profile.digest.checked} medicareNote={individual} />

@@ -316,8 +316,10 @@ describe('individual profile', () => {
   it('parity note carries the sentence and the CMS link', async () => {
     const p = await liveInd();
     render(<ProviderRecordView profile={p} />);
-    const sec = screen.getByRole('heading', { name: 'What this page cannot show' }).closest('section')!;
-    expect(sec.textContent).toContain("CMS's site shows this from data it does not publish");
+    const sec = screen.getByRole('heading', { name: 'What this page does not show' }).closest('section')!;
+    expect(sec.textContent).toContain("CMS's site shows these when it has them, and this page does not");
+    expect(sec.textContent).toContain('License numbers');
+    expect(document.body.textContent).not.toContain('License numbers are not published');
     expect(within(sec).getByRole('link').getAttribute('href')).toBe(`https://directory.cms.gov/provider/${NPI}`);
   });
 
@@ -479,7 +481,12 @@ describe('organization profile', () => {
     const order = ['Record check', 'Electronic endpoints', PEOPLE, LOCATIONS, 'What changed across releases', 'Where this data comes from'].map((h) => hs.indexOf(h));
     expect(order.every((i) => i > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    for (const h of ['Practices and affiliations', 'What this page cannot show']) expect(hs).not.toContain(h);
+    expect(hs).not.toContain('Practices and affiliations');
+    const note = screen.getByRole('heading', { name: 'What this page does not show' }).closest('section')!;
+    expect(note.textContent).toContain('Authorized official');
+    expect(note.textContent).not.toContain('License numbers');
+    // CMS's organization page is not linked, so the link must not claim to open this NPI.
+    expect(within(note).getByRole('link').textContent).toBe('Open the search page on the CMS site');
     expect(container.textContent?.match(/Accepting new patients|License|Medicare|Telehealth/)).toBeNull();
     expect(screen.queryByText('Request removal of this page')).toBeNull();
     expect(section(container, 'Record check').querySelectorAll('ul > li')).toHaveLength(5);

@@ -44,7 +44,7 @@ export interface ProviderProfile {
   endpoints: { url: string; source: string; tier: string }[];
   /** True when the org-suppression list could not be read, so no affiliation is shown. */
   affiliations_withheld: boolean;
-  /** Fields the CMS page shows from data it does not publish (spec "Parity gap"). */
+  /** Fields the CMS page shows and this profile does not (spec "Parity gap"), for this kind of provider. */
   parity_gaps: string[];
   cms_page_url: string;
 }
@@ -82,11 +82,37 @@ const defaultDeps: ProfileDeps = {
   now: () => new Date().toISOString(),
 };
 
-export const PARITY_GAPS = [
-  'Former affiliations with dates: the CMS page shows these from data it does not publish.',
-  'Active flags on affiliations: the CMS page shows these from data it does not publish.',
-  'License numbers: the CMS page shows these from data it does not publish.',
-];
+const NOT_SHOWN = 'the CMS page shows these and this profile does not.';
+/**
+ * Measured field by field against CMS's pages on 2026-12-15, in
+ * docs/methodology/runs/2026-12-15-provider-lookup-parity.md. The page prints
+ * the part before the colon. Only say "does not publish" where the public
+ * records were checked: CMS publishes license numbers for some providers in its
+ * live API, and an active flag on every role in its bulk file.
+ */
+export const PARITY_GAPS: Record<'individual' | 'organization', string[]> = {
+  individual: [
+    'Former affiliations with dates: the CMS page shows these from data it does not publish.',
+    `Active or inactive status of each affiliation: ${NOT_SHOWN}`,
+    'License numbers: CMS publishes these for some providers, and this profile does not show them.',
+    `Other names, gender, enumeration date and the full name of each credential: ${NOT_SHOWN}`,
+    `Taxonomy codes, Medicare specialties, board certifications and sole proprietor status: ${NOT_SHOWN}`,
+    `NPI, start date, specialty and managing organization for each affiliation: ${NOT_SHOWN}`,
+    `Fax numbers, location status and dates, and which address is for mail: ${NOT_SHOWN}`,
+    `FHIR endpoints and Direct addresses that CMS lists for the provider: ${NOT_SHOWN}`,
+    `Attestation status and the names of data networks: ${NOT_SHOWN}`,
+    `License dates and federal license portability: ${NOT_SHOWN}`,
+    `License states, languages, practices, locations and phone numbers that are only on the CMS page: ${NOT_SHOWN}`,
+  ],
+  organization: [
+    `Authorized official: ${NOT_SHOWN}`,
+    `Other names, specialties and taxonomy codes: ${NOT_SHOWN}`,
+    `Subpart status, parent organization and billing affiliations: ${NOT_SHOWN}`,
+    `Further practice addresses, mailing addresses, fax numbers and other phone numbers: ${NOT_SHOWN}`,
+    `Enumeration date, last verified date and attestation status: ${NOT_SHOWN}`,
+    `CLIA certificate and the names of data networks: ${NOT_SHOWN}`,
+  ],
+};
 
 const CMS_PAGE = 'https://directory.cms.gov';
 // The organization page path is not confirmed anywhere in this repo, so
@@ -420,7 +446,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
       record_check,
       endpoints,
       affiliations_withheld: hidden === null,
-      parity_gaps: PARITY_GAPS,
+      parity_gaps: PARITY_GAPS[kind],
       cms_page_url: kind === 'individual' ? `${CMS_PAGE}/provider/${npi}` : CMS_ORG_PAGE,
     },
   };
