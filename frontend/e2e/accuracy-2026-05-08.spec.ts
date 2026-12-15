@@ -231,11 +231,6 @@ test.describe.skip('pages — release date in chrome', () => {
     await expect(page.locator('text=2026-05-08').first()).toBeVisible({ timeout: 30_000 });
   });
 
-  test('/npd hero says 21.7M', async ({ page }) => {
-    await page.goto(`${BASE}/npd`);
-    await expect(page.locator('text=21.7M').first()).toBeVisible({ timeout: 30_000 });
-  });
-
   test('WipBanner shows 2026-05-08 release', async ({ page }) => {
     await page.goto(`${BASE}/`);
     await expect(page.locator('text=2026-05-08').first()).toBeVisible({ timeout: 30_000 });

@@ -1,7 +1,7 @@
 /**
  * "Where this data comes from": one row per source, saying what that source
  * contributed to the page, how current it is, and where to check it.
- * Used by the /npd provider profile and the /npi report cards. No hooks, so
+ * Used by the /provider profile and the /npi report cards. No hooks, so
  * it renders in server and client components alike.
  */
 import NoBreakDates from '@/components/NoBreakDates';
@@ -62,11 +62,4 @@ export default function DataSources({
       {note && <div className="text-xs text-gray-500 mt-3">{note}</div>}
     </section>
   );
-}
-
-/** "2026-12-14T16:02:11.123Z" → "2026-12-14 16:02 UTC"; passes anything else through. */
-export function formatUtc(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
-  return m ? `${m[1]} ${m[2]} UTC` : iso;
 }

@@ -172,9 +172,4 @@ test.describe('pages — release date in chrome', () => {
     const res = await page.goto(`${BASE}/reports/2026-08-21-update`);
     expect(res?.status()).toBe(200);
   });
-
-  test('/npd hero states 32.5M records', async ({ page }) => {
-    await page.goto(`${BASE}/npd`);
-    await expect(page.getByText(/32\.5M FHIR R4 records/)).toBeVisible();
-  });
 });
