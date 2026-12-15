@@ -4,6 +4,7 @@
  * /api/npd/search over HTTP; global fetch is stubbed, so nothing here touches
  * a network.
  */
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
@@ -59,13 +60,14 @@ beforeEach(() => {
   m.suppressed.mockResolvedValue(new Set<string>());
 });
 
-function callTool(npi: string): NextRequest {
+function callTool(npi: string, headers: Record<string, string> = {}): NextRequest {
   return new NextRequest('https://ainpi.dev/api/mcp', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       accept: 'application/json, text/event-stream',
       'x-forwarded-for': '203.0.113.11',
+      ...headers,
     },
     body: JSON.stringify({
       jsonrpc: '2.0', id: 3, method: 'tools/call',
@@ -99,6 +101,23 @@ describe('lookup_npi via /api/mcp', () => {
     });
     expect(r.content[0].text).not.toContain('full-cms-record');
     expect(String(fetchMock.mock.calls[0][0])).toBe(`https://ainpi.dev/api/npd/search?npi=${NPI}`);
+  });
+
+  it("passes the caller's key on, so the lookup counts against that key and not an address every caller shares", async () => {
+    const key = 'ainpi_test_0000000000000000000000000000';
+    const hash = createHash('sha256').update(key).digest('hex');
+    m.findUnique.mockImplementation(async ({ where }: { where: { keyHash: string } }) =>
+      where.keyHash === hash ? { id: 'k1', tier: 'free', active: true, revokedAt: null, dailyUnitCap: null } : null);
+    const sent = () => new Headers((fetchMock.mock.calls[0][1] as RequestInit).headers).get('x-api-key');
+    for (const headers of [{ 'x-api-key': key }, { authorization: `Bearer ${key}` }] as Record<string, string>[]) {
+      stub(() => Response.json({ type: 'provider_profile', data: profile }));
+      expect((await result(await POST(callTool(NPI, headers)))).isError).toBeFalsy();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(sent()).toBe(key);
+    }
+    stub(() => Response.json({ type: 'provider_profile', data: profile }));
+    await result(await POST(callTool(NPI)));
+    expect(sent()).toBeNull();
   });
 
   it('history_summary is null when the profile has no history', async () => {

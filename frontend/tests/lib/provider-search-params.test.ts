@@ -93,6 +93,18 @@ describe('form to query and back', () => {
     );
   });
 
+  it('reads a state by its full name, as the API does', () => {
+    for (const [code, name] of SEARCH_STATES) {
+      for (const typed of [name, name.toLowerCase(), `  ${name.toUpperCase()} `]) {
+        expect(back(new URLSearchParams({ state: typed }).toString()).state, typed).toBe(code);
+        expect(resolveSearch({ type: 'all', state: typed, city: 'Example', limit: 25 }).query.state, typed).toBe(code);
+      }
+    }
+    expect(back('state=D.C.').state).toBe('DC');
+    expect(back('state=North').state).toBe('');
+    expect(formToQuery(back('q=Jane+Doe&state=New+York'))).toBe('q=Jane+Doe&state=NY');
+  });
+
   it('a distance outside the list, or none, is the 10 miles the form then shows', () => {
     expect(back('near_zip=15213')).toMatchObject({ zip: '15213', miles: '10' });
     expect(back('near_zip=15213&miles=17')).toMatchObject({ zip: '15213', miles: '10' });

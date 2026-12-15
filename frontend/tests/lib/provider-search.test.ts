@@ -555,7 +555,8 @@ const orgRow = (over: Record<string, unknown> = {}) =>
   row({ npi: ORG, kind: 'organization', family_norm: 'EXAMPLECLINIC', given_norm: null, display_name: 'EXAMPLE CLINIC', credentials: [], taxonomy_codes: [], new_patients: null, ...over });
 const live = (over: Record<string, unknown> = {}) => ({
   npi: IND, display_name: 'Jane Q Doe', family: 'Doe', given: 'Jane', city: 'PITTSBURGH', state: 'PA', zip5: '15213',
-  taxonomy_codes: ['207R00000X'], credentials: [] as string[], active: true as boolean | null, ...over,
+  taxonomy_codes: ['207R00000X'], credentials: [] as string[], active: true as boolean | null,
+  npis_on_record: [String(over.npi ?? IND)], ...over,
 });
 const liveOk = (hits: ReturnType<typeof live>[] = [], more = false) => ({
   checked: true, npis: hits.map((h) => h.npi), practitioners: hits, more,
@@ -993,6 +994,40 @@ describe('searchProviders: badges', () => {
     expect(r.sources.exclusions).toEqual({ leie: { status: 'not_checked', as_of: null }, sam: { status: 'not_checked', as_of: null } });
     expect(r.notes.join(' ')).toMatch(/exclusion lists could not be read/i);
     expect(r.hits[0].badges).toEqual([]);
+  });
+});
+
+describe('searchProviders: a removed NPI that is not the first on a live record', () => {
+  const removed = { getSuppressed: vi.fn(async () => new Set([P2])) };
+  const two = live({ npi: P1, npis_on_record: [P1, P2] });
+
+  it('takes the hit out', async () => {
+    const r = await searchProviders(q({ q: 'Jane Doe PA' }), deps({ ...removed, searchCms: vi.fn(async () => liveOk([two, live({ npi: P3 })])) }));
+    expect(npis(r)).toEqual([P3]);
+    expect(JSON.stringify(r)).not.toContain(P2);
+  });
+
+  it('takes out the index row of the same person too, also when the live hit does not match', async () => {
+    for (const hit of [two, { ...two, given: 'Janet' }]) {
+      const r = await searchProviders(
+        q({ q: 'Jane Doe PA', exact: true }),
+        deps({ ...removed, searchCms: vi.fn(async () => liveOk([hit])), queryIndex: vi.fn(async () => [row({ npi: P1 }), row({ npi: P3 })]) }),
+      );
+      expect(npis(r)).toEqual([P3]);
+    }
+  });
+
+  it('the other numbers are never in an answer', async () => {
+    const r = await searchProviders(q({ q: 'Jane Doe PA' }), deps({ searchCms: vi.fn(async () => liveOk([two])) }));
+    expect(npis(r)).toEqual([P1]);
+    expect(JSON.stringify(r)).not.toContain(P2);
+  });
+});
+
+describe('searchProviders: the log', () => {
+  it('an index failure is logged without the error, which can repeat what was typed', async () => {
+    await searchProviders(q({ q: 'Jane Doe PA' }), deps({ queryIndex: vi.fn(async () => { throw new Error('Invalid value DOE for @family'); }) }));
+    expect(vi.mocked(console.error).mock.calls).toEqual([['provider search index query failed']]);
   });
 });
 

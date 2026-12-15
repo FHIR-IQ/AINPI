@@ -610,6 +610,8 @@ export interface CmsPractitionerHit {
   credentials: string[];
   /** null when the record does not say. */
   active: boolean | null;
+  /** Every NPI on the record. To screen it for removals only; never shown or returned. */
+  npis_on_record: string[];
 }
 
 /** The picked name: every given name and the family name, plus its parts. */
@@ -645,6 +647,7 @@ function practitionerHit(r: Res, npi: string, searchedState: string | undefined)
     taxonomy_codes: [...taxonomy],
     credentials: [...credentials],
     active: typeof r.active === 'boolean' ? r.active : null,
+    npis_on_record: [...new Set([...resourceNpis(r), ...npisIn([r.id, r.identifier])])],
   };
 }
 

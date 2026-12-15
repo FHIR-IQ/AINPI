@@ -881,10 +881,18 @@ describe('searchCmsPractitioners', () => {
     expect(out.practitioners).toEqual([
       {
         npi: IND, display_name: 'Jane Q Doe', family: 'Doe', given: 'Jane', city: 'PITTSBURGH', state: 'PA', zip5: '15213',
-        taxonomy_codes: ['207Q00000X'], credentials: ['MD'], active: true,
+        taxonomy_codes: ['207Q00000X'], credentials: ['MD'], active: true, npis_on_record: [IND],
       },
     ]);
     expect(out.more).toBe(false);
+  });
+
+  it('carries every NPI on the record, however it is marked, so a removal of any of them can be applied', async () => {
+    const other = { ...full, id: '1234567810', identifier: [...full.identifier, { value: '1234567802', assigner: { display: 'CMS' } }] };
+    const { impl } = mock(() => json(bundle([other])));
+    const [hit] = (await searchCmsPractitioners({ family: 'Doe', state: 'PA' }, impl)).practitioners;
+    expect(hit.npi).toBe(IND);
+    expect([...hit.npis_on_record].sort()).toEqual([IND, '1234567802', '1234567810'].sort());
   });
 
   it('prefers the address in the searched state, and says when the server holds more', async () => {
@@ -925,7 +933,7 @@ describe('searchCmsPractitioners', () => {
     const { impl } = mock(() => json(bundle([{ ...pr(IND), name: 'x', address: [null], qualification: [{}, 3] }])));
     const out = await searchCmsPractitioners({ family: 'Doe', state: 'PA' }, impl);
     expect(out.practitioners).toEqual([
-      { npi: IND, display_name: '', family: null, given: null, city: null, state: null, zip5: null, taxonomy_codes: [], credentials: [], active: null },
+      { npi: IND, display_name: '', family: null, given: null, city: null, state: null, zip5: null, taxonomy_codes: [], credentials: [], active: null, npis_on_record: [IND] },
     ]);
   });
 });

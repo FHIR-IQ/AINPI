@@ -32,7 +32,14 @@ export type Fact =
   | 'reachable'
   | 'new_patients';
 export type Verdict = 'ok' | 'problem' | 'review' | 'not_checked' | 'not_stated' | 'none_found';
-export interface SourceRef { name: string; as_of: string | null; url: string | null }
+export interface SourceRef {
+  name: string;
+  /** The date of this source; null when it has none we know. */
+  as_of: string | null;
+  url: string | null;
+  /** The CMS release this source was joined to when the archive was built. Not its own date, which is not kept. */
+  joined_to?: string;
+}
 export interface CheckRow {
   fact: Fact;
   verdict: Verdict;
@@ -200,11 +207,8 @@ function nppesSource(n: NppesDetail): SourceRef {
   return { name: 'NPPES registry', as_of: day(n.fetched_at), url: n.page_url };
 }
 function medicareSource(d: RecordCheckInput['digest']): SourceRef {
-  return {
-    name: 'CMS Doctors and Clinicians file',
-    as_of: d.checked && d.latest ? day(d.latest.release_date) : null,
-    url: null,
-  };
+  const release = d.checked && d.latest ? day(d.latest.release_date) : null;
+  return { name: 'CMS Doctors and Clinicians file', as_of: null, url: null, ...(release && { joined_to: release }) };
 }
 
 function row(fact: Fact, verdict: Verdict, summary: string, sources: SourceRef[], fix_at: FixTarget[], detail: string | null = null): CheckRow {

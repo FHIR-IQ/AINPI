@@ -270,3 +270,60 @@ describe('practice location: the rule compares ZIP codes, so the words do too', 
     expect(r).toContain('The CMS directory lists an address in the same ZIP code as the NPPES practice location. An address in the Medicare clinician file shares a ZIP code with NPPES or the CMS directory.');
   });
 });
+
+describe('the Medicare clinician file is named by the release it was joined to', () => {
+  it.each(BOTH)('%s: never as if that were its own date', async (variant) => {
+    const c = show(await buildProfile(cmsPerson(), digest(digestRow({}))), variant);
+    const r = rowOf(c, 'Medicare').textContent!;
+    expect(r).toContain('CMS Doctors and Clinicians file, joined to CMS release 2026-12-10');
+    expect(r).not.toContain('CMS Doctors and Clinicians file, as of');
+    expect(sourceOf(c, 'CMS Doctors and Clinicians file')).toContain('Joined to CMS release 2026-12-10');
+  });
+
+  it('with no row for the NPI there is no release to name', async () => {
+    const r = rowOf(show(await buildProfile(cmsPerson())), 'Medicare').textContent!;
+    expect(r).toContain('CMS Doctors and Clinicians file, date not available');
+  });
+});
+
+describe('nothing empty is left where text was taken out', () => {
+  const left = async (over: Res, p: Parameters<typeof buildProfile>[1] = {}) => {
+    const out = await buildProfile(cmsPerson({ roles: [role(ORG, { location: refs('Location', 'l1') })], locations: [place('l1', '1 TEST ST', over)] }), p);
+    return out.cms.checked && out.cms.found && out.cms.kind === 'individual' ? out.cms.locations[0] : {};
+  };
+
+  it('after a removal: no empty alias and no empty managingOrganization', async () => {
+    const roe = { resourceType: 'Organization', id: REMOVED, name: 'ROE SAM', identifier: [npiId(REMOVED)] };
+    const over = { alias: ['SAM ROE MD'], managingOrganization: { display: 'SAM ROE MD' } };
+    const out = await buildProfile(
+      cmsPerson({ roles: [role(ORG, { location: refs('Location', 'l1') }), role(REMOVED)], organizations: [roe], locations: [place('l1', '1 TEST ST', over)] }),
+      removal(REMOVED),
+    );
+    if (!(out.cms.checked && out.cms.found && out.cms.kind === 'individual')) throw new Error('fixture');
+    expect(Object.keys(out.cms.locations[0])).not.toContain('alias');
+    expect(Object.keys(out.cms.locations[0])).not.toContain('managingOrganization');
+  });
+
+  it('after a social security number is dropped from a name', async () => {
+    const keys = Object.keys(await left({ alias: ['900-12-3456'], managingOrganization: { display: '900-12-3456' } }));
+    expect(keys).not.toContain('alias');
+    expect(keys).not.toContain('managingOrganization');
+  });
+});
+
+describe('the phone in the header when locations were not read', () => {
+  const header = (p: ProviderProfile) => show(p).querySelector('header')!.textContent!;
+  it.each(['unread', 'part'] as const)('a person, locations %s', async (locations_read) => {
+    const t = header(await buildProfile(cmsPerson({ roles: [role(ORG)], locations_read, partial: true })));
+    expect(t).toMatch(/Phone[^|]*Could not be read just now/);
+    expect(t).not.toMatch(/Phone[a-z ]*Not listed/i);
+  });
+  it('an organization', async () => {
+    const t = header(await buildProfile(cmsOrg({ locations: { checked: false, complete: false, total: null, items: [] } as never, partial: true })));
+    expect(t).toMatch(/Phone[^|]*Could not be read just now/);
+    expect(t).not.toMatch(/Phone[a-z ]*Not listed/i);
+  });
+  it('is "Not listed" when everything was read and no source gives one', async () => {
+    expect(header(await buildProfile(cmsPerson()))).toMatch(/Phone[a-z ]*Not listed/i);
+  });
+});

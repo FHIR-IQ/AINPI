@@ -787,7 +787,7 @@ describe('live-smoke fixes', () => {
     const { container } = render(<ProviderRecordView profile={await liveInd()} />);
     const src = container.querySelector('#data-sources-title')!.closest('section')!;
     const names = [...src.querySelectorAll('dt')].map((d) => d.textContent ?? '');
-    expect(names.some((n) => n.startsWith('CMS Doctors and Clinicians file') && n.includes('Release 2026-12-10'))).toBe(true);
+    expect(names.some((n) => n.startsWith('CMS Doctors and Clinicians file') && n.includes('Joined to CMS release 2026-12-10'))).toBe(true);
     expect(names.some((n) => n.startsWith('Archived CMS releases') && n.includes('Newest archived release 2026-12-10'))).toBe(true);
     const clin = [...src.querySelectorAll('div')].find((d) => d.textContent?.startsWith('CMS Doctors and Clinicians file'))!;
     expect(clin.textContent).not.toContain('release history');

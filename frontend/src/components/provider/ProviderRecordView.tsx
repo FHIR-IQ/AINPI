@@ -69,7 +69,7 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
     out.push({
       name: 'CMS Doctors and Clinicians file',
       provides: 'Medicare groups, credentials and telehealth.',
-      asOf: !profile.digest.checked ? 'Could not be read' : newest ? `Release ${newest}` : 'No row for this NPI',
+      asOf: !profile.digest.checked ? 'Could not be read' : newest ? `Joined to CMS release ${newest}` : 'No row for this NPI',
     });
   }
   out.push({

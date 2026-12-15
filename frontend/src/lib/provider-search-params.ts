@@ -9,6 +9,7 @@
  */
 import { SEARCH_STATE_NAMES } from '@/data/states';
 import type { SearchType } from '@/lib/provider-search';
+import { stateCode } from '@/lib/search-text';
 
 export interface SearchForm {
   q: string;
@@ -51,7 +52,6 @@ const DEFAULT_DISTANCE = '10';
 
 /** Code and name, by name: every one the API accepts. */
 export const SEARCH_STATES: [string, string][] = Object.entries(SEARCH_STATE_NAMES).sort((a, b) => a[1].localeCompare(b[1]));
-const STATE_CODES = new Set(SEARCH_STATES.map(([code]) => code));
 
 const TEXT_FIELDS = ['family', 'given', 'gender', 'specialty', 'credential', 'city', 'state'] as const;
 
@@ -87,7 +87,6 @@ const GENDERS = new Map<string, SearchForm['gender']>([
 export function queryToForm(params: { get(name: string): string | null }): SearchForm {
   const get = (name: string) => (params.get(name) ?? '').trim();
   const flag = (name: string) => ['1', 'true', 'yes'].includes(get(name).toLowerCase());
-  const state = get('state').toUpperCase();
   const nearZip = get('near_zip');
   const zip = nearZip || get('zip');
   const miles = get('miles');
@@ -101,7 +100,7 @@ export function queryToForm(params: { get(name: string): string | null }): Searc
     specialty: get('specialty'),
     credential: get('credential'),
     city: get('city'),
-    state: STATE_CODES.has(state) ? state : '',
+    state: stateCode(get('state')) ?? '',
     zip,
     miles: DISTANCES.includes(miles) ? miles : nearZip ? DEFAULT_DISTANCE : '',
     exact: flag('exact'),

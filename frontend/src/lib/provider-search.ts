@@ -24,6 +24,7 @@ import { env } from '@/lib/env';
 import { lookupExclusions, type ExclusionHit, type ExclusionLookup } from '@/lib/exclusions-index';
 import { taxonomyText } from '@/lib/provider-view';
 import { samNameMatches } from '@/lib/roster';
+import { normLetters, stateCode, typedLetters } from '@/lib/search-text';
 import { withoutSsn } from '@/lib/ssn';
 import { getOrgSuppressedNpis, getSuppressedNpis } from '@/lib/suppression';
 
@@ -76,38 +77,6 @@ const ZIP3 = zip3States as Record<string, string[]>;
 const SPECIALTIES = Object.entries(taxonomyNames as Record<string, string>);
 
 const STATES = SEARCH_STATE_NAMES;
-
-// ---- text helpers ------------------------------------------------------------
-
-/** Upper case, letters only; null when nothing is left. Twin of norm_letters in analysis/provider_digest.py. */
-export function normLetters(value: string | null | undefined): string | null {
-  return (value ?? '').toUpperCase().replace(/[^A-Z]/g, '') || null;
-}
-
-/**
- * What a person typed, in the index's form. Accents are folded first (Peña to
- * PENA) because the CMS file writes names without them; `normLetters` alone
- * would drop the letter.
- */
-function typedLetters(value: string | null | undefined): string | null {
-  return normLetters((value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, ''));
-}
-
-const STATE_BY_WORDS = new Map<string, string>(
-  Object.entries(STATES).map(([code, name]) => [name.toUpperCase(), code]),
-);
-
-function wordsKey(words: string[]): string {
-  return words.map((w) => typedLetters(w) ?? '').join(' ');
-}
-
-/** A two-letter code or a full name, to the code. In the box, see `boxStateCode`. */
-function stateCode(value: string): string | null {
-  const words = value.trim().split(/\s+/);
-  const code = typedLetters(value);
-  if (words.length === 1 && code && code.length === 2 && STATES[code]) return code;
-  return STATE_BY_WORDS.get(wordsKey(words)) ?? null;
-}
 
 /** "Example Clinic FM" is a family medicine clinic, not one in Micronesia. */
 function boxStateCode(value: string): string | null {
@@ -1015,8 +984,9 @@ export async function searchProviders(q: SearchQuery, deps: Partial<SearchDeps> 
       try {
         const { sql, params } = buildIndexSql(r, PROJECT_ID, DATASET_ID, extraRows);
         return (await withDeadline(() => d.queryIndex(sql, params), SOURCE_MS)) as unknown as IndexRow[];
-      } catch (e) {
-        console.error('provider search index error:', e instanceof Error ? e.message : String(e));
+      } catch {
+        // No error detail: BigQuery messages can echo query parameters, here the name that was typed.
+        console.error('provider search index query failed');
         return null;
       }
     })(),
@@ -1038,7 +1008,9 @@ export async function searchProviders(q: SearchQuery, deps: Partial<SearchDeps> 
   const orgs = indexOnly.filter((row) => row.kind === 'organization').map(fromIndex);
 
   // Removed records go first, so neither the hits nor the cut-off flag can show that one existed.
-  const visiblePeople = people.filter((f) => !suppressed.has(f.hit.npi));
+  // A live record can carry a second NPI, so it, and its index row, go when any of its NPIs was removed.
+  const alsoRemoved = new Set((live?.practitioners ?? []).filter((h) => h.npis_on_record.some((n) => suppressed.has(n))).map((h) => h.npi));
+  const visiblePeople = people.filter((f) => !suppressed.has(f.hit.npi) && !alsoRemoved.has(f.hit.npi));
   const visibleOrgs = orgs.filter((f) => !orgSuppressed.has(f.hit.npi));
   const truncated = {
     // CMS counts names that only start with the one typed, which an exact search does not want.

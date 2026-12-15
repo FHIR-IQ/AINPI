@@ -251,11 +251,14 @@ jobs:
       - name: Detect changes
         id: diff
         run: |
-          if git diff --quiet frontend/public/api/v1/; then
+          # Stage first: git diff ignores untracked files, so a file published
+          # for the first time would otherwise read as "no change".
+          git add frontend/public/api/v1/
+          if git diff --cached --quiet -- frontend/public/api/v1/; then
             echo "changed=false" >> $GITHUB_OUTPUT
           else
             echo "changed=true" >> $GITHUB_OUTPUT
-            git --no-pager diff --stat frontend/public/api/v1/
+            git --no-pager diff --cached --stat -- frontend/public/api/v1/
           fi
 
       - name: Commit + push directly to main
@@ -270,7 +273,6 @@ jobs:
         run: |
           git config user.name "ainpi-weekly-refresh"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add frontend/public/api/v1/
           git commit -m "Weekly refresh: regenerate /api/v1/*.json from latest BQ analyses"
           for i in 1 2 3; do
             git pull --rebase origin main && git push origin main && exit 0

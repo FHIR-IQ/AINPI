@@ -245,7 +245,10 @@ describe('record check shape', () => {
     const ex = c.rows.find((r) => r.fact === 'exclusions')!;
     expect(ex.sources.some((s) => s.as_of === '2026-12-01')).toBe(true);
     const med = c.rows.find((r) => r.fact === 'medicare')!;
-    expect(med.sources.some((s) => s.as_of === '2026-10-07')).toBe(true);
+    // The clinician file is named by the CMS release it was joined to, which is not its own date.
+    expect(med.sources.find((s) => s.name === 'CMS Doctors and Clinicians file')).toEqual({
+      name: 'CMS Doctors and Clinicians file', as_of: null, joined_to: '2026-10-07', url: null,
+    });
   });
 });
 

@@ -84,7 +84,7 @@ export default function RecordCheckTable({ check, actions }: { check: RecordChec
                   Sources:{' '}
                   {r.sources.map((s, i) => {
                     const href = safeHttpsUrl(s.url);
-                    const label = `${s.name}${s.as_of ? `, as of ${s.as_of}` : ', date not available'}`;
+                    const label = `${s.name}, ${s.as_of ? `as of ${s.as_of}` : s.joined_to ? `joined to CMS release ${s.joined_to}` : 'date not available'}`;
                     return (
                       <span key={`${s.name}-${i}`}>
                         {i > 0 ? '; ' : ''}

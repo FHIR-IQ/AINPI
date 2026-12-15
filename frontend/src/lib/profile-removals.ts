@@ -309,7 +309,7 @@ function withoutSsnInNames(r: Res): Res {
     // What a reference is called. The words of a code are not a name.
     const isName = k === 'name' || k === 'alias' || (k === 'display' && !('code' in r));
     const left = isName ? cleaned(v) : walk(v);
-    if (left !== undefined) out[k] = left;
+    if (left !== undefined && (empty(v) || !empty(left))) out[k] = left;
   }
   return out;
 }
