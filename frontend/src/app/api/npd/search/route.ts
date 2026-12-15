@@ -100,14 +100,9 @@ async function searchOrganizations(params: SearchParams) {
   }
   if (params.org || params.name) {
     const q = (params.org || params.name || '').trim();
-    // Match _name OR any alias in resource.alias[] (alias array is 0%-populated
-    // in the 2026-05-08 release but including it keeps us forward-compatible
-    // and costs essentially nothing per query).
-    where.push(
-      '(LOWER(_name) LIKE LOWER(@orgName) OR EXISTS(' +
-      'SELECT 1 FROM UNNEST(JSON_EXTRACT_STRING_ARRAY(resource, "$.alias")) a ' +
-      'WHERE LOWER(a) LIKE LOWER(@orgName)))'
-    );
+    // Not Organization.alias: no organization in the 2026-10-07 file has one,
+    // and reading the resource JSON to check costs 2 GB a search.
+    where.push('LOWER(_name) LIKE LOWER(@orgName)');
     qp.orgName = '%' + q + '%';
   }
   // Organization _state is the physical address (FHI-84, 2026-10-26), not
@@ -118,11 +113,12 @@ async function searchOrganizations(params: SearchParams) {
   }
   if (where.length === 0) return [];
 
-  // Include partOf so the UI can show parent-org relationships.
+  // The parent reference is only in the resource JSON: cheap for one NPI on the
+  // cluster key, a 2 GB scan for a name.
+  const parent = params.npi ? ', JSON_EXTRACT_SCALAR(resource, "$.partOf.reference") AS part_of_ref' : '';
   return runQuery(
     'SELECT _id AS id, _npi AS npi, _name AS name, _org_type AS org_type, ' +
-    '_state AS state, _city AS city, _active AS active, ' +
-    'JSON_EXTRACT_SCALAR(resource, "$.partOf.reference") AS part_of_ref ' +
+    '_state AS state, _city AS city, _active AS active' + parent + ' ' +
     'FROM ' + tbl('organization') + ' ' +
     'WHERE ' + where.join(' AND ') + ' LIMIT ' + params.limit,
     qp
@@ -327,10 +323,8 @@ export async function GET(req: NextRequest) {
       data: results,
       source: 'cms_npd',
       release_date: CURRENT_RELEASE,
-      // Hint for the UI about how we expanded the search
-      search_scope_notes: [
-        params.org ? `Org matches both _name and Organization.alias[]. Note: alias was 0% populated as of ${CURRENT_RELEASE}.` : null,
-      ].filter(Boolean),
+      // Kept for the response shape; no note applies to these searches now.
+      search_scope_notes: [],
     });
     return withRateLimitHeaders(res, limit);
   } catch (error) {

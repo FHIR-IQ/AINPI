@@ -494,9 +494,12 @@ describe('searchCmsPractitioners', () => {
     const waiting = new AbortController();
     const p2 = searchCmsPractitioners({ family: 'Doe' }, busy.impl, waiting.signal);
     await vi.advanceTimersByTimeAsync(100);
+    expect(vi.getTimerCount()).toBe(1);
     waiting.abort();
-    await vi.advanceTimersByTimeAsync(2000);
+    // The wait before the retry ends with the call; no timer is left running.
+    expect(vi.getTimerCount()).toBe(0);
     expect((await p2).checked).toBe(false);
+    await vi.advanceTimersByTimeAsync(2000);
     expect(busy.calls).toHaveLength(1);
     vi.useRealTimers();
   });

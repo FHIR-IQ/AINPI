@@ -74,8 +74,22 @@ export type CmsGet =
 export async function cmsGet(path: string, fetchImpl: typeof fetch = fetch, signal?: AbortSignal): Promise<CmsGet> {
   const first = await cmsGetOnce(path, fetchImpl, signal);
   if (first.ok || first.notFound || first.status !== 429) return first;
-  await new Promise((r) => setTimeout(r, RETRY_BASE_MS + Math.random() * RETRY_JITTER_MS));
+  await pause(RETRY_BASE_MS + Math.random() * RETRY_JITTER_MS, signal);
   return cmsGetOnce(path, fetchImpl, signal);
+}
+
+/** Waits, or returns at once when the signal aborts. Leaves no timer or listener behind. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
+  });
 }
 
 async function cmsGetOnce(path: string, fetchImpl: typeof fetch, signal?: AbortSignal): Promise<CmsGet> {

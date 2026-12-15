@@ -213,6 +213,15 @@ describe('paths that keep the old answer', () => {
     expect((await (await call('org=Example+Clinic&state=PA&type=practitioner')).json()).data).toEqual({ practitioners: [] });
   });
 
+  it('org= never reads the resource JSON, and says nothing about aliases', async () => {
+    const body = await (await call('org=Example+Clinic&state=PA')).json();
+    for (const [o] of m.legacyQuery.mock.calls) expect((o as { query: string }).query).not.toContain('resource');
+    const [{ query, params }] = m.legacyQuery.mock.calls[0] as [{ query: string; params: Record<string, string> }];
+    expect(query).toContain('LOWER(_name) LIKE LOWER(@orgName) AND _state = @state');
+    expect(params).toEqual({ orgName: '%Example Clinic%', state: 'PA' });
+    expect(body.search_scope_notes).toEqual([]);
+  });
+
   it('npi= with type practitioner reads one NPI on the cluster key', async () => {
     m.legacyQuery.mockResolvedValue([[{ npi: IND, family_name: 'DOE' }]]);
     const body = await (await call(`npi=${IND}&type=practitioner&state=PA&name=Doe`)).json();

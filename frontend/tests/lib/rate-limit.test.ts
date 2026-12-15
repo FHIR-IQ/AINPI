@@ -32,8 +32,14 @@ describe('rate limit cost model', () => {
     expect(Math.floor(TIERS.anonymous.perMinute / ROUTE_COST['npd/search:index'])).toBe(6);
   });
 
+  it('prices an org= search at everything it reads', () => {
+    // Organization 174,459,072, location 186,157,405 and endpoint 217,895,558 bytes, 2026-12-15.
+    const usd = ((174_459_072 + 186_157_405 + 217_895_558) / 2 ** 40) * 6.25;
+    expect(ROUTE_COST['npd/search:org']).toBe(Math.ceil(usd / USD_PER_UNIT));
+  });
+
   it('caps the worst case an anonymous caller can spend in a day', () => {
-    const worst = ROUTE_COST['npd/search:near'];
+    const worst = ROUTE_COST['npd/search:org'];
     const callsPerDay = TIERS.anonymous.perDay / worst;
     const usd = TIERS.anonymous.perDay * USD_PER_UNIT;
     // Enough that a person exploring the site never notices.

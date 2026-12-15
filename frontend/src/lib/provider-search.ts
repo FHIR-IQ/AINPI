@@ -67,6 +67,7 @@ export const MAX_LIMIT = 50;
 const MAX_TEXT = 200;
 const MAX_MILES = 50;
 const MIN_ORG_LETTERS = 3;
+const MIN_ORG_NEAR_LETTERS = 5;
 
 const CENTROIDS = zipCentroids as unknown as Record<string, [number, number]>;
 const ZIP3 = zip3States as Record<string, string[]>;
@@ -239,7 +240,7 @@ function readBox(raw: string, opts: BoxOptions = {}): BoxReading {
       query.state = code;
       if (afterComma && (fullName || STATE_FIRST_NAME_CODES.has(letters(tail)))) {
         out.note = `Read ${tail} as ${fullName ? 'the state' : STATES[code]}. If you meant a first name, choose a state.`;
-      } else if (!orgOnly && fullName && personShaped(s)) {
+      } else if (!orgOnly && letters(tail).length > 2 && personShaped(s)) {
         out.note = `Read ${tail} as the state. If you meant a name, choose a state.`;
       } else if (degree && personShaped(rest) && !isSuffix(lastWord(rest))) {
         out.note = `Read ${code} as ${STATES[code]}. If you meant the degree, choose a state.`;
@@ -592,11 +593,10 @@ const RANK = {
   otherName: 400,
   nearMiss: 500,
   noState: 600,
-  noStateNearMiss: 610,
 } as const;
 
-/** Letters that may differ in a near miss: one in a short family name, two in a longer one. */
-const nearMissLimit = (family: string): number => (family.length <= 5 ? 1 : 2);
+/** Letters that may differ in a near miss: one in a short name, two in a longer one. */
+const nearMissLimit = (name: string): number => (name.length <= 5 ? 1 : 2);
 
 const anyOf = (conds: string[]): string => `(${conds.join(' OR ')})`;
 
@@ -617,7 +617,6 @@ function buildIndexSql(
   const matches: [string, number][] = [];
   const nearMisses: string[] = [];
   const bothNames: string[] = [];
-  const bothNamesNear: string[] = [];
   r.people.forEach((p, i) => {
     if (p.family) params[`family${i}`] = p.family;
     if (p.given) params[`given${i}`] = p.given;
@@ -636,9 +635,7 @@ function buildIndexSql(
     if (p.family && p.fuzzy && !exact) {
       params[`near${i}`] = nearMissLimit(p.family);
       // EDIT_DISTANCE returns max_distance when it gives up, so that must be above any limit compared with it.
-      const near = `(${[`EDIT_DISTANCE(family_norm, @family${i}, max_distance => 3) <= @near${i}`, ...startsWith].join(' AND ')})`;
-      nearMisses.push(near);
-      if (p.given) bothNamesNear.push(near);
+      nearMisses.push(`(${[`EDIT_DISTANCE(family_norm, @family${i}, max_distance => 3) <= @near${i}`, ...startsWith].join(' AND ')})`);
     }
   });
   r.texts.forEach((t, i) => {
@@ -650,6 +647,14 @@ function buildIndexSql(
       if (!exact) {
         matches.push([`kind = 'organization' AND STARTS_WITH(family_norm, @letters${i})`, RANK.orgPrefix]);
         matches.push([`kind = 'organization' AND STRPOS(family_norm, @letters${i}) > 0`, RANK.orgContains]);
+        if (t.letters.length >= MIN_ORG_NEAR_LETTERS) {
+          // Compared with the start of the name, because people type the first words of a long one.
+          params[`letters${i}_near`] = nearMissLimit(t.letters);
+          matches.push([
+            `kind = 'organization' AND EDIT_DISTANCE(SUBSTR(family_norm, 1, LENGTH(@letters${i})), @letters${i}, max_distance => 3) <= @letters${i}_near`,
+            RANK.nearMiss,
+          ]);
+        }
       }
     }
     if (t.city) matches.push([`REGEXP_REPLACE(UPPER(city), r'[^A-Z]', '') = @letters${i}`, RANK.city]);
@@ -659,7 +664,7 @@ function buildIndexSql(
 
   const where: string[] = [
     r.include_no_state
-      ? `(state IN UNNEST(@states) OR (state IS NULL AND kind = 'individual' AND ${anyOf([...bothNames, ...bothNamesNear])}))`
+      ? `(state IN UNNEST(@states) OR (state IS NULL AND kind = 'individual' AND ${anyOf(bothNames)}))`
       : 'state IN UNNEST(@states)',
   ];
   if (!r.want.organization) where.push(`kind = 'individual'`);
@@ -692,13 +697,12 @@ function buildIndexSql(
   if (r.query.newPatients) where.push('new_patients');
 
   const ranks = matches.map(([c, n]) => `WHEN ${c} THEN ${n}`);
-  if (r.include_no_state) {
-    ranks.unshift(`WHEN state IS NULL AND ${anyOf(bothNames)} THEN ${RANK.noState}`, `WHEN state IS NULL THEN ${RANK.noStateNearMiss}`);
-  }
+  if (r.include_no_state) ranks.unshift(`WHEN state IS NULL THEN ${RANK.noState}`);
   const rank = ranks.length ? `CASE ${ranks.join('\n           ')} END` : '0';
 
-  // near_zips is sorted by distance, so its offset is the distance order.
-  const order = `${r.near ? 'near_rank, ' : ''}match_rank, family_norm, given_norm, npi`;
+  // near_zips is sorted by distance, so its offset is the distance order. Near-miss
+  // spellings follow every row that matches, however close they are.
+  const order = `${r.near ? `match_rank >= ${RANK.nearMiss}, near_rank, ` : ''}match_rank, family_norm, given_norm, npi`;
   const sql = `
     SELECT npi, kind, active, family_norm, given_norm, display_name, credentials, taxonomy_codes,
            state, city, zip5, new_patients, in_current_release, match_rank
@@ -990,7 +994,7 @@ export async function searchProviders(q: SearchQuery, deps: Partial<SearchDeps> 
   const indexOnly = rows.filter((row) => !liveNpis.has(row.npi));
   const people = [...liveHits, ...indexOnly.filter((row) => row.kind === 'individual').map(fromIndex)];
   // A stable sort, so live comes before the index within a rank. Near-me rows
-  // are already in distance order and never come with live ones.
+  // are already in the order of the query and never come with live ones.
   if (!r.near) people.sort((a, b) => a.rank - b.rank);
   const orgs = indexOnly.filter((row) => row.kind === 'organization').map(fromIndex);
 

@@ -70,7 +70,9 @@ export const ROUTE_COST: Record<string, number> = {
   'npd/search:npi': 2, //        $0.0002  clustered lookup
   'npd/search:name': 25, //      $0.0025  full column scan (locations, endpoints)
   'npd/search:geo': 27, //       $0.0027  flattened state/city (locations)
-  'npd/search:org': 25,
+  // An org= search without a type reads three tables: organization, location and
+  // endpoint, 578,512,035 bytes together (32.9 units, dry run of 2026-12-15).
+  'npd/search:org': 33,
   // Provider search over practitioner_search, clustered by state. Dry runs of
   // 2026-12-15 at $6.25 per TiB; they are upper bounds. One state: the largest
   // is words with every filter set in California, 300,540,053 bytes (17.1 units).

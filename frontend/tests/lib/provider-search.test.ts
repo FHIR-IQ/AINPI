@@ -173,6 +173,10 @@ describe('resolveSearch', () => {
   it('says how a state word was read when it could be a name', () => {
     const notes = (over: Partial<SearchQuery>) => resolveSearch(q(over)).notes.join(' ');
     expect(notes({ q: 'Jane Washington' })).toBe('Read Washington as the state. If you meant a name, choose a state.');
+    expect(notes({ q: 'Jane West Virginia' })).toBe('Read West Virginia as the state. If you meant a name, choose a state.');
+    expect(notes({ q: 'Example Clinic Of West Virginia' })).toBe('');
+    expect(notes({ q: 'Jane West Virginia', type: 'organization' })).toBe('');
+    expect(notes({ q: 'Jane West Virginia', state: 'WV' })).toBe('');
     expect(notes({ q: 'DOE, AL' })).toBe('Read AL as Alabama. If you meant a first name, choose a state.');
     expect(notes({ q: 'Doe, Florida' })).toBe('Read Florida as the state. If you meant a first name, choose a state.');
     expect(notes({ q: 'Pittsburgh, PA' })).toBe('');
@@ -363,9 +367,19 @@ describe('searchIndexSql', () => {
     expect(rankOf(box, 'family_norm = @family0 AND STARTS_WITH')).toBeLessThan(rankOf(box, 'family_norm = @family1 AND'));
   });
 
-  it('near misses apply to individuals only', () => {
-    for (const [c] of ranks({ q: 'Jane Doe PA' })) {
-      if (c.includes('EDIT_DISTANCE')) expect(c).not.toContain("kind = 'organization'");
+  it('a misspelled organization name matches the start of the name, in the near-miss rank', () => {
+    const near = 'EDIT_DISTANCE(SUBSTR(family_norm, 1, LENGTH(@letters0)), @letters0, max_distance => 3) <= @letters0_near';
+    const box = { q: 'Exmaplecare PA', type: 'organization' as const };
+    expect(rankOf(box, near)).toBe(rankOf({ q: 'Jane Doe PA' }, 'EDIT_DISTANCE(family_norm, @family0'));
+    expect(rankOf(box, near)).toBeGreaterThan(rankOf(box, "'[^A-Z]', '') = @letters0"));
+    expect(ranks(box).find(([c]) => c.includes(near))![0]).toContain("kind = 'organization'");
+    expect(sqlFor(box).params.letters0_near).toBe(2);
+    expect(sqlFor({ ...box, q: 'Maple PA' }).params.letters0_near).toBe(1);
+    expect(flat({ q: 'Jane Doe PA' })).toContain(near);
+    // Four letters are too few, an exact search wants the name as typed, and people have their own rule.
+    for (const over of [{ ...box, q: 'Mapl PA' }, { ...box, exact: true }, { ...box, type: 'individual' as const }]) {
+      expect(flat(over), JSON.stringify(over)).not.toContain('SUBSTR');
+      expect(sqlFor(over).params).not.toHaveProperty('letters0_near');
     }
   });
 
@@ -425,8 +439,25 @@ describe('searchIndexSql', () => {
     // They rank after every row that has the place.
     const all = ranks({ family: 'Doe', given: 'Jane', state: 'PA' });
     const noState = all.filter(([c]) => c.startsWith('state IS NULL')).map(([, n]) => n);
-    expect(noState).toHaveLength(2);
+    expect(noState).toHaveLength(1);
     expect(Math.min(...noState)).toBeGreaterThan(Math.max(...all.filter(([c]) => !c.startsWith('state IS NULL')).map(([, n]) => n)));
+  });
+
+  it('people with no state need the family name as typed, never a near miss', () => {
+    for (const over of [{ family: 'Doe', given: 'Jane', state: 'PA' }, { q: 'Jane Doe PA' }]) {
+      const group = /state IS NULL AND kind = 'individual' AND (.+?)\)\) AND /.exec(flat(over))![1];
+      expect(group).toContain('family_norm = @family0 AND STARTS_WITH(given_norm, @given0)');
+      expect(group).not.toContain('EDIT_DISTANCE');
+      for (const [c] of ranks(over)) if (c.startsWith('state IS NULL')) expect(c).not.toContain('EDIT_DISTANCE');
+    }
+  });
+
+  it('near me puts near-miss spellings after every matching name, each group by distance', () => {
+    const nearMiss = rankOf({ q: 'Jane Doe PA' }, 'EDIT_DISTANCE(family_norm, @family0');
+    const sql = flat({ q: 'Jane Doe', near: { zip: '15213', miles: 5 } });
+    const order = `match_rank >= ${nearMiss}, near_rank, match_rank, family_norm, given_norm, npi`;
+    expect(sql).toContain(`PARTITION BY kind ORDER BY ${order}`);
+    expect(sql).toContain(`ORDER BY kind, ${order}`);
   });
 
   it('near me lists the ZIPs inside the radius, nearest first, with their states', () => {
@@ -437,7 +468,7 @@ describe('searchIndexSql', () => {
     expect(zips).not.toContain('19103');
     expect(params.states).toEqual(['PA']);
     expect(sql).toContain('zip5 IN UNNEST(@near_zips)');
-    expect(sql.replace(/\s+/g, ' ')).toMatch(/PARTITION BY kind ORDER BY near_rank, match_rank/);
+    expect(sql.replace(/\s+/g, ' ')).toMatch(/PARTITION BY kind ORDER BY match_rank >= \d+, near_rank, match_rank/);
     expect(sql).not.toMatch(/\blat\b|\blng\b/);
     const wide = sqlFor({ near: { zip: '10001', miles: 25 } }).params;
     expect(wide.states).toEqual(['NJ', 'NY']);
