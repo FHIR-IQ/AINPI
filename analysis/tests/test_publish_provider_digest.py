@@ -7,15 +7,91 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import publish_provider_digest as ppd  # noqa: E402
 
 
-def test_load_command():
+def test_bucket_count_is_within_the_partition_limit():
+    assert ppd.NPI_BUCKETS == 3900
+    assert ppd.NPI_BUCKETS <= 4000  # BigQuery: at most 4,000 partitions per job
+
+
+def test_load_command_loads_staging_with_list_inference():
     cmd = ppd.load_command("2026-12-10", pathlib.Path("/x/2026-12-10.parquet"))
     assert cmd[0] == "bq"
-    assert "cms_npd.provider_npi_digest$20261210" in cmd
+    assert "cms_npd.provider_npi_digest_staging" in cmd
+    assert not any("$" in c for c in cmd)  # no partition decorator on staging
     assert "--replace" in cmd
     assert "--source_format=PARQUET" in cmd
-    assert "--time_partitioning_field=release_date" in cmd
-    assert "--clustering_fields=npi" in cmd
+    assert "--parquet_enable_list_inference" in cmd
+    assert not any(c.startswith("--time_partitioning") for c in cmd)
     assert cmd[-1] == "/x/2026-12-10.parquet"
+
+
+def test_create_table_sql_layout():
+    sql = ppd.create_table_sql()
+    assert "CREATE TABLE IF NOT EXISTS `thematic-fort-453901-t7.cms_npd.provider_npi_digest`" in sql
+    assert "npi_bucket INT64" in sql
+    assert "PARTITION BY RANGE_BUCKET(npi_bucket, GENERATE_ARRAY(0, 3900, 1))" in sql
+    assert "CLUSTER BY npi" in sql
+    assert "taxonomy_codes ARRAY<STRING>" in sql
+    assert "credentials ARRAY<STRING>" in sql
+
+
+def test_publish_sql_is_one_transaction_with_bucket_formula():
+    sql = ppd.publish_sql("2026-12-10", existing=False)
+    assert "BEGIN TRANSACTION" in sql and "COMMIT TRANSACTION" in sql
+    assert "INSERT INTO `thematic-fort-453901-t7.cms_npd.provider_npi_digest`" in sql
+    assert "MOD(SAFE_CAST(npi AS INT64), 3900)" in sql
+    assert "provider_npi_digest_staging" in sql
+    assert "DELETE" not in sql
+
+
+def test_publish_sql_deletes_an_existing_release_in_the_same_transaction():
+    sql = ppd.publish_sql("2026-12-10", existing=True)
+    assert "DELETE FROM `thematic-fort-453901-t7.cms_npd.provider_npi_digest` WHERE release_date = DATE '2026-12-10'" in sql
+    assert sql.index("BEGIN TRANSACTION") < sql.index("DELETE") < sql.index("INSERT INTO") < sql.index("COMMIT TRANSACTION")
+
+
+def test_publish_sql_rejects_bad_release():
+    import pytest
+    with pytest.raises(ValueError):
+        ppd.publish_sql("x'; DROP", existing=False)
+
+
+def _field(name, type_="STRING", mode="NULLABLE", fields=None):
+    f = {"name": name, "type": type_, "mode": mode}
+    if fields:
+        f["fields"] = fields
+    return f
+
+
+def test_staging_schema_accepts_list_inferred_columns():
+    ppd.check_staging_schema([_field("taxonomy_codes", mode="REPEATED"), _field("credentials", mode="REPEATED"),
+                              _field("npi")])
+
+
+def test_staging_schema_fails_loudly_on_record_list_shape():
+    import pytest
+    bad = _field("taxonomy_codes", "RECORD", fields=[_field("list", "RECORD", "REPEATED")])
+    with pytest.raises(SystemExit, match="taxonomy_codes"):
+        ppd.check_staging_schema([bad, _field("credentials", mode="REPEATED")])
+
+
+def test_staging_schema_fails_when_a_list_column_is_missing():
+    import pytest
+    with pytest.raises(SystemExit, match="credentials"):
+        ppd.check_staging_schema([_field("taxonomy_codes", mode="REPEATED")])
+
+
+def test_migration_sql_converts_both_record_lists():
+    sql = ppd.migrate_sql()
+    assert "provider_npi_digest_new" in sql
+    assert "UNNEST(taxonomy_codes.list)" in sql and "UNNEST(credentials.list)" in sql
+    assert "MOD(SAFE_CAST(npi AS INT64), 3900) AS npi_bucket" in sql
+    assert "PARTITION BY RANGE_BUCKET(npi_bucket, GENERATE_ARRAY(0, 3900, 1))" in sql
+    assert "CLUSTER BY npi" in sql
+
+
+def test_search_sql_reads_plain_arrays():
+    sql = ppd.search_index_sql(current_release="2026-12-10")
+    assert ".list" not in sql
 
 
 def test_load_command_rejects_bad_release():
@@ -47,3 +123,8 @@ def test_name_filter_applies_after_newest_row_choice():
     # no filter inside the CTE that holds the QUALIFY
     newest = sql[sql.index("WITH newest AS"):sql.index("picked AS")]
     assert "family_norm IS NOT NULL" not in newest
+
+
+def test_digest_columns_match_the_parquet_schema():
+    import provider_digest as pd
+    assert [n for n, _ in ppd.DIGEST_COLUMNS] == pd.SCHEMA.names

@@ -38,7 +38,7 @@
 
 Python (`analysis/`):
 - `provider_digest.py`: builds the per-NPI digest and the search index rows from one release's parquet export plus the national Medicare clinician file. Pure functions plus a CLI.
-- `publish_provider_digest.py`: loads the digest parquet into BigQuery partition `release_date`, then rebuilds `practitioner_search`.
+- `publish_provider_digest.py`: loads the digest parquet into BigQuery (staging, then a transaction into the npi_bucket-partitioned table), then rebuilds `practitioner_search`.
 - `build_exclusions_index.py`: writes `frontend/public/api/v1/exclusions-index.csv` from `oig_leie` and `sam_exclusions`.
 - `tests/test_provider_digest.py`, `tests/test_exclusions_index.py`.
 - `.github/workflows/provider-digest-refresh.yml`: dispatch-only per-release job.
@@ -87,8 +87,8 @@ TypeScript (`frontend/src/`):
   `npi STRING, release_date DATE, kind STRING ('individual'|'organization'), active BOOL, names_json STRING ([{use,family,given,period_end}] in record order), addresses_json STRING ([{use,type,line,city,state,postal_code}]), taxonomy_codes ARRAY<STRING>, role_orgs_json STRING ([{org_npi,org_name,active,new_patients}]), new_patients BOOL NULL, identity_verified BOOL NULL, medicare_enrolled BOOL NULL, medicare_groups_json STRING ([{org_pac_id,org_name,city,state,zip,specialty}]), medicare_accepts_assignment STRING NULL, telehealth BOOL NULL, gender STRING NULL, credentials ARRAY<STRING>, family_norm STRING, given_norm STRING, state STRING, city STRING, zip5 STRING, lat FLOAT64 NULL, lng FLOAT64 NULL`.
   `family_norm` and `given_norm` come from the name `picked_name()` (in `fast_ingest_ndh.py`) would choose: upper case, letters only. `state`, `city`, `zip5`, `lat` and `lng` come from the first physical address, then from the role locations' position.
 
-- [ ] **Step 1: Write the failing tests** (build fixtures in a `tmp_path` with pyarrow, using NPI `1234567893` and an organization NPI `1245319599`):
-  - `test_individual_row`: a practitioner with two `official` names (DOE then SMITH) and one role at an organization yields one row with `kind == "individual"`, `names_json` listing both names in order, `role_orgs_json[0]["org_npi"] == "1245319599"`, and `family_norm == "DOE"`.
+- [ ] **Step 1: Write the failing tests** (build fixtures in a `tmp_path` with pyarrow, using NPI `1234567893` and an organization NPI `2000000002`):
+  - `test_individual_row`: a practitioner with two `official` names (DOE then SMITH) and one role at an organization yields one row with `kind == "individual"`, `names_json` listing both names in order, `role_orgs_json[0]["org_npi"] == "2000000002"`, and `family_norm == "DOE"`.
   - `test_extensions_read`: the extensions `base-ext-cms-identity-verified` (true), `base-ext-cms_medicare_enrollment` (present) and `base-ext-newpatients` on the role (true) set `identity_verified`, `medicare_enrolled` and `new_patients` to True. Absent extensions give None, not False.
   - `test_organization_row`: an organization yields `kind == "organization"`, with `taxonomy_codes` from `Organization.type` codes where they are NUCC codes.
   - `test_medicare_join`: a DAC edge for the NPI fills `medicare_groups_json`. An NPI with no DAC row has `medicare_groups_json == "[]"` and `medicare_accepts_assignment is None`.

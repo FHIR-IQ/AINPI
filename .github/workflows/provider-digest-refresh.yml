@@ -1,7 +1,8 @@
 name: Provider digest refresh
 
-# Builds the per-NPI provider digest for one NDH release, loads it as a
-# partition of cms_npd.provider_npi_digest and rebuilds
+# Builds the per-NPI provider digest for one NDH release, loads it into
+# cms_npd.provider_npi_digest (partitioned by npi_bucket, clustered by npi;
+# one transaction replaces the release) and rebuilds
 # cms_npd.practitioner_search.
 #
 # Downloads the release from CMS (export_parquet.py --download), so it works
@@ -9,8 +10,8 @@ name: Provider digest refresh
 # latest export; an earlier release must be backfilled from a local copy or
 # the Databricks raw archive (see the run doc under docs/methodology/runs/).
 #
-# Costs: partition loads are free load jobs. The index build scans the digest
-# table once under a 30 GB byte cap.
+# Costs: the staging load is a free load job; the INSERT reads staging under a
+# 20 GB cap. The index build scans the digest table once under a 30 GB cap.
 #
 # Required secrets:
 #   GCP_SERVICE_ACCOUNT_KEY  - BigQuery jobUser and dataEditor on cms_npd.
