@@ -3,64 +3,6 @@
  * Pure functions: unit-tested in tests/lib/npd-search-utils.test.ts.
  */
 
-// Common credential suffixes that users type into search boxes but that don't
-// appear in the FHIR `family_name` / `given_name` fields.
-const CREDENTIAL_SUFFIXES = [
-  'MD', 'DO', 'DDS', 'DMD', 'PhD', 'PharmD', 'DPT', 'PT', 'DC', 'OD',
-  'NP', 'CRNP', 'APRN', 'ARNP', 'DNP', 'CNM', 'CRNA',
-  'PA', 'PAC', 'PA-C',
-  'RN', 'LPN', 'LVN', 'CNA',
-  'LCSW', 'LMSW', 'LMHC', 'LMFT', 'LADC', 'LCMHC',
-  'FNP', 'FNP-C', 'FNP-BC', 'ACNP', 'PNP',
-  'RD', 'RDN', 'CCC-SLP', 'OTR', 'OTR/L', 'COTA',
-  'DVM', 'Esq', 'Jr', 'Sr', 'II', 'III', 'IV',
-];
-
-const SUFFIX_PATTERN = new RegExp(
-  '(?:^|[\\s,])(?:' + CREDENTIAL_SUFFIXES.map((s) => s.replace(/[.*+?^${}()|[\]\\\\-]/g, '\\$&')).join('|') + ')\\.?(?=$|[\\s,])',
-  'gi'
-);
-
-/**
- * Strip trailing credential suffixes ("MD", "DO", "PA-C", etc.) from a name query.
- * "Smith, MD" → "Smith"; "John Smith NP" → "John Smith".
- */
-export function stripCredentialSuffix(name: string): string {
-  return name.replace(SUFFIX_PATTERN, '').replace(/\s*,\s*$/, '').trim().replace(/\s+/g, ' ');
-}
-
-/**
- * Split a multi-token name search into tokens suitable for AND-matching
- * against given_name + family_name.
- *
- * Input → Output
- * "Smith"          → { family: "Smith", given: null }
- * "John Smith"     → { family: "Smith", given: "John" }
- * "Smith, John"    → { family: "Smith", given: "John" }
- * "Van Der Berg"   → { family: "Van Der Berg", given: null }  (multi-word family)
- */
-export function parseNameQuery(input: string): { family: string | null; given: string | null } {
-  const cleaned = stripCredentialSuffix(input);
-  if (!cleaned) return { family: null, given: null };
-
-  // "Last, First" form
-  const commaIdx = cleaned.indexOf(',');
-  if (commaIdx >= 0) {
-    const family = cleaned.slice(0, commaIdx).trim();
-    const given = cleaned.slice(commaIdx + 1).trim();
-    return { family: family || null, given: given || null };
-  }
-
-  // Single token → treat as either last or first (caller uses OR)
-  const tokens = cleaned.split(/\s+/);
-  if (tokens.length === 1) return { family: tokens[0], given: null };
-
-  // Two+ tokens: assume "First Last" (last token = family, rest = given)
-  const family = tokens[tokens.length - 1];
-  const given = tokens.slice(0, -1).join(' ');
-  return { family, given };
-}
-
 /**
  * Parse a FHIR reference string ("ResourceType/ResourceType-<id>") into its ID.
  * Returns the full reference unchanged if the format doesn't match.

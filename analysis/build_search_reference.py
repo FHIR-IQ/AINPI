@@ -98,6 +98,12 @@ def title_case(text: str) -> str:
 
 
 def taxonomy_names(rows) -> dict[str, str]:
+    """Most common name per code, with the profession put before a specialization.
+
+    The CMS text for 1041C0700X is only "CLINICAL"; its base code 104100000X
+    (first four characters, then 00000X) is "SOCIAL WORKER". A code whose base
+    has no name in the file keeps its own text.
+    """
     best: dict[str, tuple[int, str]] = {}
     for code, display, n in rows:
         if not NUCC_RE.match(code or "") or not (display or "").strip():
@@ -105,7 +111,13 @@ def taxonomy_names(rows) -> dict[str, str]:
         cand = (int(n), display.strip())
         if code not in best or cand > best[code]:
             best[code] = cand
-    return {c: title_case(best[c][1]) for c in sorted(best)}
+
+    def full_name(code: str) -> str:
+        own = best[code][1]
+        base = best.get(code[:4] + "00000X", (0, ""))[1]
+        return own if not base or base.upper() in own.upper() else f"{base}, {own}"
+
+    return {c: title_case(full_name(c)) for c in sorted(best)}
 
 
 def write_json(path: pathlib.Path, data: dict, minimum: int) -> None:

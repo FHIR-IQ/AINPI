@@ -71,12 +71,13 @@ export const ROUTE_COST: Record<string, number> = {
   'npd/search:name': 25, //      $0.0025  full column scan (locations, endpoints)
   'npd/search:geo': 27, //       $0.0027  flattened state/city (locations)
   'npd/search:org': 25,
-  // Provider search over practitioner_search, clustered by state (2026-12-15).
-  // Priced at the largest of 24 dry runs across the shapes it accepts: 479,344,713
-  // bytes, a near-me search that touches five states with every filter set,
-  // $0.00272 at $6.25 per TiB. Dry runs are upper bounds. A family name in one
-  // state is 119,659,154 bytes (7 units), words in California 300,879,268 (18).
-  'npd/search:index': 28,
+  // Provider search over practitioner_search, clustered by state. Dry runs of
+  // 2026-12-15 at $6.25 per TiB; they are upper bounds. One state: the largest
+  // is words with every filter set in California, 300,540,053 bytes (17.1 units).
+  'npd/search:index': 18,
+  // Near me can touch several states: the largest is five states with every
+  // filter set, 451,734,429 bytes (25.7 units).
+  'npd/search:near': 28,
   // 0.26 GB measured; the box prefilter is the query, not an optimisation.
   'npd/geo-search': 17,
   'npd/state-detail': 40,

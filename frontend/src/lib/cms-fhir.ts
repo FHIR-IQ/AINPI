@@ -69,23 +69,27 @@ export type CmsGet =
  * body is not JSON, or is an OperationOutcome, is http_error. Never throws.
  * HTTP 429 (the API sends no Retry-After) is retried once after 500 ms plus up
  * to 250 ms of jitter; nothing else is retried. The 4 s limit applies per attempt.
+ * `signal` lets a caller with a shorter limit end the whole call, retry included.
  */
-export async function cmsGet(path: string, fetchImpl: typeof fetch = fetch): Promise<CmsGet> {
-  const first = await cmsGetOnce(path, fetchImpl);
+export async function cmsGet(path: string, fetchImpl: typeof fetch = fetch, signal?: AbortSignal): Promise<CmsGet> {
+  const first = await cmsGetOnce(path, fetchImpl, signal);
   if (first.ok || first.notFound || first.status !== 429) return first;
   await new Promise((r) => setTimeout(r, RETRY_BASE_MS + Math.random() * RETRY_JITTER_MS));
-  return cmsGetOnce(path, fetchImpl);
+  return cmsGetOnce(path, fetchImpl, signal);
 }
 
-async function cmsGetOnce(path: string, fetchImpl: typeof fetch): Promise<CmsGet> {
+async function cmsGetOnce(path: string, fetchImpl: typeof fetch, signal?: AbortSignal): Promise<CmsGet> {
+  if (signal?.aborted) return { ok: false, notFound: false, reason: 'timeout' };
   const ctl = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let giveUp = () => {};
   const timeout = new Promise<'timeout'>((resolve) => {
-    timer = setTimeout(() => {
+    giveUp = () => {
       ctl.abort();
       resolve('timeout');
-    }, CALL_TIMEOUT_MS);
+    };
   });
+  const timer = setTimeout(giveUp, CALL_TIMEOUT_MS);
+  signal?.addEventListener('abort', giveUp, { once: true });
   try {
     const call = fetchImpl(`${CMS_FHIR}${path}`, {
       headers: { Accept: 'application/fhir+json' },
@@ -125,6 +129,7 @@ async function cmsGetOnce(path: string, fetchImpl: typeof fetch): Promise<CmsGet
     return { ok: false, notFound: false, reason: aborted ? 'timeout' : 'network' };
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', giveUp);
   }
 }
 
@@ -485,6 +490,7 @@ export interface CmsPractitionerSearch {
 export async function searchCmsPractitioners(
   q: { family: string; given?: string; state?: string },
   fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<CmsPractitionerSearch> {
   const failed: CmsPractitionerSearch = { checked: false, npis: [], practitioners: [], more: false };
   try {
@@ -492,7 +498,7 @@ export async function searchCmsPractitioners(
     if (q.given) params.set('given', q.given);
     if (q.state) params.set('address-state', q.state);
     params.set('_count', String(SEARCH_COUNT));
-    const res = await cmsGet(`/Practitioner?${params.toString()}`, fetchImpl);
+    const res = await cmsGet(`/Practitioner?${params.toString()}`, fetchImpl, signal);
     if (!res.ok) return failed;
     const npis = new Set<string>();
     const practitioners: CmsPractitionerHit[] = [];

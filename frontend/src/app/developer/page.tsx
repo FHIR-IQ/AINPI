@@ -142,7 +142,8 @@ const LIVE_API: Endpoint[] = [
     "city": "...", "state": "VA", "new_patients": null,
     "badges": [], // "excluded", "not_in_current_cms_file"
     "source": "cms_live", // or "index"
-    "profile_url": "/provider/...", "active": true, "credentials": [], "approx_miles": null
+    "profile_url": "/provider/...", "active": true, "credentials": [], "approx_miles": null,
+    "matched_other_name": false // true: the record lists the searched name, but not as its current name
   }],
   "truncated": { "individual": true, "organization": false },
   "sources": { "cms_live": "checked", "index": "checked", "exclusions": "checked" },
@@ -443,8 +444,11 @@ export default function DeveloperPage() {
             <code className="font-mono text-xs">org=</code>,{' '}
             <code className="font-mono text-xs">type=location</code> or{' '}
             <code className="font-mono text-xs">type=endpoint</code>, and{' '}
-            <code className="font-mono text-xs">npi=</code> with a type, keep the earlier shape. The same
-            lack of a stability promise applies.
+            <code className="font-mono text-xs">npi=</code> with a type, keep the earlier shape, but a search
+            with <code className="font-mono text-xs">org=</code> now always returns an empty{' '}
+            <code className="font-mono text-xs">data.practitioners</code>: it used to list people in
+            the same state, whether or not they had a tie to the organization. The same lack of a
+            stability promise applies.
           </p>
           <div className="grid grid-cols-1 gap-3">
             {LIVE_API.map((ep) => (
@@ -702,7 +706,7 @@ export default function DeveloperPage() {
           <p className="text-sm text-gray-700 max-w-3xl mb-4">
             Cost per call, measured rather than estimated:{' '}
             <strong>provider profile by NPI 1 unit</strong>,{' '}
-            <strong>provider search 28</strong>, <strong>search with{' '}
+            <strong>provider search 18, or 28 with near_zip</strong>, <strong>search with{' '}
             <code className="font-mono text-xs">org=</code> 25</strong>,{' '}
             <strong>location search 25 by name or 27 by place</strong>. A search that is
             refused with a 400 is not charged.

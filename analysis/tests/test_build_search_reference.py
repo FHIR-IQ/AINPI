@@ -63,6 +63,22 @@ def test_taxonomy_names_keeps_only_nucc_codes_and_the_most_common_name():
     assert bsr.taxonomy_names(rows) == {"207Q00000X": "Family Medicine"}
 
 
+def test_a_specialization_carries_its_profession():
+    # The CMS display of a specialization names only the specialization.
+    rows = [("104100000X", "SOCIAL WORKER", 9), ("1041C0700X", "CLINICAL", 9),
+            ("363L00000X", "NURSE PRACTITIONER", 9), ("363LA2100X", "ACUTE CARE", 9),
+            ("2084P0800X", "PSYCHIATRY", 9),
+            ("332B00000X", "EQUIPMENT", 9), ("332BC3200X", "CUSTOMIZED EQUIPMENT", 9)]
+    assert bsr.taxonomy_names(rows) == {
+        "104100000X": "Social Worker", "1041C0700X": "Social Worker, Clinical",
+        "363L00000X": "Nurse Practitioner", "363LA2100X": "Nurse Practitioner, Acute Care",
+        # 208400000X has no name in the file, so this one stays as it is.
+        "2084P0800X": "Psychiatry",
+        # Already says it.
+        "332B00000X": "Equipment", "332BC3200X": "Customized Equipment",
+    }
+
+
 def test_an_empty_result_is_refused(tmp_path):
     with pytest.raises(SystemExit):
         bsr.write_json(tmp_path / "x.json", {}, minimum=1)
@@ -89,3 +105,6 @@ def test_committed_files_are_sane():
     assert len(zip3) > 850 and zip3["152"] == ["PA"] and zip3["100"] == ["NY"]
     assert all(s in bsr.VALID_US_JURISDICTIONS for v in zip3.values() for s in v)
     assert len(names) > 700 and names["207Q00000X"] == "Family Medicine"
+    assert names["1041C0700X"] == "Social Worker, Clinical"
+    assert names["363LA2100X"] == "Nurse Practitioner, Acute Care"
+    assert names["2084P0800X"] == "Psychiatry"

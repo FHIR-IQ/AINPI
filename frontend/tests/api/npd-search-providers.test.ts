@@ -80,6 +80,19 @@ describe('provider search', () => {
     expect(m.legacyQuery).not.toHaveBeenCalled();
   });
 
+  it('charges a near-me search as near, and a ZIP search as index even in a two-state prefix', async () => {
+    await call('specialty=cardio&near_zip=15213&miles=5');
+    await call('zip=20500&specialty=cardio');
+    expect(shape()).toEqual(['npd/search:near', 'npd/search:index']);
+  });
+
+  it('refuses a ZIP that is not in the chosen state, uncharged', async () => {
+    const res = await call('zip=15213&state=NY');
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe('zip_state');
+    expect(m.enforceRateLimit).not.toHaveBeenCalled();
+  });
+
   it('caps the index query at 5 GB', async () => {
     await call('q=Jane+Doe+PA');
     expect(m.queryBigQuery.mock.calls[0][2]).toEqual({ maximumBytesBilled: 5_000_000_000 });
@@ -188,6 +201,25 @@ describe('paths that keep the old answer', () => {
     });
     expect(shape()).toEqual(['npd/search:org']);
     expect(m.queryBigQuery).not.toHaveBeenCalled();
+  });
+
+  it('org= runs the organization query only, and keeps an empty practitioners list', async () => {
+    m.legacyQuery.mockResolvedValue([[{ id: 'x', npi: ORG, name: 'Example Clinic' }]]);
+    const body = await (await call('org=Example+Clinic&state=PA')).json();
+    expect(body.data.practitioners).toEqual([]);
+    expect(body.data.organizations).toHaveLength(1);
+    const sql = m.legacyQuery.mock.calls.map((c) => (c[0] as { query: string }).query);
+    expect(sql.some((s) => /\.practitioner\b/.test(s))).toBe(false);
+    expect((await (await call('org=Example+Clinic&state=PA&type=practitioner')).json()).data).toEqual({ practitioners: [] });
+  });
+
+  it('npi= with type practitioner reads one NPI on the cluster key', async () => {
+    m.legacyQuery.mockResolvedValue([[{ npi: IND, family_name: 'DOE' }]]);
+    const body = await (await call(`npi=${IND}&type=practitioner&state=PA&name=Doe`)).json();
+    expect(body.data.practitioners).toEqual([{ npi: IND, family_name: 'DOE' }]);
+    const { query, params } = m.legacyQuery.mock.calls[0][0] as { query: string; params: Record<string, string> };
+    expect(query).toContain('_npi = @npi');
+    expect(params).toEqual({ npi: IND });
   });
 
   it.each([

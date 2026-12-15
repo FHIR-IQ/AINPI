@@ -115,23 +115,87 @@ function stateCode(value: string): string | null {
 
 // ---- the text box --------------------------------------------------------------
 
-const DEGREES = new Set(
-  ('MD PA PAC DO DDS DMD PHD PSYD PHARMD DPT PT DC OD DPM NP CRNP APRN ARNP DNP CNM CRNA CNS RN LPN LVN ' +
-    'LCSW LMSW LMHC LMFT LPC FNP FNPC FNPBC MBBS JR SR II III IV ESQ').split(' '),
+const set = (words: string): ReadonlySet<string> => new Set(words.split(' '));
+const GENERATION = set('JR SR II III IV');
+/** Credentials as letters only ("CCC-SLP" is CCCSLP). MA and BA are left out: both are surnames. */
+const DEGREES = set(
+  'MD PA PAC DO DDS DMD PHD PSYD PHARMD RPH DPT MSPT PT OT OTR OTRL OTD COTA DC OD DPM ND DSC SCD EDD EDS JD ESQ ' +
+    'MBBS MBBCH BDS DVM MS MSC MSN BSN BS MPH MHA MBA MSW BSW ' +
+    'NP NPC CRNP CNP CFNP FNP FNPC FNPBC ACNP AGNP PNP WHNP PMHNP PMHNPBC APRN APN APNP ARNP DNP DNAP CNM CRNA CRNFA CNS CNA ' +
+    'RN LPN LVN RRT RD RDN LDN ATC LMT LAC BCBA BCBAD RBT AUD CCC CCCA CCCSLP SLP ' +
+    'LCSW LICSW LISW LMSW LSW LMHC LMFT LPC LPCC LCPC LCMHC LADC CADC ' +
+    'FACP FACS FAAP FACC FACOG FACEP FAAFP FACOS FACR FAAD FAAN FAANS FAAOS FASN FCCP FRCS',
 );
-const ORG_SUFFIXES = new Set('INC LLC PLLC PC LTD LLP LP CORP CO PSC PLC'.split(' '));
+const ORG_SUFFIXES = set('INC LLC PLLC PC LTD LLP LP CORP CO PSC PLC');
+const TITLES = set('DR MR MRS MS PROF');
+/** State codes that are also credentials. */
+const STATE_DEGREES = set('MD PA MS DC ND');
+/** State words more often a first name than a place after a surname and a comma. */
+const STATE_FIRST_NAMES = set('VIRGINIA GEORGIA MONTANA');
+const STATE_FIRST_NAME_CODES = set('AL MO VI');
+/** A state whose name is also its best known city. Washington is not here: the city is in DC. */
+const STATE_CITIES = set('NEWYORK');
 
 const dropTrailingComma = (s: string): string => s.replace(/[\s,]+$/, '');
 const lastWord = (s: string): string => s.split(' ').pop() ?? '';
-const isDegree = (word: string): boolean => DEGREES.has(typedLetters(word) ?? '');
+const letters = (s: string): string => typedLetters(s) ?? '';
+const isSuffix = (word: string): boolean => GENERATION.has(letters(word)) || DEGREES.has(letters(word));
 const withoutLastWord = (s: string): string => dropTrailingComma(s.split(' ').slice(0, -1).join(' '));
+/** "MD", "MSN APRN" or "MD/PhD", and nothing else. */
+const onlySuffixes = (part: string): boolean =>
+  isSuffix(part) || part.split(/[\s/&]+/).filter((w) => letters(w)).every(isSuffix);
 
-/** `givenState` is a state code the caller supplied outside the box. */
-function readBox(raw: string, givenState?: string): { query: Partial<SearchQuery>; note: string | null } {
+/** Trailing credentials off a name that has other words. DO stays: it is also a surname. */
+function withoutSuffixes(name: string): string {
+  let s = name;
+  while (s.includes(' ') && isSuffix(lastWord(s)) && letters(lastWord(s)) !== 'DO') s = withoutLastWord(s);
+  return s;
+}
+
+/** "Dr. Jane" is Jane; a title standing alone is a name. */
+function withoutTitle(words: string[]): string[] {
+  return words.length > 1 && TITLES.has(letters(words[0])) ? words.slice(1) : words;
+}
+
+/** Two or three words with no digit and no possessive: the shape of a person's full name. */
+function personShaped(s: string): boolean {
+  const n = s.split(' ').length;
+  return n >= 2 && n <= 3 && !/\d|['\u2019]s?(?=[\s,]|$)/i.test(s);
+}
+
+/** Another way to read the box, searched along with the first. */
+interface OtherReading {
+  text: string;
+  /** Try it as a person: with near misses, only as written, or not at all. */
+  person: 'near' | 'written' | null;
+  org: boolean;
+  city: boolean;
+}
+
+interface BoxReading {
+  query: Partial<SearchQuery>;
+  note: string | null;
+  /** Added to a refusal for want of a place. */
+  hint: string | null;
+  others: OtherReading[];
+}
+
+interface BoxOptions {
+  /** A state chosen outside the box. */
+  state?: string;
+  type?: SearchType;
+}
+
+function readBox(raw: string, opts: BoxOptions = {}): BoxReading {
+  const chosen = opts.state;
+  const orgOnly = opts.type === 'organization';
+  const out: BoxReading = { query: {}, note: null, hint: null, others: [] };
+  const { query } = out;
   let s = raw.replace(/,/g, ', ').replace(/\s+/g, ' ').replace(/ ,/g, ',').trim();
-  if (/^\d{10}$/.test(s)) return { query: { npi: s }, note: null };
-  const query: Partial<SearchQuery> = {};
-  let note: string | null = null;
+  if (/^\d{10}$/.test(s)) {
+    query.npi = s;
+    return out;
+  }
 
   const zip = /(?:^|\s)(\d{5})(?:-?\d{4})?$/.exec(s);
   if (zip) {
@@ -143,47 +207,95 @@ function readBox(raw: string, givenState?: string): { query: Partial<SearchQuery
   const words = s.split(' ');
   for (const k of [3, 2, 1]) {
     if (words.length < k) continue;
-    const tail = words.slice(-k);
-    const code = stateCode(tail.join(' '));
+    const tail = words.slice(-k).join(' ');
+    const code = stateCode(tail);
     if (!code) continue;
     const rest = dropTrailingComma(words.slice(0, -k).join(' '));
-    const maybeDegree = k === 1 && ['MD', 'PA'].includes(typedLetters(tail[0]) ?? '');
-    if (!givenState) {
+    const fullName = k === 1 && letters(tail).length > 2;
+
+    if (!rest) {
+      // The whole box is a state. With a state chosen elsewhere it can only be a name or a city.
+      if (chosen) break;
       query.state = code;
-      s = rest;
-      if (maybeDegree && !isDegree(lastWord(rest))) {
-        note = `Read ${code} as ${STATES[code]}. If you meant the degree, choose a state.`;
+      if (!STATE_CITIES.has(letters(tail))) s = '';
+      break;
+    }
+
+    // "Doe, Virginia": one word after the only comma may be a first name.
+    const afterComma = !orgOnly && k === 1 && words[words.length - 2].endsWith(',') && !rest.includes(',');
+    if (afterComma) {
+      const firstName = fullName
+        ? !!chosen || STATE_FIRST_NAMES.has(letters(tail))
+        : STATE_FIRST_NAME_CODES.has(letters(tail)) && !/^[A-Z.]+$/.test(tail);
+      if (firstName) {
+        if (chosen === code) out.others.push({ text: rest, person: null, org: true, city: true });
+        if (!chosen) out.hint = `Read ${tail} as a first name. If you meant the state, choose it in the state field.`;
+        break;
       }
-    } else if (code === givenState || maybeDegree) {
+    }
+
+    const degree = !orgOnly && STATE_DEGREES.has(letters(tail));
+    if (!chosen) {
+      query.state = code;
+      if (afterComma && (fullName || STATE_FIRST_NAME_CODES.has(letters(tail)))) {
+        out.note = `Read ${tail} as ${fullName ? 'the state' : STATES[code]}. If you meant a first name, choose a state.`;
+      } else if (!orgOnly && fullName && personShaped(s)) {
+        out.note = `Read ${tail} as the state. If you meant a name, choose a state.`;
+      } else if (degree && personShaped(rest) && !isSuffix(lastWord(rest))) {
+        out.note = `Read ${code} as ${STATES[code]}. If you meant the degree, choose a state.`;
+      }
+      s = rest;
+    } else if (code === chosen && fullName && !orgOnly && personShaped(s) && !s.includes(',')) {
+      // "Jane Washington" with Washington chosen: a surname first, the state said twice second.
+      out.others.push({ text: rest, person: 'near', org: true, city: true });
+    } else if (code === chosen || degree) {
       s = rest;
     } else {
-      note = `Read ${tail.join(' ')} as part of the name, because the state is set to ${STATES[givenState]}.`;
+      out.note = `Read ${tail} as part of the name, because the state is set to ${STATES[chosen]}.`;
     }
     break;
   }
+  if (orgOnly) {
+    if (s) query.text = s;
+    return out;
+  }
   // With the state known, a trailing MD or PA can only be the degree.
-  if ((givenState || query.state) && s.includes(' ') && ['MD', 'PA'].includes(typedLetters(lastWord(s)) ?? '')) {
+  if ((chosen || query.state) && s.includes(' ') && ['MD', 'PA'].includes(letters(lastWord(s)))) {
     s = withoutLastWord(s);
   }
 
-  // "Last, First". A degree after the comma is not a first name, and "Example Clinic, Inc." is not a person.
-  while (s.includes(',') && isDegree(lastWord(s))) s = withoutLastWord(s);
-  const [family, given] = s.split(',').map((p) => p.trim());
-  if (family && given && !ORG_SUFFIXES.has(typedLetters(given) ?? '')) {
-    query.family = family;
-    query.given = given;
-  } else if (s) {
-    query.text = s;
+  const [first, ...parts] = s.split(',').map((p) => p.trim()).filter(Boolean);
+  let given: string | null = null;
+  for (const part of parts) {
+    if (!onlySuffixes(part)) {
+      given = part;
+      break;
+    }
+    // "Jane Doe, MD, ...": the name is complete. "Doe, Jr., John" is still waiting for the first name.
+    if (first.includes(' ') && !GENERATION.has(letters(part))) break;
   }
-  return { query, note };
+  if (!given) {
+    if (first) query.text = first;
+  } else if (ORG_SUFFIXES.has(letters(given))) {
+    query.text = s;
+  } else {
+    query.family = withoutSuffixes(first);
+    query.given = withoutSuffixes(given);
+    out.others.push({ text: s, person: null, org: true, city: false });
+    // "Jane Doe, XYZQ": the last part may be a credential this list does not know.
+    if (query.family.includes(' ') && !given.includes(' ') && letters(given).length <= 6) {
+      out.others.push({ text: query.family, person: 'written', org: false, city: false });
+    }
+  }
+  return out;
 }
 
 /**
  * The text box as fields: an NPI, a ZIP, "Last, First", or words (`text`) with
  * the state they end in. `opts.state` is a state chosen outside the box.
  */
-export function parseOneBox(q: string, opts: { state?: string } = {}): Partial<SearchQuery> {
-  return readBox(q, opts.state).query;
+export function parseOneBox(q: string, opts: BoxOptions = {}): Partial<SearchQuery> {
+  return readBox(q, opts).query;
 }
 
 // ---- resolving a query -----------------------------------------------------------
@@ -195,48 +307,53 @@ interface NameReading {
   given: string | null;
   /** The whole given name, also accepted by an exact search ("Mary Ann" is MARYANN). */
   givenFull: string | null;
-  /** false when a sound-alike match on this reading would only add noise. */
+  /** Also match family names a letter or two away. */
   fuzzy: boolean;
   familyTyped: string | null;
   givenTyped: string | null;
 }
 
 function reading(family: string | null, given: string | null, fuzzy = true): NameReading {
-  const firstGiven = given?.split(/\s+/)[0] ?? null;
+  const wordsOf = (v: string | null) => withoutTitle((v ?? '').split(/\s+/).filter((w) => typedLetters(w)));
+  const familyWords = wordsOf(family);
+  const givenWords = wordsOf(given);
   return {
-    family: typedLetters(family),
-    given: typedLetters(firstGiven),
-    givenFull: typedLetters(given),
+    family: typedLetters(familyWords.join(' ')),
+    given: typedLetters(givenWords[0]),
+    givenFull: typedLetters(givenWords.join(' ')),
     fuzzy,
-    familyTyped: family,
-    givenTyped: firstGiven,
+    familyTyped: familyWords.join(' ') || null,
+    givenTyped: givenWords[0] ?? null,
   };
 }
 
 /**
- * "First Last", "Last First", "First Two Word Last" and "Two Word Last", with
- * and without a trailing degree. The first reading is the likeliest.
+ * "First Last", "Last First", "First Two Word Last" and "Two Word Last",
+ * without trailing credentials. DO is also tried as a surname. The first
+ * reading is the likeliest, and the order is kept in the ranking.
  */
-function personReadings(text: string): NameReading[] {
-  const all = text.split(/[\s,]+/).filter((w) => typedLetters(w));
-  const variants = all.length > 2 && isDegree(all[all.length - 1]) ? [all.slice(0, -1), all] : [all];
-  const out = new Map<string, NameReading>();
-  for (const w of variants) {
-    const found =
-      w.length === 1
-        ? [reading(w[0], null)]
-        : [
-            reading(w[w.length - 1], w[0]),
-            reading(w[0], w[1]),
-            reading(w.slice(1).join(' '), w[0]),
-            reading(w.join(' '), null, false),
-          ];
-    for (const r of found) {
-      const key = `${r.family}|${r.given}`;
-      if (!out.has(key)) out.set(key, r);
-    }
-  }
-  return [...out.values()];
+function personReadings(text: string, fuzzy = true): NameReading[] {
+  const all = withoutTitle(text.split(/[\s,]+/).filter((w) => typedLetters(w)));
+  let n = all.length;
+  while (n > 2 && isSuffix(all[n - 1])) n--;
+  const variants = [all.slice(0, n)];
+  if (n < all.length && letters(all[n]) === 'DO') variants.push(all.slice(0, n + 1));
+  return variants.flatMap((w) =>
+    w.length === 1
+      ? [reading(w[0], null, fuzzy)]
+      : [
+          reading(w[w.length - 1], w[0], fuzzy),
+          reading(w[0], w[1], fuzzy),
+          reading(w.slice(1).join(' '), w[0], fuzzy),
+          reading(w.join(' '), null, false),
+        ],
+  );
+}
+
+function distinct<T>(items: T[], key: (item: T) => string): T[] {
+  const seen = new Map<string, T>();
+  for (const item of items) if (!seen.has(key(item))) seen.set(key(item), item);
+  return [...seen.values()];
 }
 
 /** Codes whose name holds every word typed, each matched from the start of a word. */
@@ -290,8 +407,8 @@ export interface ResolvedSearch {
   notes: string[];
   states: string[];
   people: NameReading[];
-  /** `text` as letters, for organization names and cities. */
-  letters: string | null;
+  /** The words as letters, matched against organization names and cities. */
+  texts: { letters: string; org: boolean; city: boolean }[];
   specialty_codes: string[] | null;
   near: Map<string, number> | null;
   want: { individual: boolean; organization: boolean };
@@ -315,7 +432,7 @@ export function resolveSearch(input: SearchQuery): ResolvedSearch {
     throw new SearchRefused('bad_state', 'The state must be a US state or territory, as a name or a two-letter code.');
   }
   const boxText = clean(input.q);
-  const box = boxText ? readBox(boxText, givenState) : null;
+  const box = boxText ? readBox(boxText, { state: givenState, type: input.type }) : null;
   if (box?.note) notes.push(box.note);
 
   const pick = (k: 'text' | 'npi' | 'family' | 'given' | 'specialty' | 'credential' | 'city' | 'zip') =>
@@ -324,7 +441,8 @@ export function resolveSearch(input: SearchQuery): ResolvedSearch {
   const text = pick('text');
   const family = pick('family');
   const given = pick('given');
-  if ((text || box?.query.family) && (input.family?.trim() || input.given?.trim())) {
+  const nameFields = !!(clean(input.family) || clean(input.given));
+  if ((text || box?.query.family) && nameFields) {
     throw new SearchRefused(
       'two_names',
       'The search box and the name fields both hold a name. Use one of them. A city goes in the city field.',
@@ -351,7 +469,8 @@ export function resolveSearch(input: SearchQuery): ResolvedSearch {
     near = { zip: zip5(input.near.zip), miles };
   }
 
-  const aboutPeople = !!(family || given || gender || credential || newPatients);
+  // "Example Clinic, Downtown" in the box may still be an organization; the name fields are not.
+  const aboutPeople = !!(nameFields || gender || credential || newPatients);
   if (aboutPeople && input.type === 'organization') {
     throw new SearchRefused(
       'people_only',
@@ -374,7 +493,7 @@ export function resolveSearch(input: SearchQuery): ResolvedSearch {
     }
     throw new SearchRefused(
       'needs_place',
-      'Add a state or a ZIP code. A search without one would cover the whole country, and it is not offered.',
+      `Add a state or a ZIP code. A search without one would cover the whole country, and it is not offered.${box?.hint ? ` ${box.hint}` : ''}`,
     );
   }
   if (!named && !filtered && !zip && !near) {
@@ -388,7 +507,15 @@ export function resolveSearch(input: SearchQuery): ResolvedSearch {
 
   const nearZips = near ? zipsWithin(near.zip, near.miles) : null;
   const prefixes = new Set((zip ? [zip] : [...(nearZips?.keys() ?? [])]).map((z) => z.slice(0, 3)));
-  const states = state ? [state] : [...new Set([...prefixes].flatMap((p) => ZIP3[p] ?? []))].sort();
+  const zipStates = [...new Set([...prefixes].flatMap((p) => ZIP3[p] ?? []))].sort();
+  if (state && zipStates.length && !zipStates.includes(state)) {
+    const where = zip ? `ZIP code ${zip} is` : `The ZIP codes within ${near!.miles} miles of ${near!.zip} are`;
+    throw new SearchRefused(
+      'zip_state',
+      `${where} in ${zipStates.map((c) => STATES[c]).join(' or ')} in the CMS file, not ${STATES[state]}. Change one of them.`,
+    );
+  }
+  const states = state ? [state] : zipStates;
   if (!states.length) {
     throw new SearchRefused(
       'unknown_zip',
@@ -396,7 +523,25 @@ export function resolveSearch(input: SearchQuery): ResolvedSearch {
     );
   }
 
-  const people = type === 'organization' ? [] : text ? personReadings(text) : family || given ? [reading(family ?? null, given ?? null)] : [];
+  const others = box?.others ?? [];
+  const people =
+    type === 'organization'
+      ? []
+      : distinct(
+          [
+            ...(text ? personReadings(text) : family || given ? [reading(family ?? null, given ?? null)] : []),
+            ...others.flatMap((o) => (o.person ? personReadings(o.text, o.person === 'near') : [])),
+          ],
+          (p) => `${p.family}|${p.given}`,
+        );
+  const texts = distinct(
+    [...(text ? [{ text, org: true, city: true }] : []), ...others.filter((o) => o.org || o.city)].map((t) => ({
+      letters: letters(t.text),
+      org: t.org,
+      city: t.city,
+    })),
+    (t) => t.letters,
+  );
   const query: SearchQuery = {
     type,
     ...(text && { text }),
@@ -418,7 +563,7 @@ export function resolveSearch(input: SearchQuery): ResolvedSearch {
     notes,
     states,
     people,
-    letters: text ? typedLetters(text) : null,
+    texts,
     specialty_codes: codes,
     near: nearZips,
     want: { individual: type !== 'organization', organization: type !== 'individual' },
@@ -431,55 +576,90 @@ export function resolveSearch(input: SearchQuery): ResolvedSearch {
 /** 5 GB. The whole table is about 1.1 GB, so this only stops a query that went wrong. */
 export const SEARCH_MAX_BYTES = 5_000_000_000;
 
+/**
+ * Order within people and within organizations, lowest first. `name` adds two
+ * steps per reading, so a likelier reading of the words comes first, and the
+ * first name in full comes before one that only starts with it.
+ */
+const RANK = {
+  name: 0,
+  orgPrefix: 100,
+  orgContains: 110,
+  city: 200,
+  /** Live only: the displayed family name matches but the rest does not, or it holds the one searched for. */
+  partOfName: 300,
+  /** Live only: CMS matched a name the record does not display. */
+  otherName: 400,
+  nearMiss: 500,
+  noState: 600,
+  noStateNearMiss: 610,
+} as const;
+
+/** Letters that may differ in a near miss: one in a short family name, two in a longer one. */
+const nearMissLimit = (family: string): number => (family.length <= 5 ? 1 : 2);
+
 const anyOf = (conds: string[]): string => `(${conds.join(' OR ')})`;
 
-/** Every fragment below is a constant; what the caller typed goes into `params`. */
-function buildIndexSql(r: ResolvedSearch, project: string, dataset: string): { sql: string; params: Record<string, unknown> } {
-  const params: Record<string, unknown> = { states: r.states, per_kind: r.query.limit + 1 };
+/**
+ * Every fragment below is a constant; what the caller typed goes into `params`.
+ * `extraRows` is how many more rows per kind to read, for records dropped later.
+ */
+function buildIndexSql(
+  r: ResolvedSearch,
+  project: string,
+  dataset: string,
+  extraRows = 0,
+): { sql: string; params: Record<string, unknown> } {
+  const params: Record<string, unknown> = { states: r.states, per_kind: r.query.limit + 1 + extraRows };
   const exact = !!r.query.exact;
-
-  const sameName: string[] = [];
-  const soundsAlike: string[] = [];
-  const bothNames: string[] = [];
-  r.people.forEach((p, i) => {
-    const given: string[] = [];
-    if (p.given) {
-      params[`given${i}`] = p.given;
-      if (exact) params[`given${i}_full`] = p.givenFull;
-      given.push(exact ? `given_norm IN (@given${i}, @given${i}_full)` : `STARTS_WITH(given_norm, @given${i})`);
-    }
-    if (p.family) params[`family${i}`] = p.family;
-    const same = `(${[...(p.family ? [`family_norm = @family${i}`] : []), ...given].join(' AND ')})`;
-    sameName.push(same);
-    if (p.family && p.given) bothNames.push(same);
-    if (p.family && p.fuzzy && !exact) {
-      const alike = `(${[`family_soundex = SOUNDEX(@family${i})`, ...given].join(' AND ')})`;
-      soundsAlike.push(alike);
-      if (p.given) bothNames.push(alike);
-    }
-  });
 
   // [condition, rank]. The first true one is the row's rank; no true one drops the row.
   const matches: [string, number][] = [];
-  if (sameName.length) matches.push([`kind = 'individual' AND ${anyOf(sameName)}`, 0]);
-  if (r.letters) {
-    params.letters = r.letters;
-    if (r.want.organization && r.letters.length >= MIN_ORG_LETTERS) {
-      matches.push([`kind = 'organization' AND family_norm = @letters`, 0]);
+  const nearMisses: string[] = [];
+  const bothNames: string[] = [];
+  const bothNamesNear: string[] = [];
+  r.people.forEach((p, i) => {
+    if (p.family) params[`family${i}`] = p.family;
+    if (p.given) params[`given${i}`] = p.given;
+    const family = p.family ? [`family_norm = @family${i}`] : [];
+    const startsWith = p.given && !exact ? [`STARTS_WITH(given_norm, @given${i})`] : [];
+    const given = p.given ? [`given_norm = @given${i}`] : [];
+    if (p.given && exact && p.givenFull !== p.given) {
+      params[`given${i}_full`] = p.givenFull;
+      given[0] = `given_norm IN (@given${i}, @given${i}_full)`;
+    }
+    const inFull = `(${[...family, ...given].join(' AND ')})`;
+    const asTyped = startsWith.length ? `(${[...family, ...startsWith].join(' AND ')})` : inFull;
+    matches.push([`kind = 'individual' AND ${inFull}`, RANK.name + 2 * i]);
+    if (asTyped !== inFull) matches.push([`kind = 'individual' AND ${asTyped}`, RANK.name + 2 * i + 1]);
+    if (p.family && p.given) bothNames.push(asTyped);
+    if (p.family && p.fuzzy && !exact) {
+      params[`near${i}`] = nearMissLimit(p.family);
+      // EDIT_DISTANCE returns max_distance when it gives up, so that must be above any limit compared with it.
+      const near = `(${[`EDIT_DISTANCE(family_norm, @family${i}, max_distance => 3) <= @near${i}`, ...startsWith].join(' AND ')})`;
+      nearMisses.push(near);
+      if (p.given) bothNamesNear.push(near);
+    }
+  });
+  r.texts.forEach((t, i) => {
+    const org = t.org && r.want.organization && t.letters.length >= MIN_ORG_LETTERS;
+    if (!org && !t.city) return;
+    params[`letters${i}`] = t.letters;
+    if (org) {
+      matches.push([`kind = 'organization' AND family_norm = @letters${i}`, RANK.name]);
       if (!exact) {
-        matches.push([`kind = 'organization' AND STARTS_WITH(family_norm, @letters)`, 1]);
-        matches.push([`kind = 'organization' AND STRPOS(family_norm, @letters) > 0`, 2]);
+        matches.push([`kind = 'organization' AND STARTS_WITH(family_norm, @letters${i})`, RANK.orgPrefix]);
+        matches.push([`kind = 'organization' AND STRPOS(family_norm, @letters${i}) > 0`, RANK.orgContains]);
       }
     }
-    if (soundsAlike.length) matches.push([`kind = 'individual' AND ${anyOf(soundsAlike)}`, 3]);
-    matches.push([`REGEXP_REPLACE(UPPER(city), r'[^A-Z]', '') = @letters`, 4]);
-  } else if (soundsAlike.length) {
-    matches.push([`kind = 'individual' AND ${anyOf(soundsAlike)}`, 3]);
-  }
+    if (t.city) matches.push([`REGEXP_REPLACE(UPPER(city), r'[^A-Z]', '') = @letters${i}`, RANK.city]);
+  });
+  if (nearMisses.length) matches.push([`kind = 'individual' AND ${anyOf(nearMisses)}`, RANK.nearMiss]);
+  matches.sort((a, b) => a[1] - b[1]);
 
   const where: string[] = [
     r.include_no_state
-      ? `(state IN UNNEST(@states) OR (state IS NULL AND kind = 'individual' AND ${anyOf(bothNames)}))`
+      ? `(state IN UNNEST(@states) OR (state IS NULL AND kind = 'individual' AND ${anyOf([...bothNames, ...bothNamesNear])}))`
       : 'state IN UNNEST(@states)',
   ];
   if (!r.want.organization) where.push(`kind = 'individual'`);
@@ -512,14 +692,16 @@ function buildIndexSql(r: ResolvedSearch, project: string, dataset: string): { s
   if (r.query.newPatients) where.push('new_patients');
 
   const ranks = matches.map(([c, n]) => `WHEN ${c} THEN ${n}`);
-  if (r.include_no_state) ranks.unshift(`WHEN state IS NULL THEN IF(${anyOf(sameName)}, 5, 6)`);
+  if (r.include_no_state) {
+    ranks.unshift(`WHEN state IS NULL AND ${anyOf(bothNames)} THEN ${RANK.noState}`, `WHEN state IS NULL THEN ${RANK.noStateNearMiss}`);
+  }
   const rank = ranks.length ? `CASE ${ranks.join('\n           ')} END` : '0';
 
   // near_zips is sorted by distance, so its offset is the distance order.
   const order = `${r.near ? 'near_rank, ' : ''}match_rank, family_norm, given_norm, npi`;
   const sql = `
     SELECT npi, kind, active, family_norm, given_norm, display_name, credentials, taxonomy_codes,
-           state, city, zip5, new_patients, in_current_release
+           state, city, zip5, new_patients, in_current_release, match_rank
     FROM (
       SELECT npi, kind, active, family_norm, given_norm, display_name, credentials, taxonomy_codes,
              state, city, zip5, new_patients, in_current_release,${r.near ? ' near_rank,' : ''}
@@ -563,6 +745,11 @@ export interface SearchHit {
   credentials: string[];
   /** Near-me searches only: miles between ZIP code centers. */
   approx_miles: number | null;
+  /**
+   * CMS returned this person for a name the record does not display, which may
+   * be one they no longer use. The other name is never returned.
+   */
+  matched_other_name: boolean;
 }
 
 export interface SearchOutcome {
@@ -583,7 +770,10 @@ export interface SearchOutcome {
 export interface SearchDeps {
   getSuppressed: () => Promise<Set<string>>;
   getOrgSuppressed: () => Promise<Set<string>>;
-  searchCms: (q: { family: string; given?: string; state?: string }) => Promise<CmsPractitionerSearch>;
+  searchCms: (
+    q: { family: string; given?: string; state?: string },
+    signal: AbortSignal,
+  ) => Promise<CmsPractitionerSearch>;
   queryIndex: (sql: string, params: Record<string, unknown>) => Promise<Record<string, unknown>[]>;
   lookupExclusions: (npi: string) => Promise<ExclusionLookup>;
 }
@@ -594,13 +784,19 @@ const DATASET_ID = env('BQ_DATASET_ID', 'cms_npd');
 const defaultDeps: SearchDeps = {
   getSuppressed: getSuppressedNpis,
   getOrgSuppressed: getOrgSuppressedNpis,
-  searchCms: (q) => searchCmsPractitioners(q),
+  searchCms: (q, signal) => searchCmsPractitioners(q, fetch, signal),
   queryIndex: (sql, params) => queryBigQuery(sql, params, { maximumBytesBilled: SEARCH_MAX_BYTES }),
   lookupExclusions,
 };
 
 /** The whole live call, its retry included. Past this the answer is "not checked". */
 const CMS_LIVE_MS = 3000;
+
+/**
+ * Extra index rows read per kind so that dropping removed records still leaves
+ * a full page. The removed NPIs themselves are never sent.
+ */
+const MAX_EXTRA_ROWS = 200;
 
 interface IndexRow {
   npi: string;
@@ -616,31 +812,55 @@ interface IndexRow {
   zip5: string | null;
   new_patients: boolean | null;
   in_current_release: boolean | null;
+  match_rank: number | null;
 }
 
-/** null when CMS did not answer within the limit, or could not be read. */
-async function liveSearch(call: () => Promise<CmsPractitionerSearch>): Promise<CmsPractitionerSearch | null> {
+/** null when CMS did not answer within the limit, or could not be read. The request is ended, not left running. */
+async function liveSearch(
+  call: (signal: AbortSignal) => Promise<CmsPractitionerSearch>,
+): Promise<CmsPractitionerSearch | null> {
+  const ctl = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), CMS_LIVE_MS);
+    timer = setTimeout(() => {
+      ctl.abort();
+      resolve(null);
+    }, CMS_LIVE_MS);
   });
   try {
-    const found = await Promise.race([Promise.resolve().then(call).catch(() => null), late]);
+    const found = await Promise.race([Promise.resolve(ctl.signal).then(call).catch(() => null), late]);
     return found?.checked ? found : null;
   } finally {
     clearTimeout(timer);
   }
 }
 
-/** The live search matches name prefixes in any field of the record, so its hits are ranked here. */
-function sameLiveName(hit: CmsPractitionerHit, people: NameReading[], exact: boolean): boolean {
-  const family = normLetters(hit.family);
+/** Single-letter insertions, deletions and changes between two names. */
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    }
+    row = next;
+  }
+  return row[b.length];
+}
+
+/** Where a live hit stands, from the name it displays. null drops it from an exact search. */
+function liveRank(hit: CmsPractitionerHit, people: NameReading[], exact: boolean): number | null {
+  const family = normLetters(hit.family) ?? '';
   const given = normLetters(hit.given) ?? '';
-  return people.some((p) => {
-    if (p.family !== family) return false;
-    if (!p.given) return true;
-    return exact ? given === p.given || given === p.givenFull : given.startsWith(p.given);
-  });
+  for (const [i, p] of people.entries()) {
+    if (p.family !== family) continue;
+    if (!p.given || given === p.given || (exact && given === p.givenFull)) return RANK.name + 2 * i;
+    if (!exact && given.startsWith(p.given)) return RANK.name + 2 * i + 1;
+  }
+  if (exact) return null;
+  const searched = people[0].family ?? '';
+  if (family.includes(searched)) return RANK.partOfName;
+  return editDistance(family, searched) <= nearMissLimit(searched) ? RANK.nearMiss : RANK.otherName;
 }
 
 /**
@@ -659,11 +879,12 @@ function familyAsWritten(row: IndexRow): string | null {
 /** A hit with what is needed to check it but is not returned. */
 interface Found {
   hit: SearchHit;
+  rank: number;
   first: string | null;
   last: string | null;
 }
 
-function toFound(r: ResolvedSearch, row: IndexRow | null, live: CmsPractitionerHit | null): Found {
+function toFound(r: ResolvedSearch, rank: number, row: IndexRow | null, live: CmsPractitionerHit | null): Found {
   const npi = (live ?? row)!.npi;
   const kind = live ? 'individual' : row!.kind;
   // City, state and ZIP come from one source, never one of each.
@@ -672,6 +893,7 @@ function toFound(r: ResolvedSearch, row: IndexRow | null, live: CmsPractitionerH
   const code = codes.find((c) => r.specialty_codes?.includes(c)) ?? codes[0];
   const miles = place.zip5 ? r.near?.get(place.zip5) : undefined;
   return {
+    rank,
     first: live ? live.given : (row!.given_norm ?? null),
     last: live ? live.family : familyAsWritten(row!),
     hit: {
@@ -688,6 +910,7 @@ function toFound(r: ResolvedSearch, row: IndexRow | null, live: CmsPractitionerH
       active: live?.active ?? row?.active ?? null,
       credentials: live?.credentials.length ? live.credentials : (row?.credentials ?? []),
       approx_miles: miles === undefined ? null : Math.round(miles * 10) / 10,
+      matched_other_name: !!live && rank === RANK.otherName,
     },
   };
 }
@@ -737,15 +960,17 @@ export async function searchProviders(q: SearchQuery, deps: Partial<SearchDeps> 
   const who = r.people[0];
   const narrowed = !!(r.query.gender || r.specialty_codes || r.query.credential || r.query.city || r.query.zip || r.near || r.query.newPatients);
   const useLive = !!(who?.familyTyped && state && !narrowed);
+  // Organization removals are a subset of these, so one number covers both kinds.
+  const extraRows = Math.min(suppressed.size, MAX_EXTRA_ROWS);
   const [live, index] = await Promise.all([
     useLive
-      ? liveSearch(() =>
-          d.searchCms({ family: who.familyTyped!, ...(who.givenTyped && { given: who.givenTyped }), state }),
+      ? liveSearch((signal) =>
+          d.searchCms({ family: who.familyTyped!, ...(who.givenTyped && { given: who.givenTyped }), state }, signal),
         )
       : null,
     (async () => {
       try {
-        const { sql, params } = buildIndexSql(r, PROJECT_ID, DATASET_ID);
+        const { sql, params } = buildIndexSql(r, PROJECT_ID, DATASET_ID, extraRows);
         return (await d.queryIndex(sql, params)) as unknown as IndexRow[];
       } catch (e) {
         console.error('provider search index error:', e instanceof Error ? e.message : String(e));
@@ -756,25 +981,28 @@ export async function searchProviders(q: SearchQuery, deps: Partial<SearchDeps> 
 
   const rows = index ?? [];
   const byNpi = new Map(rows.map((row) => [row.npi, row]));
-  const rank = (h: CmsPractitionerHit) => (sameLiveName(h, r.people, true) ? 0 : sameLiveName(h, r.people, false) ? 1 : 2);
-  const liveHits = (live?.practitioners ?? []).filter((h) => !exact || rank(h) === 0).sort((a, b) => rank(a) - rank(b));
-  const liveNpis = new Set(liveHits.map((h) => h.npi));
+  const fromIndex = (row: IndexRow) => toFound(r, row.match_rank ?? RANK.name, row, null);
+  const liveHits = (live?.practitioners ?? []).flatMap((h) => {
+    const rank = liveRank(h, r.people, exact);
+    return rank === null ? [] : [toFound(r, rank, byNpi.get(h.npi) ?? null, h)];
+  });
+  const liveNpis = new Set(liveHits.map((f) => f.hit.npi));
   const indexOnly = rows.filter((row) => !liveNpis.has(row.npi));
-  const people = [
-    ...liveHits.map((h) => toFound(r, byNpi.get(h.npi) ?? null, h)),
-    ...indexOnly.filter((row) => row.kind === 'individual').map((row) => toFound(r, row, null)),
-  ];
-  const orgs = indexOnly.filter((row) => row.kind === 'organization').map((row) => toFound(r, row, null));
+  const people = [...liveHits, ...indexOnly.filter((row) => row.kind === 'individual').map(fromIndex)];
+  // A stable sort, so live comes before the index within a rank. Near-me rows
+  // are already in distance order and never come with live ones.
+  if (!r.near) people.sort((a, b) => a.rank - b.rank);
+  const orgs = indexOnly.filter((row) => row.kind === 'organization').map(fromIndex);
 
-  // Counted before removed records are dropped, so a removal cannot be read from it.
+  // Removed records go first, so neither the hits nor the cut-off flag can show that one existed.
+  const visiblePeople = people.filter((f) => !suppressed.has(f.hit.npi));
+  const visibleOrgs = orgs.filter((f) => !orgSuppressed.has(f.hit.npi));
   const truncated = {
-    individual: people.length > limit || !!live?.more,
-    organization: orgs.length > limit,
+    // CMS counts names that only start with the one typed, which an exact search does not want.
+    individual: visiblePeople.length > limit || (!exact && !!live?.more),
+    organization: visibleOrgs.length > limit,
   };
-  const shown = [
-    ...people.filter((f) => !suppressed.has(f.hit.npi)).slice(0, limit),
-    ...orgs.filter((f) => !orgSuppressed.has(f.hit.npi)).slice(0, limit),
-  ];
+  const shown = [...visiblePeople.slice(0, limit), ...visibleOrgs.slice(0, limit)];
 
   const checks = await Promise.all(
     shown.map((f) => d.lookupExclusions(f.hit.npi).catch((): ExclusionLookup => ({ checked: false }))),

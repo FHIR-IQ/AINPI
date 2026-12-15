@@ -477,6 +477,30 @@ describe('searchCmsPractitioners', () => {
     expect(out.more).toBe(true);
   });
 
+  it('an abort ends the call: the open request is cancelled and a 429 is not retried', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const hang = ((_u: string, init?: RequestInit) => {
+      signals.push(init?.signal ?? undefined);
+      return new Promise<Response>(() => undefined);
+    }) as unknown as typeof fetch;
+    const open = new AbortController();
+    const p = searchCmsPractitioners({ family: 'Doe' }, hang, open.signal);
+    open.abort();
+    expect((await p).checked).toBe(false);
+    expect(signals[0]?.aborted).toBe(true);
+
+    vi.useFakeTimers();
+    const busy = mock(() => json({}, 429));
+    const waiting = new AbortController();
+    const p2 = searchCmsPractitioners({ family: 'Doe' }, busy.impl, waiting.signal);
+    await vi.advanceTimersByTimeAsync(100);
+    waiting.abort();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect((await p2).checked).toBe(false);
+    expect(busy.calls).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
   it('a bare record parses to empty fields, not a throw', async () => {
     const { impl } = mock(() => json(bundle([{ ...pr(IND), name: 'x', address: [null], qualification: [{}, 3] }])));
     const out = await searchCmsPractitioners({ family: 'Doe', state: 'PA' }, impl);

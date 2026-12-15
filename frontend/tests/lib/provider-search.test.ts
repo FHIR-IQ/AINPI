@@ -27,7 +27,7 @@ function refusal(over: Partial<SearchQuery>): SearchRefused {
 
 describe('taxonomyText', () => {
   it('names a code from the CMS file before falling back to the bare code', () => {
-    expect(taxonomyText('261QE0700X')).toBe('End-Stage Renal Disease (ESRD) Treatment');
+    expect(taxonomyText('261QE0700X')).toBe('Clinic/Center, End-Stage Renal Disease (ESRD) Treatment');
     expect(taxonomyText('999Z00000X')).toBe('Taxonomy code 999Z00000X');
     expect(taxonomyText('999Z00000X', 'Given text')).toBe('Given text');
   });
@@ -84,7 +84,127 @@ describe('parseOneBox', () => {
   });
 });
 
+describe('parseOneBox: states that are also names or cities', () => {
+  it.each([
+    // [box, state chosen outside it, want]
+    ['New York', 'NY', { text: 'New York' }],
+    ['Oklahoma', 'OK', { text: 'Oklahoma' }],
+    ['Virginia', 'VA', { text: 'Virginia' }],
+    ['Virginia', 'PA', { text: 'Virginia' }],
+    ['New York', undefined, { text: 'New York', state: 'NY' }],
+    ['New York 10001', undefined, { text: 'New York', state: 'NY', zip: '10001' }],
+    ['Pennsylvania', undefined, { state: 'PA' }],
+    ['Washington', undefined, { state: 'WA' }],
+    ['Doe, Al', undefined, { family: 'Doe', given: 'Al' }],
+    ['Doe, Al', 'PA', { family: 'Doe', given: 'Al' }],
+    ['Doe, Virginia', undefined, { family: 'Doe', given: 'Virginia' }],
+    ['Doe, Virginia', 'VA', { family: 'Doe', given: 'Virginia' }],
+    ['Doe, Florida', 'PA', { family: 'Doe', given: 'Florida' }],
+    ['Doe, Virginia, PA', undefined, { family: 'Doe', given: 'Virginia', state: 'PA' }],
+    ['Doe, Jane, Virginia', undefined, { family: 'Doe', given: 'Jane', state: 'VA' }],
+    ['Pittsburgh, pa', undefined, { text: 'Pittsburgh', state: 'PA' }],
+    ['Jane Washington', 'WA', { text: 'Jane Washington' }],
+    ['Jane Washington', 'PA', { text: 'Jane Washington' }],
+    ['Jane Washington', undefined, { text: 'Jane', state: 'WA' }],
+  ])('%s with %s', (box, state, want) => {
+    expect(parseOneBox(box, { state })).toEqual(want);
+  });
+});
+
+describe('parseOneBox: credentials and suffixes', () => {
+  it.each([
+    ['Jane Doe, MD, FACP', { text: 'Jane Doe' }],
+    ['Jane Doe, MSW', { text: 'Jane Doe' }],
+    ['Jane Doe, LICSW', { text: 'Jane Doe' }],
+    ['Jane Doe, CCC-SLP', { text: 'Jane Doe' }],
+    ['Jane Doe, MD/PhD', { text: 'Jane Doe' }],
+    ['Jane Doe, MD, Example Group', { text: 'Jane Doe' }],
+    ['Doe, Jr., John', { family: 'Doe', given: 'John' }],
+    ['Doe Jr, John', { family: 'Doe', given: 'John' }],
+    ['Doe, John, Jr.', { family: 'Doe', given: 'John' }],
+    ['Doe, Jane MSN APRN', { family: 'Doe', given: 'Jane' }],
+    ['Van Do, Anna', { family: 'Van Do', given: 'Anna' }],
+  ])('%s', (box, want) => {
+    expect(parseOneBox(box, { state: 'PA' })).toEqual(want);
+  });
+
+  it('never splits an organization name on its comma, or drops a degree from it', () => {
+    const org = { state: 'FL', type: 'organization' as const };
+    expect(parseOneBox('Example Clinic, Downtown', org)).toEqual({ text: 'Example Clinic, Downtown' });
+    expect(parseOneBox('Jane Doe MD PA', org)).toEqual({ text: 'Jane Doe MD PA' });
+    expect(parseOneBox('Example Clinic, PA', { type: 'organization' })).toEqual({ text: 'Example Clinic', state: 'PA' });
+  });
+});
+
 describe('resolveSearch', () => {
+  const readings = (over: Partial<SearchQuery>) => resolveSearch(q(over)).people.map((p) => [p.family, p.given]);
+
+  it('credentials after the name never become the name', () => {
+    for (const box of ['Jane Doe MD FACP', 'Jane Doe, MD, FACP', 'Jane Doe MSW', 'Dr. Jane Doe', 'Dr Jane Doe, LICSW', 'Jane Doe Jr.', 'Prof. Jane Doe']) {
+      expect(readings({ q: box, state: 'PA' })[0], box).toEqual(['DOE', 'JANE']);
+      expect(readings({ q: box, state: 'PA' }).flat(), box).not.toContain('DR');
+    }
+    expect(readings({ q: 'Dr. Doe, Jane', state: 'PA' })[0]).toEqual(['DOE', 'JANE']);
+  });
+
+  it('a short unknown word after "First Last," is also tried as a credential', () => {
+    const r = readings({ q: 'Jane Doe, XYZQ', state: 'PA' });
+    expect(r[0]).toEqual(['JANEDOE', 'XYZQ']);
+    expect(r).toContainEqual(['DOE', 'JANE']);
+    // Those extra readings are matched as written only.
+    expect(resolveSearch(q({ q: 'Jane Doe, XYZQ', state: 'PA' })).people.slice(1).every((p) => !p.fuzzy)).toBe(true);
+    expect(readings({ q: 'Doe, Jane', state: 'PA' })).toEqual([['DOE', 'JANE']]);
+  });
+
+  it('a first name without letters in its first word uses the next word', () => {
+    expect(readings({ given: '. Jane', state: 'PA' })).toEqual([[null, 'JANE']]);
+    expect(readings({ family: 'Doe', given: 'Dr. Jane', state: 'PA' })).toEqual([['DOE', 'JANE']]);
+  });
+
+  it('a name ending in a state word is searched both ways when that state is chosen', () => {
+    const r = resolveSearch(q({ q: 'Jane Washington', state: 'WA' }));
+    expect(r.people[0]).toMatchObject({ family: 'WASHINGTON', given: 'JANE' });
+    expect(r.people.map((p) => p.family)).toContain('JANE');
+    expect(r.texts.map((t) => t.letters)).toEqual(['JANEWASHINGTON', 'JANE']);
+    // "City, State" with that state chosen still finds the city.
+    expect(resolveSearch(q({ q: 'Richmond, Virginia', state: 'VA' })).texts).toContainEqual({ letters: 'RICHMOND', org: true, city: true });
+  });
+
+  it('says how a state word was read when it could be a name', () => {
+    const notes = (over: Partial<SearchQuery>) => resolveSearch(q(over)).notes.join(' ');
+    expect(notes({ q: 'Jane Washington' })).toBe('Read Washington as the state. If you meant a name, choose a state.');
+    expect(notes({ q: 'DOE, AL' })).toBe('Read AL as Alabama. If you meant a first name, choose a state.');
+    expect(notes({ q: 'Doe, Florida' })).toBe('Read Florida as the state. If you meant a first name, choose a state.');
+    expect(notes({ q: 'Pittsburgh, PA' })).toBe('');
+    expect(notes({ q: 'Jane Washington', state: 'WA' })).toBe('');
+    expect(refusal({ q: 'Doe, Virginia' }).message).toMatch(/Read Virginia as a first name/);
+  });
+
+  it('gives the degree note only when the words before it could be a person', () => {
+    const notes = (over: Partial<SearchQuery>) => resolveSearch(q(over)).notes.join(' ');
+    for (const box of ['Jane Doe PA', 'Jane Q Doe MD', 'Doe, Jane PA']) expect(notes({ q: box }), box).toMatch(/If you meant the degree/);
+    for (const box of ['Examplecare PA', 'Pittsburgh PA', "Children's Hospital PA", 'Example 24 PA', 'Example Clinic Of Pittsburgh PA', 'Jane Doe MD PA']) {
+      expect(notes({ q: box }), box).toBe('');
+    }
+    expect(notes({ q: 'Example Clinic PA', type: 'organization' })).toBe('');
+  });
+
+  it('a comma search of type all also reads the whole text as an organization name', () => {
+    const r = resolveSearch(q({ q: 'Example Clinic, Downtown', state: 'PA' }));
+    expect(r.query).toMatchObject({ type: 'all', family: 'Example Clinic', given: 'Downtown' });
+    expect(r.texts).toEqual([{ letters: 'EXAMPLECLINICDOWNTOWN', org: true, city: false }]);
+    expect(resolveSearch(q({ q: 'Example Clinic, Downtown', state: 'PA', type: 'organization' })).people).toEqual([]);
+  });
+
+  it('refuses a place outside the chosen state, naming both', () => {
+    const r = refusal({ zip: '15213', state: 'NY' });
+    expect(r.code).toBe('zip_state');
+    expect(r.message).toBe('ZIP code 15213 is in Pennsylvania in the CMS file, not New York. Change one of them.');
+    expect(refusal({ zip: '20500', state: 'NY' }).message).toContain('District of Columbia or Virginia');
+    expect(refusal({ specialty: 'cardio', near: { zip: '15213', miles: 3 }, state: 'NY' }).message).toMatch(/within 3 miles of 15213/);
+    expect(resolveSearch(q({ zip: '20500', state: 'VA' })).states).toEqual(['VA']);
+  });
+
   it('notes how MD was read when no state was given', () => {
     const r = resolveSearch(q({ q: 'Jane Doe MD' }));
     expect(r.query).toMatchObject({ text: 'Jane Doe', state: 'MD' });
@@ -185,60 +305,100 @@ describe('searchIndexSql', () => {
     }
   });
 
-  it('exact disables soundex and turns organization contains into equality', () => {
-    expect(flat({ q: 'Jane Doe PA' })).toContain('SOUNDEX(@family0)');
-    const exact = flat({ q: 'Jane Doe PA', exact: true });
-    expect(exact.toUpperCase()).not.toContain('SOUNDEX');
-    expect(exact).not.toContain('STRPOS');
-    expect(exact).toContain("kind = 'organization' AND family_norm = @letters");
-    expect(exact).not.toContain('STARTS_WITH(given_norm');
-    expect(flat({ family: 'Doe', state: 'PA', exact: true }).toUpperCase()).not.toContain('SOUNDEX');
+  /** [condition, rank] for every branch of the ranking. */
+  const ranks = (over: Partial<SearchQuery>) =>
+    [...flat(over).matchAll(/WHEN (.+?) THEN (\d+)(?= WHEN| END)/g)].map((m): [string, number] => [m[1], Number(m[2])]);
+  const rankOf = (over: Partial<SearchQuery>, part: string) => {
+    const noState = part.startsWith('state IS NULL');
+    const hit = ranks(over).find(([c]) => c.includes(part) && c.startsWith('state IS NULL') === noState);
+    expect(hit, part).toBeDefined();
+    return hit![1];
+  };
+
+  it('exact turns near misses off and organization contains into equality', () => {
+    expect(flat({ q: 'Jane Doe PA' })).toContain('EDIT_DISTANCE(family_norm, @family0, max_distance => 3) <= @near0');
+    for (const over of [{ q: 'Jane Doe PA', exact: true }, { family: 'Doe', state: 'PA', exact: true }]) {
+      expect(flat(over)).not.toContain('EDIT_DISTANCE');
+      expect(flat(over)).not.toContain('STRPOS');
+      expect(flat(over)).not.toContain('STARTS_WITH');
+    }
+    expect(flat({ q: 'Jane Doe PA', exact: true })).toContain("kind = 'organization' AND family_norm = @letters0");
   });
 
-  it('text is tried as a person both ways round, an organization and a city, in rank order', () => {
-    const { params } = sqlFor({ q: 'Jane Doe PA' });
-    expect(params).toMatchObject({ family0: 'DOE', given0: 'JANE', family1: 'JANE', given1: 'DOE', letters: 'JANEDOE' });
-    const sql = flat({ q: 'Jane Doe PA' });
-    const at = (s: string) => {
-      const i = sql.indexOf(s);
-      expect(i, s).toBeGreaterThan(-1);
-      return i;
-    };
+  it('a near miss is one letter for a short family name and two for a longer one, never by sound', () => {
+    expect(sqlFor({ family: 'Doe', state: 'PA' }).params.near0).toBe(1);
+    expect(sqlFor({ family: 'Maple', state: 'PA' }).params.near0).toBe(1);
+    expect(sqlFor({ family: 'Maples', state: 'PA' }).params.near0).toBe(2);
+    expect(flat({ q: 'Jane Doe PA' }).toUpperCase()).not.toContain('SOUNDEX');
+    // BigQuery returns max_distance itself when the limit is passed, so the limit
+    // has to be above the largest value compared with it or every row matches.
+    expect(flat({ q: 'Jane Doe PA' })).not.toMatch(/max_distance => [12]\b/);
+  });
+
+  it('ranks: the name, organization prefix, contains, city, near miss, then no state', () => {
+    const box = { q: 'Jane Doe PA' };
+    expect(sqlFor(box).params).toMatchObject({ family0: 'DOE', given0: 'JANE', family1: 'JANE', given1: 'DOE', letters0: 'JANEDOE' });
+    const name = rankOf(box, 'family_norm = @family0 AND given_norm = @given0');
+    const orgExact = rankOf(box, "kind = 'organization' AND family_norm = @letters0");
+    expect([name, orgExact]).toEqual([0, 0]);
     const order = [
-      at("kind = 'organization' AND family_norm = @letters THEN 0"),
-      at("kind = 'organization' AND STARTS_WITH(family_norm, @letters) THEN 1"),
-      at("kind = 'organization' AND STRPOS(family_norm, @letters) > 0 THEN 2"),
-      at('THEN 3'),
-      at('= @letters THEN 4'),
+      name,
+      rankOf(box, 'family_norm = @family0 AND STARTS_WITH(given_norm, @given0)'),
+      rankOf(box, 'family_norm = @family1 AND given_norm = @given1'),
+      rankOf(box, 'STARTS_WITH(family_norm, @letters0)'),
+      rankOf(box, 'STRPOS(family_norm, @letters0) > 0'),
+      rankOf(box, "'[^A-Z]', '') = @letters0"),
+      ranks(box).filter(([c]) => c.includes('EDIT_DISTANCE') && !c.includes('state IS NULL')).map(([, n]) => n)[0],
+      rankOf(box, 'state IS NULL'),
     ];
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(new Set(order).size).toBe(order.length);
     // Ranking happens before the limit, so the limit keeps the best rows.
-    expect(sql).toMatch(/ROW_NUMBER\(\) OVER \(PARTITION BY kind ORDER BY match_rank/);
+    expect(flat(box)).toMatch(/ROW_NUMBER\(\) OVER \(PARTITION BY kind ORDER BY match_rank/);
   });
 
-  it('soundex applies to individuals only', () => {
-    for (const part of flat({ q: 'Jane Doe PA' }).split(/(?=WHEN |OR \(kind)/)) {
-      if (part.includes('SOUNDEX')) expect(part).not.toContain("kind = 'organization'");
+  it('the likelier reading of a name with an initial ranks first', () => {
+    const box = { q: 'Jane A Doe PA' };
+    expect(sqlFor(box).params).toMatchObject({ family0: 'DOE', given0: 'JANE', family1: 'JANE', given1: 'A' });
+    expect(rankOf(box, 'family_norm = @family0 AND STARTS_WITH')).toBeLessThan(rankOf(box, 'family_norm = @family1 AND'));
+  });
+
+  it('near misses apply to individuals only', () => {
+    for (const [c] of ranks({ q: 'Jane Doe PA' })) {
+      if (c.includes('EDIT_DISTANCE')) expect(c).not.toContain("kind = 'organization'");
     }
+  });
+
+  it('a comma search of type all looks for people and organizations in one query', () => {
+    const sql = flat({ q: 'Example Clinic, Downtown', state: 'PA' });
+    expect(sql).toContain("kind = 'individual' AND (family_norm = @family0 AND given_norm = @given0)");
+    expect(sql).toContain("kind = 'organization' AND STARTS_WITH(family_norm, @letters0)");
+    expect(sqlFor({ q: 'Example Clinic, Downtown', state: 'PA' }).params.letters0).toBe('EXAMPLECLINICDOWNTOWN');
   });
 
   it('one word is a family name, an organization or a city', () => {
     const { params } = sqlFor({ q: 'Pittsburgh PA' });
-    expect(params).toMatchObject({ family0: 'PITTSBURGH', letters: 'PITTSBURGH' });
+    expect(params).toMatchObject({ family0: 'PITTSBURGH', letters0: 'PITTSBURGH' });
     expect(params).not.toHaveProperty('given0');
     expect(params).not.toHaveProperty('family1');
   });
 
-  it('tries a two-word surname, and a trailing degree both as a degree and as a name', () => {
+  it('tries a two-word surname, and a trailing DO both as a degree and as a name', () => {
     expect(Object.values(sqlFor({ q: 'Anna Van Der Berg PA' }).params)).toContain('VANDERBERG');
     const p = sqlFor({ q: 'Jane Doe DO', state: 'PA' }).params;
     expect(p).toMatchObject({ family0: 'DOE', given0: 'JANE' });
     expect(Object.values(p)).toContain('DO');
-    // A surname typed alone, in two words: matched as written, never by sound.
+    // A surname typed alone, in two words: matched as written, no near misses.
     const sur = sqlFor({ q: 'Van Dyke PA' });
     const key = Object.entries(sur.params).find(([k, v]) => k.startsWith('family') && v === 'VANDYKE')![0];
     expect(sur.sql).toContain(`family_norm = @${key}`);
-    expect(sur.sql).not.toContain(`SOUNDEX(@${key})`);
+    expect(sur.sql).not.toContain(`EDIT_DISTANCE(family_norm, @${key}`);
+  });
+
+  it('nurse practitioner finds every nurse practitioner code', () => {
+    const codes = sqlFor({ specialty: 'nurse practitioner', state: 'PA' }).params.specialty_codes as string[];
+    expect(codes).toEqual(expect.arrayContaining(['363L00000X', '363LA2100X', '363LF0000X']));
+    expect(sqlFor({ specialty: 'psychiatry', state: 'PA' }).params.specialty_codes).toContain('2084P0800X');
   });
 
   it('text under three letters never searches organization names', () => {
@@ -263,7 +423,10 @@ describe('searchIndexSql', () => {
       expect(flat(s), JSON.stringify(s)).not.toContain('state IS NULL');
     }
     // They rank after every row that has the place.
-    expect(flat({ family: 'Doe', given: 'Jane', state: 'PA' })).toMatch(/WHEN state IS NULL THEN .*5.*6/);
+    const all = ranks({ family: 'Doe', given: 'Jane', state: 'PA' });
+    const noState = all.filter(([c]) => c.startsWith('state IS NULL')).map(([, n]) => n);
+    expect(noState).toHaveLength(2);
+    expect(Math.min(...noState)).toBeGreaterThan(Math.max(...all.filter(([c]) => !c.startsWith('state IS NULL')).map(([, n]) => n)));
   });
 
   it('near me lists the ZIPs inside the radius, nearest first, with their states', () => {
@@ -363,7 +526,7 @@ describe('searchProviders: sources', () => {
       queryIndex: vi.fn(async () => [row({ npi: P2 }), orgRow()]),
     });
     const r = await searchProviders(q({ q: 'Jane Doe PA' }), d);
-    expect(d.searchCms).toHaveBeenCalledWith({ family: 'Doe', given: 'Jane', state: 'PA' });
+    expect(d.searchCms).toHaveBeenCalledWith({ family: 'Doe', given: 'Jane', state: 'PA' }, expect.any(AbortSignal));
     expect(d.queryIndex).toHaveBeenCalledTimes(1);
     expect(npis(r)).toEqual([P1, P2, ORG]);
     expect(r.hits.map((h) => h.source)).toEqual(['cms_live', 'index', 'index']);
@@ -404,7 +567,7 @@ describe('searchProviders: sources', () => {
     expect(r.hits).toEqual([
       {
         npi: IND, kind: 'individual', display_name: 'Jane Q Doe', specialty: 'Internal Medicine', city: 'PITTSBURGH', state: 'PA',
-        new_patients: true, active: true, credentials: ['MD'], approx_miles: null,
+        new_patients: true, active: true, credentials: ['MD'], approx_miles: null, matched_other_name: false,
         badges: [], source: 'cms_live', profile_url: `/provider/${IND}`,
       },
     ]);
@@ -426,6 +589,20 @@ describe('searchProviders: sources', () => {
     const r = await p;
     expect(r.sources.cms_live).toBe('not_checked');
     expect(npis(r)).toEqual([IND]);
+  });
+
+  it('gives up the CMS request itself at three seconds, not before', async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    const p = searchProviders(
+      q({ family: 'Doe', state: 'PA' }),
+      deps({ searchCms: vi.fn((_q, s) => { signal = s; return new Promise<never>(() => undefined); }) }),
+    );
+    await vi.advanceTimersByTimeAsync(2900);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    await p;
+    expect(signal?.aborted).toBe(true);
   });
 
   it('an index failure is not_checked with a note, and the live hits still come back', async () => {
@@ -456,6 +633,62 @@ describe('searchProviders: sources', () => {
   });
 });
 
+describe('searchProviders: order', () => {
+  it('live hits that only start with the name do not push an exact index match off the list', async () => {
+    const r = await searchProviders(
+      q({ family: 'Doe', state: 'PA', limit: 2 }),
+      deps({
+        searchCms: vi.fn(async () => liveOk([live({ npi: P1, family: 'Doering' }), live({ npi: P2, family: 'Doebler' })])),
+        queryIndex: vi.fn(async () => [row({ npi: P3, match_rank: 0 })]),
+      }),
+    );
+    expect(npis(r)).toEqual([P3, P1]);
+    expect(r.truncated.individual).toBe(true);
+  });
+
+  it('live comes before the index within a rank', async () => {
+    const r = await searchProviders(
+      q({ q: 'Jane Doe PA' }),
+      deps({
+        searchCms: vi.fn(async () => liveOk([live({ npi: P1, given: 'Janet' }), live({ npi: P2 })])),
+        queryIndex: vi.fn(async () => [row({ npi: P3, match_rank: 0 }), row({ match_rank: 1 })]),
+      }),
+    );
+    expect(npis(r)).toEqual([P2, P3, P1, IND]);
+  });
+
+  it('marks a live hit that matched on another name, ranks it after the named ones, and never shows that name', async () => {
+    const hits = [
+      live({ npi: P1, family: 'Roe', display_name: 'Jane Roe' }), live({ npi: P2, family: 'Doe-Smith', display_name: 'Jane Doe-Smith' }), live({ npi: P3 }),
+    ];
+    const run = (exact: boolean) =>
+      searchProviders(q({ family: 'Maple', state: 'PA', exact }), deps({ searchCms: vi.fn(async () => liveOk(hits.map((h) => ({
+        ...h, family: h.family.replace('Doe', 'Maple').replace('Roe', 'Oakes'), display_name: h.display_name.replace('Doe', 'Maple').replace('Roe', 'Oakes'),
+      })))) }));
+    const r = await run(false);
+    expect(r.hits.map((h) => [h.npi, h.matched_other_name])).toEqual([[P3, false], [P2, false], [P1, true]]);
+    expect(r.hits[2].display_name).toBe('Jane Oakes');
+    expect(npis(await run(true))).toEqual([P3]);
+  });
+
+  it('a live near miss is not another name, and ranks after one; index rows never carry the mark', async () => {
+    const r = await searchProviders(
+      q({ family: 'Maple', state: 'PA' }),
+      deps({
+        searchCms: vi.fn(async () => liveOk([live({ npi: P1, family: 'Mapel' }), live({ npi: P2, family: 'Oakes' }), live({ npi: P3, family: 'Staple' })])),
+        queryIndex: vi.fn(async () => [row({ match_rank: 0 })]),
+      }),
+    );
+    // Mapel is two edits from Maple, which is over the limit for five letters.
+    expect(r.hits.map((h) => [h.npi, h.matched_other_name])).toEqual([[IND, false], [P1, true], [P2, true], [P3, true]]);
+    const near = await searchProviders(
+      q({ family: 'Maple', state: 'PA' }),
+      deps({ searchCms: vi.fn(async () => liveOk([live({ npi: P1, family: 'Marple' }), live({ npi: P2, family: 'Oakes' })])) }),
+    );
+    expect(near.hits.map((h) => [h.npi, h.matched_other_name])).toEqual([[P2, true], [P1, false]]);
+  });
+});
+
 describe('searchProviders: limits and distance', () => {
   it('cuts each kind at the limit and says which was cut', async () => {
     const r = await searchProviders(
@@ -469,6 +702,8 @@ describe('searchProviders: limits and distance', () => {
   it('is truncated when CMS holds more matches than the page read', async () => {
     const r = await searchProviders(q({ family: 'Doe', state: 'PA' }), deps({ searchCms: vi.fn(async () => liveOk([live()], true)) }));
     expect(r.truncated.individual).toBe(true);
+    const exact = await searchProviders(q({ family: 'Doe', state: 'PA', exact: true }), deps({ searchCms: vi.fn(async () => liveOk([live()], true)) }));
+    expect(exact.truncated.individual).toBe(false);
   });
 
   it('near me keeps distance order and gives miles between ZIP centers', async () => {
@@ -507,6 +742,39 @@ describe('searchProviders: suppression', () => {
     const body = JSON.stringify(r);
     for (const gone of [P1, P2, 'suppress', 'removed']) expect(body).not.toContain(gone);
     expect(r.truncated).toEqual({ individual: false, organization: false });
+  });
+
+  /** An index that honours per_kind, the way the real query does. */
+  const indexOf = (rows: Record<string, unknown>[]) =>
+    vi.fn(async (_sql: string, params: Record<string, unknown>) => {
+      const n = params.per_kind as number;
+      return ['individual', 'organization'].flatMap((k) => rows.filter((x) => x.kind === k).slice(0, n));
+    });
+
+  it('the cut-off flag does not show that a record was removed', async () => {
+    const run = (limit: number, rows: Record<string, unknown>[], removed: string[]) =>
+      searchProviders(q({ family: 'Doe', zip: '15213', limit }), deps({ queryIndex: indexOf(rows), getSuppressed: vi.fn(async () => new Set(removed)) }));
+    // One of two people removed: the same answer as if only one had ever matched.
+    for (const limit of [1, 2]) {
+      const r = await run(limit, [row({ npi: P1 }), row({ npi: P2 })], [P1]);
+      expect([npis(r), r.truncated.individual], String(limit)).toEqual([[P2], false]);
+    }
+    // Two removed at the front: a full page still comes back, so one answer shows nothing either.
+    const rows = [P1, P2, P3, IND].map((npi) => row({ npi }));
+    const one = await run(1, rows, [P1, P2]);
+    expect([npis(one), one.truncated.individual]).toEqual([[P3], true]);
+    const two = await run(2, rows, [P1, P2]);
+    expect([npis(two), two.truncated.individual]).toEqual([[P3, IND], false]);
+  });
+
+  it('reads a bounded number of extra rows and never sends the removed NPIs', async () => {
+    const many = new Set(Array.from({ length: 500 }, (_, i) => `x${i}`));
+    const index = indexOf([row()]);
+    await searchProviders(q({ family: 'Doe', state: 'PA', limit: 10 }), deps({ queryIndex: index, getSuppressed: vi.fn(async () => many) }));
+    expect(index.mock.calls[0][1].per_kind).toBe(211);
+    await searchProviders(q({ family: 'Doe', state: 'PA', limit: 10 }), deps({ queryIndex: index, getSuppressed: vi.fn(async () => new Set([P1])) }));
+    expect(index.mock.calls[1][1].per_kind).toBe(12);
+    expect(JSON.stringify(index.mock.calls[1])).not.toContain(P1);
   });
 
   it('organizations are filtered by the organization list only', async () => {

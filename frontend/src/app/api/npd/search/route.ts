@@ -8,7 +8,6 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { getBigQueryClient } from '@/lib/bigquery';
-import { parseNameQuery } from '@/lib/npd-search-utils';
 import { enforceRateLimit, withRateLimitHeaders } from '@/lib/rate-limit';
 import { CURRENT_RELEASE } from '@/lib/release';
 import { env } from '@/lib/env';
@@ -56,8 +55,6 @@ interface SearchParams {
   org?: string;
   type?: string;
   limit?: number;
-  /** 'primary' restricts geography to address[0]; anything else searches all. */
-  scope?: string;
 }
 
 function parseSearchParams(req: NextRequest): SearchParams {
@@ -70,74 +67,13 @@ function parseSearchParams(req: NextRequest): SearchParams {
     city: url.searchParams.get('city') || undefined,
     specialty: url.searchParams.get('specialty') || undefined,
     org: url.searchParams.get('org') || undefined,
-    scope: url.searchParams.get('scope') || undefined,
     type: type === 'individual' ? 'practitioner' : type,
     limit: Math.min(parseInt(url.searchParams.get('limit') || '20', 10), MAX_RESULTS),
   };
 }
 
-async function searchPractitioners(params: SearchParams) {
-  const where: string[] = [];
-  const qp: Record<string, string> = {};
-
-  if (params.npi) {
-    where.push('_npi = @npi');
-    qp.npi = params.npi;
-  }
-
-  if (params.name) {
-    const { family, given } = parseNameQuery(params.name);
-    if (family && given) {
-      where.push(
-        '((LOWER(_family_name) LIKE LOWER(@familyTok) AND LOWER(_given_name) LIKE LOWER(@givenTok)) ' +
-        'OR (LOWER(_family_name) LIKE LOWER(@givenTok) AND LOWER(_given_name) LIKE LOWER(@familyTok)))'
-      );
-      qp.familyTok = '%' + family + '%';
-      qp.givenTok = '%' + given + '%';
-    } else if (family) {
-      where.push('(LOWER(_family_name) LIKE LOWER(@name) OR LOWER(_given_name) LIKE LOWER(@name))');
-      qp.name = '%' + family + '%';
-    }
-  }
-
-  // Geography can be matched two ways and they differ 23x in cost.
-  //
-  //   deep (default)  every address in address[], via the resource JSON.
-  //                   9.74 GB per call. Measured 2026-08-22.
-  //   primary         the flattened _state / _city, which is address[0].
-  //                   0.43 GB per call.
-  //
-  // Deep stays the default because the recall is real, not theoretical:
-  // 1,095,257 practitioners (14.85%) list addresses in more than one state,
-  // and a patient searching their own state wants the clinician whose second
-  // office is there. `scope=primary` is offered for integrators doing bulk
-  // work who can accept address[0] only, and is priced accordingly.
-  const deepGeo = params.scope !== 'primary';
-
-  if (params.state) {
-    where.push(
-      deepGeo
-        ? '(_state = @state OR EXISTS(' +
-          'SELECT 1 FROM UNNEST(JSON_EXTRACT_ARRAY(resource, "$.address")) a ' +
-          'WHERE JSON_EXTRACT_SCALAR(a, "$.state") = @state))'
-        : '_state = @state'
-    );
-    qp.state = params.state;
-  }
-
-  if (params.city) {
-    where.push(
-      deepGeo
-        ? '(LOWER(_city) LIKE LOWER(@city) OR EXISTS(' +
-          'SELECT 1 FROM UNNEST(JSON_EXTRACT_ARRAY(resource, "$.address")) a ' +
-          'WHERE LOWER(JSON_EXTRACT_SCALAR(a, "$.city")) LIKE LOWER(@city)))'
-        : 'LOWER(_city) LIKE LOWER(@city)'
-    );
-    qp.city = '%' + params.city + '%';
-  }
-
-  if (where.length === 0) return [];
-
+/** One practitioner by NPI, the table's cluster key. Name and place searches go to searchProviders. */
+async function practitionerByNpi(npi: string) {
   // Return a deduplicated list of states across all addresses so the UI can
   // show "CA, NY, PA" rather than just the first one.
   return runQuery(
@@ -149,8 +85,8 @@ async function searchPractitioners(params: SearchParams) {
     ' FROM UNNEST(JSON_EXTRACT_ARRAY(resource, "$.address")) a ' +
     ' WHERE JSON_EXTRACT_SCALAR(a, "$.state") IS NOT NULL) AS all_states ' +
     'FROM ' + tbl('practitioner') + ' ' +
-    'WHERE ' + where.join(' AND ') + ' LIMIT ' + params.limit,
-    qp
+    'WHERE _npi = @npi LIMIT 1',
+    { npi }
   );
 }
 
@@ -285,7 +221,7 @@ async function providerSearchResponse(req: NextRequest, sp: URLSearchParams): Pr
     if (e instanceof SearchRefused) return NextResponse.json({ error: e.message, code: e.code }, { status: 400 });
     throw e;
   }
-  const limit = await enforceRateLimit(req, { shape: 'npd/search:index' });
+  const limit = await enforceRateLimit(req, { shape: q.near ? 'npd/search:near' : 'npd/search:index' });
   if (!limit.ok) return limit.response!;
 
   const { query, hits, truncated, sources, notes } = await searchProviders(q);
@@ -368,7 +304,9 @@ export async function GET(req: NextRequest) {
 
     const results: Record<string, unknown[]> = {};
     if (params.type === 'all' || params.type === 'practitioner') {
-      results.practitioners = filterSuppressed(await searchPractitioners(params), suppressed);
+      // Empty for an org= search. It used to hold people matched on the state
+      // alone, which read 9.4 GB and had nothing to do with the organization.
+      results.practitioners = params.npi ? filterSuppressed(await practitionerByNpi(params.npi), suppressed) : [];
     }
     // Organization results use the full-scope list only: an NPI whose type
     // is still unconfirmed (basis 'unverified') never touches organization
@@ -391,8 +329,6 @@ export async function GET(req: NextRequest) {
       release_date: CURRENT_RELEASE,
       // Hint for the UI about how we expanded the search
       search_scope_notes: [
-        params.name ? 'Name matches use fuzzy multi-token + credential-suffix stripping.' : null,
-        params.state ? 'State matches any address in the practitioner\'s address[] array, not just the primary one.' : null,
         params.org ? `Org matches both _name and Organization.alias[]. Note: alias was 0% populated as of ${CURRENT_RELEASE}.` : null,
       ].filter(Boolean),
     });
