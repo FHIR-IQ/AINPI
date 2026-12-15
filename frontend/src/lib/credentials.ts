@@ -25,7 +25,7 @@ const KNOWN = new Map(
   (
     'MD DO DDS DMD DPM DC OD ND MBBS MPH MHA MBA MS MA MSW PhD PsyD EdD PharmD RPh DNP NP NP-C FNP FNP-C FNP-BC ANP ACNP AGNP AGACNP WHNP ' +
     'PNP CPNP PMHNP PMHNP-BC APRN ARNP CNS CRNA CNM RN LPN LVN BSN MSN PA PA-C LCSW LICSW LMSW LISW LSW LPC LPCC LCPC LMHC LMFT MFT BCBA ' +
-    'PT DPT PTA OT OTR OTR/L OTD COTA SLP CCC-SLP AuD RD RDN LD LDN CNP CP LP FACS FACP'
+    'PT DPT PTA OT OTR OTR/L OTD COTA SLP CCC-SLP AuD RD RDN LD LDN CNP CP LP FACS FACP CSW LMT ATC CRNP LCADC'
   )
     .split(' ')
     .map((label) => [key(label), label]),
@@ -51,13 +51,16 @@ function key(s: string): string {
 }
 
 const known = (s: string): string | undefined => KNOWN.get(key(WORDS[key(s)] ?? s));
-const isKnown = (s: string): boolean => !!known(s) || AMBIGUOUS.has(key(s));
+export const isKnown = (s: string): boolean => !!known(s) || AMBIGUOUS.has(key(s));
 /** What makes two entries the same credential. */
 const identity = (s: string): string => (AMBIGUOUS.has(key(s)) ? s.replace(/[^A-Za-z]/g, '') : key(s));
 
-/** Letters like a credential's: few, in one word, and not an ordinary word or a placeholder. */
+/** Written where a credential would be when there is none. Never shown. */
+const PLACEHOLDERS = new Set(['NON', 'NONE', 'NA', 'SELF', 'OTHER', 'UNKNOWN']);
+
+/** Letters like a credential's: few, and in one word. An ordinary short word in capitals passes too. */
 const looksLikeOne = (s: string): boolean =>
-  /^[A-Za-z][A-Za-z./-]*$/.test(s) && key(s).length >= 2 && key(s).length <= 8 && /[A-Z].*[A-Z]/.test(s) && !['NONE', 'NA', 'OTHER', 'UNKNOWN'].includes(key(s));
+  /^[A-Za-z][A-Za-z./-]*$/.test(s) && key(s).length >= 2 && key(s).length <= 8 && /[A-Z].*[A-Z]/.test(s) && !PLACEHOLDERS.has(key(s));
 
 /** "MD, PhD" and "MD PhD" are two credentials; "Licensed Midwife" is one. */
 function split(value: string): string[] {
@@ -68,8 +71,8 @@ function split(value: string): string[] {
   });
 }
 
-/** The credentials in a CMS record's qualifications. */
-export function recordCredentials(resource: Res): Credential[] {
+/** The credentials in a CMS record's qualifications. Without `unlisted`, only those CMS codes and those known here. */
+export function recordCredentials(resource: Res, unlisted = true): Credential[] {
   const out: Credential[] = [];
   for (const q of list(resource.qualification)) {
     const code = isRes(q.code) ? q.code : {};
@@ -81,7 +84,7 @@ export function recordCredentials(resource: Res): Credential[] {
       if (label) out.push({ label, full: full && key(full) !== key(label) ? full : null });
     }
     const plain = codings.length ? null : text(code.text);
-    for (const part of plain ? split(plain) : []) if (isKnown(part) || looksLikeOne(part)) out.push({ label: part, full: null });
+    for (const part of plain ? split(plain) : []) if (isKnown(part) || (unlisted && looksLikeOne(part))) out.push({ label: part, full: null });
   }
   return out;
 }
@@ -94,7 +97,7 @@ export function mergeCredentials(...sources: (string | Credential | null | undef
     for (const e of entries) {
       const label = known(e.label) ?? e.label;
       const k = identity(label);
-      if (!k) continue;
+      if (!k || PLACEHOLDERS.has(key(label))) continue;
       const seen = out.get(k);
       if (!seen) out.set(k, { label, full: e.full });
       else seen.full ??= e.full;

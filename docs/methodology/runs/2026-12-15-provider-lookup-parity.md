@@ -166,7 +166,7 @@ The record check now also reads CMS's own flag for an HHS exclusion list, which 
 A code review of these fixes found more wrong outputs. They are fixed, and the 23 records were read again the same day.
 
 - **Phone and fax rows.** On 5 of the 20 people's sheets the row "Fax numbers" said "None listed" while a practice or a location on the same sheet had a fax. The phone and fax rows now include the numbers of roles and locations. No sheet says "None listed" for a kind of number it shows elsewhere. If a role or a location was not read, the row says so.
-- **Credentials.** "LAC" (a counselor) was rewritten as "LAc" (an acupuncturist). Credentials that differ only in case now keep the spelling of the source and are not merged.
+- **Credentials.** "LAC" (a counselor) was rewritten as "LAc" (an acupuncturist). Credentials that differ only in case now keep the spelling of the source and are not merged. Beside the name the page shows only a credential that CMS codes or that is on the site's list, because these fields also hold words such as "STUDENT". This changed the heading of 1 of the 20 people.
 - **Archived records.** When CMS has no current record and the page shows an archived release, fields that the archive does not keep say "Not held in the archived release". They said "None listed" or "Not stated".
 - **Direct addresses.** When one address was read and another was not, the page says that FHIR endpoints could not be checked. It said that none was found.
 - **Primary in NPPES.** Only a specialty that NPPES marks primary is called so. When none was marked, the first in the list was.

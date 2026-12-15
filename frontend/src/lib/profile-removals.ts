@@ -26,70 +26,151 @@ const refOf = (v: unknown): unknown => (isRes(v) ? v.reference : undefined);
 export const refIds = (v: unknown): string[] =>
   (Array.isArray(v) ? v : [v]).map(refOf).filter((r): r is string => typeof r === 'string').map((r) => r.replace(/^.*\//, ''));
 
-const words = (s: string): string[] => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-const plain = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '');
+/** Lower-case words without accents. Dotted letters are one word: "M.D." is md. "&" is "and". */
+const words = (s: string): string[] =>
+  s.normalize('NFD').replace(/\p{M}/gu, '').replace(/&/g, ' and ').replace(/(?<![\p{L}\p{N}])(?:\p{L}\.){2,}/gu, (m) => m.replace(/\./g, '') + ' ')
+    .toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const setOf = (s: string) => new Set(s.split(' '));
 
-/** Titles, suffixes, credentials and company forms, which one record of a name carries and another does not. */
-const NOT_A_NAME = new Set(
-  'dr mr mrs ms prof jr sr ii iii iv md do dds dmd dpm dc od phd psyd np fnp dnp pa rn aprn crna cnm lcsw lpc pt dpt ot slp pc pllc llc inc'.split(' '),
+const TITLES = setOf('dr mr mrs ms prof');
+const SUFFIXES = setOf('jr sr ii iii iv');
+const CREDENTIALS = setOf('md do dds dmd dpm dc od phd psyd np fnp dnp pa rn aprn crna cnm lcsw lpc pt dpt ot slp');
+const LEGAL = setOf('llc inc incorporated pc pllc pa ltd limited corp corporation co company lp llp');
+/** What one record of a person's name carries and another does not. */
+const NOT_A_NAME = new Set([...TITLES, ...SUFFIXES, ...CREDENTIALS, ...LEGAL]);
+
+/** Words of a business name. With one of these and no credential, a name is not read as a person's. */
+const BUSINESS = setOf(
+  'office offices clinic clinics center centers centre medical medicine health healthcare care dental dentistry family practice practices group associates ' +
+    'services hospital pharmacy therapy physicians wellness counseling psychiatry psychology pediatrics surgery surgical orthopedics chiropractic ' +
+    'laboratory laboratories imaging radiology rehabilitation hospice ambulance and of the',
+);
+
+/** Words of a place named in someone's honor, or of a street: "Martin Luther King Community Hospital" is not Martin King's. */
+const INSTITUTION = setOf(
+  'hospital hospitals community memorial center centers centre health healthcare system school university college county foundation institute campus library ' +
+    'street st avenue ave boulevard blvd road rd drive parkway pkwy highway hwy lane ln plaza way square',
 );
 
 /**
- * Words of a business name. A removed person's NPI can be filed under one, and
- * "Family Care Clinic" must not hide every family clinic.
+ * A removed name to look for. A person's is looked for inside other text, by
+ * its first and last word. Any other name counts only as the whole text.
  */
-const BUSINESS = new Set(
-  ('office clinic clinics center centre medical medicine health healthcare care dental dentistry family practice practices group associates ' +
-    'services hospital pharmacy therapy physicians wellness counseling psychiatry psychology pediatrics surgery surgical orthopedics chiropractic').split(' '),
-);
-
-const TITLES = new Set(['dr', 'mr', 'mrs', 'ms', 'prof']);
+type Removed = { person: true; first: string; last: string; middle: string[] } | { person: false; whole: string };
 
 /**
- * The words of a person's name, first name first when a comma says which is
- * which, without titles, initials and credentials. "Do" and "Pa" are also
- * surnames, so when that leaves one word the name is taken as written, less
- * the credentials after it. Fewer than two words is not a name to look for.
+ * A person's name as its parts, first name first when a comma says which is
+ * which. "Do" and "Pa" are also surnames, so when the rest leaves one word the
+ * name is taken as written, less the credentials after it. null when it has
+ * fewer than two words.
  */
-function nameWords(person: string): string[] {
+function personParts(name: string, skip: Set<string> = new Set()): Removed | null {
   const isName = (w: string) => w.length > 1 && !NOT_A_NAME.has(w);
-  const written = (s: string) => words(plain(s)).filter((w) => !BUSINESS.has(w));
-  const [last, ...rest] = person.split(',').map(written);
+  const [last, ...rest] = name.split(',').map((part) => words(part).filter((w) => !skip.has(w)));
   const given = rest.flat();
   const all = given.some(isName) ? [...given, ...last] : [...last, ...given];
-  const names = all.filter(isName);
-  if (names.length > 1) return names;
-  const left = all.filter((w) => w.length > 1 && !TITLES.has(w));
-  while (left.length > 2 && NOT_A_NAME.has(left[left.length - 1])) left.pop();
-  return left.length > 1 ? left : [];
+  let names = all.filter(isName);
+  if (names.length < 2) {
+    names = all.filter((w) => w.length > 1 && !TITLES.has(w));
+    while (names.length > 2 && NOT_A_NAME.has(names[names.length - 1])) names.pop();
+  }
+  if (names.length < 2) return null;
+  return { person: true, first: names[0], last: names[names.length - 1], middle: [...names.slice(1, -1), ...all.filter((w) => w.length === 1)] };
 }
 
-/**
- * The part of an e-mail address before the @ holds both names, in either order,
- * with anything or nothing between them: sam.roe, roe_sam, samroe, samaroe. A
- * short pair must be the whole run of letters, or "An Li" is found in "franklin".
- */
-function spellsName(local: string, name: string[]): boolean {
-  const runs = plain(local).toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
-  const [a, b] = [name[0], name[name.length - 1]];
-  if (runs.includes(a) && runs.includes(b)) return true;
-  const joined = [a + b, b + a, name.join(''), b + name.slice(0, -1).join('')];
-  const whole = new RegExp(`^(?:${a}\\p{L}?${b}|${b}\\p{L}?${a})$`, 'u');
-  return runs.some((run) => {
-    // A title or credential can be run together with the name.
-    const bare = [run, ...[...NOT_A_NAME].flatMap((t) => [run.startsWith(t) ? run.slice(t.length) : '', run.endsWith(t) ? run.slice(0, -t.length) : ''])];
-    return bare.some((r) => joined.includes(r) || whole.test(r)) || (a.length + b.length >= 6 && joined.some((j) => run.includes(j)));
+const wholeName = (s: string): string => {
+  const w = words(s);
+  while (w.length > 1 && LEGAL.has(w[w.length - 1])) w.pop();
+  return w.join(' ');
+};
+
+/** The name a removed NPI is filed under as an organization: a person's, or a business's. */
+function filedName(name: string): Removed {
+  const w = words(name);
+  const credential = w.some((x) => (CREDENTIALS.has(x) && !LEGAL.has(x)) || x === 'dr') && !w.includes('of');
+  const person = credential || !w.some((x) => BUSINESS.has(x)) ? personParts(name, credential ? BUSINESS : undefined) : null;
+  return person ?? { person: false, whole: wholeName(name) };
+}
+
+/** Words that may stand between a first and a last name: initials, "Jr", the middle names known, and one that is not when `unknown`. */
+function isMiddle(between: string[], middle: string[], unknown: boolean): boolean {
+  let left = unknown ? 1 : 0;
+  return between.every((w) => {
+    if (w.length === 1 || SUFFIXES.has(w) || middle.some((m) => m === w || (m.length === 1 && w.startsWith(m)))) return true;
+    return left-- > 0 && !NOT_A_NAME.has(w) && !BUSINESS.has(w) && !/\d/.test(w);
   });
 }
 
-/** The text carries both the first and the last word of the person's name. The domain of an e-mail address does not count. */
-function namesPerson(value: unknown, person: string): boolean {
+/** Where the person's name stands in these words, in either order: its first and its last position. */
+function findPerson(text: string[], p: Extract<Removed, { person: true }>, unknown: boolean): [number, number] | null {
+  for (let i = 0; i < text.length; i++) {
+    const other = text[i] === p.first ? p.last : text[i] === p.last ? p.first : null;
+    if (!other) continue;
+    for (let j = i + 1; j < text.length && j <= i + 4; j++) if (text[j] === other && isMiddle(text.slice(i + 1, j), p.middle, unknown)) return [i, j];
+  }
+  return null;
+}
+
+/** The text is the name and nothing else but titles, initials, credentials and legal forms. */
+function isWholeName(s: string, r: Removed, unknown: boolean): boolean {
+  if (!r.person) return !!r.whole && wholeName(s) === r.whole;
+  const text = words(s);
+  const at = findPerson(text, r, unknown);
+  return !!at && text.every((w, i) => (i >= at[0] && i <= at[1]) || w.length === 1 || NOT_A_NAME.has(w));
+}
+
+/**
+ * The part of an e-mail address before the @ is the person's two names in
+ * either order, with a separator, a middle initial, digits or a credential and
+ * nothing else attached: sam.roe, roe_sam, samaroe, drsamroe, samroemd2.
+ * "joannlee" is not Ann Lee.
+ */
+function spellsName(local: string, p: Extract<Removed, { person: true }>): boolean {
+  const runs = words(local.replace(/[\d_]+/g, ' '));
+  if (findPerson(runs, p, false)) return true;
+  const [a, b, m] = [p.first, p.last, p.middle.join('')];
+  const after = [...CREDENTIALS, ...SUFFIXES, ...LEGAL].join('|');
+  const run = new RegExp(`^(?:${[...TITLES].join('|')}|md|dds|dmd)?(?:${a}\\p{L}?${b}|${b}\\p{L}?${a}|${a}${m}${b}|${b}${a}${m})(?:${after}){0,3}$`, 'u');
+  return runs.some((r) => run.test(r));
+}
+
+const EMAIL = /([^\s@<>():,;]+)@\S*/g;
+const isStreet = (s: string): boolean => /^\s*\d/.test(s) && words(s).some((w) => INSTITUTION.has(w));
+
+/** The text carries the removed name. The domain of an e-mail address does not count, and a street is not a name. */
+function carries(value: unknown, r: Removed): boolean {
   if (typeof value !== 'string') return false;
-  const name = nameWords(person);
-  if (!name.length) return false;
-  const has = new Set(words(plain(value.replace(/@\S+/g, ' '))));
-  if (has.has(name[0]) && has.has(name[name.length - 1])) return true;
-  return [...value.matchAll(/([^\s@<>():,;]+)@/g)].some((m) => spellsName(m[1], name));
+  if (!r.person) return isWholeName(value, r, false);
+  if ([...value.matchAll(EMAIL)].some((m) => spellsName(m[1], r))) return true;
+  if (isStreet(value)) return false;
+  const text = words(value.replace(EMAIL, ' ; '));
+  return !!findPerson(text, r, !text.some((w) => INSTITUTION.has(w)));
+}
+
+/** Both are names of people. */
+const samePerson = (value: string | null, name: string): boolean => {
+  const p = personParts(name);
+  return !!p && carries(value, p);
+};
+
+/** What the removed names take out of a text, and out of one line of an address. */
+interface Screen {
+  named: (v: unknown) => boolean;
+  /** The line as it may be shown, or null when it was a removed name. */
+  line: (s: string) => string | null;
+}
+
+function screenFor(names: (Removed | null)[]): Screen {
+  const removed = names.filter((r): r is Removed => !!r);
+  const line = (s: string): string | null => {
+    const [, care, rest] = /^(\s*(?:c\s*\/\s*o|attn|attention)\b[\s:.,-]*)?([\s\S]*)$/i.exec(s)!;
+    const is = (part: string) => removed.some((r) => isWholeName(part, r, !!care));
+    if (is(rest)) return null;
+    // What follows "C/O" is a name, and a street can come after it on the same line.
+    for (const cut of care ? rest.matchAll(/[,;]+\s*|\s+(?=#?\d)/g) : []) if (is(rest.slice(0, cut.index))) return rest.slice(cut.index + cut[0].length) || null;
+    return s;
+  };
+  return { named: (v) => removed.some((r) => carries(v, r)), line };
 }
 
 /** A resource without the fields, or the entries of a list field, that hold a hidden NPI. */
@@ -107,23 +188,39 @@ function withoutNpis(resource: Res, hidden: Set<string>): Res {
   return out;
 }
 
-type Named = (v: unknown) => boolean;
-
-/** Some text in it, at whatever depth, carries a removed person's name. */
-const carriesName = (v: unknown, named: Named): boolean =>
+/** Some text in it, at whatever depth, carries a removed name. */
+const carriesName = (v: unknown, named: Screen['named']): boolean =>
   named(v) || (Array.isArray(v) ? v : isRes(v) ? Object.values(v) : []).some((x) => carriesName(x, named));
 
+const empty = (v: unknown) => (Array.isArray(v) ? !v.length : isRes(v) && !Object.keys(v).length);
+
+/** An address without the lines that are a removed name. A street, a city or a state is never read as a name. */
+function withoutNamedLines(address: unknown, line: Screen['line']): unknown {
+  if (Array.isArray(address)) return address.map((a) => withoutNamedLines(a, line)).filter((a, i) => empty(address[i]) || !empty(a));
+  if (!isRes(address)) return address;
+  const out: Res = {};
+  for (const [k, v] of Object.entries(address)) {
+    const lines = k === 'line' && Array.isArray(v) ? v.map((l) => (typeof l === 'string' ? line(l) : l)).filter((l) => l !== null) : null;
+    if (lines) {
+      if (lines.length || empty(v)) out[k] = lines;
+    } else if ((k === 'line' || k === 'text') && typeof v === 'string') {
+      const left = v.split('\n').map(line).filter((l) => l !== null);
+      if (left.length) out[k] = left.join('\n');
+    } else out[k] = v;
+  }
+  return out;
+}
+
 /**
- * A copy without the text that carries a removed person's name, at whatever
- * depth. A phone, e-mail or identifier goes as a whole entry, and a list or an
- * object emptied here goes with its key.
+ * A copy without the text that carries a removed name, at whatever depth. A
+ * phone, e-mail or identifier goes as a whole entry, and a list or an object
+ * emptied here goes with its key.
  */
-function withoutNames(r: Res, named: Named, keep: string[] = []): Res {
-  const empty = (v: unknown) => (Array.isArray(v) ? !v.length : isRes(v) && !Object.keys(v).length);
-  const gone = (v: unknown) => named(v) || (isRes(v) && named(v.value));
+function withoutNames(r: Res, screen: Screen, keep: string[] = []): Res {
+  const gone = (v: unknown) => screen.named(v) || (isRes(v) && screen.named(v.value));
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.filter((x) => !gone(x)).map((x) => [x, walk(x)]).filter(([x, y]) => empty(x) || !empty(y)).map(([, y]) => y);
-    return isRes(v) ? withoutNames(v, named) : v;
+    return isRes(v) ? withoutNames(v, screen) : v;
   };
   const out: Res = {};
   for (const [k, v] of Object.entries(r)) {
@@ -131,19 +228,26 @@ function withoutNames(r: Res, named: Named, keep: string[] = []): Res {
       out[k] = v;
       continue;
     }
-    if (gone(v)) continue;
-    const left = walk(v);
+    if (k !== 'address' && gone(v)) continue;
+    const left = k === 'address' ? withoutNamedLines(v, screen.line) : walk(v);
     if (empty(v) || !empty(left)) out[k] = left;
   }
   return out;
 }
 
-/** A location without the NPIs, names and manager that belong to someone removed. */
-function scrubPlace(l: Res, hidden: Set<string>, named: Named, hiddenIds: Set<string> = new Set()): Res {
-  const out = withoutNpis(l, hidden);
-  if (orgKeys(refOf(out.managingOrganization)).some((k) => hiddenIds.has(k))) delete out.managingOrganization;
-  return withoutNames(out, named);
+/** A resource without the NPIs, names and the one link (a manager, a parent) that belong to someone removed. */
+function scrubLinked(r: Res, link: 'managingOrganization' | 'partOf', hidden: Set<string>, screen: Screen, hiddenIds: Set<string> = hidden): Res {
+  const out = withoutNpis(r, hidden);
+  if (orgKeys(refOf(out[link])).some((k) => hiddenIds.has(k))) delete out[link];
+  return withoutNames(out, screen);
 }
+
+/** What these references call an organization that is hidden by its id or an NPI. */
+const hiddenDisplays = (links: unknown[], hidden: Set<string>, hiddenIds: Set<string> = hidden): string[] =>
+  links.flatMap((v) => {
+    if (!isRes(v) || typeof v.display !== 'string' || !v.display.trim()) return [];
+    return orgKeys(v.reference).some((k) => hiddenIds.has(k)) || npisIn(v).some((n) => hidden.has(n)) ? [v.display] : [];
+  });
 
 const TAX_SYSTEM = /(^|[^a-z])(ein|tin|itin|ssn)([^a-z]|$)|2\.16\.840\.1\.113883\.4\.[14]$/i;
 const TAX_TYPES = new Set(['TAX', 'EIN', 'EN', 'TIN', 'ITIN', 'SS', 'SSN']);
@@ -177,15 +281,16 @@ const withoutContact = ({ contact: _contact, ...rest }: Res): Res => rest;
  * A person's record without the organizations hidden by a removal request, or
  * without any organization when the list could not be read. An organization is
  * hidden by its id, by any of its NPI identifiers (ids are a mix of NPIs and
- * other ids), or by a name that carries a removed person's. Its roles go too,
+ * other ids), or by a removed name. Its roles go too,
  * and with them the places and addresses only those roles point to. `npis`
  * holds the NPIs of everything hidden, for the archived rows.
  */
-function scrubIndividual(cms: CmsIndividual, hidden: Set<string> | null, named: Named): { cms: CmsIndividual; npis: Set<string> | null } {
+function scrubIndividual(cms: CmsIndividual, hidden: Set<string> | null, screen: Screen): { cms: CmsIndividual; npis: Set<string> | null } {
   if (!hidden) {
     const locations = cms.locations.map(({ name: _n, alias: _a, description: _d, managingOrganization: _m, ...rest }) => rest);
     return { cms: { ...cms, roles: [], organizations: [], locations, endpoints: [], roles_read: 'unread' }, npis: null };
   }
+  const { named } = screen;
   const hiddenIds = new Set<string>(hidden);
   const display = (r: Res): unknown => (isRes(r.organization) ? r.organization.display : undefined);
   for (const r of cms.roles) if (named(display(r))) for (const k of orgKeys(refOf(r.organization))) hiddenIds.add(k);
@@ -221,9 +326,9 @@ function scrubIndividual(cms: CmsIndividual, hidden: Set<string> | null, named: 
   return {
     cms: {
       ...cms,
-      roles: roles.map((r) => withoutNames(withoutWithheld(r), named, ['practitioner'])),
-      organizations: organizations.map((o) => withoutNames(withoutContact(o), named)),
-      locations: cms.locations.filter((l) => !goneLocations.has(String(l.id))).map((l) => scrubPlace(l, npis, named, hiddenIds)),
+      roles: roles.map((r) => withoutNames(withoutWithheld(r), screen, ['practitioner'])),
+      organizations: organizations.map((o) => scrubLinked(withoutContact(o), 'partOf', npis, screen, hiddenIds)),
+      locations: cms.locations.filter((l) => !goneLocations.has(String(l.id))).map((l) => scrubLinked(l, 'managingOrganization', npis, screen, hiddenIds)),
       endpoints,
     },
     npis,
@@ -241,7 +346,7 @@ function scrubIndividual(cms: CmsIndividual, hidden: Set<string> | null, named: 
  * fields that hold such an NPI, and free text that carries the person's name.
  * The organization's own legal name stays.
  */
-function scrubOrganization(cms: CmsOrganization, removed: Set<string>, hidden: Set<string>): { cms: CmsOrganization; named: Named } {
+function scrubOrganization(cms: CmsOrganization, removed: Set<string>, hidden: Set<string>): { cms: CmsOrganization; screen: Screen } {
   const gone: string[] = [];
   const confirmed: string[] = [];
   const left: CmsPerson[] = [];
@@ -252,7 +357,7 @@ function scrubOrganization(cms: CmsOrganization, removed: Set<string>, hidden: S
     else if (person.name) gone.push(person.name);
   }
   // The same person can be listed again without an NPI.
-  const people = left.filter((p) => p.npi !== null || !gone.some((g) => namesPerson(p.name, g)));
+  const people = left.filter((p) => p.npi !== null || !gone.some((g) => samePerson(p.name, g)));
 
   const { checked, complete, total } = cms.staff;
   const nobodyYet = checked && !complete && people.length === 0;
@@ -260,17 +365,18 @@ function scrubOrganization(cms: CmsOrganization, removed: Set<string>, hidden: S
     ? UNREAD_LIST
     : { checked, complete, total: complete ? people.length : total, items: complete ? people : people.slice(0, PEOPLE_MAX) };
 
-  const named: Named = (v) => confirmed.some((c) => namesPerson(v, c));
-  const resource = withoutNames(withoutContact(withoutNpis(cms.resource, hidden)), named, ['name']);
+  const filed = hiddenDisplays([cms.resource.partOf, ...cms.locations.items.map((l) => l.managingOrganization)], hidden);
+  const screen = screenFor([...confirmed.map((c) => personParts(c)), ...filed.map(filedName)]);
+  const resource = withoutNames(withoutContact(withoutNpis(cms.resource, hidden)), screen, ['name']);
   return {
     cms: {
       ...cms,
       resource,
       staff,
-      locations: { ...cms.locations, items: cms.locations.items.map((l) => scrubPlace(l, hidden, named)) },
+      locations: { ...cms.locations, items: cms.locations.items.map((l) => scrubLinked(l, 'managingOrganization', hidden, screen)) },
       partial: cms.partial || nobodyYet,
     },
-    named,
+    screen,
   };
 }
 
@@ -291,24 +397,32 @@ export function applyRemovals(s: ProfileSources, removed: Set<string>, hidden: S
 
   if (live?.kind === 'organization') {
     const out = scrubOrganization(live, removed, hidden ?? removed);
-    return { cms: out.cms, nppes: scrubNppes(s.nppes, out.named), digest: withRows(s.digest, scrubRows(rows, hidden, out.named)) };
+    return { cms: out.cms, nppes: scrubNppes(s.nppes, out.screen.named), digest: withRows(s.digest, scrubRows(rows, hidden, out.screen.named)) };
   }
 
   // The one removed can be listed again without an NPI, so the name is screened too, from wherever it is known.
   const names = new Set<string>();
   if (hidden) {
     const add = (v: unknown) => typeof v === 'string' && v.trim() && names.add(v);
+    const ids = new Set(hidden);
     for (const o of live?.organizations ?? []) {
-      if (orgKeys(o.id).some((k) => hidden.has(k)) || resourceNpis(o).some((n) => hidden.has(n))) add(o.name);
+      if (![...orgKeys(o.id), ...resourceNpis(o)].some((k) => hidden.has(k))) continue;
+      orgKeys(o.id).forEach((k) => ids.add(k));
+      add(o.name);
     }
-    for (const r of live?.roles ?? []) if (npisIn(r.organization).some((n) => hidden.has(n)) && isRes(r.organization)) add(r.organization.display);
-    for (const e of live?.endpoints ?? []) if (npisIn(e.managingOrganization).some((n) => hidden.has(n)) && isRes(e.managingOrganization)) add(e.managingOrganization.display);
+    const links = [
+      ...(live?.roles ?? []).map((r) => r.organization),
+      ...(live?.organizations ?? []).map((o) => o.partOf),
+      ...[...(live?.locations ?? []), ...(live?.endpoints ?? [])].map((r) => r.managingOrganization),
+    ];
+    hiddenDisplays(links, hidden, ids).forEach(add);
     for (const o of rows.flatMap((r) => r.role_orgs ?? [])) if (o.org_npi && hidden.has(o.org_npi)) add(o.org_name);
   }
-  const named: Named = (v) => [...names].some((n) => namesPerson(v, n));
+  const screen = screenFor([...names].map(filedName));
+  const { named } = screen;
   // An organization one release files under the person's name is the same one under any other name.
   const orgs = hidden && new Set([...hidden, ...rows.flatMap((r) => r.role_orgs ?? []).flatMap((o) => (o.org_npi && named(o.org_name) ? [o.org_npi] : []))]);
-  const person = live ? scrubIndividual(live, orgs, named) : null;
+  const person = live ? scrubIndividual(live, orgs, screen) : null;
   return {
     cms: person ? person.cms : s.cms,
     nppes: s.nppes,
@@ -319,7 +433,7 @@ export function applyRemovals(s: ProfileSources, removed: Set<string>, hidden: S
 const withRows = (d: DigestLookup, rows: DigestRow[]): DigestLookup => (d.checked ? { checked: true, rows } : d);
 
 /** An organization's other names and its parent's name are free text, as an alias is. Its legal name stays. */
-function scrubNppes(n: NppesDetail, named: Named): NppesDetail {
+function scrubNppes(n: NppesDetail, named: Screen['named']): NppesDetail {
   if (!(n.checked && n.found)) return n;
   const out = { ...n };
   if (out.organization_other_names) out.organization_other_names = out.organization_other_names.filter((o) => !named(o.name));
@@ -328,7 +442,7 @@ function scrubNppes(n: NppesDetail, named: Named): NppesDetail {
 }
 
 /** Both lists name organizations. null is "withheld or not read", never "none". */
-function scrubRows(rows: DigestRow[], hidden: Set<string> | null, named: Named): DigestRow[] {
+function scrubRows(rows: DigestRow[], hidden: Set<string> | null, named: Screen['named']): DigestRow[] {
   return rows.map((r) => ({
     ...r,
     role_orgs: (hidden && r.role_orgs?.filter((o) => !(o.org_npi && hidden.has(o.org_npi)) && !named(o.org_name))) ?? null,
