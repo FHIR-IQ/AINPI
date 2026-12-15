@@ -159,7 +159,17 @@ The counts cover fields with a value on at least one CMS page. License dates, fe
 6. **Credentials.** Different punctuation no longer repeats a credential.
 7. **Organization link.** It opens CMS's page for that organization.
 
-The record check now also reads CMS's own flag for an HHS exclusion list, which the page had ignored. A true flag asks for a review. A false one is reported as CMS's statement and does not clear anybody.
+The record check now also reads CMS's own flag for an HHS exclusion list, which the page had ignored. A true flag asks for a review. A false one is reported as CMS's statement and does not clear anybody. Either way the row lists CMS among its sources.
+
+### Corrections after review
+
+A code review of these fixes found more wrong outputs. They are fixed, and the 23 records were read again the same day.
+
+- **Phone and fax rows.** On 5 of the 20 people's sheets the row "Fax numbers" said "None listed" while a practice or a location on the same sheet had a fax. The phone and fax rows now include the numbers of roles and locations. No sheet says "None listed" for a kind of number it shows elsewhere. If a role or a location was not read, the row says so.
+- **Credentials.** "LAC" (a counselor) was rewritten as "LAc" (an acupuncturist). Credentials that differ only in case now keep the spelling of the source and are not merged.
+- **Archived records.** When CMS has no current record and the page shows an archived release, fields that the archive does not keep say "Not held in the archived release". They said "None listed" or "Not stated".
+- **Direct addresses.** When one address was read and another was not, the page says that FHIR endpoints could not be checked. It said that none was found.
+- **Primary in NPPES.** Only a specialty that NPPES marks primary is called so. When none was marked, the first in the list was.
 
 ### People
 
