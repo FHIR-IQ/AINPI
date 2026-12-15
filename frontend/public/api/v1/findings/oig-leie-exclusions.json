@@ -6,28 +6,28 @@
   ],
   "status": "published",
   "release_date": "2026-10-07",
-  "generated_at": "2026-11-30T22:10:52+00:00",
+  "generated_at": "2026-12-15T06:19:58+00:00",
   "methodology_version": "0.3.0",
-  "commit_sha": "4e3a58c",
-  "headline": "7,898 of 9,023 actively-excluded LEIE NPIs (87.53%) appear in the 2026-10-07 NDH bulk export \u2014 7,398 as Practitioner resources, 679 as Organization resources (8,077 total NDH appearances; some excluded individuals are listed as both a Practitioner and an Organization). Each match warrants immediate state Medicaid revalidation under 42 CFR \u00a7 455.436.",
-  "numerator": 7898,
-  "denominator": 9023,
-  "appearances_in_ndh": 8077,
+  "commit_sha": "7778ac5",
+  "headline": "7,990 of 9,116 actively-excluded LEIE NPIs (87.65%) appear in the 2026-10-07 NDH bulk export \u2014 7,412 as Practitioner resources, 760 as Organization resources (8,172 total NDH appearances; some excluded individuals are listed as both a Practitioner and an Organization). Each match warrants immediate state Medicaid revalidation under 42 CFR \u00a7 455.436.",
+  "numerator": 7990,
+  "denominator": 9116,
+  "appearances_in_ndh": 8172,
   "chart": {
     "type": "bar",
     "unit": "count",
     "data": [
       {
         "label": "UNKNOWN",
-        "value": 1498
+        "value": 1501
       },
       {
         "label": "CA",
-        "value": 833
+        "value": 831
       },
       {
         "label": "FL",
-        "value": 525
+        "value": 527
       },
       {
         "label": "NY",
@@ -47,7 +47,7 @@
       },
       {
         "label": "PA",
-        "value": 266
+        "value": 267
       },
       {
         "label": "IL",
@@ -55,9 +55,9 @@
       },
       {
         "label": "TN",
-        "value": 140
+        "value": 143
       }
     ]
   },
-  "notes": "LEIE source: oig.hhs.gov/exclusions/downloadables/UPDATED.csv. Total LEIE rows: 84,224; with real NPI: 9,023 (10.7%); still actively excluded: 9,023. The 89% of LEIE rows without a populated NPI (pre-NPI-era exclusions) require demographic match logic in the state MMIS \u2014 out of scope for AINPI's NPI-keyed methodology. Each match here is a data-quality flag, not a fraud determination \u2014 investigation, hearing rights, and reinstatement claims belong to the state PI unit and the OIG. The LEIE search portal at exclusions.oig.hhs.gov is the authoritative source for any individual verification."
+  "notes": "LEIE source: oig.hhs.gov/exclusions/downloadables/UPDATED.csv. Total LEIE rows: 84,316; with real NPI: 9,116 (10.8%); still actively excluded: 9,116. The 89% of LEIE rows without a populated NPI (pre-NPI-era exclusions) require demographic match logic in the state MMIS \u2014 out of scope for AINPI's NPI-keyed methodology. Each match here is a data-quality flag, not a fraud determination \u2014 investigation, hearing rights, and reinstatement claims belong to the state PI unit and the OIG. The LEIE search portal at exclusions.oig.hhs.gov is the authoritative source for any individual verification."
 }

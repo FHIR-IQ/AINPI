@@ -71,7 +71,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1013074012,"JOHNSON III, NATHANIEL",GA,3.0,critical,oig_excluded|sam_excluded,2015-07-20,2015-07-20,
 1013074525,"ANTOINE, EWALD",NY,3.0,critical,oig_excluded|sam_excluded,2020-01-20,2020-01-20,
 1013078419,"GIRGIS, RAAFAT",MD,3.0,critical,oig_excluded|sam_excluded,2011-08-18,2011-08-18,
-1013079870,"STEWART, BEVERLEY",SC,3.0,critical,oig_excluded|sam_excluded,2011-02-20,2011-02-20,
+1013079870,"WILSON, BEVERLEY",SC,3.0,critical,oig_excluded|sam_excluded,2011-02-20,2011-02-20,
 1013081884,"SOLIS, ARNALDO",CA,3.0,critical,oig_excluded|sam_excluded,2014-10-20,2014-10-20,
 1013085224,"RAHMIG, WAYNE",FL,3.0,critical,oig_excluded|sam_excluded,2011-09-20,2011-09-20,
 1013088814,"STACK, WARREN",UT,3.0,critical,oig_excluded|sam_excluded,2010-01-20,2010-01-20,
@@ -277,7 +277,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1063629368,"STASICA, PETER",MN,3.0,critical,oig_excluded|sam_excluded,2014-03-20,2014-03-20,
 1063634087,"MATUZEK, KIMBERLY",,3.0,critical,oig_excluded|sam_excluded,2011-09-20,2011-09-20,
 1063652436,"WARRICK, PATRICIA",,3.0,critical,oig_excluded|sam_excluded,2015-09-20,2015-09-20,
-1063658243,"CODY, JESSICA",,3.0,critical,oig_excluded|sam_excluded,2015-06-18,2015-06-18,
+1063658243,"DABOLCYN, JESSICA",,3.0,critical,oig_excluded|sam_excluded,2015-06-18,2015-06-18,
 1063666170,"MILK, GREGGORY",NY,3.0,critical,oig_excluded|sam_excluded,2018-04-19,2018-04-19,
 1063691376,"BOGOMOLNY, VALERY",CA,3.0,critical,oig_excluded|sam_excluded,2017-07-20,2017-07-20,
 1063717155,"LAURENZO, AMANDA",FL,3.0,critical,oig_excluded|sam_excluded,2015-06-18,2015-06-18,
@@ -296,11 +296,11 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1073555389,"DAILEY, WARREN",TX,3.0,critical,oig_excluded|sam_excluded,2017-01-19,2017-01-19,
 1073557047,"YATES, JONATHAN",VA,3.0,critical,oig_excluded|sam_excluded,2021-08-19,2021-08-19,
 1073558151,"SOUDAH, TRUMAN",MD,3.0,critical,oig_excluded|sam_excluded,2012-07-19,2012-07-19,
-1073566733,"DEVOUS, A",,3.0,critical,oig_excluded|sam_excluded,2021-11-18,2021-11-18,
+1073566733,"DEVOUS, ARNOLD",,3.0,critical,oig_excluded|sam_excluded,2021-11-18,2021-11-18,
 1073567962,"DAWSEY-DAVIS, DEBBIE",,3.0,critical,oig_excluded|sam_excluded,2011-04-20,2011-04-20,
 1073593919,"LATELLA, JOSEPH",IA,3.0,critical,oig_excluded|sam_excluded,2020-10-20,2020-10-20,
 1073625000,"SCIARONI, BRIAN",CA,3.0,critical,oig_excluded|sam_excluded,2009-05-20,2009-05-20,
-1073628459,"VANDERBURG, LISA",CA,3.0,critical,oig_excluded|sam_excluded,2014-02-20,2014-02-20,
+1073628459,"BARDEN, LISA",CA,3.0,critical,oig_excluded|sam_excluded,2014-02-20,2014-02-20,
 1073645545,"OKUBO, GARRETT",,3.0,critical,oig_excluded|sam_excluded,2020-02-20,2019-04-02,
 1073646840,"GLENN, JEFFREY",OH,3.0,critical,oig_excluded|sam_excluded,2012-03-20,2012-03-20,
 1073653366,"SENATORE, SALVATORE",NJ,3.0,critical,oig_excluded|sam_excluded,2010-08-19,2010-08-19,
@@ -433,7 +433,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1114075827,"INVERSO, CINDY",PA,3.0,critical,oig_excluded|sam_excluded,2011-02-20,2011-02-20,
 1114076734,"ENSMINGER, ALETHA",CA,3.0,critical,oig_excluded|sam_excluded,2010-08-19,2010-08-19,
 1114080165,"SIVAKANTHA, SIVA",PA,3.0,critical,oig_excluded|sam_excluded,2011-09-20,2011-09-20,
-1114084308,"OVTSCHAROV, PETER",CA,3.0,critical,oig_excluded|sam_excluded,2012-07-19,2012-07-19,
+1114084308,"VON POWER, PETER",CA,3.0,critical,oig_excluded|sam_excluded,2012-07-19,2012-07-19,
 1114092350,"WRIGHT, JOEL",IA,3.0,critical,oig_excluded|sam_excluded,2009-12-20,2009-12-20,
 1114102373,"WARE, TONIA",,3.0,critical,oig_excluded|sam_excluded,2011-06-20,2011-06-20,
 1114106689,"MCGUIRE, JOHN",CA,3.0,critical,oig_excluded|sam_excluded,2018-05-20,2018-05-20,
@@ -477,7 +477,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1124170048,"CASTILLO CORREA, MARCIAL",CT,3.0,critical,oig_excluded|sam_excluded,2012-11-20,2012-11-20,
 1124182043,"KNIGHT, VANESSA",,3.0,critical,oig_excluded|sam_excluded,2015-07-20,2015-07-20,
 1124192042,"HEATH, DALE",UT,3.0,critical,oig_excluded|sam_excluded,2018-07-19,2018-07-19,
-1124202247,"CAWLEY, MADHURI",,3.0,critical,oig_excluded|sam_excluded,2013-04-18,2013-04-18,
+1124202247,"MARELLI, MADHURI",,3.0,critical,oig_excluded|sam_excluded,2013-04-18,2013-04-18,
 1124203765,"CAINE, HEATHER",MN,3.0,critical,oig_excluded|sam_excluded,2016-05-19,2016-05-19,
 1124216833,"MCDADE, DANA",TX,3.0,critical,oig_excluded|sam_excluded,2009-06-18,2009-06-18,
 1124228168,"HAIR, SCOTT",UT,3.0,critical,oig_excluded|sam_excluded,2017-07-20,2017-07-20,
@@ -534,7 +534,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1134393424,"HERNANDEZ, DOREEN",WI,3.0,critical,oig_excluded|sam_excluded,2014-04-20,2014-04-20,
 1134394042,"HELLINGER, MELVIN",,3.0,critical,oig_excluded|sam_excluded,2014-05-20,2014-05-20,
 1134399926,"BOPP, MICHAEL",CO,3.0,critical,oig_excluded|sam_excluded,2010-03-18,2010-03-18,
-1134401136,"BEASLEY, JULIA",NC,3.0,critical,oig_excluded|sam_excluded,2018-09-20,2018-09-20,
+1134401136,"BOSS, JULIA",NC,3.0,critical,oig_excluded|sam_excluded,2018-09-20,2018-09-20,
 1134409238,"TAYLOR, CAPRICE",CA,3.0,critical,oig_excluded|sam_excluded,2019-10-20,2019-10-20,
 1134427842,"RICHARD, TIFFANY",MA,3.0,critical,oig_excluded|sam_excluded,2017-05-18,2017-05-18,
 1134464001,"HANDA, CHRISTOPHER",PA,3.0,critical,oig_excluded|sam_excluded,2020-01-20,2020-01-20,
@@ -611,7 +611,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1154603462,"WILLIAMSON, ANGELIQUE",OK,3.0,critical,oig_excluded|sam_excluded,2015-08-20,2015-08-20,
 1154674372,"BAPTISTA, FREDERICK",FL,3.0,critical,oig_excluded|sam_excluded,2022-03-20,2022-03-20,
 1154694057,"HAMMOND, PAMALA",IA,3.0,critical,oig_excluded|sam_excluded,2016-07-20,2016-07-20,
-1154709699,"CRONIER, BETTY",AL,3.0,critical,oig_excluded|sam_excluded,2019-12-19,2019-12-19,
+1154709699,"CRONIER, ELIZABETH",AL,3.0,critical,oig_excluded|sam_excluded,2019-12-19,2019-12-19,
 1154734341,"LOOKHART, SETH",AK,3.0,critical,oig_excluded|sam_excluded,2018-02-20,2018-02-20,
 1154748655,"GUS, AMANDA",NY,3.0,critical,oig_excluded|sam_excluded,2017-05-18,2017-05-18,
 1154767648,"REINHARD, MARK",WV,3.0,critical,oig_excluded|sam_excluded,2021-12-20,2021-12-20,
@@ -776,7 +776,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1205157302,"DONETI, JOHN",OK,3.0,critical,oig_excluded|sam_excluded,2015-08-20,2015-08-20,
 1205181070,"RATHNAKUMAR, SWAMINATH",PA,3.0,critical,oig_excluded|sam_excluded,2014-05-20,2014-05-20,
 1205297561,"PATRICK, RYAN",VA,3.0,critical,oig_excluded|sam_excluded,2021-12-20,2021-12-20,
-1205806163,"PODIATRY, MCLEAN",CA,3.0,critical,oig_excluded|sam_excluded,2018-03-20,2018-03-20,
+1205806163,"JONES, FRANKLYN",CA,3.0,critical,oig_excluded|sam_excluded,2018-03-20,2018-03-20,
 1205807559,"HATHAWAY, JOHN",WA,3.0,critical,oig_excluded|sam_excluded,2013-01-20,2013-01-20,
 1205814266,"ENSIGN, SCOTT",WA,3.0,critical,oig_excluded|sam_excluded,2017-02-20,2017-02-20,
 1205816642,"FORET, LYNN",LA,3.0,critical,oig_excluded|sam_excluded,2015-01-20,2015-01-20,
@@ -808,7 +808,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1205991569,"KANAR, SHEETAL",FL,3.0,critical,oig_excluded|sam_excluded,2020-01-20,2020-01-20,
 1215020060,"OSBORNE, DYAN",CA,3.0,critical,oig_excluded|sam_excluded,2017-01-19,2017-01-19,
 1215045869,"ROSA, EDDIE",NJ,3.0,critical,oig_excluded|sam_excluded,2014-12-18,2014-12-18,
-1215050141,"TOMASSI, DANA",CT,3.0,critical,oig_excluded|sam_excluded,2017-07-20,2017-07-20,
+1215050141,"DECILLIS, DANA",CT,3.0,critical,oig_excluded|sam_excluded,2017-07-20,2017-07-20,
 1215052931,"ERMSHAR, CLIFFORD",CA,3.0,critical,oig_excluded|sam_excluded,2011-08-18,2011-08-18,
 1215053665,"EDWARDS, JEFFREY",FL,3.0,critical,oig_excluded|sam_excluded,2018-06-20,2018-06-20,
 1215062377,"SLOBODYANSKY, DMITRY",NY,3.0,critical,oig_excluded|sam_excluded,2016-08-18,2016-08-18,
@@ -821,7 +821,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1215158308,"CABALLERO, HUMBERTO",,3.0,critical,oig_excluded|sam_excluded,2016-05-19,2016-05-19,
 1215158449,"SOMADE, OLUFEMI",OK,3.0,critical,oig_excluded|sam_excluded,2010-09-20,2010-09-20,
 1215158837,"DANGERFIELD, CASSANDRA",LA,3.0,critical,oig_excluded|sam_excluded,2014-05-09,2014-05-09,
-1215189378,"A, M",NY,3.0,critical,oig_excluded|sam_excluded,2017-02-20,2017-02-20,
+1215189378,"BENNETT, MATTHEW",NY,3.0,critical,oig_excluded|sam_excluded,2017-02-20,2017-02-20,
 1215222393,"BLAKE, KENNETH",NV,3.0,critical,oig_excluded|sam_excluded,2017-01-19,2017-01-19,
 1215224449,"TAYTAWAT, PONGPEERA",NH,3.0,critical,oig_excluded|sam_excluded,2016-04-20,2016-04-20,
 1215250709,"PISANI, LOUIS",NY,3.0,critical,oig_excluded|sam_excluded,2016-05-19,2016-05-19,
@@ -838,7 +838,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1225011612,"NDOLO, JOSEPH",AL,3.0,critical,oig_excluded|sam_excluded,2015-01-20,2015-01-20,
 1225020381,"MILLER, SAMUEL",MO,3.0,critical,oig_excluded|sam_excluded,2010-10-20,2010-10-20,
 1225026149,"SHIRAZI, MAHMAUD",MD,3.0,critical,oig_excluded|sam_excluded,2010-01-20,2010-01-20,
-1225029184,"ABBASSIAN, RAY",OR,3.0,critical,oig_excluded|sam_excluded,2014-04-20,2014-04-20,
+1225029184,"ABBASSIAN, SORAYA",OR,3.0,critical,oig_excluded|sam_excluded,2014-04-20,2014-04-20,
 1225029275,"TANG, SHAOHUA",MA,3.0,critical,oig_excluded|sam_excluded,2018-10-18,2018-10-18,
 1225047517,"ROMERO GROSS, GLORIANA",,3.0,critical,oig_excluded|sam_excluded,2016-12-20,2016-12-20,
 1225067044,CESAR,CA,3.0,critical,oig_excluded|sam_excluded,2017-07-20,2017-07-20,
@@ -948,7 +948,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1255378592,"AJIMOTOKAN, AHMED",TX,3.0,critical,oig_excluded|sam_excluded,2017-01-19,2017-01-19,
 1255381232,"FU, XINMING",CA,3.0,critical,oig_excluded|sam_excluded,2010-11-18,2010-11-18,
 1255381307,"JOHNSON, WILLIAM",IL,3.0,critical,oig_excluded|sam_excluded,2009-05-20,2009-05-20,
-1255397204,"AIELLO, TIFFANY",NY,3.0,critical,oig_excluded|sam_excluded,2017-03-20,2017-03-20,
+1255397204,"GOTJEN, TIFFANY",NY,3.0,critical,oig_excluded|sam_excluded,2017-03-20,2017-03-20,
 1255419958,"ROUMAYAH, NAJAH",MI,3.0,critical,oig_excluded|sam_excluded,2019-08-20,2019-08-20,
 1255431888,"KURRLE, ROBERT",FL,3.0,critical,oig_excluded|sam_excluded,2020-05-20,2020-05-20,
 1255433116,"PRENTICE ERICKSON, MELISSA",,3.0,critical,oig_excluded|sam_excluded,2016-06-20,2016-06-20,
@@ -1027,7 +1027,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1275590499,"LOPEZ, JOSE",,3.0,critical,oig_excluded|sam_excluded,2014-03-20,2014-03-20,
 1275590846,"MURPHY, FREDERICK",CA,3.0,critical,oig_excluded|sam_excluded,2017-09-20,2017-09-20,
 1275630097,"MASIH, RAJAN",WV,3.0,critical,oig_excluded|sam_excluded,2011-11-20,2011-11-20,
-1275638520,"GARG, D",NY,3.0,critical,oig_excluded|sam_excluded,2015-07-20,2015-07-20,
+1275638520,"GARG, DHARAM",NY,3.0,critical,oig_excluded|sam_excluded,2015-07-20,2015-07-20,
 1275646192,"BREWSTER, MARY",CA,3.0,critical,oig_excluded|sam_excluded,2021-10-20,2021-10-20,
 1275649170,"ZIDD, EDWARD",TX,3.0,critical,oig_excluded|sam_excluded,2009-06-18,2009-06-18,
 1275677213,"BEUKAS, STEPHEN",NJ,3.0,critical,oig_excluded|sam_excluded,2018-10-18,2018-10-18,
@@ -1037,7 +1037,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1275737116,"RANDOLPH, JOSEPH",,3.0,critical,oig_excluded|sam_excluded,2017-11-20,2017-11-20,
 1275737504,"THOMPSON, PAUL",MN,3.0,critical,oig_excluded|sam_excluded,2015-03-19,2015-03-19,
 1275740706,"MONTANTE, JOSEPH",CO,3.0,critical,oig_excluded|sam_excluded,2015-02-19,2015-02-19,
-1275747081,"MARSHALL, COURNEY",TN,3.0,critical,oig_excluded|sam_excluded,2022-03-20,2022-03-20,
+1275747081,"NEWMAN, COURTNEY",TN,3.0,critical,oig_excluded|sam_excluded,2022-03-20,2022-03-20,
 1275760258,"SCHAEFFER, LISA",,3.0,critical,oig_excluded|sam_excluded,2019-01-20,2019-01-20,
 1275765661,"GORDON-PATTERSON, INGRID",NY,3.0,critical,oig_excluded|sam_excluded,2017-07-20,2017-07-20,
 1275785958,"BARTELS, ANNEMARIE",MA,3.0,critical,oig_excluded|sam_excluded,2017-10-19,2017-10-19,
@@ -1178,7 +1178,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1316203698,"OLZINSKI, MICHAEL",CT,3.0,critical,oig_excluded|sam_excluded,2018-03-20,2018-03-20,
 1316261647,"BROWN, STEVEN",NY,3.0,critical,oig_excluded|sam_excluded,2012-05-20,2012-05-20,
 1316266331,"SYKES, EVA",AR,3.0,critical,oig_excluded|sam_excluded,2018-10-18,2018-10-18,
-1316275647,"MACK, MELODIE",CO,3.0,critical,oig_excluded|sam_excluded,2022-03-20,2022-03-20,
+1316275647,"COLLINS, MELODIE",CO,3.0,critical,oig_excluded|sam_excluded,2022-03-20,2022-03-20,
 1316340102,"THOMAS, CAROLYN",FL,3.0,critical,oig_excluded|sam_excluded,2021-05-20,2021-05-20,
 1316355548,"WILKES, MONDA",,3.0,critical,oig_excluded|sam_excluded,2016-12-20,2016-12-20,
 1316906456,"BELLOFIORE, PAUL",CT,3.0,critical,oig_excluded|sam_excluded,2017-07-20,2017-07-20,
@@ -1274,7 +1274,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1346227030,"WATSON SR, KENNETH",NC,3.0,critical,oig_excluded|sam_excluded,2010-04-20,2010-04-20,
 1346241247,"LASSITER, JAMES",OH,3.0,critical,oig_excluded|sam_excluded,2015-08-20,2015-08-20,
 1346249257,"GIBBONS, MARK",GA,3.0,critical,oig_excluded|sam_excluded,2022-03-20,2022-03-20,
-1346250727,"THAI, TONY",TX,3.0,critical,oig_excluded|sam_excluded,2009-12-20,2009-12-20,
+1346250727,"THAI, TONG",TX,3.0,critical,oig_excluded|sam_excluded,2009-12-20,2009-12-20,
 1346251105,"GOODRICH, JOHN",ID,3.0,critical,oig_excluded|sam_excluded,2018-04-19,2018-04-19,
 1346273810,"MOUSSAVI, RAMYAR",CA,3.0,critical,oig_excluded|sam_excluded,2020-10-20,2020-10-20,
 1346274966,"SAYEGH, RICKY",NJ,3.0,critical,oig_excluded|sam_excluded,2018-04-19,2018-04-19,
@@ -1290,7 +1290,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1346378254,"THEPHASDIN, JIROJ",IN,3.0,critical,oig_excluded|sam_excluded,2011-10-20,2011-10-20,
 1346382934,"RODRIGUEZ, FELIX",NY,3.0,critical,oig_excluded|sam_excluded,2014-03-20,2014-03-20,
 1346385424,"GRZEGORCZYK, LAURETTA",,3.0,critical,oig_excluded|sam_excluded,2017-09-20,2017-09-20,
-1346401957,"DELOACH, SHAUNTAE",,3.0,critical,oig_excluded|sam_excluded,2012-07-19,2012-07-19,
+1346401957,"DIXON, SHAUNTAE",,3.0,critical,oig_excluded|sam_excluded,2012-07-19,2012-07-19,
 1346403540,"BROWN, SONYA",,3.0,critical,oig_excluded|sam_excluded,2013-05-20,2013-05-20,
 1346420650,"ALBERGOTTI, MELISSA",SC,3.0,critical,oig_excluded|sam_excluded,2009-07-20,2009-07-20,
 1346421815,"ZITTLE, KRISTINA",,3.0,critical,oig_excluded|sam_excluded,2010-01-20,2010-01-20,
@@ -1365,7 +1365,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1366630618,"ERWIN, JEFFREY",MO,3.0,critical,oig_excluded|sam_excluded,2010-02-18,2010-02-18,
 1366649386,"PHELAN, PHYLLIS",MN,3.0,critical,oig_excluded|sam_excluded,2013-06-20,2013-06-20,
 1366680761,"SORENSEN, VICKIE",UT,3.0,critical,oig_excluded|sam_excluded,2019-01-20,2019-01-20,
-1366689267,"COSTNER, SAMANTHA",AR,3.0,critical,oig_excluded|sam_excluded,2020-10-20,2020-10-20,
+1366689267,"JACKSON, SAMANTHA",AR,3.0,critical,oig_excluded|sam_excluded,2020-10-20,2020-10-20,
 1366692634,"ALLEN, ASHLEY",,3.0,critical,oig_excluded|sam_excluded,2013-09-19,2013-09-19,
 1366693699,"ANDREWS, JULIA",,3.0,critical,oig_excluded|sam_excluded,2016-01-20,2016-01-20,
 1366694564,"FLETCHER, CHRISTINE",NC,3.0,critical,oig_excluded|sam_excluded,2020-02-20,2020-02-20,
@@ -1490,7 +1490,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1407055668,"SOLARIN, OLUWATOYIN",,3.0,critical,oig_excluded|sam_excluded,2017-07-20,2017-07-20,
 1407062094,"ROMAN JR, VICTOR",CA,3.0,critical,oig_excluded|sam_excluded,2016-10-20,2016-10-20,
 1407071970,"MOLINA, LAZARO",NM,3.0,critical,oig_excluded|sam_excluded,2012-12-20,2012-12-20,
-1407092638,"ROGERS, MICHELLE",OK,3.0,critical,oig_excluded|sam_excluded,2015-12-20,2015-12-20,
+1407092638,"MCGOLDEN, MICHELLE",OK,3.0,critical,oig_excluded|sam_excluded,2015-12-20,2015-12-20,
 1407113152,"FILLIE, SIA",PA,3.0,critical,oig_excluded|sam_excluded,2020-12-20,2020-12-20,
 1407141211,"HOANG, DAT",CA,3.0,critical,oig_excluded|sam_excluded,2016-07-20,2016-07-20,
 1407155203,"EL SHAMEY, MOHAMED",CA,3.0,critical,oig_excluded|sam_excluded,2013-08-20,2013-08-20,
@@ -1528,7 +1528,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1417116427,"BHAVSAR, ANISH",MI,3.0,critical,oig_excluded|sam_excluded,2015-04-20,2015-04-20,
 1417134404,"HORNG, FANG",,3.0,critical,oig_excluded|sam_excluded,2010-04-20,2010-04-20,
 1417139692,"ALT, NAN",MI,3.0,critical,oig_excluded|sam_excluded,2016-01-20,2016-01-20,
-1417151945,"DAVITI, NODARI",NY,3.0,critical,oig_excluded|sam_excluded,2013-09-19,2013-09-19,
+1417151945,"DAVITIASHVILI, NODARI",NY,3.0,critical,oig_excluded|sam_excluded,2013-09-19,2013-09-19,
 1417190398,"BERNABE, JOSEFINA",NY,3.0,critical,oig_excluded|sam_excluded,2011-08-18,2011-08-18,
 1417211020,"ACQUAH, CECELIA",DC,3.0,critical,oig_excluded|sam_excluded,2017-03-20,2017-03-20,
 1417273251,"RAYFIELD, ORLANDO",,3.0,critical,oig_excluded|sam_excluded,2016-05-19,2016-05-19,
@@ -1537,14 +1537,13 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1417363995,"MILLWOOD, PAUL",,3.0,critical,oig_excluded|sam_excluded,2021-12-20,2021-12-20,
 1417396680,"PASSON, MILTON",,3.0,critical,oig_excluded|sam_excluded,2019-02-20,2019-02-20,
 1417904491,"MONTEMURRO, ANGELINA",WI,3.0,critical,oig_excluded|sam_excluded,2017-05-18,2017-05-18,
-1417917816,"ARAGON, GILBERT",NM,3.0,critical,oig_excluded|sam_excluded,2013-08-20,2013-08-20,
+1417917816,"ARAGON JR, GILBERT",NM,3.0,critical,oig_excluded|sam_excluded,2013-08-20,2013-08-20,
 1417928656,"ANWAR, FATEN",TX,3.0,critical,oig_excluded|sam_excluded,2011-04-20,2011-04-20,
 1417931213,"LE, MARK",NC,3.0,critical,oig_excluded|sam_excluded,2016-05-19,2016-06-30,
 1417938614,"D, IVAN",NY,3.0,critical,oig_excluded|sam_excluded,2009-02-19,2009-02-19,
 1417938663,"MERKLE, BOBBY",,3.0,critical,oig_excluded|sam_excluded,2016-07-11,2016-07-11,
 1417942376,"PERALES JR, C",IL,3.0,critical,oig_excluded|sam_excluded,2020-01-20,2020-01-20,
 1417959503,"REAVES, LORI",NJ,3.0,critical,oig_excluded|sam_excluded,2014-02-20,2014-02-20,
-1417966144,"PYLE, HOLLY",CO,3.0,critical,oig_excluded|sam_excluded,2020-10-20,2020-10-20,
 1417989476,"FOWLER, CARL",MI,3.0,critical,oig_excluded|sam_excluded,2015-03-19,2015-03-19,
 1417989864,"MCGRATH, ROBERT",NJ,3.0,critical,oig_excluded|sam_excluded,2018-09-20,2018-09-20,
 1417998527,"SCHULTZ, DANNY",MI,3.0,critical,oig_excluded|sam_excluded,2011-12-20,2011-12-20,
@@ -1701,10 +1700,10 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1467519124,"THOMAS, CHRISTINE",NC,3.0,critical,oig_excluded|sam_excluded,2018-03-20,2018-03-20,
 1467526855,"MORRISON, LYNN",UT,3.0,critical,oig_excluded|sam_excluded,2016-08-18,2016-08-18,
 1467530188,"MELCHER, STEPHEN",CA,3.0,critical,oig_excluded|sam_excluded,2014-08-20,2014-08-20,
-1467533943,"HEALTH CARE, SAN ANTONIO",CA,3.0,critical,oig_excluded|sam_excluded,2010-12-20,2010-12-20,
+1467533943,"ESTIANDAN, CARLOS",CA,3.0,critical,oig_excluded|sam_excluded,2010-12-20,2010-12-20,
 1467543074,"FARNEY, TERRY",KS,3.0,critical,oig_excluded|sam_excluded,2009-04-20,2009-04-20,
 1467546788,"ANGHEL, MARIA",NY,3.0,critical,oig_excluded|sam_excluded,2009-12-20,2009-12-20,
-1467564484,"JUTLA, RAJNI",OR,3.0,critical,oig_excluded|sam_excluded,2020-10-20,2020-10-20,
+1467564484,"JUTLA, RAJNINDER",OR,3.0,critical,oig_excluded|sam_excluded,2020-10-20,2020-10-20,
 1467570028,"COLE, JAMES",,3.0,critical,oig_excluded|sam_excluded,2022-03-20,2022-03-20,
 1467597088,"HALL, KERRI",,3.0,critical,oig_excluded|sam_excluded,2018-03-20,2018-03-20,
 1467618066,"WILLIAMSON, RYAN",,3.0,critical,oig_excluded|sam_excluded,2019-04-18,2019-04-18,
@@ -1720,9 +1719,9 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1467817809,"MOHAMED, ADAM",,3.0,critical,oig_excluded|sam_excluded,2020-08-20,2020-08-20,
 1467860403,"MCELROY, SHIRLEY",OH,3.0,critical,oig_excluded|sam_excluded,2015-10-20,2015-10-20,
 1477507739,"MCCUTCHEN, WILLIAM",SC,3.0,critical,oig_excluded|sam_excluded,2018-05-20,2018-05-20,
-1477510147,"MCCARTER, SUSAN",AZ,3.0,critical,oig_excluded|sam_excluded,2019-12-19,2019-12-19,
+1477510147,"SCARLA, SUSAN",AZ,3.0,critical,oig_excluded|sam_excluded,2019-12-19,2019-12-19,
 1477536712,"SURIA, RHODE",FL,3.0,critical,oig_excluded|sam_excluded,2017-10-19,2017-10-19,
-1477537496,"SALEH-ABADI, JAMSHEED",NY,3.0,critical,oig_excluded|sam_excluded,2014-05-20,2014-05-20,
+1477537496,"ABADI, JAMSHEED",NY,3.0,critical,oig_excluded|sam_excluded,2014-05-20,2014-05-20,
 1477546463,"SPRUCE, HARUHAUANI",NM,3.0,critical,oig_excluded|sam_excluded,2016-02-18,2016-02-18,
 1477554616,"BROWN, KEVIN",CA,3.0,critical,oig_excluded|sam_excluded,2013-08-20,2013-08-20,
 1477559037,"FREEDLANDER, AARON",FL,3.0,critical,oig_excluded|sam_excluded,2014-10-20,2014-10-20,
@@ -1792,7 +1791,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1497745905,"ELSOURY, AHMED",NY,3.0,critical,oig_excluded|sam_excluded,2018-04-19,2018-04-19,
 1497749089,"ROUSSIS, NICHOLAS",NY,3.0,critical,oig_excluded|sam_excluded,2018-05-20,2018-05-20,
 1497753149,"PANOS, SPYROS",VA,3.0,critical,oig_excluded|sam_excluded,2015-05-20,2015-05-20,
-1497756118,"PRACTICE PC, CESKO",WY,3.0,critical,oig_excluded|sam_excluded,2021-08-19,2021-08-19,
+1497756118,"CESKO, DAVID",WY,3.0,critical,oig_excluded|sam_excluded,2021-08-19,2021-08-19,
 1497757280,"BANEY, CARY",MO,3.0,critical,oig_excluded|sam_excluded,2017-07-20,2017-07-20,
 1497769160,"WRIGHT, SALLY",NJ,3.0,critical,oig_excluded|sam_excluded,2011-09-20,2011-09-20,
 1497778153,"WOOD, BRYAN",KY,3.0,critical,oig_excluded|sam_excluded,2018-05-20,2018-05-20,
@@ -1845,7 +1844,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1508938440,"LUNA, GARY",IA,3.0,critical,oig_excluded|sam_excluded,2009-12-20,2009-12-20,
 1508952029,"KEVESS, ROBERT",CA,3.0,critical,oig_excluded|sam_excluded,2015-09-20,2015-09-20,
 1508954173,"BUZZARD, MARK",,3.0,critical,oig_excluded|sam_excluded,2021-06-17,2021-06-17,
-1508955055,"ARRINGTON, CLIF",HI,3.0,critical,oig_excluded|sam_excluded,2019-08-20,2019-08-20,
+1508955055,"ARRINGTON, CLIFTON",HI,3.0,critical,oig_excluded|sam_excluded,2019-08-20,2019-08-20,
 1508960253,"STOKES, ROBERT",MI,3.0,critical,oig_excluded|sam_excluded,2009-01-20,2009-01-20,
 1508967613,"LANDRUM, MARGIE",IL,3.0,critical,oig_excluded|sam_excluded,2009-07-20,2009-07-20,
 1508968835,"HAMEEDI, ASIM",NY,3.0,critical,oig_excluded|sam_excluded,2022-03-20,2022-03-20,
@@ -1892,7 +1891,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1528087970,"CLOUGH, CHRISTOPH",ME,3.0,critical,oig_excluded|sam_excluded,2017-06-20,2017-06-20,
 1528088325,"MOHAMED, ABDELRAHM",TN,3.0,critical,oig_excluded|sam_excluded,2018-06-20,2018-06-20,
 1528093184,"MENCER, MELANIE",TX,3.0,critical,oig_excluded|sam_excluded,2018-09-20,2018-09-20,
-1528111341,"NADIR, FAUZIA",IL,3.0,critical,oig_excluded|sam_excluded,2015-03-19,2015-03-19,
+1528111341,"LODHI, FAUZIA",IL,3.0,critical,oig_excluded|sam_excluded,2015-03-19,2015-03-19,
 1528114998,"ABRAMYAN, OGANES",AZ,3.0,critical,oig_excluded|sam_excluded,2009-09-20,2009-09-20,
 1528123502,"HEARY, JOHN",OH,3.0,critical,oig_excluded|sam_excluded,2013-12-19,2013-12-19,
 1528134715,"SCHNEIDER, TIFFNEY",SD,3.0,critical,oig_excluded|sam_excluded,2012-02-20,2012-02-20,
@@ -1928,11 +1927,11 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1538196001,"SILVERSTEIN, KURT",NY,3.0,critical,oig_excluded|sam_excluded,2018-08-20,2018-08-20,
 1538200308,"MEMAR, OMEED",IL,3.0,critical,oig_excluded|sam_excluded,2018-01-18,2018-01-18,
 1538210117,"FOXX, LETRICE",,3.0,critical,oig_excluded|sam_excluded,2013-02-20,2013-02-20,
-1538221718,"RODRIGUE, EDDY",NY,3.0,critical,oig_excluded|sam_excluded,2012-04-19,2012-04-19,
+1538221718,"RODRIGUEZ, EDDY",NY,3.0,critical,oig_excluded|sam_excluded,2012-04-19,2012-04-19,
 1538225131,"ENGELBRECHT, MICHELLE",,3.0,critical,oig_excluded|sam_excluded,2009-06-18,2009-06-18,
 1538225628,"BARNES, SHEILA",OH,3.0,critical,oig_excluded|sam_excluded,2010-11-18,2010-11-18,
 1538237482,"QUIZON SR, ROBERTO",MI,3.0,critical,oig_excluded|sam_excluded,2018-09-20,2018-09-20,
-1538242169,"DAVIS, KATHY",GA,3.0,critical,oig_excluded|sam_excluded,2011-10-20,2011-10-20,
+1538242169,"MANSFIELD, KATHY",GA,3.0,critical,oig_excluded|sam_excluded,2011-10-20,2011-10-20,
 1538253208,"BAR-DIN, DORIT",CA,3.0,critical,oig_excluded|sam_excluded,2015-01-20,2015-01-20,
 1538265947,"FARLEY, MICHAEL",UT,3.0,critical,oig_excluded|sam_excluded,2018-05-20,2018-05-20,
 1538321047,"BLACKMUN, ANNESSA",MO,3.0,critical,oig_excluded|sam_excluded,2018-08-20,2018-08-20,
@@ -1955,7 +1954,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1548286156,"MICHALOWSKI, ELLEN",ME,3.0,critical,oig_excluded|sam_excluded,2011-02-20,2011-02-20,
 1548287287,"WITTE, BARBARA",,3.0,critical,oig_excluded|sam_excluded,2021-10-20,2021-10-20,
 1548295231,"LI, FUHAI",PA,3.0,critical,oig_excluded|sam_excluded,2019-09-19,2019-09-19,
-1548300353,"HEARD, ERIKA",GA,3.0,critical,oig_excluded|sam_excluded,2014-03-20,2014-03-20,
+1548300353,"ROBINSON, ERIKA",GA,3.0,critical,oig_excluded|sam_excluded,2014-03-20,2014-03-20,
 1548310899,"GONG, AILEEN",,3.0,critical,oig_excluded|sam_excluded,2017-10-19,2017-10-19,
 1548325400,"PATIN, YURY",NY,3.0,critical,oig_excluded|sam_excluded,2009-12-20,2009-12-20,
 1548339344,"SALVA, LALIT",MA,3.0,critical,oig_excluded|sam_excluded,2013-08-20,2013-08-20,
@@ -2087,15 +2086,14 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1578637260,"HESSEIN, AMGAD",NJ,3.0,critical,oig_excluded|sam_excluded,2017-04-20,2017-04-20,
 1578647038,"GRAY, PETER",VT,3.0,critical,oig_excluded|sam_excluded,2013-07-18,2013-07-18,
 1578649125,"COUEY, TRAVIS",TX,3.0,critical,oig_excluded|sam_excluded,2021-05-20,2021-05-20,
-1578655478,"LOUCKS, KATHRYNE",,3.0,critical,oig_excluded|sam_excluded,2012-12-20,2012-12-20,
+1578655478,"SANDERS, KATHRYNE",,3.0,critical,oig_excluded|sam_excluded,2012-12-20,2012-12-20,
 1578666350,"LING, JASON",CA,3.0,critical,oig_excluded|sam_excluded,2015-04-20,2015-04-20,
 1578669859,"MCCARTY, RHETT",MO,3.0,critical,oig_excluded|sam_excluded,2014-11-20,2014-11-20,
 1578670105,"JONES, DENNIS",,3.0,critical,oig_excluded|sam_excluded,2014-11-20,2014-11-20,
 1578715603,"SADIQ, MOHAMMED",,3.0,critical,oig_excluded|sam_excluded,2016-01-20,2016-01-20,
-1578727277,"HANDAL, AJ",,3.0,critical,oig_excluded|sam_excluded,2019-08-20,2019-08-20,
+1578727277,"HANDAL, ANTHONY",,3.0,critical,oig_excluded|sam_excluded,2019-08-20,2019-08-20,
 1578728697,"ENNIS, ERIN",PA,3.0,critical,oig_excluded|sam_excluded,2010-08-19,2010-08-19,
 1578732210,"COUSIN, KLAVA",,3.0,critical,oig_excluded|sam_excluded,2011-03-20,2011-03-20,
-1578751517,"LIM, ANTONY",CA,3.0,critical,oig_excluded|sam_excluded,2021-08-19,2021-08-19,
 1578753125,"STAFFIER, ANDREW",TX,3.0,critical,oig_excluded|sam_excluded,2013-02-20,2013-02-20,
 1578754362,"SREENIVASAN, PURNIMA",CA,3.0,critical,oig_excluded|sam_excluded,2016-12-20,2016-12-20,
 1578776894,"CLOPTON, JAMES",CA,3.0,critical,oig_excluded|sam_excluded,2016-10-20,2016-10-20,
@@ -2188,7 +2186,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1609001254,"OKONKWO, VALENTINE",FL,3.0,critical,oig_excluded|sam_excluded,2017-03-20,2017-03-20,
 1609015015,"MCMURTRY-BURRELL, DIANE",PA,3.0,critical,oig_excluded|sam_excluded,2015-05-20,2015-05-20,
 1609019140,"SALOMONE, JOSEPH",NJ,3.0,critical,oig_excluded|sam_excluded,2015-06-18,2015-06-18,
-1609033042,"AKODA, CHARLES",,3.0,critical,oig_excluded|sam_excluded,2018-05-20,2018-05-20,
+1609033042,"IGBERASE, OLUWAFEMI",,3.0,critical,oig_excluded|sam_excluded,2018-05-20,2018-05-20,
 1609041607,"LAWSON, DARRELL",CA,3.0,critical,oig_excluded|sam_excluded,2016-10-20,2016-10-20,
 1609107705,"THOMAS, KIMBERLY",,3.0,critical,oig_excluded|sam_excluded,2013-03-20,2013-03-20,
 1609216704,"WILSON, SHERIEE",PA,3.0,critical,oig_excluded|sam_excluded,2017-11-20,2017-11-20,
@@ -2440,7 +2438,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1679524789,"ALEXANDER, MICHAEL",OH,3.0,critical,oig_excluded|sam_excluded,2022-03-20,2022-03-20,
 1679529937,"NKANGA, NKANGA",NY,3.0,critical,oig_excluded|sam_excluded,2023-01-19,2020-08-10,
 1679542914,"KHAN, MANSOOR",VA,3.0,critical,oig_excluded|sam_excluded,2014-07-20,2014-07-20,
-1679546972,"OSIBAMONO, ABIODUN",TX,3.0,critical,oig_excluded|sam_excluded,2016-12-20,2016-12-20,
+1679546972,"OSIBAMOWO, ABIODUN",TX,3.0,critical,oig_excluded|sam_excluded,2016-12-20,2016-12-20,
 1679549513,"DEBENEDETTO, RICHARD",TX,3.0,critical,oig_excluded|sam_excluded,2015-08-20,2015-08-20,
 1679572325,"BABATURK, HASAN",MD,3.0,critical,oig_excluded|sam_excluded,2019-08-20,2019-08-20,
 1679603864,"RAVINSKI, DEBORAH",MA,3.0,critical,oig_excluded|sam_excluded,2016-07-20,2016-07-20,
@@ -2485,7 +2483,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1689709966,"CHONG, JOON",MI,3.0,critical,oig_excluded|sam_excluded,2015-06-18,2015-06-18,
 1689719890,"WILCOXSON, GLEN",AL,3.0,critical,oig_excluded|sam_excluded,2010-01-20,2010-01-20,
 1689725939,"BUSH, PATRICIA",FL,3.0,critical,oig_excluded|sam_excluded,2022-03-20,2022-03-20,
-1689726465,"GALANIS, ANASTASIA",IL,3.0,critical,oig_excluded|sam_excluded,2014-06-19,2014-06-19,
+1689726465,"GALANIS, STACEY",IL,3.0,critical,oig_excluded|sam_excluded,2014-06-19,2014-06-19,
 1689727901,"JACOBS, AYMAN",NH,3.0,critical,oig_excluded|sam_excluded,2020-02-20,2020-02-20,
 1689728958,"PARKER, GERTIE",LA,3.0,critical,oig_excluded|sam_excluded,2018-01-18,2018-01-18,
 1689741316,"STOLL, ANDREW",MA,3.0,critical,oig_excluded|sam_excluded,2012-04-19,2012-04-19,
@@ -2631,7 +2629,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1720177520,"USHER, YVONNE",CA,3.0,critical,oig_excluded|sam_excluded,2010-01-20,2010-01-20,
 1720178148,"COMPAS, JEAN",,3.0,critical,oig_excluded|sam_excluded,2015-07-20,2015-07-20,
 1720189087,"TSAI, TAHSIUNG",MI,3.0,critical,oig_excluded|sam_excluded,2016-01-20,2016-01-20,
-1720190887,"PARKS, STEPHEN",,3.0,critical,oig_excluded|sam_excluded,2016-07-20,2016-07-20,
+1720190887,"BELL, STEPHEN",,3.0,critical,oig_excluded|sam_excluded,2016-07-20,2016-07-20,
 1720192859,"ZAPATA, CIELO",,3.0,critical,oig_excluded|sam_excluded,2015-09-20,2015-09-20,
 1720196140,"MARCHETTA, LEONARD",,3.0,critical,oig_excluded|sam_excluded,2016-05-19,2016-05-19,
 1720200165,"MATTINGLY, MICHAEL",MN,3.0,critical,oig_excluded|sam_excluded,2013-08-20,2013-08-20,
@@ -2675,7 +2673,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1730382466,"GIPSON, BRUCE",,3.0,critical,oig_excluded|sam_excluded,2016-03-20,2016-03-20,
 1730383993,"CHAPMAN, ALFRED",FL,3.0,critical,oig_excluded|sam_excluded,2015-03-19,2015-03-19,
 1730409707,"REESER, GERALD",ID,3.0,critical,oig_excluded|sam_excluded,2016-03-20,2016-03-20,
-1730418856,"ESPOSITO, KRISTEN",CA,3.0,critical,oig_excluded|sam_excluded,2014-05-20,2014-05-20,
+1730418856,"FINKS, KRISTEN",CA,3.0,critical,oig_excluded|sam_excluded,2014-05-20,2014-05-20,
 1730426685,"VILLANUEVA, MAGDALENA",,3.0,critical,oig_excluded|sam_excluded,2017-08-20,2017-08-20,
 1730485525,"DEKLYN, NANCY",CA,3.0,critical,oig_excluded|sam_excluded,2013-01-20,2013-01-20,
 1730492976,"MYERS, MATTHEW",PA,3.0,critical,oig_excluded|sam_excluded,2017-10-19,2017-10-19,
@@ -2788,7 +2786,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1760684534,"BEASLEY, CARLA",,3.0,critical,oig_excluded|sam_excluded,2014-04-20,2014-04-20,
 1760750798,"BURNETT, LAGRACIA",,3.0,critical,oig_excluded|sam_excluded,2019-01-20,2019-01-20,
 1760754303,"REED, SUSAN",,3.0,critical,oig_excluded|sam_excluded,2021-05-20,2021-05-20,
-1760791073,"MEDPSYCH, DBA",TX,3.0,critical,oig_excluded|sam_excluded,2017-09-20,2017-09-20,
+1760791073,"DESHIELD, PRECIOUS",TX,3.0,critical,oig_excluded|sam_excluded,2017-09-20,2017-09-20,
 1760887566,"MILLER, MICHAEL",,3.0,critical,oig_excluded|sam_excluded,2016-04-20,2016-04-20,
 1770505729,"BASISHT, GOPAL",FL,3.0,critical,oig_excluded|sam_excluded,2018-08-20,2018-08-20,
 1770507147,"SHERMAN, ERROL",MI,3.0,critical,oig_excluded|sam_excluded,2012-10-18,2012-10-18,
@@ -2889,7 +2887,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1801035084,"MAIS, JENNIFER",NY,3.0,critical,oig_excluded|sam_excluded,2015-04-20,2015-04-20,
 1801038591,"ATUMONYOGO, KESTER",NY,3.0,critical,oig_excluded|sam_excluded,2020-08-20,2020-08-20,
 1801080239,"PASQUARELLI, GABRIELLE",,3.0,critical,oig_excluded|sam_excluded,2009-05-20,2009-05-20,
-1801085972,"BEST, BEVERLEY",TX,3.0,critical,oig_excluded|sam_excluded,2016-07-20,2016-07-20,
+1801085972,"BEST, BEVERLY",TX,3.0,critical,oig_excluded|sam_excluded,2016-07-20,2016-07-20,
 1801117049,"MOTLEY, GREGORY",TN,3.0,critical,oig_excluded|sam_excluded,2012-06-20,2012-06-20,
 1801121058,"KOWALSKI, BRIAN",CA,3.0,critical,oig_excluded|sam_excluded,2015-05-20,2015-05-20,
 1801168851,"HORNE, FOLASHADE",DC,3.0,critical,oig_excluded|sam_excluded,2021-12-20,2021-12-20,
@@ -2897,7 +2895,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1801199393,"FONSECA, JESUS",FL,3.0,critical,oig_excluded|sam_excluded,2020-12-20,2020-12-20,
 1801242813,"NORMAN, MEGAN",OK,3.0,critical,oig_excluded|sam_excluded,2017-10-19,2017-10-19,
 1801267356,"GIBNEY, NNEKA",,3.0,critical,oig_excluded|sam_excluded,2020-12-20,2020-12-20,
-1801365887,"BRIDGES, BRITTANY",LA,3.0,critical,oig_excluded|sam_excluded,2021-06-17,2021-06-17,
+1801365887,"MCCARTHY, BRITTANY",LA,3.0,critical,oig_excluded|sam_excluded,2021-06-17,2021-06-17,
 1801807631,"NWORA, EMANUEL",TX,3.0,critical,oig_excluded|sam_excluded,2014-03-20,2014-03-20,
 1801813431,"SAVAGE, ROBERT",PA,3.0,critical,oig_excluded|sam_excluded,2017-11-20,2017-11-20,
 1801817648,"HEAPHY, JAMES",KY,3.0,critical,oig_excluded|sam_excluded,2009-12-20,2009-12-20,
@@ -2927,7 +2925,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1801990312,"CANNADY, LILLIAN",CA,3.0,critical,oig_excluded|sam_excluded,2013-06-20,2013-06-20,
 1801990916,"HENSHAW, CLIFFORD",NC,3.0,critical,oig_excluded|sam_excluded,2012-09-20,2012-09-20,
 1801999800,"KATIBY, SAFIULLAH",CA,3.0,critical,oig_excluded|sam_excluded,2014-01-20,2014-01-20,
-1811012065,"VEITCH, EVELYN",,3.0,critical,oig_excluded|sam_excluded,2013-12-19,2013-12-19,
+1811012065,"CHIN, EVELYN",,3.0,critical,oig_excluded|sam_excluded,2013-12-19,2013-12-19,
 1811022270,"RIVERA-MASS, ENRIQUE",PR,3.0,critical,oig_excluded|sam_excluded,2013-02-20,2013-02-20,
 1811022312,"ATKINS, LARRY",CA,3.0,critical,oig_excluded|sam_excluded,2016-06-20,2016-06-20,
 1811026339,"NGUYEN, TAN",CA,3.0,critical,oig_excluded|sam_excluded,2009-07-20,2009-07-20,
@@ -3075,7 +3073,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1841458478,"TISCHER, NINA",MA,3.0,critical,oig_excluded|sam_excluded,2016-12-20,2016-12-20,
 1841459849,"SAKS, LAWRENCE",CA,3.0,critical,oig_excluded|sam_excluded,2010-02-18,2010-02-18,
 1841466190,"ARELLANO, RAYMUNDO",FL,3.0,critical,oig_excluded|sam_excluded,2011-06-20,2011-06-20,
-1841481587,"NAPIER, FRANCIE",,3.0,critical,oig_excluded|sam_excluded,2013-11-20,2013-11-20,
+1841481587,"TAYLOR, FRANCIE",,3.0,critical,oig_excluded|sam_excluded,2013-11-20,2013-11-20,
 1841493582,"VENATI, GIRIKUMAR",AZ,3.0,critical,oig_excluded|sam_excluded,2012-05-20,2012-05-20,
 1841511805,"DYE, JAMES",MO,3.0,critical,oig_excluded|sam_excluded,2019-08-20,2019-08-20,
 1841517737,"WHIPPLE, AARION",,3.0,critical,oig_excluded|sam_excluded,2017-10-19,2017-10-19,
@@ -3296,7 +3294,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1912011594,"NASSAR, LAWRENCE",MI,3.0,critical,oig_excluded|sam_excluded,2017-07-20,2017-07-20,
 1912013137,"NEGRON CABAN, JOSEPH",PR,3.0,critical,oig_excluded|sam_excluded,2015-01-20,2015-01-20,
 1912032780,"AHLUWALIA, NALINI",IL,3.0,critical,oig_excluded|sam_excluded,2015-09-20,2015-09-20,
-1912034075,"NGUYEN, AI",CA,3.0,critical,oig_excluded|sam_excluded,2012-04-19,2012-04-19,
+1912034075,"NGUYEN, AI-DUY",CA,3.0,critical,oig_excluded|sam_excluded,2012-04-19,2012-04-19,
 1912052200,"GOLDNER-RADO, IUDIT",,3.0,critical,oig_excluded|sam_excluded,2012-12-20,2012-12-20,
 1912063900,"WICKE, SUSAN",NC,3.0,critical,oig_excluded|sam_excluded,2015-08-20,2015-08-20,
 1912067356,"MARKIEWICZ, MICHAEL",IL,3.0,critical,oig_excluded|sam_excluded,2016-08-18,2016-08-18,
@@ -3582,10 +3580,10 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1982843587,"CARMOUZE, ARNALDO",,3.0,critical,oig_excluded|sam_excluded,2019-09-19,2019-09-19,
 1982881587,"MITCHELL, MELVA",TX,3.0,critical,oig_excluded|sam_excluded,2015-07-20,2015-07-20,
 1982888152,"AMIRIKHORHEH, KEYVAN",CA,3.0,critical,oig_excluded|sam_excluded,2022-04-20,2022-04-20,
-1982897617,"MAGEE, SARAH",WI,3.0,critical,oig_excluded|sam_excluded,2012-07-19,2012-07-19,
+1982897617,"GREUEL, SARAH",WI,3.0,critical,oig_excluded|sam_excluded,2012-07-19,2012-07-19,
 1982913216,"POULIN, DONNA",,3.0,critical,oig_excluded|sam_excluded,2014-10-20,2014-10-20,
 1982923728,"RYAN, SEAN",,3.0,critical,oig_excluded|sam_excluded,2016-12-20,2016-12-20,
-1982947248,"MERCHANT, KRISTEN",AK,3.0,critical,oig_excluded|sam_excluded,2017-08-20,2017-08-20,
+1982947248,"NILSSON, KRISTEN",AK,3.0,critical,oig_excluded|sam_excluded,2017-08-20,2017-08-20,
 1992030050,"COFFEY, TRACY",TN,3.0,critical,oig_excluded|sam_excluded,2018-01-18,2018-01-18,
 1992073167,"GONZALEZ, JORDAN",,3.0,critical,oig_excluded|sam_excluded,2017-01-19,2017-01-19,
 1992113922,"BROWN, KENNETH",,3.0,critical,oig_excluded|sam_excluded,2016-10-20,2016-10-20,
@@ -3721,7 +3719,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1023118809,"AGOMUOH, OBIOMA",MI,1.5,critical,oig_excluded,2019-06-20,,
 1023120078,"VON LINTIG, FRIEDERIKE",CA,1.5,critical,oig_excluded,2025-04-20,,
 1023128402,"SHELCHKOV, DMITRY",NJ,1.5,critical,oig_excluded,2023-03-20,,
-1023137932,"ROZOWSKI, PATTI",MN,1.5,critical,oig_excluded,2025-08-20,,
+1023137932,"SWEENEY, PATTI",MN,1.5,critical,oig_excluded,2025-08-20,,
 1023150422,"HORNE, ANGELA",GA,1.5,critical,oig_excluded,2022-05-19,,
 1023174034,"DULDULAO, KENDRICK",PA,1.5,critical,oig_excluded,2022-05-19,,
 1023188703,"LEE, NORRIS",ME,1.5,critical,oig_excluded,2024-09-19,,
@@ -3748,6 +3746,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1023697919,"JOHNSTONE, KATIE",,1.5,critical,oig_excluded,2024-07-18,,
 1023851102,"SPEARS, ROBIN",,1.5,critical,oig_excluded,2026-06-18,,
 1033104229,"PERSSON, MARC",PA,1.5,critical,oig_excluded,2022-02-20,,
+1033104526,"LAMPROU, EMANUEL",PA,1.5,critical,oig_excluded,2026-12-20,,
 1033107453,"COLUMBUS, LYNNE",FL,1.5,critical,sam_excluded,,2016-02-27,
 1033111000,"JENKINS, OLIVER",GA,1.5,critical,oig_excluded,2024-03-20,,
 1033136569,"MUSSELMAN, CARRIE",IL,1.5,critical,oig_excluded,2026-01-20,,
@@ -3797,7 +3796,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1043292956,"TOWER, REBEKAH",WA,1.5,critical,oig_excluded,2026-10-20,,
 1043310956,"AKPAN, ADELIA",NY,1.5,critical,oig_excluded,2000-05-18,,
 1043353774,"MANDEVILLE, ADRIENNE",VA,1.5,critical,oig_excluded,2025-01-20,,
-1043361546,"RASEKHI, MICHAEL",CA,1.5,critical,oig_excluded,2026-05-20,,
+1043361546,"RASEKHI, MOHAMMAD",CA,1.5,critical,oig_excluded,2026-05-20,,
 1043396492,"THURBER JR, THOMAS",CT,1.5,critical,oig_excluded,2023-05-18,,
 1043424898,"ESSER, ROBERT",PA,1.5,critical,oig_excluded,2023-11-20,,
 1043430705,"ST JULIAN, TINA",,1.5,critical,oig_excluded,2024-10-20,,
@@ -3908,7 +3907,6 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1073184313,"CHAVEZ, ALEXIS",NV,1.5,critical,oig_excluded,2024-04-18,,
 1073213815,"SYRIANOUDIS, FIDEL",OH,1.5,critical,oig_excluded,2025-07-20,,
 1073356408,"CADET, STEPHANIE",,1.5,critical,oig_excluded,2026-08-20,,
-1073382735,"NGOYA, REGINA",,1.5,critical,oig_excluded,2024-11-20,,
 1073392056,"HEMMING, JACOB",IN,1.5,critical,oig_excluded,2024-08-20,,
 1073510855,"FRANTZ, GARY",OH,1.5,critical,oig_excluded,2022-11-20,,
 1073511929,"CHESS, JEFFREY",NY,1.5,critical,oig_excluded,2024-02-20,,
@@ -4057,13 +4055,14 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1114184124,"SHAKER, MILAD",PA,1.5,critical,oig_excluded,2023-01-19,,
 1114216223,"TALICEO, MARCY",CT,1.5,critical,oig_excluded,2024-08-20,,
 1114225117,"ESTRELLA, GERARD",NY,1.5,critical,oig_excluded,2024-08-20,,
-1114258746,"AKINS, CANDACE",TN,1.5,critical,oig_excluded,2024-12-19,,
+1114258746,"CRAVEN, CANDACE",TN,1.5,critical,oig_excluded,2024-12-19,,
 1114268521,"SMITH, ALEXANDER",FL,1.5,critical,oig_excluded,2024-07-18,,
 1114277902,"SHUFF PORTER, DARLENE",CT,1.5,critical,oig_excluded,2026-06-18,,
 1114313954,"BUNTON-DODSON, ASHLEY",NV,1.5,critical,oig_excluded,2025-01-20,,
 1114346764,"HOWER, ERIN",NC,1.5,critical,oig_excluded,2025-04-20,,
 1114378908,"PERRY, DARREN",SC,1.5,critical,oig_excluded,2024-02-20,,
 1114381316,"MCCOY, JAMIE",MO,1.5,critical,oig_excluded,2023-05-18,,
+1114462611,"FARRADA SANCHEZ, MACLEIDY",,1.5,critical,oig_excluded,2026-12-20,,
 1114471935,"SMITH, DOROTHY",CA,1.5,critical,oig_excluded,2025-11-20,,
 1114474467,"SPIVACK, MITCHELL",PA,1.5,critical,oig_excluded,2022-08-11,,
 1114517752,"CRUSE, PRECIOUS",,1.5,critical,oig_excluded,2026-06-18,,
@@ -4181,7 +4180,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1144871088,"CAMPBELL, MELESIA",NJ,1.5,critical,oig_excluded,2024-11-20,,
 1144956608,"MOORE, LATOYA",,1.5,critical,oig_excluded,2025-12-18,,
 1154095974,"ACOSTA-CABRERA, YENISLEY",,1.5,critical,oig_excluded,2024-11-20,,
-1154321891,"KURTZER, BARRY",PA,1.5,critical,oig_excluded,2024-10-20,,
+1154321891,"KURTZER, YITZCHOK",PA,1.5,critical,oig_excluded,2024-10-20,,
 1154334381,"DAVIDHIZAR, LAVERN",AK,1.5,critical,oig_excluded,2021-09-20,,
 1154336907,"RASUL, IFTIKHAR",FL,1.5,critical,oig_excluded,2025-11-20,,
 1154362937,"KWON, NANETTE",WI,1.5,critical,sam_excluded,,2015-12-20,
@@ -4418,7 +4417,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1205890886,"CATALDI, BETHANY",IN,1.5,critical,oig_excluded,2026-07-20,,
 1205890910,"DOWD, ANDREW",NY,1.5,critical,oig_excluded,2024-08-20,,
 1205894243,"DIMKPA, OKECHUKWU",VA,1.5,critical,oig_excluded,2020-07-20,,
-1205905494,"CAPISTRANO, C",TX,1.5,critical,oig_excluded,2022-02-20,,
+1205905494,"CAPISTRANO, CAESAR",TX,1.5,critical,oig_excluded,2022-02-20,,
 1205919115,"SEODAT, VISHNU",NY,1.5,critical,oig_excluded,2026-07-20,,
 1205920527,"SHAFA, RAHIM",MA,1.5,critical,oig_excluded,2026-05-20,,
 1205920659,"CALISOFF, RANDY",IL,1.5,critical,oig_excluded,2024-08-20,,
@@ -4464,6 +4463,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1215951041,"LEE, DONALD",CA,1.5,critical,oig_excluded,2023-02-20,,
 1215964986,"GLOOR, JAMES",RI,1.5,critical,sam_excluded,,2022-02-16,
 1215967336,"MIGNOTT, HAROLD",PA,1.5,critical,oig_excluded,2025-06-19,,
+1215976444,"SWINT, PATTI",TN,1.5,critical,oig_excluded,2026-12-20,,
 1225011885,"WENTZEL, THOMAS",FL,1.5,critical,oig_excluded,2025-12-18,,
 1225075948,"AGUILAR, CARLOS",FL,1.5,critical,oig_excluded,2023-01-19,,
 1225088339,"CAVALIERE, SALVATORE",MI,1.5,critical,oig_excluded,2023-12-20,,
@@ -4493,7 +4493,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1225408602,"DERIAN, RAQUEL",OH,1.5,critical,oig_excluded,2021-03-18,,
 1225482623,"DAY, DIANE",SC,1.5,critical,oig_excluded,2023-07-20,,
 1225523889,"WARE, NYSHIA",OH,1.5,critical,oig_excluded,2023-12-20,,
-1225557192,"TROTTER, DEBRA",WA,1.5,critical,oig_excluded,2022-05-19,,
+1225557192,"FATA, DEBRA",WA,1.5,critical,oig_excluded,2022-05-19,,
 1225566672,"LOOMIS, DONOVAN",WA,1.5,critical,oig_excluded,2024-09-19,,
 1225629025,"SCALES, TYASHA",,1.5,critical,oig_excluded,2024-12-19,,
 1225672694,"GRANADOS, KATRINA",CA,1.5,critical,oig_excluded,2026-02-19,,
@@ -4572,7 +4572,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1255193587,"HOLLOWAY, REBECCA",OK,1.5,critical,oig_excluded,2024-08-20,,
 1255303947,"O' ROURKE, SEAN",,1.5,critical,oig_excluded,2024-03-20,,
 1255306973,"SAYEGH, NADEM",NY,1.5,critical,oig_excluded,2021-01-20,,
-1255308417,"KEHO, HEATHER",AR,1.5,critical,oig_excluded,2024-05-20,,
+1255308417,"STELLING, HEATHER",AR,1.5,critical,oig_excluded,2024-05-20,,
 1255309175,"MESSO JR, RALPH",NY,1.5,critical,oig_excluded,2018-12-20,,
 1255317814,"HANUS, JAMES",IN,1.5,critical,oig_excluded,2019-05-20,,
 1255322970,"COLEMAN, ROBERT",KS,1.5,critical,oig_excluded,2023-01-19,,
@@ -4585,7 +4585,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1255363362,"BURKE, ALAN",PA,1.5,critical,oig_excluded,2018-11-20,,
 1255365854,"BUSH, JEFFREY",FL,1.5,critical,oig_excluded,2020-11-19,,
 1255373452,"RUDIN, ANDREW",NY,1.5,critical,oig_excluded,2025-01-20,,
-1255377180,"GOODING MDASSOCIATES PC, FREDERICK",DC,1.5,critical,oig_excluded,2024-10-20,,
+1255377180,"GOODING SR, FREDERICK",DC,1.5,critical,oig_excluded,2024-10-20,,
 1255382008,"MASSOUD, OMAR",AL,1.5,critical,oig_excluded,2025-08-20,,
 1255404471,"JAIN, PAWAN",NM,1.5,critical,oig_excluded,2020-07-20,,
 1255405064,"CHO, TINA",,1.5,critical,oig_excluded,2026-01-20,,
@@ -4600,7 +4600,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1255453718,"JACKSON, HOWARD",IL,1.5,critical,oig_excluded,2024-08-20,,
 1255484820,"TAUBER, JACOB",CA,1.5,critical,oig_excluded,2022-12-20,,
 1255537056,"NAEEM, NAVEED",MI,1.5,critical,oig_excluded,2025-10-20,,
-1255547139,"MITRO, MELISSA",ME,1.5,critical,oig_excluded,2023-05-18,,
+1255547139,"IVEY, MELISSA",ME,1.5,critical,oig_excluded,2023-05-18,,
 1255563532,"CLARKE, QUANTARA",,1.5,critical,oig_excluded,2024-03-20,,
 1255589453,"GUIEL, OFELIA",,1.5,critical,sam_excluded,,2011-04-20,
 1255607420,"SPEARMAN, VICTOR",,1.5,critical,oig_excluded,2024-12-19,,
@@ -4642,7 +4642,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1265697478,"BALGER, ABIGAIL",,1.5,critical,oig_excluded,2024-10-20,,
 1265715395,"BEAUFILS, SHERLEY",GA,1.5,critical,oig_excluded,2023-07-20,,
 1265752836,"NGUYEN, JENNIFER",CA,1.5,critical,oig_excluded,2024-01-18,,
-1265767206,"DAVIDSON, ROBIN",AZ,1.5,critical,oig_excluded,2022-10-20,,
+1265767206,"O'NELE, ROBIN",AZ,1.5,critical,oig_excluded,2022-10-20,,
 1265807036,"HARRELL, CIERA",LA,1.5,critical,oig_excluded,2025-02-20,,
 1265821292,"CHRISTMAS, HANNAH",AR,1.5,critical,oig_excluded,2025-08-20,,
 1265826317,"BYREM, CATHERINE",OR,1.5,critical,oig_excluded,2024-05-20,,
@@ -4653,6 +4653,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1275010035,"SAMPSON, LEIGH-ANDREW",UT,1.5,critical,oig_excluded,2025-03-20,,
 1275030041,"TUCKER, CHARCHEE",OH,1.5,critical,oig_excluded,2024-01-18,,
 1275031627,"CREECH, LISA",OH,1.5,critical,oig_excluded,2023-12-20,,
+1275032252,"SIMPKINS, CHARLOTTE",,1.5,critical,oig_excluded,2026-12-20,,
 1275046765,"LAMB, PHILLIP",FL,1.5,critical,oig_excluded,2024-11-20,,
 1275057705,"REESE, CHRISTINE",IL,1.5,critical,oig_excluded,2026-06-18,,
 1275090987,"CALL, DANIELLE",,1.5,critical,oig_excluded,2023-01-19,,
@@ -4682,6 +4683,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1275863003,"SIROIS, JEANINE",IN,1.5,critical,oig_excluded,2024-11-20,,
 1275864183,"DILEONARDO, DARLENE",,1.5,critical,sam_excluded,,2020-01-20,
 1275870628,"OMBAO, JOEL",CA,1.5,critical,oig_excluded,2025-01-20,,
+1275873077,"HANSEN, BRETT",,1.5,critical,oig_excluded,2026-12-20,,
 1275931321,"DIBELER, LORELLE",TX,1.5,critical,oig_excluded,2024-12-19,,
 1285007997,"PLAIN, ELNITA",,1.5,critical,oig_excluded,2023-04-20,,
 1285068668,"KABBARA, ZOUHAIR",WV,1.5,critical,oig_excluded,2023-11-20,,
@@ -4699,9 +4701,10 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1285606772,"JOHNSON, PAULA",PA,1.5,critical,oig_excluded,2025-03-20,,
 1285647123,"SANTOS, MEDARDO",FL,1.5,critical,oig_excluded,2022-05-19,,
 1285656918,"SUSSMAN, ROBERT",FL,1.5,critical,oig_excluded,2022-11-20,,
-1285659649,"ALAM, HM",NY,1.5,critical,oig_excluded,2024-02-20,,
+1285659649,"ALAM, HAMID",NY,1.5,critical,oig_excluded,2024-02-20,,
 1285663682,"LAMPLEY, JOSEPH",TX,1.5,critical,oig_excluded,2018-11-20,,
 1285671206,"MEYER, ALEXANDER",CA,1.5,critical,oig_excluded,2024-11-20,,
+1285674333,"SPARKS, REX",TN,1.5,critical,oig_excluded,2026-12-20,,
 1285678219,"CADE, PAMELA",FL,1.5,critical,oig_excluded,2025-06-19,,
 1285685354,"HOFSCHULZ, LISA",FL,1.5,critical,oig_excluded,2022-10-20,,
 1285692137,"THOMAS, PAUL",OR,1.5,critical,oig_excluded,2024-06-20,,
@@ -4787,7 +4790,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1306219308,"CURCIO, MISTI",,1.5,critical,oig_excluded,2024-07-18,,
 1306225446,"SCHOONOVER, GARY",CA,1.5,critical,oig_excluded,2024-04-18,,
 1306284369,"ROSSI, AARON",IL,1.5,critical,oig_excluded,2025-11-20,,
-1306308283,"CANDIDO, CAM",,1.5,critical,oig_excluded,2024-09-19,,
+1306308283,"CANDIDO, CAMILLO",,1.5,critical,oig_excluded,2024-09-19,,
 1306310875,"VASQUEZ, KURT",CO,1.5,critical,oig_excluded,2022-02-20,,
 1306327770,"NATHAN, JOHN",,1.5,critical,oig_excluded,2025-01-20,,
 1306376124,"RUSS, MICHAEL",IN,1.5,critical,oig_excluded,2024-10-20,,
@@ -4910,8 +4913,8 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1336496330,"PONDER, SUSAN",CO,1.5,critical,oig_excluded,2026-04-20,,
 1336519271,"JONES, SHARRI",LA,1.5,critical,oig_excluded,2026-09-20,,
 1336537299,"BOYER, TRISTAN",MT,1.5,critical,oig_excluded,2025-07-20,,
-1336582337,"ROMER, DANA",OH,1.5,critical,oig_excluded,2023-03-20,,
-1336655208,"RICHARDSON, SAMANTHA",IA,1.5,critical,oig_excluded,2020-07-20,,
+1336582337,"DONOVAN, DANA",OH,1.5,critical,oig_excluded,2023-03-20,,
+1336655208,"ROGERS, SAMANTHA",IA,1.5,critical,oig_excluded,2020-07-20,,
 1336661347,"NGUYEN, NGA",MO,1.5,critical,oig_excluded,2024-05-20,,
 1336738863,"ZAHN, MELISSA",OH,1.5,critical,oig_excluded,2025-01-20,,
 1336768118,"KEELING, SCOTT",CA,1.5,critical,oig_excluded,2024-09-19,,
@@ -4933,7 +4936,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1346377595,"CELESTINE, WAYNE",LA,1.5,critical,oig_excluded,2020-11-19,,
 1346388568,"ORUSA, SAMSON",TN,1.5,critical,oig_excluded,2024-06-20,,
 1346389780,"TAITT, MICHAEL",NY,1.5,critical,oig_excluded,2020-03-19,,
-1346396405,"STEPHENS, C NOLAN",GA,1.5,critical,oig_excluded,2009-01-30,,
+1346396405,"STEPHENS, CHARLES",GA,1.5,critical,oig_excluded,2009-01-30,,
 1346403177,"MCCLELLAND, KATIE",FL,1.5,critical,oig_excluded,2026-01-20,,
 1346421872,"PENA, MELISSA",TX,1.5,critical,oig_excluded,2018-07-19,,
 1346422813,"OLSON, MEGAN",WA,1.5,critical,oig_excluded,2022-05-19,,
@@ -4972,7 +4975,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1356338297,"WILLIAMS, ANDRE",GA,1.5,critical,sam_excluded,,2015-02-19,
 1356342786,"ARBACH, ELAINE",FL,1.5,critical,oig_excluded,2024-10-20,,
 1356346514,"THAXTON, LORA",WI,1.5,critical,oig_excluded,2023-07-20,,
-1356355218,"DELA TORRE, HENRY",PA,1.5,critical,oig_excluded,2023-01-19,,
+1356355218,"DELATORRE, HENRY",PA,1.5,critical,oig_excluded,2023-01-19,,
 1356369573,"KOVALESKI, THOMAS",AK,1.5,critical,oig_excluded,2025-06-19,,
 1356371819,"CHUN, KYE",NJ,1.5,critical,oig_excluded,2023-03-20,,
 1356389399,"FEYGIN, LAZAR",NY,1.5,critical,oig_excluded,2020-07-20,,
@@ -5039,7 +5042,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1366638736,"ANTONIONE, KARINA",FL,1.5,critical,oig_excluded,2021-09-20,,
 1366655409,"ANTIPORDA, JUANITA",CA,1.5,critical,oig_excluded,2023-10-19,,
 1366676090,"WEINSTEIN, BRIAN",IL,1.5,critical,oig_excluded,2024-07-18,,
-1366703894,"GENZER, KRISTA",OK,1.5,critical,oig_excluded,2022-02-20,,
+1366703894,"DOLL, KRISTA",OK,1.5,critical,oig_excluded,2022-02-20,,
 1366712937,"MAGNOLI, GUSTAVO",,1.5,critical,oig_excluded,2022-02-20,,
 1366716854,"WILSON, SUSAN",,1.5,critical,oig_excluded,2026-10-20,,
 1366725822,"NOVAK, RANDALL",NY,1.5,critical,oig_excluded,2025-07-20,,
@@ -5106,7 +5109,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1376881037,"KLINE, PENNY",PA,1.5,critical,oig_excluded,2025-04-20,,
 1376891002,"STOICK, BRADLEY",ID,1.5,critical,oig_excluded,2022-02-20,,
 1376896530,"PINKERTON, JAYLENE",,1.5,critical,oig_excluded,2025-01-20,,
-1376901801,"HOANG, SANDY",CA,1.5,critical,oig_excluded,2024-03-20,,
+1376901801,"NGUYEN, SANDY",CA,1.5,critical,oig_excluded,2024-03-20,,
 1376905901,"JUAKALI, EBONY",MS,1.5,critical,oig_excluded,2026-04-20,,
 1376927988,"AQUINO, SAYIRA",FL,1.5,critical,oig_excluded,2019-05-20,,
 1376956839,"RANKINS, SHANATA",,1.5,critical,sam_excluded,,2019-09-19,
@@ -5114,7 +5117,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1386021798,"KATO, BOBBY",NC,1.5,critical,oig_excluded,2026-01-20,,
 1386058469,"DI BLASI, JOHN",NY,1.5,critical,oig_excluded,2020-03-19,,
 1386060549,"DILLINGER, JASON",PA,1.5,critical,oig_excluded,2024-11-20,,
-1386063618,"MCCLEVE, D",NV,1.5,critical,oig_excluded,2026-08-20,,
+1386063618,"MCCLEVE, DAVID",NV,1.5,critical,oig_excluded,2026-08-20,,
 1386107043,"CARTER, MARY",OH,1.5,critical,oig_excluded,2023-06-20,,
 1386180768,"ABDULAZIZ, TARIQ",,1.5,critical,oig_excluded,2023-04-20,,
 1386183572,"MANZANO, RIADEL",,1.5,critical,oig_excluded,2024-11-20,,
@@ -5143,12 +5146,12 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1386995199,"HIGHT, SHANNON",AL,1.5,critical,oig_excluded,2022-09-20,,
 1396007688,"MCINTOSH, CLIVE",FL,1.5,critical,oig_excluded,2024-11-20,,
 1396067682,"SHAH, AMIT",NY,1.5,critical,oig_excluded,2026-05-20,,
-1396085015,"LUND, M",MS,1.5,critical,oig_excluded,2024-03-20,,
+1396085015,"LUND, MARION",MS,1.5,critical,oig_excluded,2024-03-20,,
 1396087003,"LOCKETT, MALKIA",,1.5,critical,oig_excluded,2026-05-20,,
 1396097457,"TUCKER, FARTIMA",MI,1.5,critical,oig_excluded,2026-11-19,,
 1396100061,"THOMAS, KEVIN",LA,1.5,critical,oig_excluded,2023-04-20,,
 1396118402,"GRAHAM, ANGELA",,1.5,critical,oig_excluded,2021-01-20,,
-1396130035,"GOODRICH, KAILA",MI,1.5,critical,oig_excluded,2025-01-20,,
+1396130035,"OMAN, KAILA",MI,1.5,critical,oig_excluded,2025-01-20,,
 1396178406,"TEKIPPE, BENJAMIN",LA,1.5,critical,oig_excluded,2026-04-20,,
 1396179974,"PERSSON, JENNY",NY,1.5,critical,oig_excluded,2018-12-20,,
 1396205191,"SCAFATE, AMANDA",OH,1.5,critical,oig_excluded,2024-08-20,,
@@ -5235,6 +5238,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1417569450,"VARGAS, CHRISTINA",,1.5,critical,oig_excluded,2023-01-19,,
 1417927229,"PETERS, LAWRENCE",KY,1.5,critical,oig_excluded,2025-06-19,,
 1417928516,"OHASHI, GARY",CA,1.5,critical,oig_excluded,2025-08-20,,
+1417966144,"PYLE, HOLLY",CO,1.5,critical,sam_excluded,,2020-10-20,
 1417981366,"CROSSETT, CLAY",AK,1.5,critical,oig_excluded,2025-06-19,,
 1417996117,"CANTRELL, CAROL",TN,1.5,critical,oig_excluded,2025-09-18,,
 1427002393,"LUBETSKY, RONALD",FL,1.5,critical,oig_excluded,2023-10-19,,
@@ -5246,26 +5250,26 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1427120583,"KEELEY, BRIAN",PA,1.5,critical,oig_excluded,2020-03-19,,
 1427128073,"THROPAY, JOHN",CA,1.5,critical,oig_excluded,2025-08-20,,
 1427138510,"AFLATOONI, ALFRED",WA,1.5,critical,oig_excluded,2022-02-20,,
-1427147784,"BENEDETTI, C RIC",ID,1.5,critical,sam_excluded,,2012-09-20,
+1427147784,"BENEDETTI, COLIN",ID,1.5,critical,sam_excluded,,2012-09-20,
 1427149004,"BARRI, MICHAEL",CA,1.5,critical,oig_excluded,2021-03-18,,
 1427154087,"ERICKSON, KENYON",KS,1.5,critical,oig_excluded,2025-07-20,,
 1427156868,"CHISHOLM, DAVID",AK,1.5,critical,oig_excluded,2022-07-20,,
-1427164722,"GREAGER, JOHN",IL,1.5,critical,oig_excluded,2024-04-18,,
+1427164722,"GREAGER JR, JOHN",IL,1.5,critical,oig_excluded,2024-04-18,,
 1427203629,"VERNIER, PAUL",KY,1.5,critical,oig_excluded,2023-03-20,,
 1427226737,"BEEMATH, AFZAL",MI,1.5,critical,oig_excluded,2022-07-20,,
 1427227297,"SEWELL, DOUGLAS",CO,1.5,critical,oig_excluded,2021-04-20,,
 1427229426,"DEMOND, PHILIP",DE,1.5,critical,oig_excluded,2026-06-18,,
 1427240605,"VAN STEENBERG, KIRSTEN",,1.5,critical,oig_excluded,2024-08-20,,
-1427280692,"IGWE, NGOZIKA",MA,1.5,critical,oig_excluded,2022-02-20,,
+1427280692,"NJOKU, NGOZIKA",MA,1.5,critical,oig_excluded,2022-02-20,,
 1427285246,"RACETTE, WENDELL",MI,1.5,critical,oig_excluded,2014-02-20,,
 1427293281,"GARCIA III, RAMON",NY,1.5,critical,oig_excluded,2024-08-20,,
 1427295492,"PORTER, JOAN",CA,1.5,critical,oig_excluded,2024-12-19,,
-1427301167,"HAYES, JESSICA",MT,1.5,critical,oig_excluded,2022-11-20,,
+1427301167,"HAYES-COOK, JESSICA",MT,1.5,critical,oig_excluded,2022-11-20,,
 1427311968,"ARNOLD, JANET",WA,1.5,critical,oig_excluded,2023-04-20,,
 1427323344,"DEZELL, KRISTIE",MN,1.5,critical,oig_excluded,2025-07-20,,
 1427358985,"METCALF, SHERRIE",ME,1.5,critical,oig_excluded,2020-11-19,,
 1427415637,"BAILEY, JOSEPH",LA,1.5,critical,oig_excluded,2025-10-20,,
-1427427178,"WEST, KRISTEN",WY,1.5,critical,oig_excluded,2025-10-20,,
+1427427178,"BOLLING, KRISTEN",WY,1.5,critical,oig_excluded,2025-10-20,,
 1427442409,"HUSSEIN, KHALIL",CT,1.5,critical,oig_excluded,2026-06-18,,
 1427451178,"OBUTE, ANTHONY",TX,1.5,critical,oig_excluded,2024-01-18,,
 1427498054,"CHILDS, RICO",,1.5,critical,oig_excluded,2026-05-20,,
@@ -5282,8 +5286,8 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1437111838,"SALERNO, JULIET",PA,1.5,critical,oig_excluded,2023-11-20,,
 1437140217,"ALMS, THOMAS",MO,1.5,critical,oig_excluded,2020-07-20,,
 1437149242,"COHANSHOHET, KAMYAR",CA,1.5,critical,oig_excluded,2025-06-19,,
-1437152196,"RHODES, DAWN",FL,1.5,critical,oig_excluded,2020-03-19,,
-1437167756,"THOMAS, DONNA",FL,1.5,critical,oig_excluded,2012-08-20,,
+1437152196,"RHODES- HICKS, DAWN",FL,1.5,critical,oig_excluded,2020-03-19,,
+1437167756,"STAPLETON, DONNA",FL,1.5,critical,oig_excluded,2012-08-20,,
 1437169034,"KORDISH, THERESA",MI,1.5,critical,oig_excluded,2025-11-20,,
 1437188521,"SIEFERT, W",OH,1.5,critical,oig_excluded,2025-06-19,,
 1437196029,"ANDERSON, CARL",,1.5,critical,oig_excluded,2021-07-20,,
@@ -5304,7 +5308,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1437555109,"GOISSE, LARRY",PA,1.5,critical,oig_excluded,2024-08-20,,
 1437568383,"MAK, HONG",NY,1.5,critical,oig_excluded,2026-07-20,,
 1437623105,"ROSA, ERIKA",PA,1.5,critical,oig_excluded,2025-07-20,,
-1437636180,"COPE, AMY",,1.5,critical,oig_excluded,2024-10-20,,
+1437636180,"WRIGHT, AMY",,1.5,critical,oig_excluded,2024-10-20,,
 1437663002,"ALMANZA CAMACHO, CRISTINA",,1.5,critical,oig_excluded,2024-02-20,,
 1437683091,"SIMEUS, MENETE",,1.5,critical,oig_excluded,2026-01-20,,
 1437692092,"VUE, RICHARD",MN,1.5,critical,oig_excluded,2026-01-20,,
@@ -5357,7 +5361,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1457406035,"WATSON, LORRAIN",CA,1.5,critical,oig_excluded,2025-10-20,,
 1457413734,"FRIED, ANDREW",MD,1.5,critical,oig_excluded,2026-04-20,,
 1457416554,"KUTNER, MORRIS",FL,1.5,critical,oig_excluded,2023-11-20,,
-1457421695,"SCHMID, MELISSA",CO,1.5,critical,oig_excluded,2020-07-20,,
+1457421695,"RISH, MELISSA",CO,1.5,critical,oig_excluded,2020-07-20,,
 1457427924,"AUSTIN, MARK",NC,1.5,critical,oig_excluded,2023-03-20,,
 1457442659,"ZAGHA, MAURICE",CA,1.5,critical,oig_excluded,2026-07-20,,
 1457492340,"PATEL, VINIT",AL,1.5,critical,oig_excluded,2025-06-19,,
@@ -5525,7 +5529,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1497771034,"SOYOOLA, EMMANUEL",GA,1.5,critical,oig_excluded,2022-09-20,,
 1497817357,"IPPOLITO, VINCENT",MD,1.5,critical,oig_excluded,2024-08-20,,
 1497836498,"PUANA, RUDOLPH",TX,1.5,critical,oig_excluded,2022-12-20,,
-1497846687,"LEVINE, S",CA,1.5,critical,oig_excluded,2024-02-20,,
+1497846687,"LEVINE, STEPHEN",CA,1.5,critical,oig_excluded,2024-02-20,,
 1497863468,"ROE, ELIZABETH",NJ,1.5,critical,oig_excluded,2026-01-20,,
 1497915185,"GHOSH, CHANDANA",FL,1.5,critical,oig_excluded,2025-11-20,,
 1497931794,"OSEI, CALVIN",NJ,1.5,critical,sam_excluded,,2013-01-20,
@@ -5577,6 +5581,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1518135268,"HALPRIN, MICHAEL",FL,1.5,critical,oig_excluded,2026-07-20,,
 1518141431,"HANCOCK, MARC",UT,1.5,critical,oig_excluded,2025-01-20,,
 1518159003,"SENG, DC-RYAN",CA,1.5,critical,oig_excluded,2024-04-18,,
+1518160514,"LUZZI, MICHELE",CT,1.5,critical,oig_excluded,2026-12-20,,
 1518176064,"SPEARS, TIMOTHY",TX,1.5,critical,oig_excluded,2018-12-20,,
 1518181098,"ANTLE, DAWN",IN,1.5,critical,oig_excluded,2024-03-20,,
 1518186444,"MICKLO, ANGELA",,1.5,critical,oig_excluded,2024-02-20,,
@@ -5635,7 +5640,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1528565306,"BAILEY, ALFONZO",OH,1.5,critical,oig_excluded,2024-01-18,,
 1528577699,"DORVILUS, ADLER",FL,1.5,critical,oig_excluded,2023-11-20,,
 1528591583,"MACK, SHENELL",,1.5,critical,oig_excluded,2022-11-20,,
-1528617164,"GRAHAM, LIZ",,1.5,critical,oig_excluded,2025-02-20,,
+1528617164,"GRAHAM, MARY",,1.5,critical,oig_excluded,2025-02-20,,
 1528647450,"BRYANT, TRAVIS",NC,1.5,critical,oig_excluded,2026-08-20,,
 1528677648,"HOSHOR, CAYLEE",OH,1.5,critical,oig_excluded,2026-05-20,,
 1528687795,"GARCIA, INGRID",FL,1.5,critical,oig_excluded,2025-04-20,,
@@ -5690,7 +5695,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1548481914,"ESQUERRA, JEF",UT,1.5,critical,oig_excluded,2008-09-18,,
 1548483670,"HENRY, JIMMY",OH,1.5,critical,oig_excluded,2022-11-20,,
 1548489156,"MARSH, JOHN",GA,1.5,critical,oig_excluded,2020-07-20,,
-1548534159,"SMITH, J",CA,1.5,critical,oig_excluded,2025-05-20,,
+1548534159,"SMITH, JOSEPH",CA,1.5,critical,oig_excluded,2025-05-20,,
 1548541568,"SCHROCK, WILLIAM",PA,1.5,critical,oig_excluded,2024-08-20,,
 1548557614,"KINGDON, BRIAN",,1.5,critical,oig_excluded,2024-02-20,,
 1548563430,"IVANOV, PHILIP",FL,1.5,critical,oig_excluded,2024-08-20,,
@@ -5769,12 +5774,14 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1578237178,"JACKSON, AMEERA",,1.5,critical,oig_excluded,2024-07-18,,
 1578524039,"HAYDEL, PATRICK",LA,1.5,critical,oig_excluded,2025-11-20,,
 1578558748,"SARVAIYA, RAMESH",NJ,1.5,critical,oig_excluded,2021-04-20,,
+1578561593,"POLANSKY, DANIEL",AL,1.5,critical,oig_excluded,2026-12-20,,
 1578572210,"DE LOS ANGELE, REYNALDO",NE,1.5,critical,oig_excluded,2023-11-20,,
 1578587341,"WILSON, DWAYNE",TX,1.5,critical,oig_excluded,2008-09-18,,
 1578592010,"WHITE, GREGORY",PA,1.5,critical,oig_excluded,2023-09-20,,
 1578596235,"SAGGAR, SONY",MO,1.5,critical,oig_excluded,2025-10-20,,
 1578678900,"CHUMACEIRO, ROLANDO",NY,1.5,critical,oig_excluded,2026-09-20,,
 1578727418,"SINGLETON, REBECCA",MO,1.5,critical,oig_excluded,2022-11-20,,
+1578751517,"LIM, ANTONY",CA,1.5,critical,sam_excluded,,2021-08-19,
 1578770194,"SPINA II, JAMES",NY,1.5,critical,oig_excluded,2022-12-20,,
 1578786414,"ROY, JAY",,1.5,critical,oig_excluded,2023-06-20,,
 1578787214,"MCGUIRE, DAYNA",AK,1.5,critical,oig_excluded,2024-08-20,,
@@ -5882,6 +5889,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1609801877,"HO, ANDREW",CO,1.5,critical,oig_excluded,2021-04-20,,
 1609808500,"SALINAS, HERIBERTO",TX,1.5,critical,oig_excluded,2025-04-20,,
 1609849306,"SHAW-TAYLOR, KOFI",MD,1.5,critical,oig_excluded,2019-05-20,,
+1609854470,"WILLIAMS-MOORE, J",DE,1.5,critical,oig_excluded,2026-12-20,,
 1609857747,"SOUCY, ROBERT",NH,1.5,critical,oig_excluded,2026-04-20,,
 1609874742,"ABRAHAM, AKIVA",NY,1.5,critical,oig_excluded,2005-12-20,,
 1609879329,"VITARELLO JR, JOHN",MD,1.5,critical,oig_excluded,2022-06-20,,
@@ -5913,7 +5921,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1619238995,"MOORE, CHRISTOPHER",TX,1.5,critical,oig_excluded,2021-09-20,,
 1619272945,"WOGGON, ALAN",TX,1.5,critical,oig_excluded,2020-07-20,,
 1619274743,"CHAVEZ, MARCO",CA,1.5,critical,oig_excluded,2021-01-20,,
-1619325818,"SALDANA TRAVIESO, IDALMA",FL,1.5,critical,oig_excluded,2025-07-20,,
+1619325818,"SALDANA, IDALMA",FL,1.5,critical,oig_excluded,2025-07-20,,
 1619335916,"GREEN, JOHAN",MA,1.5,critical,oig_excluded,2026-01-20,,
 1619343514,"LEWIS, CHARLES",,1.5,critical,oig_excluded,2020-07-20,,
 1619348885,"BAUGH, MILISSA",AZ,1.5,critical,oig_excluded,2025-02-20,,
@@ -5953,7 +5961,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1629298203,"HITES, BRIDGETT",AK,1.5,critical,oig_excluded,2026-07-20,,
 1629305586,"HOLLO, MATTHEW",OH,1.5,critical,oig_excluded,2025-04-20,,
 1629314455,"BOGGS, CHRISTY",IN,1.5,critical,oig_excluded,2024-10-20,,
-1629322516,"SESSION, OCTAVIA",,1.5,critical,oig_excluded,2022-09-20,,
+1629322516,"STEWART, OCTAVIA",,1.5,critical,oig_excluded,2022-09-20,,
 1629322649,"MARTINEZ, IVAN",,1.5,critical,oig_excluded,2023-10-19,,
 1629334073,"ANDERSON, MARK",WI,1.5,critical,oig_excluded,2025-05-20,,
 1629339254,"WHITE, NICOLA",DC,1.5,critical,oig_excluded,2016-10-20,,
@@ -5971,7 +5979,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1629676846,"BENNETT, NATHAN",FL,1.5,critical,oig_excluded,2025-06-19,,
 1629775846,"GORE, ERICA",,1.5,critical,oig_excluded,2026-05-20,,
 1639008923,"ORIZU, CHIDOZIE",,1.5,critical,oig_excluded|not_in_nppes,2026-10-20,,
-1639109986,"FRIEDMAM MS INC, KATHRYN",,1.5,critical,oig_excluded,2019-04-18,,
+1639109986,"FRIEDMAN, KATHRYN",,1.5,critical,oig_excluded,2019-04-18,,
 1639113012,"SHAH, MIKE",TX,1.5,critical,oig_excluded,2021-09-20,,
 1639117559,"FRID, LEON",MN,1.5,critical,oig_excluded,2024-04-18,,
 1639135122,"BEEVERS, STEVEN",IA,1.5,critical,oig_excluded,2021-09-20,,
@@ -6033,7 +6041,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1649546722,"WELLS, TARA",MO,1.5,critical,oig_excluded,2024-05-20,,
 1649574799,"EPPS, THELMA",CT,1.5,critical,oig_excluded,2025-09-18,,
 1649597055,"WILLS, ALEX",ID,1.5,critical,oig_excluded,2026-06-18,,
-1649630450,"GELHAR, KARLA",AK,1.5,critical,oig_excluded,2026-07-20,,
+1649630450,"KAEMINGK, KARLA",AK,1.5,critical,oig_excluded,2026-07-20,,
 1649645052,"REYNOLDS, BERNADETTE",MT,1.5,critical,oig_excluded,2026-07-20,,
 1649668625,"GLOVER, TAISHIA",,1.5,critical,oig_excluded,2021-04-20,,
 1649673252,"STERNE, RICHARD",FL,1.5,critical,oig_excluded,2022-09-20,,
@@ -6059,7 +6067,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1659431724,"KANIA, CHRISTOPHER",WI,1.5,critical,oig_excluded,2022-02-20,,
 1659439651,"JENKINS, DAPHNE",VA,1.5,critical,oig_excluded,2024-09-19,,
 1659448132,"KIBIRIGE, MUSTAPHA",TX,1.5,critical,oig_excluded,2023-06-26,,
-1659448207,"WEBSTER, GRETCHEN",VT,1.5,critical,oig_excluded,2025-07-20,,
+1659448207,"LEWIS, GRETCHEN",VT,1.5,critical,oig_excluded,2025-07-20,,
 1659487338,"GROSS, DEBORAH",,1.5,critical,oig_excluded,2024-05-20,,
 1659500460,"JONES, MARTHA",OK,1.5,critical,oig_excluded,2026-04-20,,
 1659525210,"PEREZ, JOSEPH",TX,1.5,critical,oig_excluded,2022-12-20,,
@@ -6109,7 +6117,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1669778486,"ALVARADO, BRENDA",NE,1.5,critical,oig_excluded,2024-02-20,,
 1669808663,"TENPENNY, JAMES",FL,1.5,critical,oig_excluded,2023-12-20,,
 1669830006,"LOCKETT, DANIEL",,1.5,critical,oig_excluded,2021-04-20,,
-1669868055,"FANNIN, CRYSTAL",,1.5,critical,oig_excluded,2026-04-20,,
+1669868055,"MILLER, CRYSTAL",,1.5,critical,oig_excluded,2026-04-20,,
 1669880571,"KIEWATT, JULIE",MT,1.5,critical,oig_excluded,2025-03-20,,
 1669916375,"MALLORY, BRADLEY",NV,1.5,critical,oig_excluded,2020-03-19,,
 1669939799,"LOMBARDO, WHITNEY",TX,1.5,critical,oig_excluded,2023-01-19,,
@@ -6157,6 +6165,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1689104655,"PARKER, STEFANIE",GA,1.5,critical,oig_excluded,2022-09-20,,
 1689152621,"BAGGELAAR-REYES, CINDY",FL,1.5,critical,oig_excluded,2023-11-20,,
 1689277451,"KNOX, YOLANDA",,1.5,critical,oig_excluded,2026-11-19,,
+1689287682,"LEWIS, TERRY",,1.5,critical,oig_excluded,2026-12-20,,
 1689338212,"ANDERSON, JAMIE",IN,1.5,critical,oig_excluded,2026-11-19,,
 1689625436,"JOHNSTON, LUANN",WI,1.5,critical,oig_excluded,2026-01-20,,
 1689645632,"GHADERI, MAHMOUD",PA,1.5,critical,oig_excluded,2019-05-20,,
@@ -6206,24 +6215,24 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1699859785,"BURK, TIMOTHY",PA,1.5,critical,oig_excluded,2022-06-20,,
 1699885996,"AITI, MOHAMMED",OH,1.5,critical,oig_excluded,2007-10-23,,
 1699892042,"JENSEN, PHILLIP",IL,1.5,critical,oig_excluded,2025-07-20,,
-1699923052,"STITH-WALKER, DEVONNE",,1.5,critical,oig_excluded,2018-12-20,,
+1699923052,"STITH, DEVONNE",,1.5,critical,oig_excluded,2018-12-20,,
 1700040110,"BROWN, CELESTINE",MI,1.5,critical,oig_excluded,2019-05-20,,
-1700040714,"IVERSON, DORIS",,1.5,critical,oig_excluded,2025-04-20,,
+1700040714,"HABAS, DORIS",,1.5,critical,oig_excluded,2025-04-20,,
 1700053022,"MALDONADO, VIVIAN",FL,1.5,critical,oig_excluded,2018-12-20,,
-1700066347,"HOMSHER, DAWN",ID,1.5,critical,oig_excluded,2025-06-19,,
 1700067675,"ACEVEDO, RENE",NY,1.5,critical,oig_excluded,2025-11-20,,
 1700082104,"WYATT, PAUL",UT,1.5,critical,oig_excluded,2024-01-18,,
 1700143773,"BESONG, MBENG",,1.5,critical,oig_excluded,2024-03-20,,
-1700160686,"BRIGGS, JANICE",OK,1.5,critical,oig_excluded,2022-10-20,,
+1700160686,"WRENN, JANICE",OK,1.5,critical,oig_excluded,2022-10-20,,
 1700168143,"CAMERA, MATTHEW",PA,1.5,critical,oig_excluded,2022-10-20,,
 1700174141,"OKEREKE, LILIAN",NJ,1.5,critical,oig_excluded,2026-06-18,,
 1700174919,"DAVIS, ASHLYNN",OH,1.5,critical,oig_excluded,2024-10-20,,
-1700191566,"GONZALEZ-LIMBERG, CARIDAD",FL,1.5,critical,oig_excluded,2022-06-20,,
+1700191566,"LIMBERG-GONZALEZ, CARIDAD",FL,1.5,critical,oig_excluded,2022-06-20,,
 1700216231,"BORDEN, WENDY",FL,1.5,critical,oig_excluded,2022-02-20,,
 1700227238,"BLACK, REGINA",MI,1.5,critical,oig_excluded,2022-11-20,,
 1700228913,"LAZO-GOMEZ, CARMEN",NV,1.5,critical,oig_excluded,2024-06-20,,
+1700267655,"BYRON, MICHELLE",GA,1.5,critical,oig_excluded,2026-12-20,,
 1700311297,"IBRAHIM, ANAB",,1.5,critical,oig_excluded,2023-01-19,,
-1700351301,"VISTAIN, JESSICA",WI,1.5,critical,oig_excluded,2026-06-18,,
+1700351301,"FRIDAY, JESSICA",WI,1.5,critical,oig_excluded,2026-06-18,,
 1700411691,"PASCUCCI, VINCENT",NY,1.5,critical,oig_excluded,2026-04-20,,
 1700426467,"BROWN, KEVIN",CA,1.5,critical,oig_excluded,2024-07-10,,
 1700437712,"FINCH, JB",OK,1.5,critical,oig_excluded,2025-12-18,,
@@ -6240,6 +6249,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1700886827,"MALIK, FATIMA",TX,1.5,critical,oig_excluded,2022-01-19,,
 1700942034,"GIRON, ANGELA",FL,1.5,critical,oig_excluded,2026-05-20,,
 1700942885,"PATTERSON, DYLAN",WA,1.5,critical,oig_excluded,2022-11-20,,
+1700970670,"ROJAS, HENRY",FL,1.5,critical,oig_excluded,2026-12-20,,
 1700972007,"KANES, MELISSA",NY,1.5,critical,oig_excluded,2023-11-20,,
 1700983434,"LEONARD, EDWARD",FL,1.5,critical,oig_excluded,2022-10-20,,
 1710016100,"DAVID, KAREN",,1.5,critical,oig_excluded,2026-05-20,,
@@ -6260,7 +6270,6 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1710205034,"HAAS, SHANNON",LA,1.5,critical,oig_excluded,2025-11-20,,
 1710207311,"SANDHU, MANDEEP",CA,1.5,critical,oig_excluded,2021-01-20,,
 1710211487,"POTHINI, GOURI",WA,1.5,critical,oig_excluded,2024-12-19,,
-1710235742,"HAPPY KAYE, JEANNE",,1.5,critical,oig_excluded,2026-06-18,,
 1710314984,"BALLENER, LYN",NY,1.5,critical,oig_excluded,2025-06-19,,
 1710324785,"DOYLE, CHELSEA",MA,1.5,critical,oig_excluded,2026-03-19,,
 1710329982,"BEREZNAK, CHRISTOPHER",PA,1.5,critical,oig_excluded,2021-01-20,,
@@ -6520,7 +6529,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1770924599,"BADON, MALENA",LA,1.5,critical,oig_excluded,2025-05-20,,
 1770933350,"PHINN, MICHAEL",MI,1.5,critical,oig_excluded,2023-04-20,,
 1770940330,"HARTMAN, DAVID",OH,1.5,critical,oig_excluded,2023-04-20,,
-1780044115,"BROWNING, HENRY",VA,1.5,critical,oig_excluded,2026-08-20,,
+1780044115,"BROWNING, TREYA",VA,1.5,critical,oig_excluded,2026-08-20,,
 1780048884,"VINCENT, INGRID",,1.5,critical,oig_excluded,2023-11-20,,
 1780054429,"KNUSSMANN, JESSICA",TX,1.5,critical,oig_excluded,2025-07-20,,
 1780160697,"HENDERSON, DONALD",OH,1.5,critical,oig_excluded,2024-01-18,,
@@ -6557,7 +6566,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1790078889,"TINGLER, SCOTT",WV,1.5,critical,oig_excluded,2023-11-20,,
 1790091262,"ROBB, SARAH",OH,1.5,critical,oig_excluded,2025-05-20,,
 1790126316,"CHACON, CARLOS",CA,1.5,critical,oig_excluded,2025-01-20,,
-1790129443,"MYERS, STEPHANIE",,1.5,critical,oig_excluded,2022-07-20,,
+1790129443,"HOPPER, STEPHANIE",,1.5,critical,oig_excluded,2022-07-20,,
 1790199982,"BELK, JOHN",AL,1.5,critical,oig_excluded,2026-06-18,,
 1790209179,"BROWN, JESSICA",,1.5,critical,oig_excluded,2022-09-20,,
 1790392207,"ROYER, ROLANDA",,1.5,critical,oig_excluded,2024-10-20,,
@@ -6567,7 +6576,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1790706745,"JOSEPH, FRANCIS",CO,1.5,critical,oig_excluded,2024-05-20,,
 1790730372,"ARTURI, MARK",MI,1.5,critical,oig_excluded,2024-01-18,,
 1790744183,"GUIDI, CLAUDE",FL,1.5,critical,oig_excluded,2026-10-20,,
-1790745768,"BEALL, LARRY",UT,1.5,critical,oig_excluded,2024-05-20,,
+1790745768,"BEALL, LAWRENCE",UT,1.5,critical,oig_excluded,2024-05-20,,
 1790749653,"PHAM, DZUNG",,1.5,critical,oig_excluded,2024-04-18,,
 1790752954,"CLYNE, PATRICK",CA,1.5,critical,oig_excluded,2026-07-20,,
 1790753739,"SHAH, SAMIR",OH,1.5,critical,oig_excluded,2022-07-20,,
@@ -6593,7 +6602,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1790994226,"HERSCHKOPF, ISAAC",NY,1.5,critical,oig_excluded,2023-01-19,,
 1801005053,"JONES, MICHAEL",LA,1.5,critical,oig_excluded,2019-04-18,,
 1801007588,"ASEJO, ESTRELLA",CA,1.5,critical,oig_excluded,2024-12-19,,
-1801014238,"TAYLOR, KATHARINE",OH,1.5,critical,oig_excluded,2024-05-20,,
+1801014238,"GRAWE, KATHERINE",OH,1.5,critical,oig_excluded,2024-05-20,,
 1801022900,"CONGTANG, LENA",NJ,1.5,critical,sam_excluded,,2016-04-20,
 1801057047,"STJEPANOVIC, ZELJKO",VA,1.5,critical,oig_excluded,2021-04-20,,
 1801064050,"BHANDARI, MONICA",CA,1.5,critical,oig_excluded,2025-06-19,,
@@ -6698,6 +6707,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1821181215,"O'BRIEN, MICHAEL",CA,1.5,critical,oig_excluded,2024-12-19,,
 1821188483,"BIRLEW, NICHOLAS",CA,1.5,critical,oig_excluded,2025-05-20,,
 1821199613,"PIERRE, JAMES",TX,1.5,critical,oig_excluded,2023-03-20,,
+1821226358,"FARRAG, TARIK",AL,1.5,critical,oig_excluded,2026-12-20,,
 1821295460,"CONCEPCION, RODERICK",CA,1.5,critical,oig_excluded,2021-09-20,,
 1821388877,"CESAR, TANIA",FL,1.5,critical,oig_excluded,2024-09-19,,
 1821430562,"BILLING, RAJEEV",AZ,1.5,critical,oig_excluded,2022-08-18,,
@@ -6742,12 +6752,12 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1831666171,"PALAVICINI, JOANNA",TX,1.5,critical,oig_excluded,2024-05-20,,
 1831680321,"NIAMKE, LESIA",OH,1.5,critical,oig_excluded,2024-01-18,,
 1831711290,"WILLIAMS, LAQUANDRA",,1.5,critical,oig_excluded,2026-10-20,,
-1831747534,"DELAFONTAINE, KAYLA",NH,1.5,critical,oig_excluded,2025-08-20,,
+1831747534,"MACARTHUR, KAYLA",NH,1.5,critical,oig_excluded,2025-08-20,,
 1831798446,"WELLS, JAQUITTA",,1.5,critical,oig_excluded,2025-05-20,,
 1831911080,"FAULKS, LONNY",MI,1.5,critical,oig_excluded,2025-01-20,,
 1841060027,"CRESPO, LISA",FL,1.5,critical,oig_excluded,2026-10-20,,
 1841204963,"SMITH, JACOB",NY,1.5,critical,oig_excluded,2021-03-18,,
-1841215225,"MOORE, R",VA,1.5,critical,oig_excluded,2022-02-20,,
+1841215225,"MOORE, RAYMOND",VA,1.5,critical,oig_excluded,2022-02-20,,
 1841246121,"TAYLOR, THEODORE",TX,1.5,critical,oig_excluded,2020-03-19,,
 1841257508,"WARONSKY, ROY",NC,1.5,critical,oig_excluded,2026-07-20,,
 1841258738,"MAASS, ADAM",AR,1.5,critical,oig_excluded,2025-10-20,,
@@ -6784,7 +6794,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1841835758,"PAIGE, DOMINIQUE",,1.5,critical,oig_excluded,2024-11-20,,
 1841898483,"HOUSE, DAVID",,1.5,critical,oig_excluded,2024-06-20,,
 1841928520,"FLORENCE, TARIF",,1.5,critical,oig_excluded,2026-06-18,,
-1851038483,"WALKER, EBONY",AK,1.5,critical,oig_excluded,2025-05-20,,
+1851038483,"WOODLEY, EBONY",AK,1.5,critical,oig_excluded,2025-05-20,,
 1851301204,"YOUNG, DAVID",OK,1.5,critical,oig_excluded,2025-07-20,,
 1851307961,"HAMACHER, DAVID",MI,1.5,critical,oig_excluded,2024-12-19,,
 1851339576,"WELCH, CHARLES",MO,1.5,critical,oig_excluded,2026-01-20,,
@@ -6866,7 +6876,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1871610832,"MATSUMURA, KENNETH",CA,1.5,critical,oig_excluded,2024-11-20,,
 1871615807,"FANNON, ROBERT",TN,1.5,critical,oig_excluded,2024-11-20,,
 1871654384,"WEISSMAN, MARK",CA,1.5,critical,oig_excluded,2022-11-20,,
-1871658310,"PATEL, DAVENDRA",NV,1.5,critical,oig_excluded,2020-03-19,,
+1871658310,"PATEL, DEVENDRAKUMAR",NV,1.5,critical,oig_excluded,2020-03-19,,
 1871672485,"BAGLEY, CATHY",GA,1.5,critical,oig_excluded,2021-07-20,,
 1871675769,"ANEROUSIS, MARY",,1.5,critical,oig_excluded,2019-05-20,,
 1871691071,"JOHNSTON, JOHN",FL,1.5,critical,oig_excluded,2024-07-18,,
@@ -6897,6 +6907,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1881162733,"WILLIAMS, ANTHONY",WA,1.5,critical,oig_excluded,2024-03-20,,
 1881170272,"CALDWELL, RAVIN",AR,1.5,critical,oig_excluded,2022-06-20,,
 1881250884,"SEBASTIAN-WILSON, ANNA",ND,1.5,critical,oig_excluded,2024-09-19,,
+1881339182,"BALISKY, TIMOTHY",NC,1.5,critical,oig_excluded,2026-12-20,,
 1881424968,"ALLEN, STEPHANIE",FL,1.5,critical,oig_excluded,2026-06-18,,
 1881610673,"STATEN, HALISI",GA,1.5,critical,oig_excluded,2018-12-20,,
 1881615979,"QURESHI, PARVEZ",TX,1.5,critical,oig_excluded,2023-01-19,,
@@ -6952,6 +6963,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1891918090,"NICKELS, MICHELE",WI,1.5,critical,oig_excluded,2024-04-18,,
 1891920492,"KHAKU, AUNALI",FL,1.5,critical,oig_excluded,2022-08-18,,
 1891943536,"MARTIN, DENNY",NY,1.5,critical,oig_excluded,2023-07-20,,
+1891944476,"PRICE, STEVEN",DC,1.5,critical,oig_excluded,2026-12-20,,
 1891949368,"KIM, TAE",,1.5,critical,oig_excluded,2023-12-20,,
 1891964722,"GUIDRY, CHARLES",TX,1.5,critical,oig_excluded,2023-03-20,,
 1891964904,"VO, TIEN",CA,1.5,critical,oig_excluded,2024-11-20,,
@@ -6969,7 +6981,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1902172828,"SALEH, OMAR",NH,1.5,critical,oig_excluded,2024-03-20,,
 1902185622,"ALLEN, NEISHA",,1.5,critical,oig_excluded,2025-03-20,,
 1902196777,"STEADE, SALENA",MS,1.5,critical,oig_excluded,2025-05-20,,
-1902206998,"JEAN, MARLENE",NV,1.5,critical,oig_excluded,2025-04-20,,
+1902206998,"DRAKE, MARLENE",NV,1.5,critical,oig_excluded,2025-04-20,,
 1902217367,"GATOR, LOLITA",,1.5,critical,oig_excluded,2023-05-18,,
 1902300726,"KARLS, ETHAN",WI,1.5,critical,oig_excluded,2025-01-20,,
 1902324403,"PIERCE, ELIZABETH",ME,1.5,critical,oig_excluded,2020-11-19,,
@@ -6990,7 +7002,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1902899768,"EPSTEIN, STEVEN",PA,1.5,critical,oig_excluded,2024-04-18,,
 1902935208,"DUARTE, REN",IL,1.5,critical,oig_excluded,2024-03-20,,
 1902951486,"CODE, PATRICK",OR,1.5,critical,oig_excluded,2021-03-18,,
-1902965841,"BETKOWSKY, ANDRES",CA,1.5,critical,oig_excluded,2026-07-20,,
+1902965841,"BETTS, ANDRES",CA,1.5,critical,oig_excluded,2026-07-20,,
 1902995731,"OHARA, JANET",OH,1.5,critical,oig_excluded,2022-11-20,,
 1912008525,"DATTEL, FREDERICK",MO,1.5,critical,oig_excluded,2024-08-20,,
 1912011792,"COFFEY, DAVID",TN,1.5,critical,oig_excluded,2023-05-18,,
@@ -7026,7 +7038,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1912653254,"SANTOS, RENE",,1.5,critical,oig_excluded,2026-04-20,,
 1912919200,"HEAPS, JAMES",CA,1.5,critical,oig_excluded,2024-04-18,,
 1912929787,"ABBOTT, TIMOTHY",TN,1.5,critical,oig_excluded,2022-07-20,,
-1912931064,"LEE, CARRIE",KY,1.5,critical,oig_excluded,2024-12-19,,
+1912931064,"LEE HALL, CARRIE",KY,1.5,critical,oig_excluded,2024-12-19,,
 1912941873,"CANTU, DENNIS",TX,1.5,critical,oig_excluded,2026-07-20,,
 1912943788,"SYED, GHYASUDDI",TX,1.5,critical,oig_excluded,2022-02-20,,
 1912947102,"JELLINEK, LAWRENCE",CA,1.5,critical,oig_excluded,2008-09-18,,
@@ -7052,13 +7064,14 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1922169572,"WHITE, JONATHAN",TN,1.5,critical,oig_excluded,2025-12-18,,
 1922238559,"BELL, PAMELA",,1.5,critical,oig_excluded,2024-10-20,,
 1922245083,"AWUSAH, SOLOMON",MI,1.5,critical,oig_excluded,2026-01-20,,
+1922256130,"MARKO, BRUCE",,1.5,critical,oig_excluded,2026-12-20,,
 1922280254,"MAYHEW, JAMI",IL,1.5,critical,oig_excluded,2021-04-20,,
 1922289784,"KAUFFMAN, KARL",TX,1.5,critical,oig_excluded,2025-01-20,,
 1922292952,"EMEANA, CHI-CHI",,1.5,critical,oig_excluded,2025-06-19,,
 1922336189,"FRATINE, CHRISTOPHER",,1.5,critical,oig_excluded,2023-03-20,,
 1922339522,"ROY, JOHN",LA,1.5,critical,oig_excluded,2026-03-19,,
 1922346428,"LEVITT, KEITH",NM,1.5,critical,oig_excluded,2026-04-20,,
-1922398114,"YEROKUN, TOBI",MD,1.5,critical,oig_excluded,2024-02-20,,
+1922398114,"YEROKUN, OLUWATOBI",MD,1.5,critical,oig_excluded,2024-02-20,,
 1922428473,"ASI, DARWIN",CA,1.5,critical,oig_excluded,2025-06-19,,
 1922429489,"ACANDA, LLUNAISY",FL,1.5,critical,oig_excluded,2020-03-19,,
 1922436757,"HARRIS, JAMES",GA,1.5,critical,oig_excluded,2023-07-20,,
@@ -7091,7 +7104,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1932325784,"MUI, HOI",NY,1.5,critical,oig_excluded,2022-05-19,,
 1932328820,"GALAZ, NGUYET",CA,1.5,critical,oig_excluded,2023-06-20,,
 1932388345,"BERRY, MELANIE",,1.5,critical,oig_excluded,2004-09-20,,
-1932392545,"SEARCY, BLAINE",,1.5,critical,oig_excluded,2026-06-18,,
+1932392545,"SEARCY, FRED",,1.5,critical,oig_excluded,2026-06-18,,
 1932400439,"MANUKYAN, AREN",CA,1.5,critical,sam_excluded,,2018-02-20,
 1932437225,"COLBY, JULIANE",KS,1.5,critical,oig_excluded,2024-08-20,,
 1932442043,"CLARK-WALKER, TWOANA",MO,1.5,critical,oig_excluded,2025-05-20,,
@@ -7108,6 +7121,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1932750494,"WILLIAMS, JO",LA,1.5,critical,oig_excluded,2020-08-12,,
 1932754900,"PEREZ-BEATO, SILVANA",FL,1.5,critical,oig_excluded,2024-11-20,,
 1932757390,"FABILA, ALICIA",MI,1.5,critical,oig_excluded,2023-12-20,,
+1932832169,"ORTIZ, FERNANDO",FL,1.5,critical,oig_excluded,2026-12-20,,
 1932887130,"MELLER, ELIZABETH",,1.5,critical,oig_excluded,2025-12-18,,
 1932982352,"BENNDORF, SHERRILL",,1.5,critical,oig_excluded,2026-01-20,,
 1942205042,"KRUPKIN, RUVIM",NY,1.5,critical,oig_excluded,2022-09-20,,
@@ -7133,7 +7147,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1942470422,"LAZCANO, MARITZA",FL,1.5,critical,oig_excluded,2024-03-20,,
 1942495080,"FERRIS, JAMES",OK,1.5,critical,oig_excluded,2021-04-20,,
 1942503198,"CLARK, CRYSTAL",,1.5,critical,oig_excluded,2023-12-20,,
-1942523451,"WHATMOUGH, RACHELLE",MA,1.5,critical,oig_excluded,2026-01-20,,
+1942523451,"DIMEDIA, RACHELLE",MA,1.5,critical,oig_excluded,2026-01-20,,
 1942539317,"MONTGOMERY, LATONIA",,1.5,critical,oig_excluded,2026-06-18,,
 1942583679,"TINGLEY, ERIC",CT,1.5,critical,oig_excluded,2022-11-20,,
 1942606777,"GUTIERREZ, PAUL",CO,1.5,critical,oig_excluded,2025-02-20,,
@@ -7141,7 +7155,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1942634357,"KIM, MEU KEON",GA,1.5,critical,oig_excluded,2026-08-20,,
 1942641485,"SPICER, JARED",MS,1.5,critical,oig_excluded,2024-01-18,,
 1942652896,"HEINEMAN, JAMIE",OH,1.5,critical,oig_excluded,2022-09-20,,
-1942671417,"LAMBESIS, YOANNA",VT,1.5,critical,oig_excluded,2025-03-20,,
+1942671417,"VAUGHAN, YOANNA",VT,1.5,critical,oig_excluded,2025-03-20,,
 1942711692,"THOMAS, TRACI",PA,1.5,critical,oig_excluded,2023-09-20,,
 1942725924,"POUNCY, CHANARA",,1.5,critical,oig_excluded,2025-11-20,,
 1942733803,"SLOCUM, JEFFREY",,1.5,critical,oig_excluded,2024-12-19,,
@@ -7151,7 +7165,6 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1942866058,"STUART, JESSICA",,1.5,critical,oig_excluded,2023-03-20,,
 1942963699,"LEWIS, COURTNEY",,1.5,critical,oig_excluded,2025-06-19,,
 1942968870,"HAYES, TAYLOR",AL,1.5,critical,oig_excluded,2026-01-20,,
-1952137358,"MCPHAIL, CHARLES",CA,1.5,critical,oig_excluded,2003-10-20,,
 1952305989,"ROBERTO, PAUL",VA,1.5,critical,oig_excluded,2024-09-19,,
 1952308975,"RABIEE, HAMID",CA,1.5,critical,oig_excluded,2023-03-20,,
 1952324162,"ONEAL, ROBERT",TX,1.5,critical,oig_excluded,2026-04-20,,
@@ -7230,6 +7243,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1972666857,"PAPPENHEIM, JOHN",WA,1.5,critical,oig_excluded,2024-10-20,,
 1972683506,"BUDAYR, REEMA",MI,1.5,critical,oig_excluded,2019-04-18,,
 1972685758,"CUBANO-MARTINEZ, CESAR",PR,1.5,critical,oig_excluded,2023-08-20,,
+1972776854,"COX, ELIZABETH",TN,1.5,critical,oig_excluded,2026-12-20,,
 1972811099,"RUSSELL, DEXTER",NM,1.5,critical,oig_excluded,2022-09-20,,
 1972812352,"KHREIZAT, HASSAN",MI,1.5,critical,oig_excluded,2025-08-20,,
 1972814416,"TORRES ORTIZ, JULIA",,1.5,critical,oig_excluded,2025-09-18,,
@@ -7271,6 +7285,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1982735874,"MASSARSKY, JACK",,1.5,critical,oig_excluded,2024-05-20,,
 1982743589,"LEIVA, ORLANDO",FL,1.5,critical,oig_excluded,2022-09-20,,
 1982756235,"GARCIA, NANCY",FL,1.5,critical,oig_excluded,2023-11-20,,
+1982765939,"KLAINER, PETER",VA,1.5,critical,oig_excluded,2026-12-20,,
 1982769071,"DEMOREST, STANLEY",IL,1.5,critical,oig_excluded,2024-10-20,,
 1982782892,"BODEPUDI, ARUDRA",CA,1.5,critical,oig_excluded,2025-01-20,,
 1982787842,"WARD JR, JAMES",CA,1.5,critical,oig_excluded,2022-05-19,,
@@ -7287,7 +7302,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1992031694,"BALDOVINO, MITZY",NY,1.5,critical,oig_excluded,2026-04-20,,
 1992062988,"HERNANDEZ-FERNANDEZ, CARLOS",,1.5,critical,oig_excluded,2019-04-18,,
 1992099568,"NIELSON, CORINA",NC,1.5,critical,oig_excluded,2023-11-20,,
-1992120802,"HARRIS, CASSANDRA",,1.5,critical,oig_excluded,2024-06-20,,
+1992120802,"HARRIS-JASPER, CASSANDRA",,1.5,critical,oig_excluded,2024-06-20,,
 1992124937,"PEPLINSKI, ROMAN",MO,1.5,critical,oig_excluded,2025-03-20,,
 1992148100,"CLANTON, SAMUEL",VA,1.5,critical,oig_excluded,2025-01-20,,
 1992156798,"BENGERMINO, FRANK",PA,1.5,critical,oig_excluded,2026-01-20,,
@@ -7325,11 +7340,11 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1992848980,"MARIANO, ROBERTO",CA,1.5,critical,oig_excluded,2023-06-20,,
 1992860977,"HOLT, CHRISTOPHER",CA,1.5,critical,oig_excluded,2022-10-20,,
 1992873772,"STEINER, ANNA",CA,1.5,critical,oig_excluded,2022-05-19,,
-1992883011,"CHETKOWSKI, RICHARD",CA,1.5,critical,oig_excluded,2025-06-19,,
+1992883011,"CHETKOWSKI, RYSZARD",CA,1.5,critical,oig_excluded,2025-06-19,,
 1992883201,"LESLIE, HARVEY",GA,1.5,critical,oig_excluded,2025-04-20,,
 1992904031,"GHUSSIN, KINDY",OH,1.5,critical,oig_excluded,2025-08-20,,
 1992925010,"DIAZ, TAMARA",,1.5,critical,oig_excluded,2023-06-20,,
-1992932941,"WYATT, IRINA",OH,1.5,critical,oig_excluded,2026-05-20,,
+1992932941,"GROSS, IRINA",OH,1.5,critical,oig_excluded,2026-05-20,,
 1992988257,"MOHAMED, AMR",OH,1.5,critical,oig_excluded,2026-06-18,,
 1992999759,"SORIANO SR, DINO",GA,1.5,critical,oig_excluded,2020-07-20,,
 1003022534,"HUTT, DIANE",CA,0.8,medium,nppes_deactivated,,,2014-07-25
@@ -7361,7 +7376,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1003304767,"ISOPH, SAVANA",WA,0.8,medium,nppes_deactivated,,,2020-03-16
 1003305038,"BIZE-BUONYA, JOANNE",CA,0.8,medium,nppes_deactivated,,,2023-09-11
 1003305830,"GAVILANES, CARLA",NY,0.8,medium,nppes_deactivated,,,2018-09-09
-1003307372,"ALAKZO, KEVANIC",,0.8,medium,nppes_deactivated,,,2025-11-22
+1003307372,"ROSSLER, KEVANIC",,0.8,medium,nppes_deactivated,,,2025-11-22
 1003307638,"ZUBERI, MUHAMMAD",WI,0.8,medium,nppes_deactivated,,,2019-01-09
 1003308842,"BAROLA, SINDHU",WV,0.8,medium,nppes_deactivated,,,2019-01-25
 1003315060,"ADJEI, TIFFANY",OH,0.8,medium,nppes_deactivated,,,2018-02-06
@@ -7379,10 +7394,10 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1003381419,"NGUYEN, CINDY",CA,0.8,medium,nppes_deactivated,,,2024-07-25
 1003392648,"ALVORD, SKYLER",CA,0.8,medium,nppes_deactivated,,,2023-10-27
 1003400789,"BHATWALA, HARSHIT",CA,0.8,medium,nppes_deactivated,,,2022-02-21
-1003400953,"ZEDLER, BEN",FL,0.8,medium,nppes_deactivated,,,2021-04-09
+1003400953,"ZEDLER, BENJAMIN",FL,0.8,medium,nppes_deactivated,,,2021-04-09
 1003409160,"ABRAHAMS, MEKAYLA",TX,0.8,medium,nppes_deactivated,,,2022-03-02
 1003411778,"ANDREW, CHRISTINE",CA,0.8,medium,nppes_deactivated,,,2024-02-05
-1003411885,"IPOX, AUNDREA",WI,0.8,medium,nppes_deactivated,,,2022-10-17
+1003411885,"PATRICK, AUNDREA",WI,0.8,medium,nppes_deactivated,,,2022-10-17
 1003414285,"KANNAN, RAMYA",CA,0.8,medium,nppes_deactivated,,,2023-07-15
 1003431313,"TIOPIANCO, MICHAEL",CA,0.8,medium,nppes_deactivated,,,2021-02-10
 1003435736,"PENA, FERNANDO",TX,0.8,medium,nppes_deactivated,,,2020-09-20
@@ -7403,7 +7418,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1003483892,"ALRAHAMNEH, HEBAH",GA,0.8,medium,nppes_deactivated,,,2023-04-03
 1003487778,"SHAO, STEPHANIE",CA,0.8,medium,nppes_deactivated,,,2023-07-11
 1003498049,"BAILON, ALISSA",CA,0.8,medium,nppes_deactivated,,,2021-04-27
-1003501792,"R, SWETHA",,0.8,medium,nppes_deactivated,,,2023-11-13
+1003501792,"RAYAROTH, SWETHA",,0.8,medium,nppes_deactivated,,,2023-11-13
 1003506007,"DOMINGUEZ, ELIZABETH",NE,0.8,medium,nppes_deactivated,,,2025-05-27
 1003506742,"DHUSE, DEENA",IA,0.8,medium,nppes_deactivated,,,2024-03-28
 1003513474,"MANELLA, ALLISON",IL,0.8,medium,nppes_deactivated,,,2023-03-17
@@ -7437,7 +7452,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1003639121,"ADEDOKUN, CANDACE",TX,0.8,medium,nppes_deactivated,,,2024-11-05
 1003645227,"BALU, ALAN",PA,0.8,medium,nppes_deactivated,,,2025-05-13
 1003663956,"GAZALA, OREYA",NV,0.8,medium,nppes_deactivated,,,2025-10-20
-1003671496,"TIWARI, ATHENA",MS,0.8,medium,nppes_deactivated,,,2025-04-21
+1003671496,"CHRISTMAN, ATHENA",MS,0.8,medium,nppes_deactivated,,,2025-04-21
 1003682923,"HERON, MATTHEW",MA,0.8,medium,nppes_deactivated,,,2024-05-30
 1003696378,"SHAW, NARITA",NJ,0.8,medium,nppes_deactivated,,,2023-11-04
 1003698531,"HERNANDEZ, KASSANDRA",CA,0.8,medium,nppes_deactivated,,,2023-11-03
@@ -7491,8 +7506,8 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1013089028,"DIAS, TAHA",FL,0.8,medium,nppes_deactivated,,,2019-09-28
 1013094093,"HESS, CHERYL",TN,0.8,medium,nppes_deactivated,,,2021-03-03
 1013102276,"STEINMETZ, KAREN",RI,0.8,medium,nppes_deactivated,,,2017-11-13
-1013118249,"COLANTUONO, KRISTEN",,0.8,medium,nppes_deactivated,,,2009-10-01
-1013125384,"SWAN, LAURA",PA,0.8,medium,nppes_deactivated,,,2009-01-27
+1013118249,"NELSON, KRISTEN",,0.8,medium,nppes_deactivated,,,2009-10-01
+1013125384,"SWAN-O'HANLON, LAURA",PA,0.8,medium,nppes_deactivated,,,2009-01-27
 1013157619,"FOX, BRANDON",CA,0.8,medium,nppes_deactivated,,,2022-08-03
 1013158963,"ARNOLD, LETITIA",VA,0.8,medium,nppes_deactivated,,,2023-07-17
 1013159516,"SKARLATO, OLGA",CA,0.8,medium,nppes_deactivated,,,2022-03-28
@@ -7522,9 +7537,9 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1013361963,"TASSIN, CHRISTY",LA,0.8,medium,nppes_deactivated,,,2018-11-28
 1013363662,"HUNG, ALEXANDRA",CO,0.8,medium,nppes_deactivated,,,2017-09-19
 1013364116,"CAPANNI, FRANCESCA",VA,0.8,medium,nppes_deactivated,,,2017-01-20
-1013366541,"RODRIGUEZ BARINAS, GLORIA",CA,0.8,medium,nppes_deactivated,,,2017-01-25
+1013366541,"RODRIGUEZ, GLORIA",CA,0.8,medium,nppes_deactivated,,,2017-01-25
 1013367689,"DODD, ALYSSA",LA,0.8,medium,nppes_deactivated,,,2019-11-19
-1013372952,"HAYS, LAURA",MO,0.8,medium,nppes_deactivated,,,2022-10-02
+1013372952,"HAYNES, LAURA",MO,0.8,medium,nppes_deactivated,,,2022-10-02
 1013375336,"KLASSEN, SHEILA",MA,0.8,medium,nppes_deactivated,,,2017-04-05
 1013381839,"HALL, COREY",MD,0.8,medium,nppes_deactivated,,,2023-12-30
 1013396407,"ANGUS, NATALIE",WA,0.8,medium,nppes_deactivated,,,2016-01-13
@@ -7721,7 +7736,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1023207818,"CASTANEDA, MONIQUE",CA,0.8,medium,nppes_deactivated,,,2017-05-15
 1023231545,"RAMIREZ JIMENEZ, ADELINA",CA,0.8,medium,nppes_deactivated,,,2013-11-05
 1023248200,"STURDIVANT, ANNABELLE",TX,0.8,medium,nppes_deactivated,,,2018-08-06
-1023249372,"OLUFSON, DAWN",CA,0.8,medium,nppes_deactivated,,,2012-06-13
+1023249372,"PESSO, DAWN",CA,0.8,medium,nppes_deactivated,,,2012-06-13
 1023256526,"HUANG, VIVIAN",NY,0.8,medium,nppes_deactivated,,,2022-06-14
 1023260452,"MILLER, RAINI",HI,0.8,medium,nppes_deactivated,,,2012-02-16
 1023264900,"FISCHER, MONIKA",IN,0.8,medium,nppes_deactivated,,,2018-10-22
@@ -7742,7 +7757,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1023405099,"SABER, SAGHAR",CA,0.8,medium,nppes_deactivated,,,2015-11-19
 1023411535,"BARNOUD, JENNIFER",TX,0.8,medium,nppes_deactivated,,,2018-05-11
 1023417789,"MCMILLEN, BRITTANY",TN,0.8,medium,nppes_deactivated,,,2019-11-12
-1023423845,"ZOUVEENOOR TARIQ, RANA",IN,0.8,medium,nppes_deactivated,,,2015-02-06
+1023423845,"TARIQ, RANA",IN,0.8,medium,nppes_deactivated,,,2015-02-06
 1023428554,"MORROW, LAURA",AR,0.8,medium,nppes_deactivated,,,2025-06-24
 1023429784,"WOODS, LEMEEKQUE",NY,0.8,medium,nppes_deactivated,,,2019-06-12
 1023432291,"VODOPYANOV, MARGARITA",,0.8,medium,nppes_deactivated,,,2018-05-29
@@ -7795,7 +7810,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1023641644,"WHITESIDE, ALEXIS",,0.8,medium,nppes_deactivated,,,2021-01-20
 1023649001,"SMITH, AKEMI",MS,0.8,medium,nppes_deactivated,,,2020-07-20
 1023654217,"RODRIGUEZ-AYALA, OSCAR",NY,0.8,medium,nppes_deactivated,,,2024-05-30
-1023656527,"HAENDIGES, CAITLIN",MA,0.8,medium,nppes_deactivated,,,2023-09-15
+1023656527,"KRZYKOWSKI, CAITLIN",MA,0.8,medium,nppes_deactivated,,,2023-09-15
 1023658630,"TUZUN MEIER, ASLIHAN",IL,0.8,medium,nppes_deactivated,,,2021-02-05
 1023659265,"MADRIAGA, JOHN",CA,0.8,medium,nppes_deactivated,,,2020-01-03
 1023663127,"FRANK, DANIELLE",PA,0.8,medium,nppes_deactivated,,,2023-05-12
@@ -7820,7 +7835,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1023702529,"BILAL MUNEER, MOHAMMED",NY,0.8,medium,nppes_deactivated,,,2024-01-08
 1023703584,"SANGHA, HARPREET",,0.8,medium,nppes_deactivated,,,2023-11-17
 1023705308,"AGUILAR, MANUEL",CA,0.8,medium,nppes_deactivated,,,2023-08-01
-1023705688,"GARRITY, WILLIAM",NC,0.8,medium,nppes_deactivated,,,2025-09-29
+1023705688,"GARRITY, RAVENODELL",NC,0.8,medium,nppes_deactivated,,,2025-09-29
 1023706215,"YOUNES, MOHAMMED",WA,0.8,medium,nppes_deactivated,,,2023-11-29
 1023707262,"GILL, HARJOT",NY,0.8,medium,nppes_deactivated,,,2023-12-07
 1023713690,"ZANDER, TRISHA",OR,0.8,medium,nppes_deactivated,,,2023-09-21
@@ -7923,7 +7938,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1033562780,"HORESH, NIR",FL,0.8,medium,nppes_deactivated,,,2021-01-30
 1033566336,"ALLAM, HEBATALLA",WA,0.8,medium,nppes_deactivated,,,2017-01-20
 1033566716,"KALLURI, LAKSHMI",PA,0.8,medium,nppes_deactivated,,,2017-01-20
-1033566740,"ALI, AYESHA",TX,0.8,medium,nppes_deactivated,,,2017-01-23
+1033566740,"NASRULLAH, AYESHA",TX,0.8,medium,nppes_deactivated,,,2017-01-23
 1033568076,"VANG, KA",CA,0.8,medium,nppes_deactivated,,,2023-09-06
 1033580782,"JIMENEZ, MARCOS",CA,0.8,medium,nppes_deactivated,,,2019-10-28
 1033583463,"FATHNEZHAD, ATEFEH",,0.8,medium,nppes_deactivated,,,2022-11-29
@@ -7955,7 +7970,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1033665187,"SHRESTHA, UTSAV",WV,0.8,medium,nppes_deactivated,,,2019-11-01
 1033667290,"RIENDEAU, AMANDA",AL,0.8,medium,nppes_deactivated,,,2020-03-19
 1033673777,"GARCIA, ANA",FL,0.8,medium,nppes_deactivated,,,2019-04-20
-1033683321,"SIMPSON, SASHA",PA,0.8,medium,nppes_deactivated,,,2019-01-29
+1033683321,"WINTERS, SASHA",PA,0.8,medium,nppes_deactivated,,,2019-01-29
 1033683719,"KEARNS, MARK",CA,0.8,medium,nppes_deactivated,,,2019-08-26
 1033689898,"LAL, VANESSA",VA,0.8,medium,nppes_deactivated,,,2020-02-25
 1033690292,"MAKACIO MORILLO, MARIAESTER",FL,0.8,medium,nppes_deactivated,,,2019-04-05
@@ -7969,7 +7984,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1033732433,"COUTINHO, JOSHUA",NY,0.8,medium,nppes_deactivated,,,2022-01-18
 1033732581,"CARROLL, KEVIN",NY,0.8,medium,nppes_deactivated,,,2022-01-17
 1033734454,"AMUTHAN, SIDDARTH",CA,0.8,medium,nppes_deactivated,,,2022-01-18
-1033739370,"GERMACK, COURTNEY",NY,0.8,medium,nppes_deactivated,,,2023-08-22
+1033739370,"NUGENT, COURTNEY",NY,0.8,medium,nppes_deactivated,,,2023-08-22
 1033746615,"SMITH, LINDSEY",MN,0.8,medium,nppes_deactivated,,,2020-03-27
 1033747324,"LAMBA, SIMARJEET",CA,0.8,medium,nppes_deactivated,,,2020-12-08
 1033747340,"GUPTA, AKSHITA",MA,0.8,medium,nppes_deactivated,,,2020-12-08
@@ -8008,7 +8023,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1033895958,"WEZENSKY, KATHLEEN",MI,0.8,medium,nppes_deactivated,,,2024-03-14
 1033899067,"HERNANDEZ, KEILA",CA,0.8,medium,nppes_deactivated,,,2024-09-26
 1033899745,"STECKLER ECKART, TAYLOR",,0.8,medium,nppes_deactivated,,,2023-11-01
-1033906136,"FAROOQI, MUHAMMAD MOBEEN S",NY,0.8,medium,nppes_deactivated,,,2026-02-02
+1033906136,"FAROOQI, MUHAMMAD MOBEEN SHUAIB",NY,0.8,medium,nppes_deactivated,,,2026-02-02
 1033906441,"KUMAR, AYUSH",OH,0.8,medium,nppes_deactivated,,,2026-01-29
 1033912464,"OTIWAAH, JULIANA",FL,0.8,medium,nppes_deactivated,,,2025-11-14
 1033949078,"NAGINENI, MANASA SINDHURA",NJ,0.8,medium,nppes_deactivated,,,2025-05-13
@@ -8068,7 +8083,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1043218456,"HOFBAUER, ANN",OR,0.8,medium,nppes_deactivated,,,2006-03-15
 1043218563,"NAHED, M REZA",CA,0.8,medium,nppes_deactivated,,,2006-03-25
 1043218910,"GALLAGHER, JAMES",CO,0.8,medium,nppes_deactivated,,,2006-03-16
-1043219355,"UEKI MD A PROFESSIONAL CORPORATION, BARTON",CA,0.8,medium,nppes_deactivated,,,2006-03-20
+1043219355,"UEKI, BARTON",CA,0.8,medium,nppes_deactivated,,,2006-03-20
 1043239452,"KAMEN, STEWART",NY,0.8,medium,nppes_deactivated,,,2007-12-17
 1043242613,"VORSE, KIMBERLY",,0.8,medium,nppes_deactivated,,,2007-05-02
 1043256290,"CARRON, CATHY",NY,0.8,medium,nppes_deactivated,,,2024-03-27
@@ -8088,7 +8103,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1043415730,"DEESE, JENNIFER",OR,0.8,medium,nppes_deactivated,,,2010-04-21
 1043428469,"RAUCH, JENNIFER",CA,0.8,medium,nppes_deactivated,,,2023-06-23
 1043428840,"FAWCETT, MARY",,0.8,medium,nppes_deactivated,,,2012-11-19
-1043441033,"POMA, HELENA",CA,0.8,medium,nppes_deactivated,,,2020-02-18
+1043441033,"WADE, HELENA",CA,0.8,medium,nppes_deactivated,,,2020-02-18
 1043443039,"YAMADA, JANIS",HI,0.8,medium,nppes_deactivated,,,2017-12-05
 1043448947,"ALLEN, JULINE",FL,0.8,medium,nppes_deactivated,,,2024-04-12
 1043471907,"ZUBAIR, POSHA",CO,0.8,medium,nppes_deactivated,,,2020-11-27
@@ -8101,7 +8116,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1043526700,"HARRIS, RALPH",NC,0.8,medium,nppes_deactivated,,,2018-05-21
 1043528037,"RAWLINGS, JENNIFER",NY,0.8,medium,nppes_deactivated,,,2019-11-02
 1043556756,"VASQUEZ, SHAWNA",,0.8,medium,nppes_deactivated,,,2023-02-06
-1043562648,"MACKENNA, DANIELLE",WI,0.8,medium,nppes_deactivated,,,2014-08-08
+1043562648,"CASPER, DANIELLE",WI,0.8,medium,nppes_deactivated,,,2014-08-08
 1043569262,"ROBINSON JR, EDWARD",TN,0.8,medium,nppes_deactivated,,,2013-01-24
 1043596885,"COREY, DOROTHY",CO,0.8,medium,nppes_deactivated,,,2019-05-08
 1043599426,"ETTINGER, JOCELYN",WA,0.8,medium,nppes_deactivated,,,2020-09-22
@@ -8131,14 +8146,14 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1043746951,"ROMOFF, PETER",PA,0.8,medium,nppes_deactivated,,,2021-05-18
 1043747371,"FIELDS, SUSAN",OH,0.8,medium,nppes_deactivated,,,2020-11-24
 1043748122,"PRISHCHEPOVA, ANNA",MO,0.8,medium,nppes_deactivated,,,2018-01-05
-1043748437,"LIM-VILLARREAL, JULIA",CA,0.8,medium,nppes_deactivated,,,2018-05-15
+1043748437,"VILLARREAL, JULIA",CA,0.8,medium,nppes_deactivated,,,2018-05-15
 1043756018,"DAMRA, SAMAR",IL,0.8,medium,nppes_deactivated,,,2017-11-23
 1043758139,"GIBSON, MARIN",CA,0.8,medium,nppes_deactivated,,,2023-08-30
 1043782741,"KRUMAN, HANNAH",CT,0.8,medium,nppes_deactivated,,,2020-01-14
 1043786460,"MICHAEL, REX",OR,0.8,medium,nppes_deactivated,,,2024-12-05
 1043786957,"NGUGI, YVONNE",WA,0.8,medium,nppes_deactivated,,,2022-09-20
 1043789530,"ZOGG, WILLIAM",WA,0.8,medium,nppes_deactivated,,,2022-08-29
-1043801574,"FINCH, MEGAN",IL,0.8,medium,nppes_deactivated,,,2022-06-17
+1043801574,"VANT, MEGAN",IL,0.8,medium,nppes_deactivated,,,2022-06-17
 1043801988,"ROJAS, AMERICA",CA,0.8,medium,nppes_deactivated,,,2022-04-06
 1043805724,"SALMASSY, ZACHARY",CA,0.8,medium,nppes_deactivated,,,2021-07-27
 1043807159,"COUNTS, DIANNA",,0.8,medium,nppes_deactivated,,,2023-06-02
@@ -8234,7 +8249,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1053317156,"REDFIELD JR, JAMES",TX,0.8,medium,nppes_deactivated,,,2006-03-21
 1053317248,"BLAZEK, MATTHEW",OH,0.8,medium,nppes_deactivated,,,2006-03-16
 1053317818,"LEE, RAYMOND",CA,0.8,medium,nppes_deactivated,,,2006-03-16
-1053318048,"CHADKEWICZ, S VIVIEN",CA,0.8,medium,nppes_deactivated,,,2006-03-20
+1053318048,"CHADKEWICZ, SUSAN VIVIEN",CA,0.8,medium,nppes_deactivated,,,2006-03-20
 1053318063,"GUPTA, JUHEE",NJ,0.8,medium,nppes_deactivated,,,2006-03-20
 1053318444,"DODGE, JAMES",KY,0.8,medium,nppes_deactivated,,,2006-03-20
 1053319269,"LEWIS, LUCINDA",CO,0.8,medium,nppes_deactivated,,,2006-03-16
@@ -8263,7 +8278,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1053616961,"MCMAHILL, JAMES",CA,0.8,medium,nppes_deactivated,,,2022-05-11
 1053638973,"POPELARS, REBECCA",SC,0.8,medium,nppes_deactivated,,,2023-01-27
 1053664532,"MALONE, DAMITA",,0.8,medium,nppes_deactivated,,,2018-04-10
-1053677484,"SCHMUTZLER, TARA",WA,0.8,medium,nppes_deactivated,,,2023-01-04
+1053677484,"BATES, TARA",WA,0.8,medium,nppes_deactivated,,,2023-01-04
 1053679142,"JIMENEZ, ANNA",FL,0.8,medium,nppes_deactivated,,,2016-01-27
 1053686873,"CLARKE, DIEDRIAN",,0.8,medium,nppes_deactivated,,,2013-07-30
 1053718502,"KARAKCHEYEVA, VIKTORIYA",DC,0.8,medium,nppes_deactivated,,,2017-02-07
@@ -8298,7 +8313,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1053855577,"HARBELL, JULIA",CO,0.8,medium,nppes_deactivated,,,2017-08-15
 1053864652,"CUNNINGHAM, JULIE",WA,0.8,medium,nppes_deactivated,,,2018-01-08
 1053866590,"REGISTER, EMMANUEL",NJ,0.8,medium,nppes_deactivated,,,2017-10-28
-1053868059,"DE ANGELIS, TAMARA",CA,0.8,medium,nppes_deactivated,,,2021-07-29
+1053868059,"DE ANGELIS GRIFFIN, TAMARA",CA,0.8,medium,nppes_deactivated,,,2021-07-29
 1053869198,"TURRIAGO, TERESA",,0.8,medium,nppes_deactivated,,,2017-02-07
 1053872606,"KOKESH, ALEXANDER",,0.8,medium,nppes_deactivated,,,2023-07-04
 1053873661,"ABBOTT, BREANA",TX,0.8,medium,nppes_deactivated,,,2023-04-11
@@ -8316,7 +8331,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1053913715,"SALIZZONI, GLORY",,0.8,medium,nppes_deactivated,,,2025-10-21
 1053919670,"MEHTA, SAGAR",PA,0.8,medium,nppes_deactivated,,,2025-05-18
 1053921338,"MEYERS, KALEY",,0.8,medium,nppes_deactivated,,,2023-05-19
-1053923110,"TU, XIAOMENG",,0.8,medium,nppes_deactivated,,,2021-05-28
+1053923110,"TU, WENDY",,0.8,medium,nppes_deactivated,,,2021-05-28
 1053929794,"RICHINS, TYLER",CA,0.8,medium,nppes_deactivated,,,2024-04-04
 1053931212,"MURRAY, JESSICA",FL,0.8,medium,nppes_deactivated,,,2025-08-05
 1053931410,"SHAH, PIR",KS,0.8,medium,nppes_deactivated,,,2022-01-10
@@ -8325,7 +8340,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1053932566,"BODRYA, KRISHNA",PA,0.8,medium,nppes_deactivated,,,2022-01-11
 1053933440,"PUROHIT, RACHANA",CA,0.8,medium,nppes_deactivated,,,2022-01-11
 1053934059,"LOWE, MARIAM",CA,0.8,medium,nppes_deactivated,,,2021-05-26
-1053940734,"KAUR, HARNOOR",TX,0.8,medium,nppes_deactivated,,,2020-04-06
+1053940734,"MANN, HARNOOR",TX,0.8,medium,nppes_deactivated,,,2020-04-06
 1053945592,"MATHESON, MYKENA",OK,0.8,medium,nppes_deactivated,,,2024-03-12
 1053950287,"ROTA, CAITLIN",CA,0.8,medium,nppes_deactivated,,,2020-07-15
 1053954743,"OZAROW, LINDA",CA,0.8,medium,nppes_deactivated,,,2023-10-02
@@ -8337,7 +8352,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1053970012,"PEREZ, FRANCESCA",AL,0.8,medium,nppes_deactivated,,,2020-02-25
 1053970459,"LITTLEJOHN, SCOTT",NC,0.8,medium,nppes_deactivated,,,2019-06-10
 1053970897,"TORGALKAR, RANJIT",KY,0.8,medium,nppes_deactivated,,,2020-01-16
-1053982124,"MAREZ, BEATRICE",CA,0.8,medium,nppes_deactivated,,,2024-02-20
+1053982124,"ROMERO, BEATRICE",CA,0.8,medium,nppes_deactivated,,,2024-02-20
 1053986919,"FAYYAZ, RISHA",AZ,0.8,medium,nppes_deactivated,,,2023-03-27
 1053990887,"HAMILTON, JON",NM,0.8,medium,nppes_deactivated,,,2025-10-30
 1053992743,"MARSH, D'ARCY",NY,0.8,medium,nppes_deactivated,,,2022-04-28
@@ -8403,10 +8418,10 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1063192060,"GUPTA, PALLAK",NY,0.8,medium,nppes_deactivated,,,2024-02-28
 1063195311,"POWELL, LHEADRY",CA,0.8,medium,nppes_deactivated,,,2023-08-11
 1063203735,"CLARK, ELIZABETH",CA,0.8,medium,nppes_deactivated,,,2025-12-28
-1063207934,"SAMSITTIKUL, MUK",NY,0.8,medium,nppes_deactivated,,,2026-01-02
+1063207934,"SAMSITTIKUL, THITIPORN",NY,0.8,medium,nppes_deactivated,,,2026-01-02
 1063217032,"VICENCIO, SAMANTHA",NY,0.8,medium,nppes_deactivated,,,2025-03-17
 1063225324,"ASAD, DALILA",IL,0.8,medium,nppes_deactivated,,,2025-09-22
-1063234888,"FLETCHER, KANDIS",TX,0.8,medium,nppes_deactivated,,,2026-02-05
+1063234888,"HARRISON, KANDIS",TX,0.8,medium,nppes_deactivated,,,2026-02-05
 1063255628,"HERNANDEZ, JENNIFFER",FL,0.8,medium,nppes_deactivated,,,2024-06-13
 1063263499,"KANAGALINGAM, SUTHASENTHURAN",NY,0.8,medium,nppes_deactivated,,,2024-11-04
 1063268944,"EZERIOHA, PASCAL",,0.8,medium,nppes_deactivated,,,2024-12-31
@@ -8451,11 +8466,11 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1063582104,"DAVENPORT, PEGGY",WA,0.8,medium,nppes_deactivated,,,2011-11-17
 1063638377,"AMOS, SHONDREKA",TX,0.8,medium,nppes_deactivated,,,2009-08-17
 1063641447,"LIM, KATHRYNE",NM,0.8,medium,nppes_deactivated,,,2017-04-05
-1063642890,"NELSON, KRISTIN",CA,0.8,medium,nppes_deactivated,,,2011-06-13
+1063642890,"COTE, KRISTIN",CA,0.8,medium,nppes_deactivated,,,2011-06-13
 1063668051,"JACKSON, SHINIECE",,0.8,medium,nppes_deactivated,,,2011-11-01
 1063676021,"FRANKLIN, BARRY",TX,0.8,medium,nppes_deactivated,,,2008-08-08
 1063706356,"BIVONA, ANN",,0.8,medium,nppes_deactivated,,,2014-11-25
-1063712180,"LINDAHL, DARCY",WI,0.8,medium,nppes_deactivated,,,2023-08-24
+1063712180,"WALL, DARCY",WI,0.8,medium,nppes_deactivated,,,2023-08-24
 1063747376,"STOCKWELL, JOSHUA",UT,0.8,medium,nppes_deactivated,,,2020-04-08
 1063774057,"ABAONZA, DUSTIN",,0.8,medium,nppes_deactivated,,,2016-12-28
 1063775773,"PERSHAD, SAILESH",NY,0.8,medium,nppes_deactivated,,,2017-08-30
@@ -8472,9 +8487,9 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1063862258,"MOATES, MICHAEL",FL,0.8,medium,nppes_deactivated,,,2022-01-23
 1063863330,"CHENG, NICOLE",WA,0.8,medium,nppes_deactivated,,,2023-07-28
 1063866309,"MINOCHA, PRASHANT",LA,0.8,medium,nppes_deactivated,,,2016-12-06
-1063869634,"ORKIN, BRENNEN",GA,0.8,medium,nppes_deactivated,,,2021-07-01
+1063869634,"JOSEPH, BRENNEN",GA,0.8,medium,nppes_deactivated,,,2021-07-01
 1063878742,"MURDOCK, ANNE MARIE",WA,0.8,medium,nppes_deactivated,,,2020-06-01
-1063881589,"COUNSELING LLC, GEAR",,0.8,medium,nppes_deactivated,,,2018-05-28
+1063881589,"CEUSTERS, NICOLE",,0.8,medium,nppes_deactivated,,,2018-05-28
 1063885283,"MANGINELLI, MEGHAN",,0.8,medium,nppes_deactivated,,,2023-05-25
 1063892669,"NOEL, NAKITTA",RI,0.8,medium,nppes_deactivated,,,2016-01-20
 1063907392,"CHAPMAN, MACY",CA,0.8,medium,nppes_deactivated,,,2018-09-28
@@ -8486,7 +8501,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1063936854,"VETRIVEL VENKATASAMY, VIGHNESH",FL,0.8,medium,nppes_deactivated,,,2018-11-20
 1063938173,"KELLEY, MARWA",TX,0.8,medium,nppes_deactivated,,,2017-10-31
 1063944999,"CANNON, LINDA",,0.8,medium,nppes_deactivated,,,2022-05-31
-1063945780,"CANTY, SHAY",NJ,0.8,medium,nppes_deactivated,,,2017-04-19
+1063945780,"TEAL-CANTY, SHAYLYNN",NJ,0.8,medium,nppes_deactivated,,,2017-04-19
 1063947695,"MUNAWAR, MUHAMMAD MOHSIN",AL,0.8,medium,nppes_deactivated,,,2017-11-27
 1063948883,"FRANCO MARTINEZ, DANIEL",PA,0.8,medium,nppes_deactivated,,,2017-12-14
 1063949030,"MCCALLUM, JARED",,0.8,medium,nppes_deactivated,,,2017-12-28
@@ -8521,11 +8536,11 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1073078143,"SCHWARTZ, RACHEL",,0.8,medium,nppes_deactivated,,,2019-10-17
 1073080446,"ARCHIBALD, LUCINDA",NJ,0.8,medium,nppes_deactivated,,,2024-10-14
 1073080974,"ANASTOS, EVELYN",NC,0.8,medium,nppes_deactivated,,,2020-05-05
-1073083648,"TROYER, JIM",VA,0.8,medium,nppes_deactivated,,,2022-08-13
+1073083648,"TROYER, CHRISTOPHER",VA,0.8,medium,nppes_deactivated,,,2022-08-13
 1073087318,"MURCIA, FABIOLA",CA,0.8,medium,nppes_deactivated,,,2021-08-12
 1073087425,"WALKER, APRIL",TX,0.8,medium,nppes_deactivated,,,2020-05-08
 1073089520,"SOTO, WESLEY",,0.8,medium,nppes_deactivated,,,2019-04-01
-1073093621,"SIDEBOTTOM, AMANDA",MI,0.8,medium,nppes_deactivated,,,2025-08-26
+1073093621,"POTCHEN, AMANDA",MI,0.8,medium,nppes_deactivated,,,2025-08-26
 1073094629,"SPITZBERG, ANDREW",NY,0.8,medium,nppes_deactivated,,,2020-04-06
 1073102638,"BRIONES, JASMINE",CA,0.8,medium,nppes_deactivated,,,2023-02-21
 1073107520,"POLLACK, CARLY",CA,0.8,medium,nppes_deactivated,,,2023-03-03
@@ -8630,7 +8645,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1073733572,"HUNT, PEGGY",CA,0.8,medium,nppes_deactivated,,,2025-02-05
 1073767786,"LEVIN-GASPARYAN, YELENA",CA,0.8,medium,nppes_deactivated,,,2014-12-10
 1073777561,"OWENS JR, WILEY",NY,0.8,medium,nppes_deactivated,,,2017-02-09
-1073779278,"REMBERT, GERALDINE",,0.8,medium,nppes_deactivated,,,2016-02-01
+1073779278,"CURRY, GERALDINE",,0.8,medium,nppes_deactivated,,,2016-02-01
 1073789459,"FAVRE, TRICIA",TX,0.8,medium,nppes_deactivated,,,2016-02-15
 1073798104,"HUBBARD, THOMAS",VA,0.8,medium,nppes_deactivated,,,2025-06-06
 1073811915,"D'SOUZA, EMMANUEL",OH,0.8,medium,nppes_deactivated,,,2013-01-24
@@ -8661,11 +8676,11 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1073981635,"SCHULTZ, HILLARY",OH,0.8,medium,nppes_deactivated,,,2016-03-15
 1073992012,"PERVAIZ, AMINA",MI,0.8,medium,nppes_deactivated,,,2016-01-13
 1073992087,"JOHNSTON, COOPER",AZ,0.8,medium,nppes_deactivated,,,2020-06-17
-1073996369,"REMPEL, KATHERINE",,0.8,medium,nppes_deactivated,,,2025-09-16
+1073996369,"GRABRICK, KATHERINE",,0.8,medium,nppes_deactivated,,,2025-09-16
 1083009633,"HAN, SUHUA",CO,0.8,medium,nppes_deactivated,,,2021-09-08
 1083019152,"SCHMOYER, JESSIE",OH,0.8,medium,nppes_deactivated,,,2017-11-01
 1083025985,"SAOUD, MARWAN",NY,0.8,medium,nppes_deactivated,,,2014-12-17
-1083031769,"KIM, SUNEUN",CA,0.8,medium,nppes_deactivated,,,2019-04-15
+1083031769,"REICHERT, SUNEUN",CA,0.8,medium,nppes_deactivated,,,2019-04-15
 1083047211,"GUNNERSON, KEITH",,0.8,medium,nppes_deactivated,,,2022-09-14
 1083053748,"KASE, MELANIE",MI,0.8,medium,nppes_deactivated,,,2020-05-04
 1083054068,"BAKER, SHATAYIA",CA,0.8,medium,nppes_deactivated,,,2022-12-28
@@ -8699,16 +8714,16 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1083191407,"COLBERT, CHANTELLE",CA,0.8,medium,nppes_deactivated,,,2018-07-31
 1083199780,"PRYOR, INNESS",WA,0.8,medium,nppes_deactivated,,,2021-01-25
 1083206270,"VISSER, ANNA",MI,0.8,medium,nppes_deactivated,,,2022-06-06
-1083206643,"GAMBUTI, JENNIFER",,0.8,medium,nppes_deactivated,,,2021-02-08
+1083206643,"VOLINO, JENNIFER",,0.8,medium,nppes_deactivated,,,2021-02-08
 1083212146,"GAMEZ SUAREZ, LIBNI",CA,0.8,medium,nppes_deactivated,,,2022-06-15
-1083216378,"HOLLINS, ROSE",TX,0.8,medium,nppes_deactivated,,,2021-05-12
+1083216378,"HOLLINS, RASHIEDA",TX,0.8,medium,nppes_deactivated,,,2021-05-12
 1083226302,"LAZZAR, LINDA",AZ,0.8,medium,nppes_deactivated,,,2020-09-25
 1083229207,"DEFRANCISCO, ALYSIA",CA,0.8,medium,nppes_deactivated,,,2021-04-12
 1083229264,"MILLER, ALEXA",WA,0.8,medium,nppes_deactivated,,,2023-01-27
 1083230304,"KELLAM, MARIAH",MT,0.8,medium,nppes_deactivated,,,2023-06-19
 1083231674,"VILLA-REAL, TIMOTHY",CA,0.8,medium,nppes_deactivated,,,2021-02-10
 1083232235,"SARAVIA- SORTO, JULIA",CA,0.8,medium,nppes_deactivated,,,2023-11-17
-1083238448,"FAKOYA, TINUOLA",GA,0.8,medium,nppes_deactivated,,,2022-01-18
+1083238448,"ANDRE, TINUOLA",GA,0.8,medium,nppes_deactivated,,,2022-01-18
 1083238463,"HEKMAT-JOO, NAKISA",NY,0.8,medium,nppes_deactivated,,,2022-01-18
 1083239792,"PANDYA, KRUTARTH",OH,0.8,medium,nppes_deactivated,,,2022-01-18
 1083240113,"ABDALLAH, ZENA",CA,0.8,medium,nppes_deactivated,,,2021-09-14
@@ -8816,17 +8831,17 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1083829493,"BLACK, MAGNITA",WA,0.8,medium,nppes_deactivated,,,2014-05-06
 1083838379,"WALKER, MICHAEL",CA,0.8,medium,nppes_deactivated,,,2007-07-17
 1083859664,"TCHEREVKOFF, SONYA",NJ,0.8,medium,nppes_deactivated,,,2019-02-11
-1083872287,"ROGERS, TARA",CA,0.8,medium,nppes_deactivated,,,2008-06-03
+1083872287,"ROGERS-SOEDER, TARA",CA,0.8,medium,nppes_deactivated,,,2008-06-03
 1083874085,"MORELAND, MELISSA",WA,0.8,medium,nppes_deactivated,,,2019-03-27
 1083892517,"CHAVEZ, EVANGELINA",CA,0.8,medium,nppes_deactivated,,,2020-04-02
 1083905194,"HANSON, BEVERLY",CA,0.8,medium,nppes_deactivated,,,2017-10-18
 1083920417,"BLEVINS, PATRICK",NM,0.8,medium,nppes_deactivated,,,2015-04-20
 1083931372,"WATKINS, KESHA",SC,0.8,medium,nppes_deactivated,,,2010-05-06
 1083937155,"DAGNEN, RENEE",WA,0.8,medium,nppes_deactivated,,,2012-04-13
-1083945521,"KOZAK, SHAYNE",NY,0.8,medium,nppes_deactivated,,,2022-04-12
+1083945521,"JOHNSON, SHAYNE",NY,0.8,medium,nppes_deactivated,,,2022-04-12
 1083964860,"LEVIN, JAMIE",,0.8,medium,nppes_deactivated,,,2019-01-11
 1083968002,"SON, MIN SOO",CA,0.8,medium,nppes_deactivated,,,2025-08-27
-1083974430,"MAHMOODI, VENUS",NY,0.8,medium,nppes_deactivated,,,2018-10-01
+1083974430,"MAHMOODI, VINUS",NY,0.8,medium,nppes_deactivated,,,2018-10-01
 1083976559,"LUNDBERG, KATIE",OR,0.8,medium,nppes_deactivated,,,2019-09-24
 1083977359,"URBAN, STEPHANIE",FL,0.8,medium,nppes_deactivated,,,2025-09-26
 1083984850,"ASHBACHER, ASHLEY",MN,0.8,medium,nppes_deactivated,,,2016-09-19
@@ -8866,7 +8881,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1093206070,"VYAS, RAJIV",NY,0.8,medium,nppes_deactivated,,,2019-01-22
 1093208506,"COLCHA, MIRO",,0.8,medium,nppes_deactivated,,,2021-06-14
 1093211211,"MICELLI, BONNIE",WI,0.8,medium,nppes_deactivated,,,2021-06-29
-1093222010,"MOORE, LEYA",WI,0.8,medium,nppes_deactivated,,,2020-11-11
+1093222010,"MOORE, LEYONITA",WI,0.8,medium,nppes_deactivated,,,2020-11-11
 1093238313,"PRUITT, CARA",TX,0.8,medium,nppes_deactivated,,,2017-09-05
 1093240855,"ABDULLA, HAFSA",MI,0.8,medium,nppes_deactivated,,,2017-12-04
 1093242398,"PASCALL, AKILAH",DC,0.8,medium,nppes_deactivated,,,2017-12-18
@@ -8950,7 +8965,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1093701492,"GIESEN, JOHN",ID,0.8,medium,nppes_deactivated,,,2006-03-24
 1093701773,"ROHATGI, PRAVEEN",FL,0.8,medium,nppes_deactivated,,,2006-03-24
 1093704033,"FUGE, LADONNA",PA,0.8,medium,nppes_deactivated,,,2016-08-22
-1093707085,"PHAN, REBECCA",CA,0.8,medium,nppes_deactivated,,,2006-04-05
+1093707085,"PHAN, REBECCA BICHVAN",CA,0.8,medium,nppes_deactivated,,,2006-04-05
 1093707937,"BRANDES, JAN",TN,0.8,medium,nppes_deactivated,,,2006-03-23
 1093708265,"BOWDEN, LARRY",OR,0.8,medium,nppes_deactivated,,,2006-03-27
 1093708372,"NORMINGTON, ERNEST",PA,0.8,medium,nppes_deactivated,,,2006-03-27
@@ -8987,7 +9002,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1093870875,"BARNES, VINCEN",MO,0.8,medium,nppes_deactivated,,,2007-07-17
 1093903031,"GROSS, ALISA",CA,0.8,medium,nppes_deactivated,,,2024-10-08
 1093903577,"SANCHEZ, SUJEIRY",NJ,0.8,medium,nppes_deactivated,,,2024-06-21
-1093913329,"SHARP, KATHERINE",CA,0.8,medium,nppes_deactivated,,,2015-07-31
+1093913329,"ESTIKTA, KOY",CA,0.8,medium,nppes_deactivated,,,2015-07-31
 1093935520,"IZHAKOV, DIANA",,0.8,medium,nppes_deactivated,,,2025-06-11
 1093953432,"HOANG, HAO",CA,0.8,medium,nppes_deactivated,,,2017-05-25
 1093972713,"GARCIA BELLO, ALFONSO",FL,0.8,medium,nppes_deactivated,,,2021-01-25
@@ -9124,7 +9139,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1104819903,"PERRINE, JENNE",GA,0.8,medium,nppes_deactivated,,,2006-03-27
 1104820018,"KROPF, MARK",NY,0.8,medium,nppes_deactivated,,,2006-03-28
 1104820927,"KOSAR, EROL",CA,0.8,medium,nppes_deactivated,,,2006-03-15
-1104821016,"VANZANT, BOB",TX,0.8,medium,nppes_deactivated,,,2006-03-18
+1104821016,"VANZANT, ROBERT",TX,0.8,medium,nppes_deactivated,,,2006-03-18
 1104822030,"KAGEL, ERIC",CA,0.8,medium,nppes_deactivated,,,2006-03-16
 1104823228,"GONZALZLES, ARMAND",IL,0.8,medium,nppes_deactivated,,,2006-03-20
 1104824077,"LOPEZ GUERRER, RENE",FL,0.8,medium,nppes_deactivated,,,2006-03-17
@@ -9175,14 +9190,14 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1114300472,"KONYNENBELT, BENJAMIN",TN,0.8,medium,nppes_deactivated,,,2024-11-20
 1114313632,"MODI, NEHA",NY,0.8,medium,nppes_deactivated,,,2015-11-13
 1114318938,"CALISI, CHRISTINA",NY,0.8,medium,nppes_deactivated,,,2025-01-28
-1114322591,"GONZALEZ, ANGELICA",OR,0.8,medium,nppes_deactivated,,,2018-01-04
+1114322591,"GONZALES, ANGELICA",OR,0.8,medium,nppes_deactivated,,,2018-01-04
 1114331907,"SHAHEENIAN, SOSEEG",CA,0.8,medium,nppes_deactivated,,,2022-09-12
 1114335403,"MITCHELL, DUNCAN",CA,0.8,medium,nppes_deactivated,,,2021-06-11
 1114340296,"SHARGA, ANN",PA,0.8,medium,nppes_deactivated,,,2017-03-08
 1114359445,"ZUZUH, BAUDOUIN",DC,0.8,medium,nppes_deactivated,,,2015-09-21
 1114379344,"WILLIAMS, SHAMARRA",LA,0.8,medium,nppes_deactivated,,,2023-03-22
-1114389558,"EWALT, CAROLYN",PA,0.8,medium,nppes_deactivated,,,2019-07-19
-1114395191,"BARNES, TIA",CA,0.8,medium,nppes_deactivated,,,2020-04-27
+1114389558,"WEIMER, CAROLYN",PA,0.8,medium,nppes_deactivated,,,2019-07-19
+1114395191,"BARNESLEWIS, TIA",CA,0.8,medium,nppes_deactivated,,,2020-04-27
 1114407608,"QUILES, ADRIENNE",CA,0.8,medium,nppes_deactivated,,,2024-07-08
 1114416708,"VIDAL, CHARLIE",,0.8,medium,nppes_deactivated,,,2022-04-18
 1114420239,"PENG, JIAWEI",CA,0.8,medium,nppes_deactivated,,,2024-07-30
@@ -9236,7 +9251,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1114556917,"KOTSOPOULOU, IOANNA",TX,0.8,medium,nppes_deactivated,,,2020-12-08
 1114562519,"CODY, MEGAN",WA,0.8,medium,nppes_deactivated,,,2020-09-17
 1114562741,"HINDERAKER, SARAH",IL,0.8,medium,nppes_deactivated,,,2025-07-08
-1114563087,"DEDUAL, CORY",LA,0.8,medium,nppes_deactivated,,,2022-07-07
+1114563087,"VEAL, CORY",LA,0.8,medium,nppes_deactivated,,,2022-07-07
 1114563632,"ALVARADO, JANE",CA,0.8,medium,nppes_deactivated,,,2021-03-19
 1114569068,"NGUYEN, JEANNY",CA,0.8,medium,nppes_deactivated,,,2019-10-29
 1114577608,"SONGONUGA, VICTORIA",MD,0.8,medium,nppes_deactivated,,,2022-10-11
@@ -9280,7 +9295,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1114760022,"MADISON, KEIMONIE",LA,0.8,medium,nppes_deactivated,,,2024-06-18
 1114760345,"LIGHTHEART, ASHLEY",TN,0.8,medium,nppes_deactivated,,,2026-02-03
 1114765153,"HUBER, NINA",CA,0.8,medium,nppes_deactivated,,,2025-12-02
-1114765633,"BRESEE, SYDNEY",NC,0.8,medium,nppes_deactivated,,,2025-06-10
+1114765633,"KEITH, SYDNEY",NC,0.8,medium,nppes_deactivated,,,2025-06-10
 1114767738,"URRACA MATA, JUAN",NY,0.8,medium,nppes_deactivated,,,2025-01-14
 1114772035,"KOTA, SRI DHEERAJA",AL,0.8,medium,nppes_deactivated,,,2024-12-23
 1114772423,"BAKHEET, SARAH",MA,0.8,medium,nppes_deactivated,,,2024-12-12
@@ -9298,7 +9313,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1114910353,"BANAS, JOHN",IL,0.8,medium,nppes_deactivated,,,2006-03-27
 1114911518,"BISHARA, NADER",CA,0.8,medium,nppes_deactivated,,,2006-03-24
 1114911955,"HARROW, ARTHUR",MD,0.8,medium,nppes_deactivated,,,2006-03-25
-1114912318,"SHINKLE, CELIA",CA,0.8,medium,nppes_deactivated,,,2006-03-23
+1114912318,"STOLTZ, CELIA",CA,0.8,medium,nppes_deactivated,,,2006-03-23
 1114912789,"WORONICK, MICHAEL",CT,0.8,medium,nppes_deactivated,,,2006-03-23
 1114912821,"BEHARA, RATNA",TX,0.8,medium,nppes_deactivated,,,2006-03-23
 1114913589,"HOLMES, DENIS",WA,0.8,medium,nppes_deactivated,,,2006-03-24
@@ -9386,15 +9401,15 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1124219365,"SILVEUS, MICHAEL",VA,0.8,medium,nppes_deactivated,,,2007-09-11
 1124222310,"GONCFAROWSKI, ANAT",CO,0.8,medium,nppes_deactivated,,,2012-03-02
 1124239397,"FARGAHI, SIMA",CA,0.8,medium,nppes_deactivated,,,2009-04-01
-1124252242,"GILLILAND, SHERYL",MO,0.8,medium,nppes_deactivated,,,2012-07-11
+1124252242,"LAVELOCK, SHERYL",MO,0.8,medium,nppes_deactivated,,,2012-07-11
 1124266085,"ARAGON, STACIE",CA,0.8,medium,nppes_deactivated,,,2012-04-13
 1124278049,"CHASTEEN, STEPHEN",SC,0.8,medium,nppes_deactivated,,,2010-11-19
 1124285622,"BENNINGTON, SEAN",KS,0.8,medium,nppes_deactivated,,,2020-08-03
 1124291323,"BOYCE, CONSTANCE",PA,0.8,medium,nppes_deactivated,,,2013-11-05
-1124310362,"GONZALEZ, WENDY",CA,0.8,medium,nppes_deactivated,,,2016-02-02
+1124310362,"HORN, WENDY",CA,0.8,medium,nppes_deactivated,,,2016-02-02
 1124322318,"MARTINSEN-DAGASTINO, BRENDA",MN,0.8,medium,nppes_deactivated,,,2021-05-25
 1124323316,"PELIMA, MARTU",NC,0.8,medium,nppes_deactivated,,,2011-03-02
-1124328190,"MILLER, LAURA",MI,0.8,medium,nppes_deactivated,,,2018-02-21
+1124328190,"MCGINNIS, LAURA",MI,0.8,medium,nppes_deactivated,,,2018-02-21
 1124332366,"BENTFORD, LOUISE",,0.8,medium,nppes_deactivated,,,2014-05-09
 1124334602,"WASHBURN, KATHLEEN",FL,0.8,medium,nppes_deactivated,,,2012-09-06
 1124343546,"MARRERO, ANGEL",CA,0.8,medium,nppes_deactivated,,,2018-09-05
@@ -9430,7 +9445,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1124481759,"CATANZARO, MICHAEL",NY,0.8,medium,nppes_deactivated,,,2018-04-10
 1124483474,"LOPEZ, WENDY",CA,0.8,medium,nppes_deactivated,,,2019-11-01
 1124483789,"PATEL, SHAILESH",TX,0.8,medium,nppes_deactivated,,,2020-09-12
-1124493010,"LEGER, ANDREA",MA,0.8,medium,nppes_deactivated,,,2023-02-03
+1124493010,"MEDRANO, ANDREA",MA,0.8,medium,nppes_deactivated,,,2023-02-03
 1124494661,"ROSATO, NICHOLE",FL,0.8,medium,nppes_deactivated,,,2025-10-02
 1124494810,"ESTRADA-OROZCO, LUPITA",CA,0.8,medium,nppes_deactivated,,,2026-01-19
 1124498886,"WALKER, REBECCA",IN,0.8,medium,nppes_deactivated,,,2019-09-30
@@ -9443,7 +9458,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1124514880,"JOHNSTON, BRIANNA",FL,0.8,medium,nppes_deactivated,,,2022-07-21
 1124515440,"WILLIAMS, CARLLISA",FL,0.8,medium,nppes_deactivated,,,2018-06-13
 1124515838,"ADDO, BASILIO",PA,0.8,medium,nppes_deactivated,,,2018-11-28
-1124516414,"ZUBAIR, MOHAMMED",NY,0.8,medium,nppes_deactivated,,,2018-11-29
+1124516414,"MOHAMMED ZUBAIR, UNKNOWN",NY,0.8,medium,nppes_deactivated,,,2018-11-29
 1124517453,"GARCIA PAJAN, YANAYDIS",,0.8,medium,nppes_deactivated,,,2024-09-26
 1124524590,"HANKINS, SKYE",NC,0.8,medium,nppes_deactivated,,,2021-02-09
 1124525597,"ABDALLAH, AHMED",TN,0.8,medium,nppes_deactivated,,,2018-11-28
@@ -9460,7 +9475,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1124606140,"SLUGOSKI, JANELLE",CA,0.8,medium,nppes_deactivated,,,2021-12-16
 1124608534,"LADJEVARDI, SHAUHEEN",CA,0.8,medium,nppes_deactivated,,,2024-03-15
 1124608856,"HUGHES, HAYLEY",AZ,0.8,medium,nppes_deactivated,,,2024-05-13
-1124624994,"DIMAURO, FIA",FL,0.8,medium,nppes_deactivated,,,2021-03-01
+1124624994,"DIMAURO, FIAMMETTA",FL,0.8,medium,nppes_deactivated,,,2021-03-01
 1124630876,"CHIU, KAREN",MO,0.8,medium,nppes_deactivated,,,2023-07-12
 1124631791,"LLAMAS, ROXANNA",MA,0.8,medium,nppes_deactivated,,,2021-06-17
 1124633094,"SADIKU, LORENA",IL,0.8,medium,nppes_deactivated,,,2023-08-27
@@ -9477,12 +9492,12 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1124659172,"JEVRIC, BERAT",NY,0.8,medium,nppes_deactivated,,,2020-05-26
 1124667340,"RIDDICK, SHALANDA",PA,0.8,medium,nppes_deactivated,,,2020-01-08
 1124667761,"BLANCO, ALLISON",FL,0.8,medium,nppes_deactivated,,,2024-01-30
-1124673934,"COOPER, MCKENZIE",WA,0.8,medium,nppes_deactivated,,,2024-10-09
+1124673934,"SIENKIEWICH, MCKENZIE",WA,0.8,medium,nppes_deactivated,,,2024-10-09
 1124681606,"SCHULTZ, KATELYN",MN,0.8,medium,nppes_deactivated,,,2020-09-14
 1124683875,"SINGH, AJAYPAUL",MA,0.8,medium,nppes_deactivated,,,2019-12-16
 1124684048,"COOMAR, PARITOSH",NY,0.8,medium,nppes_deactivated,,,2022-07-25
 1124684550,"PUMPHREY, KATHERINE",AZ,0.8,medium,nppes_deactivated,,,2019-05-10
-1124686332,"BAUMGARTNER, KARI",OH,0.8,medium,nppes_deactivated,,,2020-06-22
+1124686332,"MUMAW, KARI",OH,0.8,medium,nppes_deactivated,,,2020-06-22
 1124686548,"ENVER, NECATI",NY,0.8,medium,nppes_deactivated,,,2020-01-17
 1124686779,"LAUTURE, ASHLEY",NY,0.8,medium,nppes_deactivated,,,2023-07-21
 1124693064,"KUMAR, RAJESH",AL,0.8,medium,nppes_deactivated,,,2023-03-29
@@ -9542,7 +9557,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1134127681,"REDDY, SHANTHI",TX,0.8,medium,nppes_deactivated,,,2006-03-21
 1134127848,"LASKAS JR, JOHN",PA,0.8,medium,nppes_deactivated,,,2006-03-15
 1134128176,"BOYNE, ROBERT",TX,0.8,medium,nppes_deactivated,,,2006-03-20
-1134128382,"MATTHIAS, L RUSSELL",MO,0.8,medium,nppes_deactivated,,,2006-03-20
+1134128382,"MATTHIAS, LAWRENCE",MO,0.8,medium,nppes_deactivated,,,2006-03-20
 1134161029,"MALAMISURA, MICHAEL",WV,0.8,medium,nppes_deactivated,,,2019-04-04
 1134174691,"RATHAKRISHNAN, RANGA",FL,0.8,medium,nppes_deactivated,,,2006-06-16
 1134181324,"FELDMAN, DAVID",TX,0.8,medium,nppes_deactivated,,,2025-08-08
@@ -9552,10 +9567,10 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1134206188,"BONADIO, WILLIAM",NY,0.8,medium,nppes_deactivated,,,2021-06-29
 1134212947,"THOMPSON, JEREMY",AR,0.8,medium,nppes_deactivated,,,2007-07-17
 1134220692,"CALPIN, SARAH",FL,0.8,medium,nppes_deactivated,,,2024-11-13
-1134252976,"LE, MELANIE THU-THAO",WA,0.8,medium,nppes_deactivated,,,2009-03-04
+1134252976,"LE, THU-THAO",WA,0.8,medium,nppes_deactivated,,,2009-03-04
 1134255698,"GOLDSTEIN, JEFFREY",CA,0.8,medium,nppes_deactivated,,,2017-07-25
 1134266075,"WALTERS, DONALD",WA,0.8,medium,nppes_deactivated,,,2007-03-06
-1134272362,"KIM, CHARLES",CA,0.8,medium,nppes_deactivated,,,2015-11-02
+1134272362,"KIM, SUNG JOO",CA,0.8,medium,nppes_deactivated,,,2015-11-02
 1134277486,"MASTROVICH, CHARLES",CA,0.8,medium,nppes_deactivated,,,2008-03-17
 1134278393,"KUCHEN, DIANE",NJ,0.8,medium,nppes_deactivated,,,2024-04-06
 1134305709,"BROWNE, TIMOTHY",,0.8,medium,nppes_deactivated,,,2014-06-06
@@ -9574,7 +9589,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1134482433,"CHE, EMELDA",MD,0.8,medium,nppes_deactivated,,,2021-07-22
 1134490196,"WALTERS, TERA LYNN",AL,0.8,medium,nppes_deactivated,,,2024-11-18
 1134493570,"BANNISTER, MARIA",FL,0.8,medium,nppes_deactivated,,,2019-04-21
-1134494552,"DUNLAP, CHRISTINE",,0.8,medium,nppes_deactivated,,,2012-12-17
+1134494552,"GRASSEL, CHRISTINE",,0.8,medium,nppes_deactivated,,,2012-12-17
 1134499957,"HEATH, JANAYE",,0.8,medium,nppes_deactivated,,,2017-12-20
 1134501182,"AFZAL, ZAKI",MI,0.8,medium,nppes_deactivated,,,2019-05-14
 1134506942,"CHAUHAN, AYUSHI",TX,0.8,medium,nppes_deactivated,,,2015-12-09
@@ -9596,7 +9611,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1134608300,"HERNANDEZ, JUSTIN",CA,0.8,medium,nppes_deactivated,,,2022-01-08
 1134609399,"ROBINSON, FREDERICK",NC,0.8,medium,nppes_deactivated,,,2023-02-20
 1134612542,"GREGORCY, LAUREN",,0.8,medium,nppes_deactivated,,,2023-03-10
-1134613219,"ANDERSON, CHELSEA",MI,0.8,medium,nppes_deactivated,,,2021-07-27
+1134613219,"SIMKHADA, CHELSEA",MI,0.8,medium,nppes_deactivated,,,2021-07-27
 1134614522,"MORENO, RAYMOND",CA,0.8,medium,nppes_deactivated,,,2023-03-06
 1134621378,"KAYUHA, KIMBERLY",,0.8,medium,nppes_deactivated,,,2018-04-23
 1134623044,"VOEGELE, PAUL",CA,0.8,medium,nppes_deactivated,,,2022-05-18
@@ -9634,7 +9649,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1134739238,"ZICCARELLI, JESSICA",IL,0.8,medium,nppes_deactivated,,,2024-08-08
 1134741986,"TIBIL, ALEXANDRA",NY,0.8,medium,nppes_deactivated,,,2022-01-17
 1134743511,"AL-HARDAN, WALEED",NY,0.8,medium,nppes_deactivated,,,2022-01-18
-1134743727,"FORD, KYLA",MI,0.8,medium,nppes_deactivated,,,2024-03-05
+1134743727,"WRIGHT, KYLA",MI,0.8,medium,nppes_deactivated,,,2024-03-05
 1134744154,"FIGALLO, VERONICA",,0.8,medium,nppes_deactivated,,,2020-08-12
 1134744303,"TUITELE, FENUNUIVAO",NV,0.8,medium,nppes_deactivated,,,2020-09-10
 1134745243,"DARNAHAL, ALIREZA",NY,0.8,medium,nppes_deactivated,,,2022-02-22
@@ -9702,7 +9717,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1144213794,"DESAI, DILIP",NJ,0.8,medium,nppes_deactivated,,,2006-03-23
 1144214065,"YADAVA, RAVI",MO,0.8,medium,nppes_deactivated,,,2006-03-25
 1144214230,"SWINEHART, DOUGLAS",CA,0.8,medium,nppes_deactivated,,,2006-03-25
-1144216151,"BRIGGS, SHERRY",MO,0.8,medium,nppes_deactivated,,,2006-03-24
+1144216151,"MICHAEL, SHERRY",MO,0.8,medium,nppes_deactivated,,,2006-03-24
 1144216797,"STARKMAN, HOPE",FL,0.8,medium,nppes_deactivated,,,2006-03-23
 1144218488,"PATAK, RAMACHANDRA",CA,0.8,medium,nppes_deactivated,,,2006-03-25
 1144220419,"WOOD, THOMAS",VA,0.8,medium,nppes_deactivated,,,2006-03-21
@@ -9720,7 +9735,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1144226515,"ANKOMA-SEY, VICTOR",TX,0.8,medium,nppes_deactivated,,,2006-03-21
 1144227158,"WU, GEORGE",CA,0.8,medium,nppes_deactivated,,,2005-07-06
 1144227927,"WATERS, BARRY",FL,0.8,medium,nppes_deactivated,,,2006-03-20
-1144228388,"PYNES, L",AL,0.8,medium,nppes_deactivated,,,2006-03-16
+1144228388,"PYNES, LEONARD",AL,0.8,medium,nppes_deactivated,,,2006-03-16
 1144228602,"SAMANI, PARI",OR,0.8,medium,nppes_deactivated,,,2006-03-15
 1144229451,"MELIDONA, MARIO",NY,0.8,medium,nppes_deactivated,,,2006-03-20
 1144229584,"SHAH, SHAILESH",MA,0.8,medium,nppes_deactivated,,,2006-03-20
@@ -9735,7 +9750,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1144320755,"SCOTT, ROBERT",CA,0.8,medium,nppes_deactivated,,,2016-10-11
 1144321134,"TANK, LORI",MN,0.8,medium,nppes_deactivated,,,2015-03-16
 1144338278,"KOHLWES, ROBERT",CA,0.8,medium,nppes_deactivated,,,2007-07-17
-1144341660,"CALVERT, JILL",,0.8,medium,nppes_deactivated,,,2007-07-17
+1144341660,"MCLEAN, JILL",,0.8,medium,nppes_deactivated,,,2007-07-17
 1144351206,"CAMPBELL, GAIL",CA,0.8,medium,nppes_deactivated,,,2021-02-18
 1144370172,"MANION, KATHERINE",PA,0.8,medium,nppes_deactivated,,,2020-09-14
 1144426586,"MYERS, BETSY",AZ,0.8,medium,nppes_deactivated,,,2014-10-28
@@ -9765,13 +9780,13 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1144676347,"HUSAIN, IRMA",NC,0.8,medium,nppes_deactivated,,,2017-01-10
 1144676438,"MARTINEZ, ELSA",FL,0.8,medium,nppes_deactivated,,,2017-01-05
 1144678335,"LOPEZ, REYNA",,0.8,medium,nppes_deactivated,,,2022-05-02
-1144681198,"GRACE, KATE",OR,0.8,medium,nppes_deactivated,,,2023-12-14
+1144681198,"GRACE, KATIE",OR,0.8,medium,nppes_deactivated,,,2023-12-14
 1144683707,"KOWALSKI, ANDREW",NY,0.8,medium,nppes_deactivated,,,2018-11-14
 1144690108,"HAMPTON, TORANEKA",IL,0.8,medium,nppes_deactivated,,,2017-03-15
 1144700063,"HURLEY, ZOE",CA,0.8,medium,nppes_deactivated,,,2022-05-13
 1144700360,"MENDOZA, BRIANA",CA,0.8,medium,nppes_deactivated,,,2021-12-06
 1144706938,"RUSHTON, MIRIAM",NC,0.8,medium,nppes_deactivated,,,2020-11-10
-1144709874,"CHAO, HELEN",CO,0.8,medium,nppes_deactivated,,,2024-11-14
+1144709874,"CHAO, WENG",CO,0.8,medium,nppes_deactivated,,,2024-11-14
 1144716044,"BARULIC, ELAINA",CA,0.8,medium,nppes_deactivated,,,2019-01-11
 1144720285,"SAUD, DIANA",NV,0.8,medium,nppes_deactivated,,,2018-02-20
 1144722596,"BERGMAN, BARUCH",,0.8,medium,nppes_deactivated,,,2018-03-01
@@ -9788,7 +9803,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1144781568,"WILSON, NICHOLAS",WI,0.8,medium,nppes_deactivated,,,2023-10-13
 1144783549,"SPIVEY, JULIA",LA,0.8,medium,nppes_deactivated,,,2020-10-16
 1144794819,"MULLINS, TRACEY",TX,0.8,medium,nppes_deactivated,,,2021-12-13
-1144795014,"ABARCA, YVONNE",CA,0.8,medium,nppes_deactivated,,,2019-06-04
+1144795014,"OLIVO, YVONNE",CA,0.8,medium,nppes_deactivated,,,2019-06-04
 1144798810,"FITZPATRICK, RASHAWNDA",MI,0.8,medium,nppes_deactivated,,,2022-11-04
 1144801424,"LANGHAM, GERI",TX,0.8,medium,nppes_deactivated,,,2022-03-26
 1144804196,"WARD, KIMBERLY",OH,0.8,medium,nppes_deactivated,,,2024-02-15
@@ -9802,7 +9817,7 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1144847765,"DHALIWAL, GUNVEER",PA,0.8,medium,nppes_deactivated,,,2022-01-17
 1144851007,"SIMPSON, SHARALEE",,0.8,medium,nppes_deactivated,,,2021-03-23
 1144851213,"STEIN, JESSICA",TX,0.8,medium,nppes_deactivated,,,2021-01-26
-1144854225,"LEE, JOHN",MA,0.8,medium,nppes_deactivated,,,2020-12-08
+1144854225,"LEE, JONGHUN",MA,0.8,medium,nppes_deactivated,,,2020-12-08
 1144859976,"EZELL, CIELITA",AL,0.8,medium,nppes_deactivated,,,2021-11-01
 1144868779,"OSTROVE, ADRIENNE",NY,0.8,medium,nppes_deactivated,,,2021-04-09
 1144869298,"THOMPSON, SIERRA",MN,0.8,medium,nppes_deactivated,,,2022-07-07
@@ -9983,18 +9998,3 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1154959484,"FANTIN, SAMANTHA",,0.8,medium,nppes_deactivated,,,2020-04-02
 1154964260,"ZERPA, GLORIVELL",CA,0.8,medium,nppes_deactivated,,,2024-08-27
 1154964971,"PRINSEN, HEATHER",NY,0.8,medium,nppes_deactivated,,,2022-11-02
-1154970150,"DOAN, MINDY",CA,0.8,medium,nppes_deactivated,,,2023-07-12
-1154979326,"GUBRAN, LENA",MI,0.8,medium,nppes_deactivated,,,2022-05-06
-1154983922,"THOMPSON, KEONA",IL,0.8,medium,nppes_deactivated,,,2020-05-11
-1154988673,"NOONE, RACHEL",NY,0.8,medium,nppes_deactivated,,,2019-05-22
-1154989473,"OROPEZA, BRIANA",CA,0.8,medium,nppes_deactivated,,,2019-06-20
-1154990646,"ESAGIAN, STEPAN",TX,0.8,medium,nppes_deactivated,,,2023-04-06
-1154990729,"MENDOZA, ALDRIN JAN",CA,0.8,medium,nppes_deactivated,,,2023-09-08
-1154997146,"CLARKE, ASHLEY",DC,0.8,medium,nppes_deactivated,,,2023-03-24
-1154999530,"SMITH, JACOB",GA,0.8,medium,nppes_deactivated,,,2022-10-26
-1164000360,"GRIFFIN, KATIE-LYNN",,0.8,medium,nppes_deactivated,,,2021-09-01
-1164000477,"DELLDONNA, COURTNEY",CT,0.8,medium,nppes_deactivated,,,2025-03-25
-1164007266,"LARUE, ELIZABETH",NY,0.8,medium,nppes_deactivated,,,2023-10-27
-1164011722,"KOPCHA, PETER",MO,0.8,medium,nppes_deactivated,,,2021-01-22
-1164012662,"GRAHAM, BRENNA",CA,0.8,medium,nppes_deactivated,,,2021-09-28
-1164021457,"VILLALOBOS, KENDIRA",CA,0.8,medium,nppes_deactivated,,,2020-10-19

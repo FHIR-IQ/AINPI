@@ -1,114 +1,114 @@
 {
   "samples": [
     {
-      "npi": "1013124791",
-      "display_name": "HULL, LINDA",
+      "npi": "1710006978",
+      "display_name": "BLANK, DELERISA",
       "ndh_state": "",
       "sam_state": "OH",
       "excluding_agency": "HHS",
       "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2010-05-20",
+      "active_date": "2013-02-20",
       "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1013124791"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710006978"
     },
     {
-      "npi": "1013396415",
-      "display_name": "WALKER, BETHANY",
+      "npi": "1710221882",
+      "display_name": "CAPOZZI, TAMMY",
       "ndh_state": "",
-      "sam_state": "WA",
+      "sam_state": "NY",
+      "excluding_agency": "HHS",
+      "exclusion_type": "Prohibition/Restriction",
+      "active_date": "2017-06-20",
+      "sam_lookup_url": "https://sam.gov/search/?index=ex",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710221882"
+    },
+    {
+      "npi": "1710286257",
+      "display_name": "SPETRINO, PATRICIA",
+      "ndh_state": "",
+      "sam_state": "OH",
+      "excluding_agency": "HHS",
+      "exclusion_type": "Prohibition/Restriction",
+      "active_date": "2015-08-20",
+      "sam_lookup_url": "https://sam.gov/search/?index=ex",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710286257"
+    },
+    {
+      "npi": "1710179601",
+      "display_name": "MUSSER, ANGELA",
+      "ndh_state": "",
+      "sam_state": "OH",
+      "excluding_agency": "HHS",
+      "exclusion_type": "Prohibition/Restriction",
+      "active_date": "2011-08-18",
+      "sam_lookup_url": "https://sam.gov/search/?index=ex",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710179601"
+    },
+    {
+      "npi": "1710024880",
+      "display_name": "PARKS, LACHANDA",
+      "ndh_state": "",
+      "sam_state": "NC",
       "excluding_agency": "HHS",
       "exclusion_type": "Prohibition/Restriction",
       "active_date": "2016-07-20",
       "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1013396415"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710024880"
     },
     {
-      "npi": "1013253129",
-      "display_name": "RICE, BROOKE",
-      "ndh_state": "",
-      "sam_state": "OH",
+      "npi": "1700956513",
+      "display_name": "KRESSIN, NANCY",
+      "ndh_state": "NH",
+      "sam_state": "NH",
       "excluding_agency": "HHS",
       "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2018-10-18",
+      "active_date": "2019-11-20",
       "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1013253129"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1700956513"
     },
     {
-      "npi": "1013169218",
-      "display_name": "ROWE, KHALIKA",
+      "npi": "1700986890",
+      "display_name": "MOAT, NANCY",
+      "ndh_state": "NJ",
+      "sam_state": "NJ",
+      "excluding_agency": "HHS",
+      "exclusion_type": "Prohibition/Restriction",
+      "active_date": "2014-03-20",
+      "sam_lookup_url": "https://sam.gov/search/?index=ex",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1700986890"
+    },
+    {
+      "npi": "1710178363",
+      "display_name": "PANA, DOROTHY",
       "ndh_state": "NY",
       "sam_state": "NY",
       "excluding_agency": "HHS",
       "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2013-11-20",
+      "active_date": "2018-03-20",
       "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1013169218"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710178363"
     },
     {
-      "npi": "1013230622",
-      "display_name": "JOHANESEN-MCEWEN, LORI",
-      "ndh_state": "PA",
-      "sam_state": "PA",
+      "npi": "1700967874",
+      "display_name": "MOST, JOANN",
+      "ndh_state": "NY",
+      "sam_state": "NY",
       "excluding_agency": "HHS",
       "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2012-03-20",
+      "active_date": "2012-11-20",
       "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1013230622"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1700967874"
     },
     {
-      "npi": "1013290758",
-      "display_name": "HERSEY, SARAH",
-      "ndh_state": "NC",
-      "sam_state": "NC",
+      "npi": "1700930823",
+      "display_name": "JENKINS, ANNIE",
+      "ndh_state": "MS",
+      "sam_state": "AL",
       "excluding_agency": "HHS",
       "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2016-12-20",
+      "active_date": "2017-09-20",
       "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1013290758"
-    },
-    {
-      "npi": "1013286277",
-      "display_name": "PATTERSON, MARIAH",
-      "ndh_state": "FL",
-      "sam_state": "FL",
-      "excluding_agency": "HHS",
-      "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2017-01-19",
-      "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1013286277"
-    },
-    {
-      "npi": "1013115914",
-      "display_name": "LAUGHLIN, JENNIFER",
-      "ndh_state": "MI",
-      "sam_state": "WV",
-      "excluding_agency": "HHS",
-      "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2019-07-18",
-      "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1013115914"
-    },
-    {
-      "npi": "1013226497",
-      "display_name": "WAIT, THERESA",
-      "ndh_state": "WI",
-      "sam_state": "WI",
-      "excluding_agency": "HHS",
-      "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2018-08-20",
-      "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1013226497"
-    },
-    {
-      "npi": "1013178946",
-      "display_name": "BOLLES, OLIVIA",
-      "ndh_state": "MO",
-      "sam_state": "IL",
-      "excluding_agency": "HHS",
-      "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2015-10-20",
-      "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1013178946"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1700930823"
     }
   ],
   "agency_breakdown": [
