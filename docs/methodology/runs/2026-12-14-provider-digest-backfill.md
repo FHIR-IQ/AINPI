@@ -4,7 +4,7 @@ Loads five releases of the per-NPI provider digest into BigQuery and builds the 
 
 ## Tables
 
-`cms_npd.provider_npi_digest` is partitioned by `release_date` and clustered by `npi`: 47,339,102 rows across five partitions. `cms_npd.practitioner_search` is one row per NPI from that NPI's newest digest row, clustered by `state, family_norm`: 9,941,743 rows (9,578,510 with `in_current_release`, taking 2026-12-10 as current for the index).
+`cms_npd.provider_npi_digest` is partitioned by `release_date` and clustered by `npi`: 47,339,102 rows across five partitions. `cms_npd.practitioner_search` is one row per NPI from that NPI's newest digest row, clustered by `state, family_norm`: 9,929,529 rows (9,578,510 with `in_current_release`, taking 2026-12-10 as current for the index), after the rebuild described below.
 
 ## Per release
 
@@ -38,4 +38,8 @@ The first 2026-05-08 run failed its own guard: `provider_digest.py` compared ind
 
 ## Limits
 
-The workflow downloads from CMS, so it works only while CMS still serves the release; earlier releases need a local copy or the Databricks raw archive, as here. The index is built from the newest digest row per NPI, so an NPI that left the directory keeps its last row with `in_current_release` false. Rows with no normalized family name are left out of the index.
+The workflow downloads from CMS, so it works only while CMS still serves the release; earlier releases need a local copy or the Databricks raw archive, as here. The index is built from the newest digest row per NPI, so an NPI that left the directory keeps its last row with `in_current_release` false. An NPI whose newest digest row has no normalized family name is left out of the index; it is not indexed from an older row.
+
+## Index rebuild after review
+
+The first index build dropped rows with no family name before choosing the newest row per NPI, so an NPI whose newest row had no name was indexed from an older row and reported the wrong `newest_release` and `in_current_release`. The filter now runs after the newest-row choice. One rebuild with the fixed SQL billed 9,982,443,520 bytes (processed 9,982,015,578). Rows went from 9,941,743 to 9,929,529 (12,214 fewer, the NPIs whose newest row has no name). `in_current_release` stayed at 9,578,510: none of the removed NPIs had a 2026-12-10 row with a name, so every removed NPI was a stale older-row entry.
