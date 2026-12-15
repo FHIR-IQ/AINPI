@@ -112,27 +112,36 @@ function orgNpiOfRef(reference: unknown): string | null {
   return m ? m[1] : null;
 }
 
-/** Organization NPIs an individual works for, or null when no source can say. */
-function individualOrgNpis(cms: CmsRecord, digest: DigestLookup): string[] | null {
+/**
+ * Organization NPIs an individual works for, or null when no source can say.
+ * `incomplete` means some roles could not be turned into an organization (the
+ * read was partial, or a reference is not `Organization/<NPI>`), so finding no
+ * endpoint says nothing about those roles.
+ */
+function individualOrgNpis(cms: CmsRecord, digest: DigestLookup): { npis: string[]; incomplete: boolean } | null {
   if (cms.checked && cms.found) {
     const out = new Set<string>();
+    let incomplete = cms.partial;
     for (const role of cms.roles) {
       if (role.active === false) continue;
       const ref = (role.organization as { reference?: unknown } | undefined)?.reference;
       const npi = orgNpiOfRef(ref);
       if (npi) out.add(npi);
+      else if (ref !== undefined && ref !== null) incomplete = true;
     }
-    return [...out];
+    return { npis: [...out], incomplete };
   }
   if (digest.checked && digest.rows.length) {
     const latest = digest.rows[digest.rows.length - 1];
     if (!latest.role_orgs) return null;
     const out = new Set<string>();
+    let incomplete = false;
     for (const r of latest.role_orgs) {
       if (r.active === false) continue;
       if (r.org_npi && /^\d{10}$/.test(r.org_npi)) out.add(r.org_npi);
+      else if (r.org_npi) incomplete = true;
     }
-    return [...out];
+    return { npis: [...out], incomplete };
   }
   return null;
 }
@@ -146,8 +155,9 @@ async function endpointsAndReach(
   indexP: Promise<LoadedIndex | null>,
 ): Promise<{ endpoints: ProviderProfile['endpoints']; reach: RecordCheckInput['reach'] }> {
   const unchecked = { endpoints: [], reach: { checked: false as const } };
-  const orgNpis = kind === 'organization' ? [npi] : individualOrgNpis(cms, digest);
-  if (!orgNpis) return unchecked;
+  const found = kind === 'organization' ? { npis: [npi], incomplete: false } : individualOrgNpis(cms, digest);
+  if (!found) return unchecked;
+  const { npis: orgNpis, incomplete } = found;
   const loaded = await indexP;
   if (!loaded) return unchecked;
   let hidden: Set<string>;
@@ -173,6 +183,8 @@ async function endpointsAndReach(
   }
   const endpoints = [...byUrl.values()].sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
   const best = endpoints[0];
+  // Nothing found over roles we could not fully read is "not checked", never "none".
+  if (!best && incomplete) return unchecked;
   return {
     endpoints,
     reach: best ? { tier: best.tier, source: best.source } : { tier: 'none', source: '' },

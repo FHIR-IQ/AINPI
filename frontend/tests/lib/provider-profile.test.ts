@@ -208,6 +208,13 @@ describe('getProviderProfile', () => {
   it('record_check digest input: unchecked when the lookup failed, latest row otherwise', async () => {
     const down = await ok(deps({ fetchCms: vi.fn(async () => cmsInd()), lookupDigest: vi.fn(async () => ({ checked: false as const })) }));
     expect(down.record_check.rows.find((r) => r.fact === 'medicare')?.verdict).toBe('not_checked');
+    const up = await ok(deps({
+      fetchCms: vi.fn(async () => cmsInd()),
+      lookupDigest: vi.fn(async () => ({ checked: true as const, rows: [row('2026-12-10', { medicare_enrolled: true })] })),
+    }));
+    expect(up.record_check.rows.find((r) => r.fact === 'medicare')?.verdict).not.toBe('not_checked');
+    const none = await ok(deps({ fetchCms: vi.fn(async () => cmsInd()) }));
+    expect(none.record_check.rows.find((r) => r.fact === 'medicare')?.verdict).not.toBe('not_checked');
   });
 
   describe('endpoints and reach', () => {
@@ -239,6 +246,62 @@ describe('getProviderProfile', () => {
       }));
       expect(p.endpoints[0].tier).toBe('inferred');
       expect(p.record_check.rows.find((r) => r.fact === 'reachable')?.verdict).toBe('review');
+    });
+
+    const reachVerdict = (p: Awaited<ReturnType<typeof ok>>) => p.record_check.rows.find((r) => r.fact === 'reachable')?.verdict;
+
+    it('a partial CMS record with no endpoint found is not checked, not none_found', async () => {
+      const partial = { ...(cmsInd() as Extract<CmsRecord, { found: true }>), partial: true };
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => partial), loadOrgIndex: vi.fn(async () => index),
+        lookupOrg: (() => orgResult(ORG, [])) as never,
+      }));
+      expect(reachVerdict(p)).toBe('not_checked');
+    });
+
+    it('a partial CMS record that does reach an endpoint keeps it', async () => {
+      const partial = { ...(cmsInd() as Extract<CmsRecord, { found: true }>), partial: true };
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => partial), loadOrgIndex: vi.fn(async () => index),
+        lookupOrg: (() => orgResult(ORG, [ep('https://a.example/fhir', 'ndh', null)])) as never,
+      }));
+      expect(reachVerdict(p)).toBe('ok');
+      expect(p.endpoints).toHaveLength(1);
+    });
+
+    it('an active role with an unreadable organization reference and no endpoint is not checked', async () => {
+      const odd = { resourceType: 'PractitionerRole', active: true, organization: { reference: 'urn:uuid:abc' } };
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => cmsInd([], [odd])), loadOrgIndex: vi.fn(async () => index),
+        lookupOrg: (() => orgResult(ORG, [])) as never,
+      }));
+      expect(reachVerdict(p)).toBe('not_checked');
+    });
+
+    it('an unreadable reference beside a readable one keeps the endpoints found', async () => {
+      const odd = { resourceType: 'PractitionerRole', active: true, organization: { reference: 'urn:uuid:abc' } };
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => cmsInd([ORG], [odd])), loadOrgIndex: vi.fn(async () => index),
+        lookupOrg: (() => orgResult(ORG, [ep('https://a.example/fhir', 'ndh', null)])) as never,
+      }));
+      expect(reachVerdict(p)).toBe('ok');
+    });
+
+    it('a role with no organization reference does not make reach unreadable', async () => {
+      const bare = { resourceType: 'PractitionerRole', active: true };
+      const p = await ok(deps({
+        fetchCms: vi.fn(async () => cmsInd([ORG], [bare])), loadOrgIndex: vi.fn(async () => index),
+        lookupOrg: (() => orgResult(ORG, [])) as never,
+      }));
+      expect(reachVerdict(p)).toBe('none_found');
+    });
+
+    it('an organization is not affected by either rule', async () => {
+      const p = await ok(deps({
+        fetchNppes: vi.fn(async () => nppesFound('NPI-2')), loadOrgIndex: vi.fn(async () => index),
+        lookupOrg: (() => orgResult(ORG, [])) as never,
+      }), ORG);
+      expect(reachVerdict(p)).toBe('none_found');
     });
 
     it('checked with nothing found is none_found', async () => {
