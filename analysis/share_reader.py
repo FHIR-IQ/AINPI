@@ -41,9 +41,11 @@ def table_field_comments(
 ) -> dict[str, str | None]:
     endpoint, token = _load_profile(profile_path)
     url = f"{endpoint}/shares/{share}/schemas/{schema}/tables/{table}/metadata"
+    # The shared tables carry deletion vectors, and without readerfeatures the
+    # server answers 400 DS_UNSUPPORTED_DELTA_TABLE_FEATURES.
     cfg = (
         f'header = "Authorization: Bearer {token}"\n'
-        'header = "delta-sharing-capabilities: responseformat=delta"\n'
+        'header = "delta-sharing-capabilities: responseformat=delta;readerfeatures=deletionvectors"\n'
     )
     argv = ["curl", "-sS", "--max-time", "60", "--config", "-", "-w", _MARK + "%{http_code}", url]
     proc = subprocess.run(argv, input=cfg, capture_output=True, text=True)

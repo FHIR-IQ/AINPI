@@ -73,3 +73,15 @@ def test_non_200_raises_without_token(monkeypatch, profile):
         r.table_field_comments(profile, "practitioner")
     msg = str(e.value)
     assert TOKEN not in msg and "practitioner" in msg and "403" in msg
+
+
+def test_declares_deletion_vector_support(monkeypatch, profile):
+    calls = []
+    body = (F / "share_metadata_delta.ndjson").read_text()
+    monkeypatch.setattr(subprocess, "run", _fake_run(calls, body))
+    r.table_field_comments(profile, "t")
+    argv, kw = calls[0]
+    cfg = kw["input"]
+    assert "delta-sharing-capabilities: responseformat=delta;readerfeatures=deletionvectors" in cfg
+    assert f"Authorization: Bearer {TOKEN}" in cfg
+    assert TOKEN not in " ".join(argv)
