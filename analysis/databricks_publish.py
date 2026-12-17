@@ -56,6 +56,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from release import KNOWN_RELEASES  # noqa: E402
+from ontology.model import table_comments  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PARQUET_DIR = ROOT / "frontend" / "data" / "parquet-export"
@@ -100,115 +101,10 @@ ALL_TABLES = TABLES + DERIVED_TABLES
 # consumer filters it the same way as every other table in the share.
 SERIES_TABLES = {"measures": PARQUET_DIR / "measures" / "measures.parquet"}
 
-# Cross-release ID stability, measured rather than assumed. This is the first
-# thing a consumer of a multi-release archive gets wrong, so it belongs on the
-# tables themselves:
-#
-#   practitioner / organization   ids are `Type-<NPI>`, stable across releases.
-#                                 Practitioner overlaps 100% Apr->May.
-#   endpoint / location           ids are `Type-<random UUID>`. CMS regenerated
-#                                 them between 2026-04-09 and 2026-05-08
-#                                 (overlap exactly 0). From 2026-08-20 to
-#                                 2026-10-07 most carried over: endpoint
-#                                 983,770 of 1,128,169 (87.2%), location
-#                                 2,320,667 of 2,535,686 (91.5%).
-#
-# So whether an _id join reports false churn depends on the release pair, and
-# nothing promises the carry-over will hold. Join endpoint on `_address`.
-ID_NOTE_STABLE = (
-    " Resource ids are Type-<NPI> and are stable across releases, so joining "
-    "on _id across release_date is valid."
-)
-# Two different warnings, because the replacement key works for one of these
-# resources and only partly for the other. Measured, not assumed: an earlier
-# draft of this comment told consumers to join location on "name plus address"
-# without anyone having run that join. It recovers 9.7% of May rows raw.
-_UNSTABLE_ID = (
-    " WARNING: resource ids are Type-<random UUID> and are not a stable key. "
-    "CMS regenerated them at 2026-05-08 and again at 2026-08-20, when zero ids "
-    "carried over from the previous release each time, so an _id join across "
-    "either pair reports 100% false churn."
-)
-ID_NOTE_ENDPOINT = _UNSTABLE_ID + (
-    " From 2026-08-20 to 2026-10-07, 983,770 of 1,128,169 endpoint ids (87.2%) "
-    "carried over, which nothing guarantees for the next release. Join on "
-    "_address for every release pair: it matched 100.0% of distinct addresses "
-    "between 2026-04-09 and 2026-05-08, and 983,761 of 1,128,160 distinct "
-    "addresses between 2026-08-20 and 2026-10-07. Note the April file repeats "
-    "each address 3.9 times on average and the May file 1.05 times, so the 73% "
-    "fall in row count between them is de-duplication, not removal: 1,299,999 "
-    "of 1,300,241 distinct April addresses are still present in May."
-)
-ID_NOTE_LOCATION = _UNSTABLE_ID + (
-    " From 2026-08-20 to 2026-10-07, 2,320,667 of 2,535,686 location ids "
-    "(91.5%) carried over, which nothing guarantees for the next release. "
-    "There is no reliable cross-release key for Location in these columns. "
-    "_name + _city + _state + _postal_code matches only 9.7% of May rows as "
-    "stored, rising to 73.5% after upper-casing and stripping non-alphanumerics, "
-    "because CMS re-cased and re-punctuated these fields between releases. Treat "
-    "any Location cross-release join as lossy and state the match rate."
-)
-
-TABLE_COMMENTS = {
-    "practitioner": "NDH Practitioner resources. Full FHIR resource JSON plus flattened _* columns." + ID_NOTE_STABLE,
-    "practitioner_role": "NDH PractitionerRole. The practitioner-to-organization link, and the field whose absence is the directory's binding constraint.",
-    "organization": "NDH Organization. Contains both provider organizations and `ein` tax records; check type[0].text before counting." + ID_NOTE_STABLE,
-    "location": "NDH Location. Carries the only geography in the directory, as position.latitude/longitude." + ID_NOTE_LOCATION,
-    "endpoint": "NDH Endpoint. Mostly Direct Trust messaging addresses; filter connectionType.code = 'hl7-fhir-rest' for callable APIs." + ID_NOTE_ENDPOINT,
-    "organization_affiliation": "NDH OrganizationAffiliation. Carries no relationship code, so an edge does not say what it means.",
-    # No apostrophes in these two except the SQL string literals in the sample
-    # queries, which the COMMENT statement escapes like the others.
-    "org_endpoint": (
-        "Curated by AINPI, not a CMS file. Maps FHIR endpoint URLs to "
-        "organization NPIs and EHR vendors. One row per base_url, "
-        "org_npi and source. Two sources: source = ndh is the managingOrganization "
-        "the NDH Endpoint itself carries, resolved to an Organization NPI. "
-        "source = vendor_file is attribution taken from endpoint files that EHR "
-        "vendors publish; it is not CMS data and CMS has not confirmed it. A URL "
-        "both sources name appears once per source, so a disagreement stays "
-        "visible. base_url is normalized: scheme and host lower-cased, trailing "
-        "slash removed, path case kept. org_npi is NULL where the vendor file "
-        "names an organization without an NPI. Some vendor-file NPIs fail the "
-        "check digit. They are kept as published, and the builder counts them. "
-        "org_state is NDH only. ndh_has_owner is NULL where the URL is not in the "
-        "NDH. Sample: SELECT base_url, vendor, source FROM org_endpoint WHERE "
-        "org_npi = '1285703405' AND release_date = '2026-08-20'. "
-        "Built by analysis/org_endpoint_table.py."
-    ),
-    "org_endpoint_summary": (
-        "Curated by AINPI, not a CMS file. One row per org_npi from org_endpoint: "
-        "org_name (the NDH name where the NDH has one), n_endpoints (distinct "
-        "base_url across both sources), vendors and sources as sorted arrays. "
-        "Rows of org_endpoint with no NPI are not in this table. Sample: SELECT * "
-        "FROM org_endpoint_summary WHERE array_contains(sources, 'vendor_file') "
-        "AND NOT array_contains(sources, 'ndh') AND release_date = '2026-08-20' "
-        "lists organizations only the vendor files name."
-    ),
-    # No apostrophes: the COMMENT statement escapes them, but the convention in
-    # this dict is to avoid them.
-    "measures": (
-        "Curated by AINPI, not a CMS file. The measure series: a fixed set of "
-        "questions asked of every NDH release, one row per measure (slug) and "
-        "release_date. A row is the value as published from a committed finding "
-        "file, not recomputed: value = numerator / denominator for unit ratio, "
-        "value = numerator for unit count. definition_version names the "
-        "definition the point was measured under, and numerator_definition and "
-        "denominator_definition give its text. comparable_to_previous is a "
-        "string: true, false (a definition break), unreviewed (a move larger "
-        "than the declared ordinary move, not yet reviewed), or NULL for the "
-        "first point. Only a true pair should be drawn as a line. A missing "
-        "row means the generator refused to publish that point, for example a "
-        "zero with no positive control proving the field was read. It is not a "
-        "zero and must not be filled with one. Where a point was restated, "
-        "restated is true, value is the current reading, and as_published_value, "
-        "as_published_numerator and as_published_denominator carry what was "
-        "first published, with restatement_reason and the commit of the "
-        "original file. Sample: SELECT release_date, value, comparable_to_previous "
-        "FROM measures WHERE slug = 'role-coverage-pa' ORDER BY release_date. "
-        "Built by analysis/measures.py and analysis/measures_parquet.py; the same "
-        "series is at https://ainpi.dev/api/v1/measures.json."
-    ),
-}
+# Table comments live in analysis/ontology/ndh_ontology.yaml, the one source
+# for the comments recipients see and the ontology built from it. The ID
+# stability measurements and the reasons for each warning are comments there.
+TABLE_COMMENTS = table_comments()
 
 
 def sh(args: list[str], check: bool = True) -> str:
