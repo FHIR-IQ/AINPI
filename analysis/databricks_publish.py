@@ -138,16 +138,36 @@ def column_comment_statements(fq_table: str, comments: dict[str, str]) -> list[s
 
 
 def apply_column_comments(catalog: str, tables: list[str] | None = None) -> list[str]:
-    """Write the ontology's column comments; return the tables that failed."""
+    """Write the ontology's column comments; return the tables that failed.
+
+    Never raises: sql() calls sh(), which raises SystemExit on a CLI error, and
+    a hook after a successful load must report a failure, not abort the run.
+    A table with no statement to run counts as a failure (silent zero), and so
+    does a run in which no statement was built at all.
+    """
     want = column_comments()
     failures: list[str] = []
+    built = 0
     for table in tables or ALL_TABLES:
         fq = f"{catalog}.{SCHEMA}.{table}"
-        for stmt in column_comment_statements(fq, want.get(table, {})):
-            r = sql(stmt)
+        stmts = column_comment_statements(fq, want.get(table, {}))
+        if not stmts:
+            print(f"  {fq}: no column comments in the ontology")
+            failures.append(fq)
+            continue
+        for stmt in stmts:
+            built += 1
+            try:
+                r = sql(stmt)
+            except (Exception, SystemExit) as e:
+                print(f"  {fq}: column comments FAILED {str(e)[:200]}")
+                failures.append(fq)
+                continue
             if r.get("status", {}).get("state") != "SUCCEEDED":
                 print(f"  {fq}: column comments FAILED {json.dumps(r.get('status'))[:200]}")
                 failures.append(fq)
+    if not built and not failures:
+        failures.append(f"{catalog}.{SCHEMA}: no statements built")
     return failures
 
 
@@ -206,6 +226,9 @@ def verify_recipient_column_comments(tables: list[str] | None = None) -> bool:
         for prob in share_reader.compare_comments(live, exp):
             print(f"  {table}: column {prob.split(':', 1)[0]} differs or is missing")
             ok = False
+    if n == 0:
+        print("  recipient check FAILED: no table had column comments to check")
+        return False
     if ok:
         print(f"  recipient sees every column comment on {n} tables")
     return ok
@@ -510,8 +533,9 @@ def do_load(only: list[str] | None = None, tables: list[str] | None = None) -> b
     return ok
 
 
-def do_share(tables: list[str] | None = None) -> None:
+def do_share(tables: list[str] | None = None) -> bool:
     tables = tables or ALL_TABLES
+    good = True
     shared_now = shared_object_names()
     # Table and column comments are written on the R2 copy, which is what the
     # share serves. That needs the read-write key, so both go in one short
@@ -526,7 +550,9 @@ def do_share(tables: list[str] | None = None) -> None:
             rc = sql(f"COMMENT ON TABLE {fq} IS '{c}'")
             if rc.get("status", {}).get("state") != "SUCCEEDED":
                 print(f"  {fq}: COMMENT FAILED {json.dumps(rc.get('status'))[:200]}")
-        apply_column_comments(SHARED_CATALOG, tables)
+                good = False
+        if apply_column_comments(SHARED_CATALOG, tables):
+            good = False
     for table in tables:
         fq = f"{SHARED_CATALOG}.{SCHEMA}.{table}"
         # The share object carries its OWN copy of the comment, snapshotted when
@@ -558,8 +584,11 @@ def do_share(tables: list[str] | None = None) -> None:
         print(f"  {fq}: {action.lower()}d" if ok else f"  {fq}: {action} FAILED")
         if not ok:
             print(f"    {r.stderr.strip()[:240]}")
-    verify_share_comments(tables)
-    print("share updated")
+            good = False
+    if not verify_share_comments(tables):
+        good = False
+    print("share updated" if good else "share update FAILED")
+    return good
 
 
 def shared_object_names() -> set[str]:
@@ -664,7 +693,8 @@ def main() -> None:
             if not do_load(tables=load_tables):
                 sys.exit(1)
     if a.share:
-        do_share(tables)
+        if not do_share(tables):
+            sys.exit(1)
     if a.column_comments:
         failed = apply_column_comments(CATALOG, tables)
         with with_rw_location():
