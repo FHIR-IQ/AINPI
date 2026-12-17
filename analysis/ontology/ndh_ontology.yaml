@@ -175,8 +175,6 @@ tables:
         definition: "Reference as published, the full string Organization/<_id>, for example \
           Organization/Organization-<NPI or UUID>. Join on CONCAT of Organization/ and the \
           organization _id, within the same release_date. NULL when absent."
-      # The 2026-05-08 Medicare-code release note is inferred from CLAUDE.md, not
-      # measured on the partition; provisional until plan Task 6 checks it.
       _specialty_code:
         fhir_path: PractitionerRole.specialty
         stored: singular
@@ -184,9 +182,11 @@ tables:
         definition: "Specialty code of the first specialty entry."
         rule: "Reads only specialty[0]: the code of its first coding. NULL when that entry has no code, \
           even if a later entry has one. _specialty_codes holds every entry."
-        release_notes: "The 2026-05-08 partition carries CMS Medicare specialty codes (form 14-50); from \
-          2026-08-20 the codes are NUCC taxonomy codes (form 207R00000X). The column keeps the \
-          code only; read the coding system from resource."
+        release_notes: "The 2026-05-08 partition mixes code systems. Of 2,276,748 roles with a code, 155,685 \
+          carry a CMS Medicare specialty code (form 14-50) and 1,978,582 a NUCC taxonomy code \
+          (form 207R00000X). The other 142,481 match neither form. From 2026-08-20 every code is a \
+          NUCC taxonomy code. The column keeps the code only; read the coding system from \
+          resource."
       _specialty_display:
         fhir_path: PractitionerRole.specialty
         stored: singular
@@ -194,8 +194,6 @@ tables:
         definition: "Display text of the first coding of the first specialty entry, as published."
         rule: "Reads only specialty[0]. NULL when its first coding has no display. There is no column \
           of displays for later entries."
-      # The 2026-05-08 Medicare-code release note is inferred from CLAUDE.md, not
-      # measured on the partition; provisional until plan Task 6 checks it.
       _specialty_codes:
         fhir_path: PractitionerRole.specialty
         stored: pipe-joined
@@ -204,9 +202,11 @@ tables:
           The list skips entries with no code, so a position in it need not match a position in \
           specialty. In the 2026-08-20 release 421,613 role records carried two or more \
           specialties, up to 17."
-        release_notes: "The 2026-05-08 partition carries CMS Medicare specialty codes (form 14-50); from \
-          2026-08-20 the codes are NUCC taxonomy codes (form 207R00000X). The column keeps the \
-          code only; read the coding system from resource."
+        release_notes: "The 2026-05-08 partition mixes code systems. Of 2,276,748 roles with a code, 155,685 \
+          carry a CMS Medicare specialty code (form 14-50) and 1,978,582 a NUCC taxonomy code \
+          (form 207R00000X). The other 142,481 match neither form. From 2026-08-20 every code is a \
+          NUCC taxonomy code. The column keeps the code only; read the coding system from \
+          resource."
       _location_ids:
         fhir_path: PractitionerRole.location
         stored: pipe-joined
@@ -278,8 +278,6 @@ tables:
         stored: singular
         datatype: string
         definition: "Organization name as published."
-      # The 2026-11-03 and 2026-12-10 claim in the _state, _city and
-      # _address_line definitions is provisional until the archive is read (plan Task 6).
       _state:
         fhir_path: Organization.address.state
         stored: singular
@@ -287,7 +285,7 @@ tables:
         definition: "State of one organization address, as published. Partitions differ. 2026-05-08, \
           2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is \
           often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical \
-          address the rule below picks; this is provisional, not yet checked against the data."
+          address the rule below picks."
         rule: "Reads the physical address: the first address whose type is physical or both, else the \
           first whose use is work, else the first address. Nothing in the record says which of \
           several physical addresses is primary."
@@ -298,7 +296,7 @@ tables:
         definition: "City of one organization address, as published. Partitions differ. 2026-05-08, \
           2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is \
           often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical \
-          address the rule below picks; this is provisional, not yet checked against the data."
+          address the rule below picks."
         rule: "Reads the physical address: the first address whose type is physical or both, else the \
           first whose use is work, else the first address. Nothing in the record says which of \
           several physical addresses is primary."
@@ -310,7 +308,7 @@ tables:
           and non-text lines. NULL when that address has no lines. Partitions differ. 2026-05-08, \
           2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is \
           often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical \
-          address the rule below picks; this is provisional, not yet checked against the data."
+          address the rule below picks."
         rule: "Reads the physical address: the first address whose type is physical or both, else the \
           first whose use is work, else the first address. Nothing in the record says which of \
           several physical addresses is primary."
@@ -951,8 +949,6 @@ concepts:
       227,917 practitioners (22.3%) and deterministic 6,555 (2.9%). In org_endpoint, ndh rows are \
       deterministic; a vendor_file row counts only when its URL lists 10 or fewer NPIs. Count \
       org_npi per base_url on vendor_file rows to see that number."
-  # The 2026-11-03 and 2026-12-10 claim at the end is provisional until the
-  # archive is read (plan Task 6), as on organization _state, _city, _address_line.
   - name: fhi84_address_rule
     definition: "Organization _state, _city and _address_line read the physical address: the first address \
       typed physical or both, else the first with use work, else the first address. Before \

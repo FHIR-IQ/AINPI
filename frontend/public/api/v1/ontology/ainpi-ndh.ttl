@@ -4951,7 +4951,7 @@ ndh:organization._address_line a owl:DatatypeProperty ;
     rdfs:label "organization._address_line" ;
     rdfs:domain ndh:Organization ;
     rdfs:range xsd:string ;
-    skos:definition "Street lines of one organization address, joined with | in source order, skipping empty and non-text lines. NULL when that address has no lines. Partitions differ. 2026-05-08, 2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical address the rule below picks; this is provisional, not yet checked against the data." ;
+    skos:definition "Street lines of one organization address, joined with | in source order, skipping empty and non-text lines. NULL when that address has no lines. Partitions differ. 2026-05-08, 2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical address the rule below picks." ;
     uc:mapsTo ndh:table.organization ;
     uc:mapsToColumn "_address_line" .
 
@@ -4959,7 +4959,7 @@ ndh:organization._city a owl:DatatypeProperty ;
     rdfs:label "organization._city" ;
     rdfs:domain ndh:Organization ;
     rdfs:range xsd:string ;
-    skos:definition "City of one organization address, as published. Partitions differ. 2026-05-08, 2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical address the rule below picks; this is provisional, not yet checked against the data." ;
+    skos:definition "City of one organization address, as published. Partitions differ. 2026-05-08, 2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical address the rule below picks." ;
     uc:mapsTo ndh:table.organization ;
     uc:mapsToColumn "_city" .
 
@@ -5007,7 +5007,7 @@ ndh:organization._state a owl:DatatypeProperty ;
     rdfs:label "organization._state" ;
     rdfs:domain ndh:Organization ;
     rdfs:range xsd:string ;
-    skos:definition "State of one organization address, as published. Partitions differ. 2026-05-08, 2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical address the rule below picks; this is provisional, not yet checked against the data." ;
+    skos:definition "State of one organization address, as published. Partitions differ. 2026-05-08, 2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical address the rule below picks." ;
     uc:mapsTo ndh:table.organization ;
     uc:mapsToColumn "_state" .
 
