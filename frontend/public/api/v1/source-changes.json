@@ -137,7 +137,7 @@
       "after": "Most ids carried over from 2026-08-20 to 2026-10-07: 983,770 of 1,128,169 endpoint ids and 2,320,667 of 2,535,686 location ids",
       "detected": "Date not recorded; measured by comparing the 2026-08-20 and 2026-10-07 partitions of the Delta archive.",
       "impact": "Whether an id join shows false churn now depends on the release pair, and nothing promises the carry-over will hold. The rule is unchanged: join Endpoint on address for every release pair.",
-      "handled_by": "analysis/databricks_publish.py:ID_NOTE_ENDPOINT",
+      "handled_by": "analysis/databricks_publish.py:TABLE_COMMENTS",
       "evidence": "analysis/databricks_publish.py",
       "status": "active"
     },
