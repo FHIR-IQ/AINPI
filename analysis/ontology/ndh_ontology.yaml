@@ -6,8 +6,11 @@
 # thing a consumer of a multi-release archive gets wrong, so it belongs on the
 # tables themselves:
 #
-#   practitioner / organization   ids are `Type-<NPI>`, stable across releases.
-#                                 Practitioner overlaps 100% Apr->May.
+#   practitioner                  ids are `Practitioner-<NPI>`, stable across
+#                                 releases. Overlap 100% Apr->May.
+#   organization                  ids are `Organization-<NPI>` or
+#                                 `Organization-<UUID>`; 94.7% overlapped
+#                                 Apr->May. Only NPI-keyed ids are a key.
 #   endpoint / location           ids are `Type-<random UUID>`. CMS regenerated
 #                                 them between 2026-04-09 and 2026-05-08
 #                                 (overlap exactly 0). From 2026-08-20 to
@@ -62,24 +65,22 @@ tables:
         fhir_path: Practitioner.name.family
         stored: singular
         datatype: string
-        definition: "Family name from one of the names on the record."
+        definition: "Family name from the first name entry, name[0], in every partition shared as of \
+          2026-12-17. Exports made after 2026-12-14 apply the rule below."
         rule: "The name read is the first with use official, else the first not marked old or maiden, \
           else the first entry. It follows the use codes on the record, so a record that marks a \
           former name official yields the former name."
-        release_notes: "AINPI exported every archive partition (2026-05-08, 2026-08-20, 2026-10-07, 2026-11-03, \
-          2026-12-10) before this rule, so each holds the value from name[0], the first entry. To \
-          apply the rule there, read name from resource."
+        release_notes: "To apply the rule to these partitions, read name from resource."
       _given_name:
         fhir_path: Practitioner.name.given
         stored: singular
         datatype: string
-        definition: "First given name of the name that _family_name reads. Later given names are not \
-          included."
+        definition: "First given name, given[0], of the first name entry, name[0], in every partition shared \
+          as of 2026-12-17. Exports made after 2026-12-14 apply the rule below. Later given names \
+          are not included."
         rule: "Name chosen as for _family_name (first official, else first not old or maiden, else \
           first entry), then given[0] of that name."
-        release_notes: "AINPI exported every archive partition (2026-05-08, 2026-08-20, 2026-10-07, 2026-11-03, \
-          2026-12-10) before this rule, so each holds the value from name[0], the first entry. To \
-          apply the rule there, read name from resource."
+        release_notes: "To apply the rule to these partitions, read name from resource."
       _state:
         fhir_path: Practitioner.address.state
         stored: singular
@@ -123,7 +124,7 @@ tables:
         datatype: string
         definition: "Every telecom entry that has a value, written system:value and joined with | in source \
           order, for example phone:<number>|fax:<number>. An entry with no system appears as \
-          unknown:<value>."
+          unknown:<value>. Values are not escaped; split each pair on its first colon."
       _gender:
         fhir_path: Practitioner.gender
         stored: singular
@@ -163,16 +164,16 @@ tables:
         fhir_path: PractitionerRole.practitioner
         stored: singular
         datatype: string
-        definition: "Reference as published, the full string Practitioner/Practitioner-<id>. Join on CONCAT \
-          of Practitioner/ and the practitioner _id, within the same release_date. NULL when \
-          absent."
+        definition: "Reference as published, the full string Practitioner/<_id>, for example \
+          Practitioner/Practitioner-<NPI>. Join on CONCAT of Practitioner/ and the practitioner \
+          _id, within the same release_date. NULL when absent."
       _org_id:
         fhir_path: PractitionerRole.organization
         stored: singular
         datatype: string
-        definition: "Reference as published, the full string Organization/Organization-<id>. Join on CONCAT \
-          of Organization/ and the organization _id, within the same release_date. NULL when \
-          absent."
+        definition: "Reference as published, the full string Organization/<_id>, for example \
+          Organization/Organization-<NPI or UUID>. Join on CONCAT of Organization/ and the \
+          organization _id, within the same release_date. NULL when absent."
       # The 2026-05-08 Medicare-code release note is inferred from CLAUDE.md, not
       # measured on the partition; provisional until plan Task 6 checks it.
       _specialty_code:
@@ -182,8 +183,8 @@ tables:
         definition: "Specialty code of the first specialty entry."
         rule: "Reads only specialty[0]: the code of its first coding. NULL when that entry has no code, \
           even if a later entry has one. _specialty_codes holds every entry."
-        release_notes: "From 2026-08-20 the codes are NUCC taxonomy codes (form 207R00000X). The 2026-05-08 \
-          partition also holds CMS Medicare specialty codes (form 14-50). The column keeps the \
+        release_notes: "The 2026-05-08 partition carries CMS Medicare specialty codes (form 14-50); from \
+          2026-08-20 the codes are NUCC taxonomy codes (form 207R00000X). The column keeps the \
           code only; read the coding system from resource."
       _specialty_display:
         fhir_path: PractitionerRole.specialty
@@ -202,17 +203,17 @@ tables:
           The list skips entries with no code, so a position in it need not match a position in \
           specialty. In the 2026-08-20 release 421,613 role records carried two or more \
           specialties, up to 17."
-        release_notes: "From 2026-08-20 the codes are NUCC taxonomy codes (form 207R00000X). The 2026-05-08 \
-          partition also holds CMS Medicare specialty codes (form 14-50). The column keeps the \
+        release_notes: "The 2026-05-08 partition carries CMS Medicare specialty codes (form 14-50); from \
+          2026-08-20 the codes are NUCC taxonomy codes (form 207R00000X). The column keeps the \
           code only; read the coding system from resource."
       _location_ids:
         fhir_path: PractitionerRole.location
         stored: pipe-joined
         datatype: string
-        definition: "References to the role locations as published, each the full string \
-          Location/Location-<id>, joined with | in source order. The list skips entries with no \
-          reference string. Location ids change between some releases, so join only within one \
-          release_date."
+        definition: "References to the role locations as published, each the full string Location/<_id>, for \
+          example Location/Location-<UUID>, joined with | in source order. The list skips entries \
+          with no reference string. Location ids change between some releases, so join only within \
+          one release_date."
       _phone:
         fhir_path: PractitionerRole.telecom.value
         stored: singular
@@ -226,7 +227,7 @@ tables:
         datatype: string
         definition: "Every telecom entry that has a value, written system:value and joined with | in source \
           order, for example phone:<number>|fax:<number>. An entry with no system appears as \
-          unknown:<value>."
+          unknown:<value>. Values are not escaped; split each pair on its first colon."
       _active:
         fhir_path: PractitionerRole.active
         stored: singular
@@ -240,11 +241,12 @@ tables:
           query without a release_date filter reads every release."
   organization:
     class: Organization
-    definition: "One row per NDH Organization resource, either a provider organization or an ein tax \
-      record."
+    definition: "One row per NDH Organization resource: a provider, payer or other organization, or an \
+      ein tax record."
     table_comment: "NDH Organization. Contains both provider organizations and `ein` tax records; check \
-      type[0].text before counting. Resource ids are Type-<NPI> and are stable across \
-      releases, so joining on _id across release_date is valid."
+      type[0].text before counting. Resource ids are Organization-<NPI> or \
+      Organization-<UUID>; an NPI-keyed id is stable across releases, so join on _id across \
+      release_date only for those."
     columns:
       resource:
         fhir_path: Organization
@@ -274,42 +276,42 @@ tables:
         stored: singular
         datatype: string
         definition: "Organization name as published."
-      # The 2026-11-03 and 2026-12-10 release notes on _state, _city and
-      # _address_line are provisional until the archive is read (plan Task 6).
+      # The 2026-11-03 and 2026-12-10 claim in the _state, _city and
+      # _address_line definitions is provisional until the archive is read (plan Task 6).
       _state:
         fhir_path: Organization.address.state
         stored: singular
         datatype: string
-        definition: "State of the organization physical address, as published."
+        definition: "State of one organization address, as published. Partitions differ. 2026-05-08, \
+          2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is \
+          often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical \
+          address the rule below picks; this is provisional, not yet checked against the data."
         rule: "Reads the physical address: the first address whose type is physical or both, else the \
           first whose use is work, else the first address. Nothing in the record says which of \
           several physical addresses is primary."
-        release_notes: "AINPI exported the 2026-05-08, 2026-08-20 and 2026-10-07 partitions before this rule, so \
-          they hold the value from address[0], the first address, which is often the billing \
-          address. The 2026-11-03 and 2026-12-10 partitions follow the physical-address rule."
       _city:
         fhir_path: Organization.address.city
         stored: singular
         datatype: string
-        definition: "City of the organization physical address, as published."
+        definition: "City of one organization address, as published. Partitions differ. 2026-05-08, \
+          2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is \
+          often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical \
+          address the rule below picks; this is provisional, not yet checked against the data."
         rule: "Reads the physical address: the first address whose type is physical or both, else the \
           first whose use is work, else the first address. Nothing in the record says which of \
           several physical addresses is primary."
-        release_notes: "AINPI exported the 2026-05-08, 2026-08-20 and 2026-10-07 partitions before this rule, so \
-          they hold the value from address[0], the first address, which is often the billing \
-          address. The 2026-11-03 and 2026-12-10 partitions follow the physical-address rule."
       _address_line:
         fhir_path: Organization.address.line
         stored: pipe-joined
         datatype: string
-        definition: "Street lines of the address _state reads, joined with | in source order. The column \
-          skips empty and non-text lines. NULL when that address has no lines."
+        definition: "Street lines of one organization address, joined with | in source order, skipping empty \
+          and non-text lines. NULL when that address has no lines. Partitions differ. 2026-05-08, \
+          2026-08-20 and 2026-10-07 hold the value from address[0], the first address, which is \
+          often the billing address. 2026-11-03 and 2026-12-10 hold the value from the physical \
+          address the rule below picks; this is provisional, not yet checked against the data."
         rule: "Reads the physical address: the first address whose type is physical or both, else the \
           first whose use is work, else the first address. Nothing in the record says which of \
           several physical addresses is primary."
-        release_notes: "AINPI exported the 2026-05-08, 2026-08-20 and 2026-10-07 partitions before this rule, so \
-          they hold the value from address[0], the first address, which is often the billing \
-          address. The 2026-11-03 and 2026-12-10 partitions follow the physical-address rule."
       _phone:
         fhir_path: Organization.telecom.value
         stored: singular
@@ -323,16 +325,16 @@ tables:
         datatype: string
         definition: "Every telecom entry that has a value, written system:value and joined with | in source \
           order, for example phone:<number>|fax:<number>. An entry with no system appears as \
-          unknown:<value>."
+          unknown:<value>. Values are not escaped; split each pair on its first colon."
       _org_type:
         fhir_path: Organization.type
         stored: singular
         datatype: string
         definition: "Organization type code as published, for example prov for a provider organization or pay \
           for a payer."
-        rule: "The code of the first coding of type[0]. NULL when type[0] has no coding, which is how \
-          most tax-ID records appear (their type[0].text is ein), so a NULL here is mostly an ein \
-          record."
+        rule: "The code of the first coding of type[0]. NULL when the record has no type, or when \
+          type[0] has no coding. Most tax-ID records appear that way (their type[0].text is ein), \
+          so a NULL here is mostly an ein record."
       _active:
         fhir_path: Organization.active
         stored: singular
@@ -414,7 +416,7 @@ tables:
         datatype: string
         definition: "Every telecom entry that has a value, written system:value and joined with | in source \
           order, for example phone:<number>|fax:<number>. An entry with no system appears as \
-          unknown:<value>."
+          unknown:<value>. Values are not escaped; split each pair on its first colon."
         release_notes: "The 2026-05-08 release carried no Location telecom, so this is NULL throughout that \
           partition."
       _position_lat:
@@ -439,9 +441,9 @@ tables:
         fhir_path: Location.managingOrganization
         stored: singular
         datatype: string
-        definition: "Reference as published, the full string Organization/Organization-<id>. Join on CONCAT \
-          of Organization/ and the organization _id, within the same release_date. NULL when \
-          absent."
+        definition: "Reference as published, the full string Organization/<_id>, for example \
+          Organization/Organization-<NPI or UUID>. Join on CONCAT of Organization/ and the \
+          organization _id, within the same release_date. NULL when absent."
       release_date:
         stored: derived
         datatype: string
@@ -505,10 +507,10 @@ tables:
         fhir_path: Endpoint.managingOrganization
         stored: singular
         datatype: string
-        definition: "Reference as published, the full string Organization/Organization-<id>. Join on CONCAT \
-          of Organization/ and the organization _id, within the same release_date. NULL when \
-          absent. Most FHIR REST endpoints carry none: at 2026-08-20, 14.7% carried one that \
-          resolved to an organization."
+        definition: "Reference as published, the full string Organization/<_id>, for example \
+          Organization/Organization-<NPI or UUID>. Join on CONCAT of Organization/ and the \
+          organization _id, within the same release_date. NULL when absent. Most FHIR REST \
+          endpoints carry none: at 2026-08-20, 14.7% carried one that resolved to an organization."
       release_date:
         stored: derived
         datatype: string
@@ -536,18 +538,20 @@ tables:
         fhir_path: OrganizationAffiliation.organization
         stored: singular
         datatype: string
-        definition: "Reference as published, the full string Organization/Organization-<id>. Join on CONCAT \
-          of Organization/ and the organization _id, within the same release_date. NULL when \
-          absent. This is the organization side of the edge; FHIR calls it the organization where \
-          the role is available."
+        definition: "Reference as published, the full string Organization/<_id>, for example \
+          Organization/Organization-<NPI or UUID>. Join on CONCAT of Organization/ and the \
+          organization _id, within the same release_date. NULL when absent. This is the \
+          organization side of the edge; FHIR calls it the organization where the role is \
+          available."
       _participating_org_id:
         fhir_path: OrganizationAffiliation.participatingOrganization
         stored: singular
         datatype: string
-        definition: "Reference as published, the full string Organization/Organization-<id>. Join on CONCAT \
-          of Organization/ and the organization _id, within the same release_date. NULL when \
-          absent. This is the participating side of the edge. The record carries no code saying \
-          what the affiliation is."
+        definition: "Reference as published, the full string Organization/<_id>, for example \
+          Organization/Organization-<NPI or UUID>. Join on CONCAT of Organization/ and the \
+          organization _id, within the same release_date. NULL when absent. This is the \
+          participating side of the edge. The record carries no code saying what the affiliation \
+          is."
       _active:
         fhir_path: OrganizationAffiliation.active
         stored: singular
@@ -572,7 +576,8 @@ tables:
       source = vendor_file is attribution taken from endpoint files that EHR vendors publish; \
       it is not CMS data and CMS has not confirmed it. A URL both sources name appears once \
       per source, so a disagreement stays visible. base_url is normalized: scheme and host \
-      lower-cased, trailing slash removed, path case kept. org_npi is NULL where the vendor \
+      lower-cased, trailing slash removed, path case kept on ndh rows; vendor_file URLs arrive \
+      lower-cased in full with http rewritten to https. org_npi is NULL where the vendor \
       file names an organization without an NPI. Some vendor-file NPIs fail the check digit. \
       They are kept as published, and the builder counts them. org_state is NDH only. \
       ndh_has_owner is NULL where the URL is not in the NDH. Sample: SELECT base_url, org_npi, \
@@ -638,8 +643,9 @@ tables:
         stored: derived
         datatype: string
         definition: "The NDH release AINPI had pinned when it built the table, as YYYY-MM-DD text. The ndh \
-          rows come from that release. The vendor files carry no release: they are what the \
-          vendors published when AINPI built the attribution file."
+          rows come from the endpoint-to-organization crosswalk committed for that release. The \
+          vendor files carry no release: they are what the vendors published when AINPI built the \
+          attribution file."
   org_endpoint_summary:
     class: OrgEndpointSummary
     definition: "One row per organization NPI summarizing the endpoints and vendors that org_endpoint \

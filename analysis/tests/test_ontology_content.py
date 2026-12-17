@@ -29,3 +29,8 @@ def test_name_rule_is_stated():
 def test_org_address_rule_is_stated():
     c = model.column_comments()["organization"]["_state"]
     assert "physical" in c and "address[0]" in c
+
+
+def test_no_npi_in_the_whole_yaml():
+    # Covers relationships, concepts and YAML comments, which column_comments skips.
+    assert not model.contains_npi(model.YAML_PATH.read_text(encoding="utf-8"))
