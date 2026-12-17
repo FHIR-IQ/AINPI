@@ -61,11 +61,28 @@ Practitioner `_family_name` follows `name[0]` in all five releases.
 
 Each of these results agrees with or corrects the release notes in `analysis/ontology/ndh_ontology.yaml`. Commit 6cbeb22 removed the "provisional" markers and states the measured specialty mix.
 
+## 6. The full write
+
+`python3 analysis/databricks_publish.py --column-comments`, from commit c907806, did three things:
+
+1. It wrote every column comment in `analysis/ontology/column-comments.json` to the nine `workspace.ainpi` tables, one `ALTER TABLE ... ALTER COLUMN` statement per table.
+2. It wrote the same comments to the nine `ainpi_r2.ainpi` tables, with the read-write credential swapped in only for those writes.
+3. It read the comments back as a recipient: "recipient sees every column comment on 9 tables".
+
+Afterwards `ainpi-r2-location` read `ainpi-r2-ro-credential`.
+
+`python3 analysis/databricks_publish.py --share` exited 0:
+
+- It updated all nine share objects in place, under their `ainpi_r2.ainpi.<table>` names with `shared_as` `ainpi.<table>`.
+- It reported "share comments match TABLE_COMMENTS on all 9 objects".
+
+The share still lists exactly nine objects, so it neither renamed nor duplicated any. A second recipient read after the share update again found every column comment.
+
 ## Cost
 
 Read from `system.billing.usage` joined to `system.billing.list_prices`:
 
 - 2026-12-16: $0.08 serverless SQL.
-- 2026-12-17, as of this writing: $0.10 serverless SQL. Usage rows arrive hours late, so this is a lower bound.
+- 2026-12-17: $0.10 serverless SQL as read after the full write. Usage rows arrive hours late, so this is a lower bound that does not yet include the full write.
 
 Both days are under the $2 stop set for this work. The recipient reads are metadata requests and move no table data.
