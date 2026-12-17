@@ -10,8 +10,7 @@ Run: python analysis/build_manifest.py
 from __future__ import annotations
 import json
 import pathlib
-
-import yaml
+import re
 from datetime import datetime, timezone
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -19,6 +18,20 @@ API_V1 = REPO_ROOT / "frontend" / "public" / "api" / "v1"
 OUT = API_V1 / "manifest.json"
 
 SITE = "https://ainpi.dev"
+
+
+ONTOLOGY_TTL = API_V1 / "ontology" / "ainpi-ndh.ttl"
+
+
+def _ontology_version() -> str:
+    """owl:versionInfo from the committed Turtle (stdlib only: the weekly refresh
+    installs no yaml)."""
+    if not ONTOLOGY_TTL.exists():
+        raise SystemExit(f"{ONTOLOGY_TTL} is missing; run analysis/build_ontology.py first")
+    m = re.search(r'owl:versionInfo\s+"([^"]+)"', ONTOLOGY_TTL.read_text(encoding="utf-8"))
+    if not m:
+        raise SystemExit(f"no owl:versionInfo line in {ONTOLOGY_TTL}")
+    return m.group(1)
 
 
 def main() -> None:
@@ -111,9 +124,7 @@ def main() -> None:
     stats_path = API_V1 / "stats.json"
     stats = json.loads(stats_path.read_text()) if stats_path.exists() else {}
 
-    ontology_version = yaml.safe_load(
-        (REPO_ROOT / "analysis" / "ontology" / "ndh_ontology.yaml").read_text(encoding="utf-8")
-    )["ontology"]["version"]
+    ontology_version = _ontology_version()
 
     manifest = {
         "service": "AINPI",

@@ -120,6 +120,7 @@ tables:
           before it does not count."
       _telecom:
         fhir_path: Practitioner.telecom
+        covers: [Practitioner.telecom.system, Practitioner.telecom.value]
         stored: pipe-joined
         datatype: string
         definition: "Every telecom entry that has a value, written system:value and joined with | in source \
@@ -223,6 +224,7 @@ tables:
           before it does not count."
       _telecom:
         fhir_path: PractitionerRole.telecom
+        covers: [PractitionerRole.telecom.system, PractitionerRole.telecom.value]
         stored: pipe-joined
         datatype: string
         definition: "Every telecom entry that has a value, written system:value and joined with | in source \
@@ -321,6 +323,7 @@ tables:
           before it does not count."
       _telecom:
         fhir_path: Organization.telecom
+        covers: [Organization.telecom.system, Organization.telecom.value]
         stored: pipe-joined
         datatype: string
         definition: "Every telecom entry that has a value, written system:value and joined with | in source \
@@ -412,6 +415,7 @@ tables:
           partition."
       _telecom:
         fhir_path: Location.telecom
+        covers: [Location.telecom.system, Location.telecom.value]
         stored: pipe-joined
         datatype: string
         definition: "Every telecom entry that has a value, written system:value and joined with | in source \

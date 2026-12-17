@@ -9,6 +9,7 @@ AINPI describes the tables it shares from the CMS National Provider Directory (N
 - `../../frontend/public/api/v1/ontology/ainpi-ndh.ttl` is the OWL ontology in Turtle, served at https://ainpi.dev/api/v1/ontology/ainpi-ndh.ttl and listed in the API manifest.
 
 The Turtle file maps classes to tables and properties to columns with the `uc:mapsTo` and `uc:mapsToColumn` predicates that the Unity Catalog knowledge importer reads. Table names are relative to the share (`ainpi.practitioner`). Each IG element with no column becomes a property that carries its path inside the stored `resource` JSON.
+A consumer must replace the share-relative names (`ainpi.<table>`) with its own catalog before importing, because two-part names do not resolve.
 
 AINPI releases all of it under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
 

@@ -20,7 +20,9 @@ uc:mapsToColumn (property -> column name). Source:
          r2rml:logicalTable]; column_grounding = [uc:columnSemanticAssignment,
          uc:mapsToColumn, r2rml:column]; full_name = uc:fullName.
 The importer reports owl:Restriction as "unsupported" (a reported problem, not
-a failure), so the cardinality restrictions here are for OWL readers.
+a failure), so the cardinality restrictions here are for OWL readers. Restrictions are named
+IRIs (not blank nodes) so the Turtle is byte-stable; the importer therefore
+reports each one twice (unsupported plus missing_class). Accepted for determinism.
 Table names are share-relative (ainpi.<table>); a consumer that imports into a
 metastore swaps in its own catalog.
 """
@@ -59,6 +61,23 @@ SHARE_SCHEMA = "ainpi"
 LICENSE_URL = "https://creativecommons.org/publicdomain/zero/1.0/"
 NDH_PACKAGE = "hl7.fhir.us.ndh#1.0.0"
 
+_IG_RANGE = {
+    **{t: XSD.string for t in ("string", "code", "id", "markdown", "oid", "uuid")},
+    **{t: XSD.anyURI for t in ("uri", "url", "canonical")},
+    "boolean": XSD.boolean,
+    **{t: XSD.integer for t in ("integer", "positiveInt", "unsignedInt")},
+    "decimal": XSD.decimal,
+    "date": XSD.date,
+    "instant": XSD.dateTime,
+    "dateTime": XSD.dateTime,
+}
+
+
+def _ig_range(types: list[str]):
+    """xsd range for a single primitive IG type; rdfs:Literal for anything else."""
+    return _IG_RANGE.get(types[0], RDFS.Literal) if len(types) == 1 else RDFS.Literal
+
+
 _XSD_TYPES = {
     "string": XSD.string,
     "boolean": XSD.boolean,
@@ -79,9 +98,10 @@ def _json_path(element_id: str) -> str:
     return "$." + ".".join(segs)
 
 
-def _covered(element_id: str, fhir_paths: list[str]) -> bool:
-    return any(element_id == p or element_id.startswith(p + ".") or element_id.startswith(p + ":")
-               for p in fhir_paths)
+def _covered(element_id: str, fhir_paths: set[str]) -> bool:
+    """Exact matches only: a column's fhir_path plus its optional `covers` list.
+    Nothing is inferred by prefix."""
+    return element_id in fhir_paths
 
 
 def _restriction(g, rel_iri, cls_iri, name, el) -> int:
@@ -129,6 +149,7 @@ def build_graph(ont: dict, elements: dict) -> rdflib.Graph:
         g.add((c, SKOS.definition, Literal(definition)))
         if cls in profiles:
             g.add((c, RDFS.isDefinedBy, URIRef(profiles[cls]["url"])))
+            g.add((c, NDH["package"], Literal(NDH_PACKAGE)))
         return c
 
     for t, spec in sorted(ont["tables"].items()):
@@ -155,7 +176,8 @@ def build_graph(ont: dict, elements: dict) -> rdflib.Graph:
             g.add((p, GROUNDING["table"], table_node[t]))
             g.add((p, GROUNDING["column"], Literal(name)))
             if col.get("fhir_path") and col.get("stored") != "json":
-                column_paths.setdefault(spec["class"], []).append(col["fhir_path"])
+                column_paths.setdefault(spec["class"], set()).add(col["fhir_path"])
+            column_paths.setdefault(spec["class"], set()).update(col.get("covers") or [])
 
     for rel in sorted(ont["relationships"], key=lambda r: r["name"]):
         t, col = rel["from"].split(".", 1)
@@ -174,7 +196,7 @@ def build_graph(ont: dict, elements: dict) -> rdflib.Graph:
             g.add((r, NDH["crossRelease"], Literal(rel["cross_release"])))
         fp = ont["tables"][t]["columns"][col].get("fhir_path")
         el = profiles.get(fp.split(".")[0], {}).get("elements", {}).get(fp) if fp else None
-        if el:
+        if el and "Reference" in el.get("types", []):
             _restriction(g, r, frm, rel["name"], el)
 
     scheme = NDH["concepts"]
@@ -190,7 +212,7 @@ def build_graph(ont: dict, elements: dict) -> rdflib.Graph:
     for cls in sorted(class_iri):
         if cls not in profiles:
             continue
-        paths = column_paths.get(cls, [])
+        paths = column_paths.get(cls, set())
         for eid, el in sorted(profiles[cls]["elements"].items()):
             if "." not in eid or _covered(eid, paths):
                 continue
@@ -198,6 +220,7 @@ def build_graph(ont: dict, elements: dict) -> rdflib.Graph:
             g.add((p, RDF.type, OWL.DatatypeProperty))
             g.add((p, RDFS.label, Literal(eid)))
             g.add((p, RDFS.domain, class_iri[cls]))
+            g.add((p, RDFS.range, _ig_range(el.get("types", []))))
             if el.get("short"):
                 g.add((p, SKOS.definition, Literal(el["short"])))
             g.add((p, NDH["resourcePath"], Literal(_json_path(eid))))
