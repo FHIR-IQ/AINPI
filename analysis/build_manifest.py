@@ -10,6 +10,8 @@ Run: python analysis/build_manifest.py
 from __future__ import annotations
 import json
 import pathlib
+
+import yaml
 from datetime import datetime, timezone
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -109,6 +111,10 @@ def main() -> None:
     stats_path = API_V1 / "stats.json"
     stats = json.loads(stats_path.read_text()) if stats_path.exists() else {}
 
+    ontology_version = yaml.safe_load(
+        (REPO_ROOT / "analysis" / "ontology" / "ndh_ontology.yaml").read_text(encoding="utf-8")
+    )["ontology"]["version"]
+
     manifest = {
         "service": "AINPI",
         "tagline": "Audit of the CMS National Provider Directory bulk public-use export.",
@@ -179,6 +185,11 @@ def main() -> None:
                     "required": ["state"],
                 },
             },
+        },
+        "ontology": {
+            "turtle_url": f"{SITE}/api/v1/ontology/ainpi-ndh.ttl",
+            "version": ontology_version,
+            "ndh_package": "hl7.fhir.us.ndh#1.0.0",
         },
         "findings": findings,
         "states": states,
