@@ -61,7 +61,8 @@ def _split_path(path: str) -> list[str]:
 
 def _resolve(path: str, elements: dict) -> tuple[bool, bool | None]:
     """(found, repeats). found: the path is an element id or a prefix of one.
-    repeats: the element, or any ancestor below the root, has max "*"; None
+    repeats: the element, or any ancestor below the root, has max "*" or a
+    bound above 1 (Address.line is 0..4); None
     when the path matched only as a prefix and no element carries it."""
     root = _split_path(path)[0]
     profile = elements["profiles"].get(root)
@@ -78,7 +79,7 @@ def _resolve(path: str, elements: dict) -> tuple[bool, bool | None]:
         el = els.get(".".join(segs[:i]))
         if el is not None:
             seen = True
-            repeats = repeats or el["max"] == "*"
+            repeats = repeats or el["max"] not in ("0", "1")
     return True, (repeats if (exact or seen) else None)
 
 

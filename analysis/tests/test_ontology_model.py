@@ -40,11 +40,10 @@ def test_contains_npi():
     assert not model.contains_npi("see 1234567890 here")
 
 
-def test_starting_yaml_is_valid_and_complete_at_table_level():
+def test_yaml_is_valid_and_complete_at_table_level():
     ont = model.load_ontology()
     assert model.validate(ont, load_elements(), load_schemas()) == []
     assert set(ont["tables"]) == set(load_schemas())
-    assert model.column_comments(ont) == {t: {} for t in ont["tables"]}
 
 
 def test_column_comment_composition_and_other_rules():
@@ -91,3 +90,13 @@ def test_non_derived_column_without_fhir_path_is_a_problem():
         "stored": "singular", "datatype": "boolean", "definition": "x"}}
     assert any("_active" in p and "fhir_path" in p
                for p in model.validate(ont, load_elements(), load_schemas()))
+
+
+def test_bounded_max_above_one_counts_as_repeating():
+    # Address.line is 0..4 under a 0..1 Location.address: it repeats, so a
+    # pipe-joined column read from it is valid without a repeating ancestor.
+    ont = model.load_ontology()
+    ont["tables"]["location"]["columns"] = {"_address_line": {
+        "fhir_path": "Location.address.line", "stored": "pipe-joined",
+        "datatype": "string", "definition": "x"}}
+    assert model.validate(ont, load_elements(), load_schemas()) == []
