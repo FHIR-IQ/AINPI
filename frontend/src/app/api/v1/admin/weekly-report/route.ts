@@ -27,6 +27,11 @@
  *     (src/lib/share-usage.ts). Flagged readers are counted in the subject.
  *     Runs alongside the funnel, so it adds no warehouse wake.
  *
+ * Quiet weeks are skipped: no email when nothing in src/lib/digest-news.ts
+ * counts as news, except the first digest of each month (UTC day 1 to 7).
+ * A section that could not be read always counts as news. `?force=1`
+ * sends anyway.
+ *
  * Auth model:
  *   Vercel Cron sets the `Authorization: Bearer <CRON_SECRET>` header
  *   on every cron-triggered request. We compare against the
@@ -65,6 +70,7 @@ import {
 } from '@/lib/share-usage';
 import { loadRemovalCounts, renderRemovalHtml, renderRemovalText, type RemovalCountsDb } from '@/lib/suppression-digest';
 import { loadTrialCounts, renderTrialHtml, renderTrialText, type TrialCountsDb } from '@/lib/trial-digest';
+import { digestNews, isMonthlyHeartbeat } from '@/lib/digest-news';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -178,6 +184,23 @@ export async function GET(req: NextRequest) {
     console.error('[weekly-report] archive usage unavailable:', usage.reason);
   }
 
+  // Skip a week with nothing new (src/lib/digest-news.ts). A section that
+  // could not be read always counts as news, and the first digest of each
+  // month always sends, so a quiet run still shows the job is alive.
+  const reasons = digestNews({
+    newSubscribers: newLast7,
+    downloads: recentDownloads.length,
+    funnel,
+    usage,
+    removals,
+    trials,
+  });
+  const heartbeat = isMonthlyHeartbeat(now);
+  if (reasons.length === 0 && !heartbeat && req.nextUrl.searchParams.get('force') !== '1') {
+    console.log('[weekly-report] skipped: nothing new this week');
+    return NextResponse.json({ ok: true, skipped: 'nothing new this week' });
+  }
+
   const sourceCounts: Record<string, number> = {};
   for (const s of subscribers) {
     const k = s.source || '(unspecified)';
@@ -191,8 +214,12 @@ export async function GET(req: NextRequest) {
   const subject = `AINPI weekly admin report: ${fmtDate(now)} · ${subscribers.length} subscribers, ${newLast7} new, ${recentDownloads.length} downloads${projSuffix}${subjectSuffix(usage)}`;
 
   // Plain text version.
+  const sentBecause = reasons.length > 0
+    ? `Sent because: ${reasons.join('; ')}.`
+    : 'Monthly check-in: nothing new this week.';
   const text = [
     `AINPI weekly admin report: ${fmtDate(now)}`,
+    sentBecause,
     ``,
     `SUBSCRIBERS`,
     `  Total:           ${subscribers.length}`,
@@ -406,7 +433,8 @@ export async function GET(req: NextRequest) {
       </p>
 
       <p style="margin: 24px 0 0 0; font-size: 11px; color: #9ca3af;">
-        Sent automatically by /api/v1/admin/weekly-report (Vercel Cron, weekly). Admin-only.
+        ${escHtml(sentBecause)}<br>
+        Sent automatically by /api/v1/admin/weekly-report (Vercel Cron, weekly; quiet weeks are skipped except the first of each month). Admin-only.
       </p>
     </div>
   `;
