@@ -1,0 +1,2 @@
+{"protocol": {"minReaderVersion": 1}}
+{"metaData": {"deltaMetadata": {"id": "x", "schemaString": "{\"type\": \"struct\", \"fields\": [{\"name\": \"a\", \"type\": \"string\", \"nullable\": true, \"metadata\": {\"comment\": \"first\"}}, {\"name\": \"b\", \"type\": \"long\", \"nullable\": true, \"metadata\": {}}]}", "partitionColumns": []}}}
