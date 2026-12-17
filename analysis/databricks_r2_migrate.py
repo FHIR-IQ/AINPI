@@ -46,7 +46,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from databricks_publish import CATALOG, SCHEMA, SHARE, TABLES, TABLE_COMMENTS, sh, sql  # noqa: E402
+from databricks_publish import CATALOG, SCHEMA, SHARE, TABLES, TABLE_COMMENTS, apply_column_comments, sh, sql  # noqa: E402
 
 # Every table in the share, not only the six resource tables: org_endpoint,
 # org_endpoint_summary and measures are shared too, and anything left on S3
@@ -136,6 +136,7 @@ def do_provision() -> None:
 
 def do_clone() -> None:
     """DEEP CLONE preserves the data and the partitioning, and is restartable."""
+    cloned: list[str] = []
     for t in TABLES:
         src, dst = f"{CATALOG}.{SCHEMA}.{t}", f"{R2_CATALOG}.{R2_SCHEMA}.{t}"
         print(f"  {src} -> {dst}", flush=True)
@@ -146,6 +147,11 @@ def do_clone() -> None:
             continue
         c = TABLE_COMMENTS.get(t, "").replace("'", "\\'")
         sql(f"COMMENT ON TABLE {dst} IS '{c}'")
+        cloned.append(t)
+    # The clone runs with the read-write key already on, so no swap here.
+    if cloned and apply_column_comments(R2_CATALOG, cloned):
+        print("clone complete with column comment FAILURES")
+        raise SystemExit(1)
     print("clone complete")
 
 

@@ -10,7 +10,7 @@
   "release_date": "2026-10-07",
   "methodology_version": "0.7.3-draft",
   "commit_sha": "a288c10",
-  "generated_at": "2026-12-15T21:46:48+00:00",
+  "generated_at": "2026-12-17T21:48:18+00:00",
   "endpoints": {
     "static_contract": [
       {
@@ -129,6 +129,11 @@
         ]
       }
     }
+  },
+  "ontology": {
+    "turtle_url": "https://ainpi.dev/api/v1/ontology/ainpi-ndh.ttl",
+    "version": "0.1.0",
+    "ndh_package": "hl7.fhir.us.ndh#1.0.0"
   },
   "findings": [
     {

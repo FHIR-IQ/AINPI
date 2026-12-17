@@ -1,0 +1,6184 @@
+{
+ "package": {
+  "id": "hl7.fhir.us.ndh",
+  "sha256": "a5f7fdbcfc386e9c1950156370c4738e3c20849c446c2c3e4bb2c83fcf325906",
+  "source_url": "https://packages.fhir.org/hl7.fhir.us.ndh/1.0.0",
+  "version": "1.0.0"
+ },
+ "profiles": {
+  "Endpoint": {
+   "description": "The technical details of an endpoint that can be used for electronic services, such as a portal or FHIR REST services, messaging or operations, or DIRECT messaging.",
+   "elements": {
+    "Endpoint": {
+     "max": "*",
+     "min": 0,
+     "short": "The technical details of an endpoint that can be used for electronic services",
+     "target_profiles": [],
+     "types": []
+    },
+    "Endpoint.address": {
+     "max": "1",
+     "min": 1,
+     "short": "The technical base address for connecting to this endpoint",
+     "target_profiles": [],
+     "types": [
+      "url"
+     ]
+    },
+    "Endpoint.connectionType": {
+     "max": "1",
+     "min": 1,
+     "short": "Protocol/Profile/Standard to be used with this endpoint connection",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "Endpoint.contact": {
+     "max": "*",
+     "min": 0,
+     "short": "Contact details for source (e.g. troubleshooting)",
+     "target_profiles": [],
+     "types": [
+      "ContactPoint"
+     ]
+    },
+    "Endpoint.contact.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.contact.extension:contactpoint-availabletime": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Contactpoint Availabletime",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.contact.extension:via-intermediary": {
+     "max": "1",
+     "min": 0,
+     "short": "Via Intermediary",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.contact.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Endpoint.contact.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when the contact point was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Endpoint.contact.rank": {
+     "max": "1",
+     "min": 0,
+     "short": "Specify preferred order of use (1 = highest)",
+     "target_profiles": [],
+     "types": [
+      "positiveInt"
+     ]
+    },
+    "Endpoint.contact.system": {
+     "max": "1",
+     "min": 0,
+     "short": "phone | fax | email | pager | url | sms | other",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Endpoint.contact.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | mobile - purpose of this contact point",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Endpoint.contact.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The actual contact point details",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Endpoint.contained": {
+     "max": "*",
+     "min": 0,
+     "short": "Contained, inline Resources",
+     "target_profiles": [],
+     "types": [
+      "Resource"
+     ]
+    },
+    "Endpoint.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:access-control-mechanism": {
+     "max": "1",
+     "min": 0,
+     "short": "Access control mechanisms are designed to protect and manage access to healthcare endpoints, ensuring that data exchange \nbetween systems adheres to specific security protocols when needed.",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:associated-servers": {
+     "max": "*",
+     "min": 0,
+     "short": "Store information about servers that may be associated with the current endpoint. It defines a set of servers that could be linked \nto this endpoint. If a server is associated, its type and URL will be included",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:connection-type-version": {
+     "max": "*",
+     "min": 0,
+     "short": "Connection Type Version",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:dynamic-registration": {
+     "max": "*",
+     "min": 0,
+     "short": "Dynamic registration within a trust framework refers to a process where clients can register with a server or service provider \ndynamically and securely at runtime, rather than being pre-registered manually. This approach is often used in environments where scalability, flexibility, and security \nare crucial. Currently, dynamic registration is used in SMART and UDAP.",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:endpoint-nonfhir-usecase": {
+     "max": "*",
+     "min": 0,
+     "short": "Non FHIR Endpoint Usecase",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:endpoint-rank": {
+     "max": "1",
+     "min": 0,
+     "short": "Preferred order for connecting to the endpoint",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:endpoint-usecase": {
+     "max": "*",
+     "min": 0,
+     "short": "Endpoint Usecase",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:environmentType": {
+     "max": "*",
+     "min": 0,
+     "short": "The type of environment exposed at this endpoint",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:fhir-ig": {
+     "max": "*",
+     "min": 0,
+     "short": "IGs supported",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:ihe-specific-connection-type": {
+     "max": "*",
+     "min": 0,
+     "short": "IHE Specific Connection Type",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:secure-exchange-artifacts": {
+     "max": "*",
+     "min": 0,
+     "short": "Secure Exchange Artifacts store information about the type of public certificate, the certificate itself, \nand its expiration date. Issued by Certificate Authorities, public certificates are meant for sharing and verification in digital communications. Each certificate \nincludes an expiration date, essential for validating its current validity and maintaining security. This extension is used when the exchange standard requires the discovery of the public key.",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:testing-certification": {
+     "max": "*",
+     "min": 0,
+     "short": "Endpoint Testing Certification",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:trust-framework": {
+     "max": "*",
+     "min": 0,
+     "short": "A trust framework is a structured set of rules, policies, protocols, and standards that define how trust is established, managed, \nand maintained between different entities (such as organizations, systems, or users) involved in the exchange of healthcare information. It provides the guidelines and \ntechnical specifications that ensure secure, interoperable, and reliable data exchange.",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:usage-restriction": {
+     "max": "*",
+     "min": 0,
+     "short": "Usage Restriction",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.extension:verification-status": {
+     "max": "1",
+     "min": 0,
+     "short": "Verification Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.header": {
+     "max": "*",
+     "min": 0,
+     "short": "Usage depends on the channel type",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Endpoint.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Logical id of this artifact",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Endpoint.identifier": {
+     "max": "*",
+     "min": 0,
+     "short": "Identifies this endpoint across multiple systems",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "Endpoint.identifier.assigner": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that issued id (may be just text)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Endpoint.identifier.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.identifier.extension:identifier-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Identifier Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.identifier.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Endpoint.identifier.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when id is/was valid for use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Endpoint.identifier.system": {
+     "max": "1",
+     "min": 0,
+     "short": "The namespace for the identifier value",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Endpoint.identifier.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of identifier",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "Endpoint.identifier.use": {
+     "max": "1",
+     "min": 0,
+     "short": "usual | official | temp | secondary | old (If known)",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Endpoint.identifier.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The value that is unique",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Endpoint.implicitRules": {
+     "max": "1",
+     "min": 0,
+     "short": "A set of rules under which this content was created",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Endpoint.language": {
+     "max": "1",
+     "min": 0,
+     "short": "Language of the resource content",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Endpoint.managingOrganization": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that manages this endpoint (might not be the organization that exposes the endpoint)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Endpoint.meta": {
+     "max": "1",
+     "min": 0,
+     "short": "Metadata about the resource",
+     "target_profiles": [],
+     "types": [
+      "Meta"
+     ]
+    },
+    "Endpoint.meta.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.meta.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Endpoint.meta.lastUpdated": {
+     "max": "1",
+     "min": 1,
+     "short": "When the resource version last changed",
+     "target_profiles": [],
+     "types": [
+      "instant"
+     ]
+    },
+    "Endpoint.meta.profile": {
+     "max": "*",
+     "min": 0,
+     "short": "Profiles this resource claims to conform to",
+     "target_profiles": [
+      "http://hl7.org/fhir/StructureDefinition/StructureDefinition"
+     ],
+     "types": [
+      "canonical"
+     ]
+    },
+    "Endpoint.meta.security": {
+     "max": "*",
+     "min": 0,
+     "short": "Security Labels applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "Endpoint.meta.source": {
+     "max": "1",
+     "min": 0,
+     "short": "Identifies where the resource comes from",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Endpoint.meta.tag": {
+     "max": "*",
+     "min": 0,
+     "short": "Tags applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "Endpoint.meta.versionId": {
+     "max": "1",
+     "min": 0,
+     "short": "Version specific identifier",
+     "target_profiles": [],
+     "types": [
+      "id"
+     ]
+    },
+    "Endpoint.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Endpoint.name": {
+     "max": "1",
+     "min": 0,
+     "short": "A name that this endpoint can be identified by",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Endpoint.payloadMimeType": {
+     "max": "*",
+     "min": 0,
+     "short": "Mimetype to send. If not specified, the content could be anything (including no payload, if the connectionType defined this)",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Endpoint.payloadType": {
+     "max": "1",
+     "min": 1,
+     "short": "The type of content that may be used at this endpoint (e.g. XDS Discharge summaries)",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "Endpoint.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Interval the endpoint is expected to be operational",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Endpoint.status": {
+     "max": "1",
+     "min": 1,
+     "short": "active | suspended | error | off | entered-in-error | test",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Endpoint.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text summary of the resource, for human interpretation",
+     "target_profiles": [],
+     "types": [
+      "Narrative"
+     ]
+    }
+   },
+   "name": "NdhEndpoint",
+   "title": "NDH Base Endpoint Profile",
+   "url": "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Endpoint"
+  },
+  "HealthcareService": {
+   "description": "The HealthCareService resource typically describes services offered by an organization/practitioner at a location. \nThe resource may be used to encompass a variety of services covering the entire healthcare spectrum, including promotion, prevention, diagnostics, pharmacy, \nhospital and ambulatory care, home care, long-term care, and other health-related and community services.",
+   "elements": {
+    "HealthcareService": {
+     "max": "*",
+     "min": 0,
+     "short": "The details of a healthcare service available at a location",
+     "target_profiles": [],
+     "types": []
+    },
+    "HealthcareService.active": {
+     "max": "1",
+     "min": 1,
+     "short": "Whether this HealthcareService record is in active use",
+     "target_profiles": [],
+     "types": [
+      "boolean"
+     ]
+    },
+    "HealthcareService.appointmentRequired": {
+     "max": "1",
+     "min": 0,
+     "short": "If an appointment is required for access to this service",
+     "target_profiles": [],
+     "types": [
+      "boolean"
+     ]
+    },
+    "HealthcareService.availabilityExceptions": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of availability exceptions",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "HealthcareService.availableTime": {
+     "max": "*",
+     "min": 0,
+     "short": "Times the Service Site is available",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "HealthcareService.availableTime.allDay": {
+     "max": "1",
+     "min": 0,
+     "short": "Always available? e.g. 24 hour service",
+     "target_profiles": [],
+     "types": [
+      "boolean"
+     ]
+    },
+    "HealthcareService.availableTime.availableEndTime": {
+     "max": "1",
+     "min": 0,
+     "short": "Closing time of day (ignored if allDay = true)",
+     "target_profiles": [],
+     "types": [
+      "time"
+     ]
+    },
+    "HealthcareService.availableTime.availableStartTime": {
+     "max": "1",
+     "min": 0,
+     "short": "Opening time of day (ignored if allDay = true)",
+     "target_profiles": [],
+     "types": [
+      "time"
+     ]
+    },
+    "HealthcareService.availableTime.daysOfWeek": {
+     "max": "*",
+     "min": 0,
+     "short": "mon | tue | wed | thu | fri | sat | sun",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "HealthcareService.availableTime.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.availableTime.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "HealthcareService.availableTime.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.category": {
+     "max": "*",
+     "min": 1,
+     "short": "Broad category of service being performed or delivered",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "HealthcareService.category:HSC": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH HealthcareService Category",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "HealthcareService.characteristic": {
+     "max": "*",
+     "min": 0,
+     "short": "Collection of characteristics (attributes)",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "HealthcareService.comment": {
+     "max": "1",
+     "min": 0,
+     "short": "Additional description and/or any specific issues not covered elsewhere",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "HealthcareService.communication": {
+     "max": "*",
+     "min": 0,
+     "short": "The language that this service is offered in",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "HealthcareService.contained": {
+     "max": "*",
+     "min": 0,
+     "short": "Contained, inline Resources",
+     "target_profiles": [],
+     "types": [
+      "Resource"
+     ]
+    },
+    "HealthcareService.coverageArea": {
+     "max": "*",
+     "min": 0,
+     "short": "Location(s) service is intended for/available to",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Location"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "HealthcareService.eligibility": {
+     "max": "*",
+     "min": 0,
+     "short": "Specific eligibility requirements required to use the service",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "HealthcareService.eligibility.code": {
+     "max": "1",
+     "min": 0,
+     "short": "Coded value for the eligibility",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "HealthcareService.eligibility.comment": {
+     "max": "1",
+     "min": 0,
+     "short": "Describes the eligibility conditions for the service",
+     "target_profiles": [],
+     "types": [
+      "markdown"
+     ]
+    },
+    "HealthcareService.eligibility.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.eligibility.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "HealthcareService.eligibility.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.endpoint": {
+     "max": "*",
+     "min": 0,
+     "short": "Technical endpoints providing access to electronic services operated for the healthcare service",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Endpoint"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "HealthcareService.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extension:deliverymethod": {
+     "max": "*",
+     "min": 0,
+     "short": "Method of providing the service.",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extension:fundingSource": {
+     "max": "*",
+     "min": 0,
+     "short": "Funding source for the service.",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extension:logo": {
+     "max": "1",
+     "min": 0,
+     "short": "Service Logo",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extension:network": {
+     "max": "*",
+     "min": 0,
+     "short": "Network associated with social service.",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extension:newpatients": {
+     "max": "*",
+     "min": 0,
+     "short": "Is the service currently accepting new patients?",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extension:paymentaccepted": {
+     "max": "*",
+     "min": 0,
+     "short": "Forms of payment accepted.",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extension:rating": {
+     "max": "*",
+     "min": 0,
+     "short": "Evaluations or reviews for the service.",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extension:requiredDocument": {
+     "max": "*",
+     "min": 0,
+     "short": "Documents required for the service.",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extension:social-service-requirement": {
+     "max": "*",
+     "min": 0,
+     "short": "Social Service Requirement",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extension:usage-restriction": {
+     "max": "*",
+     "min": 0,
+     "short": "Usage Restriction",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extension:verification-status": {
+     "max": "1",
+     "min": 0,
+     "short": "Verification Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.extraDetails": {
+     "max": "1",
+     "min": 0,
+     "short": "Extra details about the service that can't be placed in the other fields",
+     "target_profiles": [],
+     "types": [
+      "markdown"
+     ]
+    },
+    "HealthcareService.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Logical id of this artifact",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "HealthcareService.identifier": {
+     "max": "*",
+     "min": 0,
+     "short": "External identifiers for this item",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "HealthcareService.identifier.assigner": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that issued id (may be just text)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "HealthcareService.identifier.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.identifier.extension:identifier-status": {
+     "max": "1",
+     "min": 0,
+     "short": "Identifier Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.identifier.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "HealthcareService.identifier.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when id is/was valid for use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "HealthcareService.identifier.system": {
+     "max": "1",
+     "min": 0,
+     "short": "The namespace for the identifier value",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "HealthcareService.identifier.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of identifier",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "HealthcareService.identifier.use": {
+     "max": "1",
+     "min": 0,
+     "short": "usual | official | temp | secondary | old (If known)",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "HealthcareService.identifier.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The value that is unique",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "HealthcareService.implicitRules": {
+     "max": "1",
+     "min": 0,
+     "short": "A set of rules under which this content was created",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "HealthcareService.language": {
+     "max": "1",
+     "min": 0,
+     "short": "Language of the resource content",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "HealthcareService.location": {
+     "max": "*",
+     "min": 0,
+     "short": "Location(s) where service may be provided",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Location"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "HealthcareService.meta": {
+     "max": "1",
+     "min": 0,
+     "short": "Metadata about the resource",
+     "target_profiles": [],
+     "types": [
+      "Meta"
+     ]
+    },
+    "HealthcareService.meta.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.meta.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "HealthcareService.meta.lastUpdated": {
+     "max": "1",
+     "min": 1,
+     "short": "When the resource version last changed",
+     "target_profiles": [],
+     "types": [
+      "instant"
+     ]
+    },
+    "HealthcareService.meta.profile": {
+     "max": "*",
+     "min": 0,
+     "short": "Profiles this resource claims to conform to",
+     "target_profiles": [
+      "http://hl7.org/fhir/StructureDefinition/StructureDefinition"
+     ],
+     "types": [
+      "canonical"
+     ]
+    },
+    "HealthcareService.meta.security": {
+     "max": "*",
+     "min": 0,
+     "short": "Security Labels applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "HealthcareService.meta.source": {
+     "max": "1",
+     "min": 0,
+     "short": "Identifies where the resource comes from",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "HealthcareService.meta.tag": {
+     "max": "*",
+     "min": 0,
+     "short": "Tags applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "HealthcareService.meta.versionId": {
+     "max": "1",
+     "min": 0,
+     "short": "Version specific identifier",
+     "target_profiles": [],
+     "types": [
+      "id"
+     ]
+    },
+    "HealthcareService.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.name": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of service as presented to a consumer while searching",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "HealthcareService.notAvailable": {
+     "max": "*",
+     "min": 0,
+     "short": "Not available during this time due to provided reason",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "HealthcareService.notAvailable.description": {
+     "max": "1",
+     "min": 1,
+     "short": "Reason presented to the user explaining why time not available",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "HealthcareService.notAvailable.during": {
+     "max": "1",
+     "min": 0,
+     "short": "Service not available from this date",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "HealthcareService.notAvailable.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.notAvailable.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "HealthcareService.notAvailable.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.photo": {
+     "max": "1",
+     "min": 0,
+     "short": "Facilitates quick identification of the service",
+     "target_profiles": [],
+     "types": [
+      "Attachment"
+     ]
+    },
+    "HealthcareService.program": {
+     "max": "*",
+     "min": 0,
+     "short": "Programs that this service is applicable to",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "HealthcareService.program.coding": {
+     "max": "*",
+     "min": 0,
+     "short": "Code defined by a terminology system",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "HealthcareService.program.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.program.extension:program-requirement": {
+     "max": "*",
+     "min": 0,
+     "short": "Program Requirement",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.program.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "HealthcareService.program.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Plain text representation of the concept",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "HealthcareService.providedBy": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that provides this service",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "HealthcareService.referralMethod": {
+     "max": "*",
+     "min": 0,
+     "short": "Ways that the service accepts referrals",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "HealthcareService.serviceProvisionCode": {
+     "max": "*",
+     "min": 0,
+     "short": "Conditions under which service is available/offered",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "HealthcareService.specialty": {
+     "max": "*",
+     "min": 0,
+     "short": "Specialties handled by the HealthcareService",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "HealthcareService.telecom": {
+     "max": "*",
+     "min": 0,
+     "short": "Contacts related to the healthcare service",
+     "target_profiles": [],
+     "types": [
+      "ContactPoint"
+     ]
+    },
+    "HealthcareService.telecom.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.telecom.extension:contactpoint-availabletime": {
+     "max": "*",
+     "min": 0,
+     "short": "Availability Hours for the Contact Point",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.telecom.extension:language-speak": {
+     "max": "*",
+     "min": 0,
+     "short": "Language Speak",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.telecom.extension:via-intermediary": {
+     "max": "1",
+     "min": 0,
+     "short": "Via Intermediary",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "HealthcareService.telecom.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "HealthcareService.telecom.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when the contact point was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "HealthcareService.telecom.rank": {
+     "max": "1",
+     "min": 0,
+     "short": "Specify preferred order of use (1 = highest)",
+     "target_profiles": [],
+     "types": [
+      "positiveInt"
+     ]
+    },
+    "HealthcareService.telecom.system": {
+     "max": "1",
+     "min": 0,
+     "short": "phone | fax | email | pager | url | sms | other",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "HealthcareService.telecom.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | mobile - purpose of this contact point",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "HealthcareService.telecom.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The actual contact point details",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "HealthcareService.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text summary of the resource, for human interpretation",
+     "target_profiles": [],
+     "types": [
+      "Narrative"
+     ]
+    },
+    "HealthcareService.type": {
+     "max": "*",
+     "min": 0,
+     "short": "Type of service that may be delivered or performed",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    }
+   },
+   "name": "NdhHealthcareService",
+   "title": "NDH Base HealthcareService Profile",
+   "url": "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-HealthcareService"
+  },
+  "InsurancePlan": {
+   "description": "An InsurancePlan is a discrete package of health insurance coverage benefits that are offered under a particular network type. A given payer\u2019s products \ntypically differ by network type and/or covered benefits. A plan pairs a product\u2019s covered benefits with the particular cost sharing structure offered to a consumer. \nA given product may comprise multiple plans (i.e. each plan offers different cost sharing requirements for the same set of covered benefits).\nInsurancePlan describes a health insurance offering comprised of a list of covered benefits (i.e. the product), costs associated with those benefits (i.e. the plan), \nand additional information about the offering, such as who it is owned and administered by, a coverage area, contact information, etc.",
+   "elements": {
+    "InsurancePlan": {
+     "max": "*",
+     "min": 0,
+     "short": "Details of a Health Insurance product/plan provided by an organization",
+     "target_profiles": [],
+     "types": []
+    },
+    "InsurancePlan.administeredBy": {
+     "max": "1",
+     "min": 0,
+     "short": "Product administrator",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "InsurancePlan.alias": {
+     "max": "*",
+     "min": 0,
+     "short": "Alternate names",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "InsurancePlan.contact": {
+     "max": "*",
+     "min": 0,
+     "short": "Contact for the product",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "InsurancePlan.contact.address": {
+     "max": "1",
+     "min": 0,
+     "short": "Visiting or postal addresses for the contact",
+     "target_profiles": [],
+     "types": [
+      "Address"
+     ]
+    },
+    "InsurancePlan.contact.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.contact.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.contact.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.contact.name": {
+     "max": "1",
+     "min": 0,
+     "short": "A name associated with the contact",
+     "target_profiles": [],
+     "types": [
+      "HumanName"
+     ]
+    },
+    "InsurancePlan.contact.purpose": {
+     "max": "1",
+     "min": 0,
+     "short": "The type of contact",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.contact.telecom": {
+     "max": "*",
+     "min": 0,
+     "short": "Contact details (telephone, email, etc.)  for a contact",
+     "target_profiles": [],
+     "types": [
+      "ContactPoint"
+     ]
+    },
+    "InsurancePlan.contact.telecom.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.contact.telecom.extension:contactpoint-availabletime": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Contactpoint Availabletime",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.contact.telecom.extension:via-intermediary": {
+     "max": "1",
+     "min": 0,
+     "short": "Via Intermediary",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.contact.telecom.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.contact.telecom.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when the contact point was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "InsurancePlan.contact.telecom.rank": {
+     "max": "1",
+     "min": 0,
+     "short": "Specify preferred order of use (1 = highest)",
+     "target_profiles": [],
+     "types": [
+      "positiveInt"
+     ]
+    },
+    "InsurancePlan.contact.telecom.system": {
+     "max": "1",
+     "min": 0,
+     "short": "phone | fax | email | pager | url | sms | other",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "InsurancePlan.contact.telecom.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | mobile - purpose of this contact point",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "InsurancePlan.contact.telecom.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The actual contact point details",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "InsurancePlan.contained": {
+     "max": "*",
+     "min": 0,
+     "short": "Contained, inline Resources",
+     "target_profiles": [],
+     "types": [
+      "Resource"
+     ]
+    },
+    "InsurancePlan.coverage": {
+     "max": "*",
+     "min": 0,
+     "short": "Coverage details",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "InsurancePlan.coverage.benefit": {
+     "max": "*",
+     "min": 1,
+     "short": "List of benefits",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "InsurancePlan.coverage.benefit.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.coverage.benefit.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.coverage.benefit.limit": {
+     "max": "*",
+     "min": 0,
+     "short": "Benefit limits",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "InsurancePlan.coverage.benefit.limit.code": {
+     "max": "1",
+     "min": 0,
+     "short": "Benefit limit details",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.coverage.benefit.limit.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.coverage.benefit.limit.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.coverage.benefit.limit.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.coverage.benefit.limit.value": {
+     "max": "1",
+     "min": 0,
+     "short": "Maximum value allowed",
+     "target_profiles": [],
+     "types": [
+      "Quantity"
+     ]
+    },
+    "InsurancePlan.coverage.benefit.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.coverage.benefit.requirement": {
+     "max": "1",
+     "min": 0,
+     "short": "Referral requirements",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "InsurancePlan.coverage.benefit.type": {
+     "max": "1",
+     "min": 1,
+     "short": "Type of benefit",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.coverage.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.coverage.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.coverage.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.coverage.network": {
+     "max": "*",
+     "min": 0,
+     "short": "What networks provide coverage",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Network"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "InsurancePlan.coverage.type": {
+     "max": "1",
+     "min": 1,
+     "short": "Type of coverage",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.coverageArea": {
+     "max": "*",
+     "min": 0,
+     "short": "Where product applies",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Location"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "InsurancePlan.endpoint": {
+     "max": "*",
+     "min": 0,
+     "short": "Technical endpoint",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Endpoint"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "InsurancePlan.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.extension:usage-restriction": {
+     "max": "*",
+     "min": 0,
+     "short": "Usage Restriction",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.extension:verification-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Verification Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Logical id of this artifact",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.identifier": {
+     "max": "*",
+     "min": 0,
+     "short": "Business Identifier for Product",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "InsurancePlan.identifier.assigner": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that issued id (may be just text)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "InsurancePlan.identifier.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.identifier.extension:identifier-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Identifier Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.identifier.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.identifier.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when id is/was valid for use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "InsurancePlan.identifier.system": {
+     "max": "1",
+     "min": 0,
+     "short": "The namespace for the identifier value",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "InsurancePlan.identifier.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of identifier",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.identifier.use": {
+     "max": "1",
+     "min": 0,
+     "short": "usual | official | temp | secondary | old (If known)",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "InsurancePlan.identifier.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The value that is unique",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "InsurancePlan.implicitRules": {
+     "max": "1",
+     "min": 0,
+     "short": "A set of rules under which this content was created",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "InsurancePlan.language": {
+     "max": "1",
+     "min": 0,
+     "short": "Language of the resource content",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "InsurancePlan.meta": {
+     "max": "1",
+     "min": 0,
+     "short": "Metadata about the resource",
+     "target_profiles": [],
+     "types": [
+      "Meta"
+     ]
+    },
+    "InsurancePlan.meta.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.meta.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.meta.lastUpdated": {
+     "max": "1",
+     "min": 1,
+     "short": "When the resource version last changed",
+     "target_profiles": [],
+     "types": [
+      "instant"
+     ]
+    },
+    "InsurancePlan.meta.profile": {
+     "max": "*",
+     "min": 0,
+     "short": "Profiles this resource claims to conform to",
+     "target_profiles": [
+      "http://hl7.org/fhir/StructureDefinition/StructureDefinition"
+     ],
+     "types": [
+      "canonical"
+     ]
+    },
+    "InsurancePlan.meta.security": {
+     "max": "*",
+     "min": 0,
+     "short": "Security Labels applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "InsurancePlan.meta.source": {
+     "max": "1",
+     "min": 0,
+     "short": "Identifies where the resource comes from",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "InsurancePlan.meta.tag": {
+     "max": "*",
+     "min": 0,
+     "short": "Tags applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "InsurancePlan.meta.versionId": {
+     "max": "1",
+     "min": 0,
+     "short": "Version specific identifier",
+     "target_profiles": [],
+     "types": [
+      "id"
+     ]
+    },
+    "InsurancePlan.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.name": {
+     "max": "1",
+     "min": 0,
+     "short": "Official name",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "InsurancePlan.network": {
+     "max": "*",
+     "min": 0,
+     "short": "What networks are Included",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Network"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "InsurancePlan.ownedBy": {
+     "max": "1",
+     "min": 0,
+     "short": "Plan issuer",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "InsurancePlan.period": {
+     "max": "1",
+     "min": 0,
+     "short": "When the product is available",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "InsurancePlan.plan": {
+     "max": "*",
+     "min": 0,
+     "short": "Cost sharing details for the plan",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "InsurancePlan.plan.coverageArea": {
+     "max": "*",
+     "min": 0,
+     "short": "Where product applies",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Location"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "InsurancePlan.plan.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.generalCost": {
+     "max": "*",
+     "min": 0,
+     "short": "Overall costs",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "InsurancePlan.plan.generalCost.comment": {
+     "max": "1",
+     "min": 0,
+     "short": "Additional cost information",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "InsurancePlan.plan.generalCost.cost": {
+     "max": "1",
+     "min": 0,
+     "short": "Cost value",
+     "target_profiles": [],
+     "types": [
+      "Money"
+     ]
+    },
+    "InsurancePlan.plan.generalCost.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.generalCost.groupSize": {
+     "max": "1",
+     "min": 0,
+     "short": "Number of enrollees",
+     "target_profiles": [],
+     "types": [
+      "positiveInt"
+     ]
+    },
+    "InsurancePlan.plan.generalCost.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.plan.generalCost.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.generalCost.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Type of cost",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.plan.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.plan.identifier": {
+     "max": "*",
+     "min": 0,
+     "short": "Business Identifier for Product",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "InsurancePlan.plan.identifier.assigner": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that issued id (may be just text)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "InsurancePlan.plan.identifier.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.identifier.extension:identifier-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Identifier Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.identifier.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.plan.identifier.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when id is/was valid for use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "InsurancePlan.plan.identifier.system": {
+     "max": "1",
+     "min": 0,
+     "short": "The namespace for the identifier value",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "InsurancePlan.plan.identifier.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of identifier",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.plan.identifier.use": {
+     "max": "1",
+     "min": 0,
+     "short": "usual | official | temp | secondary | old (If known)",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "InsurancePlan.plan.identifier.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The value that is unique",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "InsurancePlan.plan.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.network": {
+     "max": "*",
+     "min": 0,
+     "short": "What networks provide coverage",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Network"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "InsurancePlan.plan.specificCost": {
+     "max": "*",
+     "min": 0,
+     "short": "Specific costs",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit": {
+     "max": "*",
+     "min": 0,
+     "short": "Benefits list",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.cost": {
+     "max": "*",
+     "min": 0,
+     "short": "List of the costs",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.cost.applicability": {
+     "max": "1",
+     "min": 0,
+     "short": "in-network | out-of-network | other",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.cost.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.cost.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.cost.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.cost.qualifiers": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional information about the cost",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.cost.type": {
+     "max": "1",
+     "min": 1,
+     "short": "Type of cost",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.cost.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The actual cost value",
+     "target_profiles": [],
+     "types": [
+      "Quantity"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.benefit.type": {
+     "max": "1",
+     "min": 1,
+     "short": "Type of specific benefit",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.category": {
+     "max": "1",
+     "min": 1,
+     "short": "General category of benefit",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "InsurancePlan.plan.specificCost.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "InsurancePlan.plan.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Categorization of the cost sharing for the plan",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "InsurancePlan.status": {
+     "max": "1",
+     "min": 1,
+     "short": "draft | active | retired | unknown",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "InsurancePlan.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text summary of the resource, for human interpretation",
+     "target_profiles": [],
+     "types": [
+      "Narrative"
+     ]
+    },
+    "InsurancePlan.type": {
+     "max": "1",
+     "min": 1,
+     "short": "Product Type",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    }
+   },
+   "name": "NdhInsurancePlan",
+   "title": "NDH Base InsurancePlan Profile",
+   "url": "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-InsurancePlan"
+  },
+  "Location": {
+   "description": "A Location is the physical place where healthcare services are provided, practitioners are employed, \n                 organizations are based, etc. Locations can range in scope from a room in a building to a geographic region/area.",
+   "elements": {
+    "Location": {
+     "max": "*",
+     "min": 0,
+     "short": "Details and position information for a physical place",
+     "target_profiles": [],
+     "types": []
+    },
+    "Location.address": {
+     "max": "1",
+     "min": 0,
+     "short": "Physical location",
+     "target_profiles": [],
+     "types": [
+      "Address"
+     ]
+    },
+    "Location.address.city": {
+     "max": "1",
+     "min": 0,
+     "short": "Name of city, town etc.",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.address.country": {
+     "max": "1",
+     "min": 0,
+     "short": "Country (e.g. can be ISO 3166 2 or 3 letter code)",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.address.district": {
+     "max": "1",
+     "min": 0,
+     "short": "District name (aka county)",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.address.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.address.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Location.address.line": {
+     "max": "4",
+     "min": 0,
+     "short": "Street name, number, direction & P.O. Box etc.",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.address.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when address was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Location.address.postalCode": {
+     "max": "1",
+     "min": 0,
+     "short": "US Zip Codes",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.address.state": {
+     "max": "1",
+     "min": 0,
+     "short": "Sub-unit of country (abbreviations ok)",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.address.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text representation of the address",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.address.type": {
+     "max": "1",
+     "min": 0,
+     "short": "postal | physical | both",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Location.address.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | billing - purpose of this address",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Location.alias": {
+     "max": "*",
+     "min": 0,
+     "short": "A list of alternate names that the location is known as, or was known as, in the past",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.availabilityExceptions": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of availability exceptions",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.contained": {
+     "max": "*",
+     "min": 0,
+     "short": "Contained, inline Resources",
+     "target_profiles": [],
+     "types": [
+      "Resource"
+     ]
+    },
+    "Location.description": {
+     "max": "1",
+     "min": 0,
+     "short": "Additional details about the location that could be displayed as further information to identify the location beyond its name",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.endpoint": {
+     "max": "*",
+     "min": 0,
+     "short": "Technical endpoints providing access to services operated for the location",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Endpoint"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Location.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.extension:accessibility": {
+     "max": "*",
+     "min": 0,
+     "short": "Accessibility",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.extension:location-boundary-geojson": {
+     "max": "1",
+     "min": 0,
+     "short": "Associated Region (GeoJSON)",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.extension:newpatients": {
+     "max": "*",
+     "min": 0,
+     "short": "New Patients",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.extension:usage-restriction": {
+     "max": "*",
+     "min": 0,
+     "short": "Restriction",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.extension:verification-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Verification Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.hoursOfOperation": {
+     "max": "*",
+     "min": 0,
+     "short": "What days/times during a week is this location usually open",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "Location.hoursOfOperation.allDay": {
+     "max": "1",
+     "min": 0,
+     "short": "The Location is open all day",
+     "target_profiles": [],
+     "types": [
+      "boolean"
+     ]
+    },
+    "Location.hoursOfOperation.closingTime": {
+     "max": "1",
+     "min": 0,
+     "short": "Time that the Location closes",
+     "target_profiles": [],
+     "types": [
+      "time"
+     ]
+    },
+    "Location.hoursOfOperation.daysOfWeek": {
+     "max": "*",
+     "min": 0,
+     "short": "mon | tue | wed | thu | fri | sat | sun",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Location.hoursOfOperation.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.hoursOfOperation.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Location.hoursOfOperation.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.hoursOfOperation.openingTime": {
+     "max": "1",
+     "min": 0,
+     "short": "Time that the Location opens",
+     "target_profiles": [],
+     "types": [
+      "time"
+     ]
+    },
+    "Location.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Logical id of this artifact",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Location.identifier": {
+     "max": "*",
+     "min": 0,
+     "short": "Unique code or number identifying the location to its users",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "Location.identifier.assigner": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that issued id (may be just text)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Location.identifier.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.identifier.extension:identifier-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Identifier Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.identifier.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Location.identifier.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when id is/was valid for use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Location.identifier.system": {
+     "max": "1",
+     "min": 0,
+     "short": "The namespace for the identifier value",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Location.identifier.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of identifier",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "Location.identifier.use": {
+     "max": "1",
+     "min": 0,
+     "short": "usual | official | temp | secondary | old (If known)",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Location.identifier.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The value that is unique",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.implicitRules": {
+     "max": "1",
+     "min": 0,
+     "short": "A set of rules under which this content was created",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Location.language": {
+     "max": "1",
+     "min": 0,
+     "short": "Language of the resource content",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Location.managingOrganization": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization responsible for provisioning and upkeep",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Location.meta": {
+     "max": "1",
+     "min": 0,
+     "short": "Metadata about the resource",
+     "target_profiles": [],
+     "types": [
+      "Meta"
+     ]
+    },
+    "Location.meta.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.meta.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Location.meta.lastUpdated": {
+     "max": "1",
+     "min": 1,
+     "short": "When the resource version last changed",
+     "target_profiles": [],
+     "types": [
+      "instant"
+     ]
+    },
+    "Location.meta.profile": {
+     "max": "*",
+     "min": 0,
+     "short": "Profiles this resource claims to conform to",
+     "target_profiles": [
+      "http://hl7.org/fhir/StructureDefinition/StructureDefinition"
+     ],
+     "types": [
+      "canonical"
+     ]
+    },
+    "Location.meta.security": {
+     "max": "*",
+     "min": 0,
+     "short": "Security Labels applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "Location.meta.source": {
+     "max": "1",
+     "min": 0,
+     "short": "Identifies where the resource comes from",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Location.meta.tag": {
+     "max": "*",
+     "min": 0,
+     "short": "Tags applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "Location.meta.versionId": {
+     "max": "1",
+     "min": 0,
+     "short": "Version specific identifier",
+     "target_profiles": [],
+     "types": [
+      "id"
+     ]
+    },
+    "Location.mode": {
+     "max": "1",
+     "min": 0,
+     "short": "instance | kind",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Location.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.name": {
+     "max": "1",
+     "min": 1,
+     "short": "Name of the location as used by humans",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.operationalStatus": {
+     "max": "1",
+     "min": 0,
+     "short": "The operational status of the location (typically only for a bed/room)",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "Location.partOf": {
+     "max": "1",
+     "min": 0,
+     "short": "Another Location this one is physically a part of",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Location"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Location.physicalType": {
+     "max": "1",
+     "min": 0,
+     "short": "Physical form of the location",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "Location.position": {
+     "max": "1",
+     "min": 0,
+     "short": "The absolute geographic location",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "Location.position.altitude": {
+     "max": "1",
+     "min": 0,
+     "short": "Altitude with WGS84 datum",
+     "target_profiles": [],
+     "types": [
+      "decimal"
+     ]
+    },
+    "Location.position.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.position.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Location.position.latitude": {
+     "max": "1",
+     "min": 1,
+     "short": "Latitude with WGS84 datum",
+     "target_profiles": [],
+     "types": [
+      "decimal"
+     ]
+    },
+    "Location.position.longitude": {
+     "max": "1",
+     "min": 1,
+     "short": "Longitude with WGS84 datum",
+     "target_profiles": [],
+     "types": [
+      "decimal"
+     ]
+    },
+    "Location.position.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.status": {
+     "max": "1",
+     "min": 1,
+     "short": "active | suspended | inactive",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Location.telecom": {
+     "max": "*",
+     "min": 0,
+     "short": "Contact details of the location",
+     "target_profiles": [],
+     "types": [
+      "ContactPoint"
+     ]
+    },
+    "Location.telecom.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.telecom.extension:contactpoint-availabletime": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Contactpoint Availabletime",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.telecom.extension:language-speak": {
+     "max": "*",
+     "min": 0,
+     "short": "Language Speak",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.telecom.extension:via-intermediary": {
+     "max": "1",
+     "min": 0,
+     "short": "Via Intermediary",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Location.telecom.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Location.telecom.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when the contact point was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Location.telecom.rank": {
+     "max": "1",
+     "min": 0,
+     "short": "Specify preferred order of use (1 = highest)",
+     "target_profiles": [],
+     "types": [
+      "positiveInt"
+     ]
+    },
+    "Location.telecom.system": {
+     "max": "1",
+     "min": 0,
+     "short": "phone | fax | email | pager | url | sms | other",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Location.telecom.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | mobile - purpose of this contact point",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Location.telecom.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The actual contact point details",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Location.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text summary of the resource, for human interpretation",
+     "target_profiles": [],
+     "types": [
+      "Narrative"
+     ]
+    },
+    "Location.type": {
+     "max": "*",
+     "min": 0,
+     "short": "Type of function performed",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    }
+   },
+   "name": "NdhLocation",
+   "title": "NDH Base Location Profile",
+   "url": "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Location"
+  },
+  "Organization": {
+   "description": "An organization is a formal or informal grouping of people or organizations with a common purpose, such as a company, institution, corporation, \ncommunity group, or healthcare practice. Guidance: When the contact is a department name, rather than a human (e.g., patient help line), include a blank family \nand given name, and provide the department name in contact.name.text",
+   "elements": {
+    "Organization": {
+     "max": "*",
+     "min": 0,
+     "short": "A grouping of people or organizations with a common purpose",
+     "target_profiles": [],
+     "types": []
+    },
+    "Organization.active": {
+     "max": "1",
+     "min": 1,
+     "short": "Whether the organization's record is still in active use",
+     "target_profiles": [],
+     "types": [
+      "boolean"
+     ]
+    },
+    "Organization.address": {
+     "max": "*",
+     "min": 0,
+     "short": "An address for the organization",
+     "target_profiles": [],
+     "types": [
+      "Address"
+     ]
+    },
+    "Organization.address.city": {
+     "max": "1",
+     "min": 0,
+     "short": "Name of city, town etc.",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.address.country": {
+     "max": "1",
+     "min": 0,
+     "short": "Country (e.g. can be ISO 3166 2 or 3 letter code)",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.address.district": {
+     "max": "1",
+     "min": 0,
+     "short": "District name (aka county)",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.address.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.address.extension:geolocation": {
+     "max": "1",
+     "min": 0,
+     "short": "The absolute geographic location",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.address.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Organization.address.line": {
+     "max": "4",
+     "min": 0,
+     "short": "Street name, number, direction & P.O. Box etc.",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.address.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when address was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Organization.address.postalCode": {
+     "max": "1",
+     "min": 0,
+     "short": "US Zip Codes",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.address.state": {
+     "max": "1",
+     "min": 0,
+     "short": "Sub-unit of country (abbreviations ok)",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.address.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text representation of the address",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.address.type": {
+     "max": "1",
+     "min": 0,
+     "short": "postal | physical | both",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Organization.address.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | billing - purpose of this address",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Organization.alias": {
+     "max": "*",
+     "min": 0,
+     "short": "A list of alternate names that the organization is known as, or was known as in the past",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.alias.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.alias.extension:org-alias-period": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization Alias Period",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.alias.extension:org-alias-type": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization Alias Type",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.alias.id": {
+     "max": "1",
+     "min": 0,
+     "short": "xml:id (or equivalent in JSON)",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Organization.alias.value": {
+     "max": "1",
+     "min": 0,
+     "short": "Primitive value for string",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Organization.contact": {
+     "max": "*",
+     "min": 0,
+     "short": "Contact for the organization for a certain purpose",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "Organization.contact.address": {
+     "max": "1",
+     "min": 0,
+     "short": "Visiting or postal addresses for the contact",
+     "target_profiles": [],
+     "types": [
+      "Address"
+     ]
+    },
+    "Organization.contact.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.contact.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Organization.contact.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.contact.name": {
+     "max": "1",
+     "min": 0,
+     "short": "A name associated with the contact",
+     "target_profiles": [],
+     "types": [
+      "HumanName"
+     ]
+    },
+    "Organization.contact.purpose": {
+     "max": "1",
+     "min": 0,
+     "short": "The type of contact",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "Organization.contact.telecom": {
+     "max": "*",
+     "min": 0,
+     "short": "Contact details (telephone, email, etc.)  for a contact",
+     "target_profiles": [],
+     "types": [
+      "ContactPoint"
+     ]
+    },
+    "Organization.contact.telecom.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.contact.telecom.extension:contactpoint-availabletime": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Contactpoint Availabletime",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.contact.telecom.extension:via-intermediary": {
+     "max": "1",
+     "min": 0,
+     "short": "Via Intermediary",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.contact.telecom.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Organization.contact.telecom.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when the contact point was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Organization.contact.telecom.rank": {
+     "max": "1",
+     "min": 0,
+     "short": "Specify preferred order of use (1 = highest)",
+     "target_profiles": [],
+     "types": [
+      "positiveInt"
+     ]
+    },
+    "Organization.contact.telecom.system": {
+     "max": "1",
+     "min": 0,
+     "short": "phone | fax | email | pager | url | sms | other",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Organization.contact.telecom.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | mobile - purpose of this contact point",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Organization.contact.telecom.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The actual contact point details",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.contained": {
+     "max": "*",
+     "min": 0,
+     "short": "Contained, inline Resources",
+     "target_profiles": [],
+     "types": [
+      "Resource"
+     ]
+    },
+    "Organization.endpoint": {
+     "max": "*",
+     "min": 0,
+     "short": "Technical endpoints providing access to services operated for the organization",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Endpoint"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Organization.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.extension:digitalcertificate": {
+     "max": "*",
+     "min": 0,
+     "short": "Digital Certificate",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.extension:fundingSource": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Funding Source",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.extension:insuranceplan": {
+     "max": "*",
+     "min": 0,
+     "short": "Insurance plan(s) offered to the organization's employees",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.extension:logo": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Logo",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.extension:org-description": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization Description",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.extension:paymentaccepted": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Payment Accepted",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.extension:qualification": {
+     "max": "*",
+     "min": 0,
+     "short": "Qualification",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.extension:rating": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Rating",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.extension:usage-restriction": {
+     "max": "*",
+     "min": 0,
+     "short": "Usage Restriction",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.extension:verification-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Verification Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Logical id of this artifact",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Organization.identifier": {
+     "max": "*",
+     "min": 0,
+     "short": "Identifies this organization  across multiple systems",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "Organization.identifier.assigner": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that issued id (may be just text)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Organization.identifier.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.identifier.extension:identifier-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Identifier Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.identifier.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Organization.identifier.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when id is/was valid for use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Organization.identifier.system": {
+     "max": "1",
+     "min": 0,
+     "short": "The namespace for the identifier value",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Organization.identifier.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of identifier",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "Organization.identifier.use": {
+     "max": "1",
+     "min": 0,
+     "short": "usual | official | temp | secondary | old (If known)",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Organization.identifier.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The value that is unique",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.identifier:CLIA": {
+     "max": "*",
+     "min": 0,
+     "short": "Clinical Laboratory Improvement Amendments (CLIA) Number for laboratories",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "Organization.identifier:NAIC": {
+     "max": "*",
+     "min": 0,
+     "short": "NAIC Code",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "Organization.identifier:NPI": {
+     "max": "*",
+     "min": 0,
+     "short": "National Provider Identifier (NPI)",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "Organization.identifier:TID": {
+     "max": "1",
+     "min": 0,
+     "short": "Tax Identifier",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "Organization.implicitRules": {
+     "max": "1",
+     "min": 0,
+     "short": "A set of rules under which this content was created",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Organization.language": {
+     "max": "1",
+     "min": 0,
+     "short": "Language of the resource content",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Organization.meta": {
+     "max": "1",
+     "min": 0,
+     "short": "Metadata about the resource",
+     "target_profiles": [],
+     "types": [
+      "Meta"
+     ]
+    },
+    "Organization.meta.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.meta.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Organization.meta.lastUpdated": {
+     "max": "1",
+     "min": 1,
+     "short": "When the resource version last changed",
+     "target_profiles": [],
+     "types": [
+      "instant"
+     ]
+    },
+    "Organization.meta.profile": {
+     "max": "*",
+     "min": 0,
+     "short": "Profiles this resource claims to conform to",
+     "target_profiles": [
+      "http://hl7.org/fhir/StructureDefinition/StructureDefinition"
+     ],
+     "types": [
+      "canonical"
+     ]
+    },
+    "Organization.meta.security": {
+     "max": "*",
+     "min": 0,
+     "short": "Security Labels applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "Organization.meta.source": {
+     "max": "1",
+     "min": 0,
+     "short": "Identifies where the resource comes from",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Organization.meta.tag": {
+     "max": "*",
+     "min": 0,
+     "short": "Tags applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "Organization.meta.versionId": {
+     "max": "1",
+     "min": 0,
+     "short": "Version specific identifier",
+     "target_profiles": [],
+     "types": [
+      "id"
+     ]
+    },
+    "Organization.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.name": {
+     "max": "1",
+     "min": 1,
+     "short": "Name used for the organization",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.partOf": {
+     "max": "1",
+     "min": 0,
+     "short": "The organization of which this organization forms a part",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Organization.telecom": {
+     "max": "*",
+     "min": 0,
+     "short": "A contact detail for the organization",
+     "target_profiles": [],
+     "types": [
+      "ContactPoint"
+     ]
+    },
+    "Organization.telecom.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.telecom.extension:contactpoint-availabletime": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Contactpoint Availabletime",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.telecom.extension:language-speak": {
+     "max": "*",
+     "min": 0,
+     "short": "Language Speak",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.telecom.extension:via-intermediary": {
+     "max": "1",
+     "min": 0,
+     "short": "Via Intermediary",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Organization.telecom.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Organization.telecom.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when the contact point was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Organization.telecom.rank": {
+     "max": "1",
+     "min": 0,
+     "short": "Specify preferred order of use (1 = highest)",
+     "target_profiles": [],
+     "types": [
+      "positiveInt"
+     ]
+    },
+    "Organization.telecom.system": {
+     "max": "1",
+     "min": 0,
+     "short": "phone | fax | email | pager | url | sms | other",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Organization.telecom.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | mobile - purpose of this contact point",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Organization.telecom.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The actual contact point details",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Organization.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text summary of the resource, for human interpretation",
+     "target_profiles": [],
+     "types": [
+      "Narrative"
+     ]
+    },
+    "Organization.type": {
+     "max": "*",
+     "min": 1,
+     "short": "Kind of organization",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    }
+   },
+   "name": "NdhOrganization",
+   "title": "NDH Base Organization Profile",
+   "url": "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+  },
+  "OrganizationAffiliation": {
+   "description": "The OrganizationAffiliation resource describes relationships between two or more organizations, including the services one organization provides another, \nthe location(s) where they provide services, the availability of those services, electronic endpoints, and other relevant information.",
+   "elements": {
+    "OrganizationAffiliation": {
+     "max": "*",
+     "min": 0,
+     "short": "Defines an affiliation/assotiation/relationship between 2 distinct oganizations, that is not a part-of relationship/sub-division relationship",
+     "target_profiles": [],
+     "types": []
+    },
+    "OrganizationAffiliation.active": {
+     "max": "1",
+     "min": 1,
+     "short": "Whether this organization affiliation record is in active use",
+     "target_profiles": [],
+     "types": [
+      "boolean"
+     ]
+    },
+    "OrganizationAffiliation.code": {
+     "max": "*",
+     "min": 0,
+     "short": "Definition of the role the participatingOrganization plays",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "OrganizationAffiliation.contained": {
+     "max": "*",
+     "min": 0,
+     "short": "Contained, inline Resources",
+     "target_profiles": [],
+     "types": [
+      "Resource"
+     ]
+    },
+    "OrganizationAffiliation.endpoint": {
+     "max": "*",
+     "min": 0,
+     "short": "Technical endpoints providing access to services operated for this role",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Endpoint"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "OrganizationAffiliation.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.extension:logo": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Logo",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.extension:qualification": {
+     "max": "*",
+     "min": 0,
+     "short": "Qualification",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.extension:usage-restriction": {
+     "max": "*",
+     "min": 0,
+     "short": "Usage Restriction",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.extension:verification-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Verification Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.healthcareService": {
+     "max": "*",
+     "min": 0,
+     "short": "Healthcare services provided through the role",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-HealthcareService"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "OrganizationAffiliation.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Logical id of this artifact",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "OrganizationAffiliation.identifier": {
+     "max": "*",
+     "min": 0,
+     "short": "Business identifiers that are specific to this role",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "OrganizationAffiliation.identifier.assigner": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that issued id (may be just text)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "OrganizationAffiliation.identifier.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.identifier.extension:identifier-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Identifier Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.identifier.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "OrganizationAffiliation.identifier.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when id is/was valid for use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "OrganizationAffiliation.identifier.system": {
+     "max": "1",
+     "min": 0,
+     "short": "The namespace for the identifier value",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "OrganizationAffiliation.identifier.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of identifier",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "OrganizationAffiliation.identifier.use": {
+     "max": "1",
+     "min": 0,
+     "short": "usual | official | temp | secondary | old (If known)",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "OrganizationAffiliation.identifier.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The value that is unique",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "OrganizationAffiliation.implicitRules": {
+     "max": "1",
+     "min": 0,
+     "short": "A set of rules under which this content was created",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "OrganizationAffiliation.language": {
+     "max": "1",
+     "min": 0,
+     "short": "Language of the resource content",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "OrganizationAffiliation.location": {
+     "max": "*",
+     "min": 0,
+     "short": "The location(s) at which the role occurs",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Location"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "OrganizationAffiliation.meta": {
+     "max": "1",
+     "min": 0,
+     "short": "Metadata about the resource",
+     "target_profiles": [],
+     "types": [
+      "Meta"
+     ]
+    },
+    "OrganizationAffiliation.meta.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.meta.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "OrganizationAffiliation.meta.lastUpdated": {
+     "max": "1",
+     "min": 1,
+     "short": "When the resource version last changed",
+     "target_profiles": [],
+     "types": [
+      "instant"
+     ]
+    },
+    "OrganizationAffiliation.meta.profile": {
+     "max": "*",
+     "min": 0,
+     "short": "Profiles this resource claims to conform to",
+     "target_profiles": [
+      "http://hl7.org/fhir/StructureDefinition/StructureDefinition"
+     ],
+     "types": [
+      "canonical"
+     ]
+    },
+    "OrganizationAffiliation.meta.security": {
+     "max": "*",
+     "min": 0,
+     "short": "Security Labels applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "OrganizationAffiliation.meta.source": {
+     "max": "1",
+     "min": 0,
+     "short": "Identifies where the resource comes from",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "OrganizationAffiliation.meta.tag": {
+     "max": "*",
+     "min": 0,
+     "short": "Tags applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "OrganizationAffiliation.meta.versionId": {
+     "max": "1",
+     "min": 0,
+     "short": "Version specific identifier",
+     "target_profiles": [],
+     "types": [
+      "id"
+     ]
+    },
+    "OrganizationAffiliation.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.network": {
+     "max": "*",
+     "min": 0,
+     "short": "Health insurance provider network in which the participatingOrganization provides the role's services (if defined) at the indicated locations (if defined)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Network"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "OrganizationAffiliation.organization": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization where the role is available",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "OrganizationAffiliation.participatingOrganization": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that provides/performs the role (e.g. providing services or is a member of)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "OrganizationAffiliation.period": {
+     "max": "1",
+     "min": 0,
+     "short": "The period during which the participatingOrganization is affiliated with the primary organization",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "OrganizationAffiliation.specialty": {
+     "max": "*",
+     "min": 0,
+     "short": "Specific specialty of the participatingOrganization in the context of the role",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "OrganizationAffiliation.telecom": {
+     "max": "*",
+     "min": 0,
+     "short": "Contact details at the participatingOrganization relevant to this Affiliation",
+     "target_profiles": [],
+     "types": [
+      "ContactPoint"
+     ]
+    },
+    "OrganizationAffiliation.telecom.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.telecom.extension:contactpoint-availabletime": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Contactpoint Availabletime",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.telecom.extension:via-intermediary": {
+     "max": "1",
+     "min": 0,
+     "short": "Via Intermediary",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "OrganizationAffiliation.telecom.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "OrganizationAffiliation.telecom.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when the contact point was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "OrganizationAffiliation.telecom.rank": {
+     "max": "1",
+     "min": 0,
+     "short": "Specify preferred order of use (1 = highest)",
+     "target_profiles": [],
+     "types": [
+      "positiveInt"
+     ]
+    },
+    "OrganizationAffiliation.telecom.system": {
+     "max": "1",
+     "min": 0,
+     "short": "phone | fax | email | pager | url | sms | other",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "OrganizationAffiliation.telecom.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | mobile - purpose of this contact point",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "OrganizationAffiliation.telecom.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The actual contact point details",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "OrganizationAffiliation.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text summary of the resource, for human interpretation",
+     "target_profiles": [],
+     "types": [
+      "Narrative"
+     ]
+    }
+   },
+   "name": "NdhOrganizationAffiliation",
+   "title": "NDH Base OrganizationAffiliation Profile",
+   "url": "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-OrganizationAffiliation"
+  },
+  "Practitioner": {
+   "description": "Practitioner is a person who is directly or indirectly involved in the provisioning of healthcare.",
+   "elements": {
+    "Practitioner": {
+     "max": "*",
+     "min": 0,
+     "short": "A person with a  formal responsibility in the provisioning of healthcare or related services",
+     "target_profiles": [],
+     "types": []
+    },
+    "Practitioner.active": {
+     "max": "1",
+     "min": 1,
+     "short": "Whether this practitioner's record is in active use",
+     "target_profiles": [],
+     "types": [
+      "boolean"
+     ]
+    },
+    "Practitioner.address": {
+     "max": "*",
+     "min": 0,
+     "short": "Address(es) of the practitioner",
+     "target_profiles": [],
+     "types": [
+      "Address"
+     ]
+    },
+    "Practitioner.address.city": {
+     "max": "1",
+     "min": 0,
+     "short": "Name of city, town etc.",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.address.country": {
+     "max": "1",
+     "min": 0,
+     "short": "Country (e.g. can be ISO 3166 2 or 3 letter code)",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.address.district": {
+     "max": "1",
+     "min": 0,
+     "short": "District name (aka county)",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.address.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.address.extension:geolocation": {
+     "max": "1",
+     "min": 0,
+     "short": "The absolute geographic location",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.address.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Practitioner.address.line": {
+     "max": "4",
+     "min": 0,
+     "short": "Street name, number, direction & P.O. Box etc.",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.address.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when address was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Practitioner.address.postalCode": {
+     "max": "1",
+     "min": 0,
+     "short": "US Zip Codes",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.address.state": {
+     "max": "1",
+     "min": 0,
+     "short": "Sub-unit of country (abbreviations ok)",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.address.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text representation of the address",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.address.type": {
+     "max": "1",
+     "min": 0,
+     "short": "postal | physical | both",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Practitioner.address.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | billing - purpose of this address",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Practitioner.birthDate": {
+     "max": "1",
+     "min": 0,
+     "short": "The date  on which the practitioner was born",
+     "target_profiles": [],
+     "types": [
+      "date"
+     ]
+    },
+    "Practitioner.communication": {
+     "max": "*",
+     "min": 0,
+     "short": "A language the practitioner can use in patient communication",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "Practitioner.communication.coding": {
+     "max": "*",
+     "min": 0,
+     "short": "Code defined by a terminology system",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "Practitioner.communication.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.communication.extension:communication-proficiency": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Communication Proficiency",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.communication.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Practitioner.communication.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Plain text representation of the concept",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.contained": {
+     "max": "*",
+     "min": 0,
+     "short": "Contained, inline Resources",
+     "target_profiles": [],
+     "types": [
+      "Resource"
+     ]
+    },
+    "Practitioner.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.extension:accessibility": {
+     "max": "*",
+     "min": 0,
+     "short": "Accessibility",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.extension:digitalcertificate": {
+     "max": "*",
+     "min": 0,
+     "short": "Digital Certificate",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.extension:endpoint": {
+     "max": "*",
+     "min": 0,
+     "short": "Endpoint Reference",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.extension:individual-genderIdentity": {
+     "max": "0",
+     "min": 0,
+     "short": "The individual's gender identity",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.extension:individual-pronouns": {
+     "max": "0",
+     "min": 0,
+     "short": "The pronouns to use when communicating about an individual.",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.extension:individual-recordedSexOrGender": {
+     "max": "0",
+     "min": 0,
+     "short": "A recorded sex or gender property for the individual",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.extension:rating": {
+     "max": "*",
+     "min": 0,
+     "short": "Rating",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.extension:us-core-ethnicity": {
+     "max": "1",
+     "min": 0,
+     "short": "US Core ethnicity Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.extension:us-core-race": {
+     "max": "1",
+     "min": 0,
+     "short": "US Core Race Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.extension:usage-restriction": {
+     "max": "*",
+     "min": 0,
+     "short": "Usage Restriction",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.extension:verification-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Verification Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.gender": {
+     "max": "1",
+     "min": 0,
+     "short": "male | female | other | unknown",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Practitioner.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Logical id of this artifact",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Practitioner.identifier": {
+     "max": "*",
+     "min": 1,
+     "short": "An identifier for the person as this agent",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "Practitioner.identifier.assigner": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that issued id (may be just text)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Practitioner.identifier.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.identifier.extension:identifier-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Identifier Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.identifier.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Practitioner.identifier.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when id is/was valid for use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Practitioner.identifier.system": {
+     "max": "1",
+     "min": 1,
+     "short": "The namespace for the identifier value",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Practitioner.identifier.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of identifier",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "Practitioner.identifier.use": {
+     "max": "1",
+     "min": 0,
+     "short": "usual | official | temp | secondary | old (If known)",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Practitioner.identifier.value": {
+     "max": "1",
+     "min": 1,
+     "short": "The value that is unique",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.identifier:NPI": {
+     "max": "*",
+     "min": 0,
+     "short": "An identifier for the person as this agent",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "Practitioner.implicitRules": {
+     "max": "1",
+     "min": 0,
+     "short": "A set of rules under which this content was created",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Practitioner.language": {
+     "max": "1",
+     "min": 0,
+     "short": "Language of the resource content",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Practitioner.meta": {
+     "max": "1",
+     "min": 0,
+     "short": "Metadata about the resource",
+     "target_profiles": [],
+     "types": [
+      "Meta"
+     ]
+    },
+    "Practitioner.meta.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.meta.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Practitioner.meta.lastUpdated": {
+     "max": "1",
+     "min": 1,
+     "short": "When the resource version last changed",
+     "target_profiles": [],
+     "types": [
+      "instant"
+     ]
+    },
+    "Practitioner.meta.profile": {
+     "max": "*",
+     "min": 0,
+     "short": "Profiles this resource claims to conform to",
+     "target_profiles": [
+      "http://hl7.org/fhir/StructureDefinition/StructureDefinition"
+     ],
+     "types": [
+      "canonical"
+     ]
+    },
+    "Practitioner.meta.security": {
+     "max": "*",
+     "min": 0,
+     "short": "Security Labels applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "Practitioner.meta.source": {
+     "max": "1",
+     "min": 0,
+     "short": "Identifies where the resource comes from",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Practitioner.meta.tag": {
+     "max": "*",
+     "min": 0,
+     "short": "Tags applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "Practitioner.meta.versionId": {
+     "max": "1",
+     "min": 0,
+     "short": "Version specific identifier",
+     "target_profiles": [],
+     "types": [
+      "id"
+     ]
+    },
+    "Practitioner.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.name": {
+     "max": "*",
+     "min": 1,
+     "short": "The name(s) associated with the practitioner",
+     "target_profiles": [],
+     "types": [
+      "HumanName"
+     ]
+    },
+    "Practitioner.name.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.name.family": {
+     "max": "1",
+     "min": 1,
+     "short": "Family name (often called 'Surname')",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.name.given": {
+     "max": "*",
+     "min": 0,
+     "short": "Given names (not always 'first'). Includes middle names",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.name.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Practitioner.name.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when name was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Practitioner.name.prefix": {
+     "max": "*",
+     "min": 0,
+     "short": "Parts that come before the name",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.name.suffix": {
+     "max": "*",
+     "min": 0,
+     "short": "Parts that come after the name",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.name.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text representation of the full name",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.name.use": {
+     "max": "1",
+     "min": 0,
+     "short": "usual | official | temp | nickname | anonymous | old | maiden",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Practitioner.photo": {
+     "max": "*",
+     "min": 0,
+     "short": "Image of the person",
+     "target_profiles": [],
+     "types": [
+      "Attachment"
+     ]
+    },
+    "Practitioner.qualification": {
+     "max": "*",
+     "min": 0,
+     "short": "Certification, licenses, or training pertaining to the provision of care",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "Practitioner.qualification.code": {
+     "max": "1",
+     "min": 1,
+     "short": "Coded representation of the qualification",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "Practitioner.qualification.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.qualification.extension:practitioner-qualification": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Practitioner Qualification",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.qualification.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Practitioner.qualification.identifier": {
+     "max": "*",
+     "min": 0,
+     "short": "An identifier for this qualification for the practitioner",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "Practitioner.qualification.identifier.assigner": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that issued id (may be just text)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Practitioner.qualification.identifier.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.qualification.identifier.extension:identifier-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Identifier Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.qualification.identifier.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Practitioner.qualification.identifier.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when id is/was valid for use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Practitioner.qualification.identifier.system": {
+     "max": "1",
+     "min": 0,
+     "short": "The namespace for the identifier value",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "Practitioner.qualification.identifier.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of identifier",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "Practitioner.qualification.identifier.use": {
+     "max": "1",
+     "min": 0,
+     "short": "usual | official | temp | secondary | old (If known)",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Practitioner.qualification.identifier.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The value that is unique",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.qualification.issuer": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that regulates and issues the qualification",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "Practitioner.qualification.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.qualification.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Period during which the qualification is valid",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Practitioner.telecom": {
+     "max": "*",
+     "min": 0,
+     "short": "A contact detail for the practitioner (that apply to all roles)",
+     "target_profiles": [],
+     "types": [
+      "ContactPoint"
+     ]
+    },
+    "Practitioner.telecom.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.telecom.extension:contactpoint-availabletime": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Contactpoint Availabletime",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.telecom.extension:via-intermediary": {
+     "max": "1",
+     "min": 0,
+     "short": "Via Intermediary",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "Practitioner.telecom.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "Practitioner.telecom.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when the contact point was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "Practitioner.telecom.rank": {
+     "max": "1",
+     "min": 0,
+     "short": "Specify preferred order of use (1 = highest)",
+     "target_profiles": [],
+     "types": [
+      "positiveInt"
+     ]
+    },
+    "Practitioner.telecom.system": {
+     "max": "1",
+     "min": 0,
+     "short": "phone | fax | email | pager | url | sms | other",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Practitioner.telecom.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | mobile - purpose of this contact point",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "Practitioner.telecom.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The actual contact point details",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "Practitioner.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text summary of the resource, for human interpretation",
+     "target_profiles": [],
+     "types": [
+      "Narrative"
+     ]
+    }
+   },
+   "name": "NdhPractitioner",
+   "title": "NDH Base Practitioner Profile",
+   "url": "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Practitioner"
+  },
+  "PractitionerRole": {
+   "description": "PractitionerRole typically describes details about a provider. When the provider is a practitioner, there may be a relationship to an organization. \nA provider renders services at a location. Practitioner participation in healthcare provider insurance networks may be direct or through their role at an organization. \nPractitionerRole involves either the actual or potential (hence the optionality on Practitioner) of an individual to play this role on behalf of or under the auspices of \nan organization. The absence of a Practitioner resource does not imply that the Organization itself is playing the role of a Practitioner, instead it implies that role \nhas been established by the Organization and MAY apply that to a specific Practitioner.",
+   "elements": {
+    "PractitionerRole": {
+     "max": "*",
+     "min": 0,
+     "short": "Roles/organizations the practitioner is associated with",
+     "target_profiles": [],
+     "types": []
+    },
+    "PractitionerRole.active": {
+     "max": "1",
+     "min": 1,
+     "short": "Whether this practitioner role record is in active use",
+     "target_profiles": [],
+     "types": [
+      "boolean"
+     ]
+    },
+    "PractitionerRole.availabilityExceptions": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of availability exceptions",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "PractitionerRole.availableTime": {
+     "max": "*",
+     "min": 0,
+     "short": "Times the Service Site is available",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "PractitionerRole.availableTime.allDay": {
+     "max": "1",
+     "min": 0,
+     "short": "Always available? e.g. 24 hour service",
+     "target_profiles": [],
+     "types": [
+      "boolean"
+     ]
+    },
+    "PractitionerRole.availableTime.availableEndTime": {
+     "max": "1",
+     "min": 0,
+     "short": "Closing time of day (ignored if allDay = true)",
+     "target_profiles": [],
+     "types": [
+      "time"
+     ]
+    },
+    "PractitionerRole.availableTime.availableStartTime": {
+     "max": "1",
+     "min": 0,
+     "short": "Opening time of day (ignored if allDay = true)",
+     "target_profiles": [],
+     "types": [
+      "time"
+     ]
+    },
+    "PractitionerRole.availableTime.daysOfWeek": {
+     "max": "*",
+     "min": 0,
+     "short": "mon | tue | wed | thu | fri | sat | sun",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "PractitionerRole.availableTime.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.availableTime.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "PractitionerRole.availableTime.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.code": {
+     "max": "*",
+     "min": 0,
+     "short": "Roles which this practitioner may perform",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "PractitionerRole.code:NDHPractitionerRoleCode": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH PractitionerRole Code",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "PractitionerRole.contained": {
+     "max": "*",
+     "min": 0,
+     "short": "Contained, inline Resources",
+     "target_profiles": [],
+     "types": [
+      "Resource"
+     ]
+    },
+    "PractitionerRole.endpoint": {
+     "max": "*",
+     "min": 0,
+     "short": "Technical endpoints providing access to services operated for the practitioner with this role",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Endpoint"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "PractitionerRole.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extension",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.extension:digitalcertificate": {
+     "max": "*",
+     "min": 0,
+     "short": "Digital Certificate",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.extension:network": {
+     "max": "1",
+     "min": 0,
+     "short": "NetworkReference",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.extension:newpatients": {
+     "max": "*",
+     "min": 0,
+     "short": "New Patients",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.extension:qualification": {
+     "max": "*",
+     "min": 0,
+     "short": "Qualification",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.extension:rating": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Rating",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.extension:usage-restriction": {
+     "max": "*",
+     "min": 0,
+     "short": "Usage Restriction",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.extension:verification-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Verification Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.healthcareService": {
+     "max": "*",
+     "min": 0,
+     "short": "The list of healthcare services that this worker provides for this role's Organization/Location(s)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-HealthcareService"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "PractitionerRole.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Logical id of this artifact",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "PractitionerRole.identifier": {
+     "max": "*",
+     "min": 0,
+     "short": "Business Identifiers that are specific to a role/location",
+     "target_profiles": [],
+     "types": [
+      "Identifier"
+     ]
+    },
+    "PractitionerRole.identifier.assigner": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization that issued id (may be just text)",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "PractitionerRole.identifier.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.identifier.extension:identifier-status": {
+     "max": "1",
+     "min": 0,
+     "short": "NDH Identifier Status",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.identifier.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "PractitionerRole.identifier.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when id is/was valid for use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "PractitionerRole.identifier.system": {
+     "max": "1",
+     "min": 0,
+     "short": "The namespace for the identifier value",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "PractitionerRole.identifier.type": {
+     "max": "1",
+     "min": 0,
+     "short": "Description of identifier",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "PractitionerRole.identifier.use": {
+     "max": "1",
+     "min": 0,
+     "short": "usual | official | temp | secondary | old (If known)",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "PractitionerRole.identifier.value": {
+     "max": "1",
+     "min": 0,
+     "short": "The value that is unique",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "PractitionerRole.implicitRules": {
+     "max": "1",
+     "min": 0,
+     "short": "A set of rules under which this content was created",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "PractitionerRole.language": {
+     "max": "1",
+     "min": 0,
+     "short": "Language of the resource content",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "PractitionerRole.location": {
+     "max": "*",
+     "min": 0,
+     "short": "The location(s) at which this practitioner provides care",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Location"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "PractitionerRole.meta": {
+     "max": "1",
+     "min": 0,
+     "short": "Metadata about the resource",
+     "target_profiles": [],
+     "types": [
+      "Meta"
+     ]
+    },
+    "PractitionerRole.meta.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.meta.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "PractitionerRole.meta.lastUpdated": {
+     "max": "1",
+     "min": 1,
+     "short": "When the resource version last changed",
+     "target_profiles": [],
+     "types": [
+      "instant"
+     ]
+    },
+    "PractitionerRole.meta.profile": {
+     "max": "*",
+     "min": 0,
+     "short": "Profiles this resource claims to conform to",
+     "target_profiles": [
+      "http://hl7.org/fhir/StructureDefinition/StructureDefinition"
+     ],
+     "types": [
+      "canonical"
+     ]
+    },
+    "PractitionerRole.meta.security": {
+     "max": "*",
+     "min": 0,
+     "short": "Security Labels applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "PractitionerRole.meta.source": {
+     "max": "1",
+     "min": 0,
+     "short": "Identifies where the resource comes from",
+     "target_profiles": [],
+     "types": [
+      "uri"
+     ]
+    },
+    "PractitionerRole.meta.tag": {
+     "max": "*",
+     "min": 0,
+     "short": "Tags applied to this resource",
+     "target_profiles": [],
+     "types": [
+      "Coding"
+     ]
+    },
+    "PractitionerRole.meta.versionId": {
+     "max": "1",
+     "min": 0,
+     "short": "Version specific identifier",
+     "target_profiles": [],
+     "types": [
+      "id"
+     ]
+    },
+    "PractitionerRole.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.notAvailable": {
+     "max": "*",
+     "min": 0,
+     "short": "Not available during this time due to provided reason",
+     "target_profiles": [],
+     "types": [
+      "BackboneElement"
+     ]
+    },
+    "PractitionerRole.notAvailable.description": {
+     "max": "1",
+     "min": 1,
+     "short": "Reason presented to the user explaining why time not available",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "PractitionerRole.notAvailable.during": {
+     "max": "1",
+     "min": 0,
+     "short": "Service not available from this date",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "PractitionerRole.notAvailable.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.notAvailable.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "PractitionerRole.notAvailable.modifierExtension": {
+     "max": "*",
+     "min": 0,
+     "short": "Extensions that cannot be ignored even if unrecognized",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.organization": {
+     "max": "1",
+     "min": 0,
+     "short": "Organization where the role is available",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Organization"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "PractitionerRole.period": {
+     "max": "1",
+     "min": 0,
+     "short": "The period during which the practitioner is authorized to perform in these role(s)",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "PractitionerRole.practitioner": {
+     "max": "1",
+     "min": 0,
+     "short": "Practitioner that is able to provide the defined services for the organization",
+     "target_profiles": [
+      "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-Practitioner"
+     ],
+     "types": [
+      "Reference"
+     ]
+    },
+    "PractitionerRole.specialty": {
+     "max": "*",
+     "min": 0,
+     "short": "Specific specialty of the practitioner",
+     "target_profiles": [],
+     "types": [
+      "CodeableConcept"
+     ]
+    },
+    "PractitionerRole.telecom": {
+     "max": "*",
+     "min": 0,
+     "short": "Contact details that are specific to the role/location/service",
+     "target_profiles": [],
+     "types": [
+      "ContactPoint"
+     ]
+    },
+    "PractitionerRole.telecom.extension": {
+     "max": "*",
+     "min": 0,
+     "short": "Additional content defined by implementations",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.telecom.extension:contactpoint-availabletime": {
+     "max": "*",
+     "min": 0,
+     "short": "NDH Contactpoint Availabletime",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.telecom.extension:via-intermediary": {
+     "max": "1",
+     "min": 0,
+     "short": "Via Intermediary",
+     "target_profiles": [],
+     "types": [
+      "Extension"
+     ]
+    },
+    "PractitionerRole.telecom.id": {
+     "max": "1",
+     "min": 0,
+     "short": "Unique id for inter-element referencing",
+     "target_profiles": [],
+     "types": [
+      "http://hl7.org/fhirpath/System.String"
+     ]
+    },
+    "PractitionerRole.telecom.period": {
+     "max": "1",
+     "min": 0,
+     "short": "Time period when the contact point was/is in use",
+     "target_profiles": [],
+     "types": [
+      "Period"
+     ]
+    },
+    "PractitionerRole.telecom.rank": {
+     "max": "1",
+     "min": 0,
+     "short": "Specify preferred order of use (1 = highest)",
+     "target_profiles": [],
+     "types": [
+      "positiveInt"
+     ]
+    },
+    "PractitionerRole.telecom.system": {
+     "max": "1",
+     "min": 1,
+     "short": "phone | fax | email | pager | url | sms | other",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "PractitionerRole.telecom.use": {
+     "max": "1",
+     "min": 0,
+     "short": "home | work | temp | old | mobile - purpose of this contact point",
+     "target_profiles": [],
+     "types": [
+      "code"
+     ]
+    },
+    "PractitionerRole.telecom.value": {
+     "max": "1",
+     "min": 1,
+     "short": "The actual contact point details",
+     "target_profiles": [],
+     "types": [
+      "string"
+     ]
+    },
+    "PractitionerRole.text": {
+     "max": "1",
+     "min": 0,
+     "short": "Text summary of the resource, for human interpretation",
+     "target_profiles": [],
+     "types": [
+      "Narrative"
+     ]
+    }
+   },
+   "name": "NdhPractitionerRole",
+   "title": "NDH Base PractitionerRole",
+   "url": "http://hl7.org/fhir/us/ndh/StructureDefinition/ndh-PractitionerRole"
+  }
+ }
+}

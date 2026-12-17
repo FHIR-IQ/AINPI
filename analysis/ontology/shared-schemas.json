@@ -1,0 +1,452 @@
+{
+ "practitioner": [
+  {
+   "name": "resource",
+   "type": "string"
+  },
+  {
+   "name": "_id",
+   "type": "string"
+  },
+  {
+   "name": "_npi",
+   "type": "string"
+  },
+  {
+   "name": "_family_name",
+   "type": "string"
+  },
+  {
+   "name": "_given_name",
+   "type": "string"
+  },
+  {
+   "name": "_state",
+   "type": "string"
+  },
+  {
+   "name": "_city",
+   "type": "string"
+  },
+  {
+   "name": "_postal_code",
+   "type": "string"
+  },
+  {
+   "name": "_address_line",
+   "type": "string"
+  },
+  {
+   "name": "_phone",
+   "type": "string"
+  },
+  {
+   "name": "_telecom",
+   "type": "string"
+  },
+  {
+   "name": "_gender",
+   "type": "string"
+  },
+  {
+   "name": "_active",
+   "type": "bool"
+  },
+  {
+   "name": "release_date",
+   "type": "string"
+  }
+ ],
+ "practitioner_role": [
+  {
+   "name": "resource",
+   "type": "string"
+  },
+  {
+   "name": "_id",
+   "type": "string"
+  },
+  {
+   "name": "_practitioner_id",
+   "type": "string"
+  },
+  {
+   "name": "_org_id",
+   "type": "string"
+  },
+  {
+   "name": "_specialty_code",
+   "type": "string"
+  },
+  {
+   "name": "_specialty_display",
+   "type": "string"
+  },
+  {
+   "name": "_specialty_codes",
+   "type": "string"
+  },
+  {
+   "name": "_location_ids",
+   "type": "string"
+  },
+  {
+   "name": "_phone",
+   "type": "string"
+  },
+  {
+   "name": "_telecom",
+   "type": "string"
+  },
+  {
+   "name": "_active",
+   "type": "bool"
+  },
+  {
+   "name": "release_date",
+   "type": "string"
+  }
+ ],
+ "organization": [
+  {
+   "name": "resource",
+   "type": "string"
+  },
+  {
+   "name": "_id",
+   "type": "string"
+  },
+  {
+   "name": "_npi",
+   "type": "string"
+  },
+  {
+   "name": "_name",
+   "type": "string"
+  },
+  {
+   "name": "_state",
+   "type": "string"
+  },
+  {
+   "name": "_city",
+   "type": "string"
+  },
+  {
+   "name": "_address_line",
+   "type": "string"
+  },
+  {
+   "name": "_phone",
+   "type": "string"
+  },
+  {
+   "name": "_telecom",
+   "type": "string"
+  },
+  {
+   "name": "_org_type",
+   "type": "string"
+  },
+  {
+   "name": "_active",
+   "type": "bool"
+  },
+  {
+   "name": "release_date",
+   "type": "string"
+  }
+ ],
+ "location": [
+  {
+   "name": "resource",
+   "type": "string"
+  },
+  {
+   "name": "_id",
+   "type": "string"
+  },
+  {
+   "name": "_name",
+   "type": "string"
+  },
+  {
+   "name": "_state",
+   "type": "string"
+  },
+  {
+   "name": "_city",
+   "type": "string"
+  },
+  {
+   "name": "_postal_code",
+   "type": "string"
+  },
+  {
+   "name": "_address_line",
+   "type": "string"
+  },
+  {
+   "name": "_phone",
+   "type": "string"
+  },
+  {
+   "name": "_telecom",
+   "type": "string"
+  },
+  {
+   "name": "_position_lat",
+   "type": "string"
+  },
+  {
+   "name": "_position_lng",
+   "type": "string"
+  },
+  {
+   "name": "_status",
+   "type": "string"
+  },
+  {
+   "name": "_managing_org_id",
+   "type": "string"
+  },
+  {
+   "name": "release_date",
+   "type": "string"
+  }
+ ],
+ "endpoint": [
+  {
+   "name": "resource",
+   "type": "string"
+  },
+  {
+   "name": "_id",
+   "type": "string"
+  },
+  {
+   "name": "_connection_type",
+   "type": "string"
+  },
+  {
+   "name": "_status",
+   "type": "string"
+  },
+  {
+   "name": "_address",
+   "type": "string"
+  },
+  {
+   "name": "_name",
+   "type": "string"
+  },
+  {
+   "name": "_managing_org_id",
+   "type": "string"
+  },
+  {
+   "name": "release_date",
+   "type": "string"
+  }
+ ],
+ "organization_affiliation": [
+  {
+   "name": "resource",
+   "type": "string"
+  },
+  {
+   "name": "_id",
+   "type": "string"
+  },
+  {
+   "name": "_org_id",
+   "type": "string"
+  },
+  {
+   "name": "_participating_org_id",
+   "type": "string"
+  },
+  {
+   "name": "_active",
+   "type": "bool"
+  },
+  {
+   "name": "release_date",
+   "type": "string"
+  }
+ ],
+ "org_endpoint": [
+  {
+   "name": "base_url",
+   "type": "string"
+  },
+  {
+   "name": "host",
+   "type": "string"
+  },
+  {
+   "name": "org_npi",
+   "type": "string"
+  },
+  {
+   "name": "org_name",
+   "type": "string"
+  },
+  {
+   "name": "org_state",
+   "type": "string"
+  },
+  {
+   "name": "vendor",
+   "type": "string"
+  },
+  {
+   "name": "source",
+   "type": "string"
+  },
+  {
+   "name": "in_ndh",
+   "type": "bool"
+  },
+  {
+   "name": "ndh_has_owner",
+   "type": "bool"
+  },
+  {
+   "name": "release_date",
+   "type": "string"
+  }
+ ],
+ "org_endpoint_summary": [
+  {
+   "name": "org_npi",
+   "type": "string"
+  },
+  {
+   "name": "org_name",
+   "type": "string"
+  },
+  {
+   "name": "n_endpoints",
+   "type": "int64"
+  },
+  {
+   "name": "vendors",
+   "type": "list<item: string>"
+  },
+  {
+   "name": "sources",
+   "type": "list<item: string>"
+  },
+  {
+   "name": "release_date",
+   "type": "string"
+  }
+ ],
+ "measures": [
+  {
+   "name": "slug",
+   "type": "string"
+  },
+  {
+   "name": "question",
+   "type": "string"
+  },
+  {
+   "name": "unit",
+   "type": "string"
+  },
+  {
+   "name": "measure_source",
+   "type": "string"
+  },
+  {
+   "name": "release_date",
+   "type": "string"
+  },
+  {
+   "name": "numerator",
+   "type": "double"
+  },
+  {
+   "name": "denominator",
+   "type": "double"
+  },
+  {
+   "name": "value",
+   "type": "double"
+  },
+  {
+   "name": "definition_version",
+   "type": "int64"
+  },
+  {
+   "name": "numerator_definition",
+   "type": "string"
+  },
+  {
+   "name": "denominator_definition",
+   "type": "string"
+  },
+  {
+   "name": "comparable_to_previous",
+   "type": "string"
+  },
+  {
+   "name": "comparability_reason",
+   "type": "string"
+  },
+  {
+   "name": "source_file",
+   "type": "string"
+  },
+  {
+   "name": "source_field",
+   "type": "string"
+  },
+  {
+   "name": "source_commit",
+   "type": "string"
+  },
+  {
+   "name": "source_vendored",
+   "type": "bool"
+  },
+  {
+   "name": "zero_control",
+   "type": "string"
+  },
+  {
+   "name": "restated",
+   "type": "bool"
+  },
+  {
+   "name": "as_published_value",
+   "type": "double"
+  },
+  {
+   "name": "as_published_numerator",
+   "type": "double"
+  },
+  {
+   "name": "as_published_denominator",
+   "type": "double"
+  },
+  {
+   "name": "restatement_reason",
+   "type": "string"
+  },
+  {
+   "name": "restatement_source_file",
+   "type": "string"
+  },
+  {
+   "name": "restatement_source_commit",
+   "type": "string"
+  },
+  {
+   "name": "generated_at",
+   "type": "string"
+  }
+ ]
+}

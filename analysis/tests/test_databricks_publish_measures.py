@@ -32,7 +32,8 @@ def test_load_is_one_create_or_replace(monkeypatch, tmp_path):
     ran = []
     monkeypatch.setattr(dp, "sql", lambda s, **k: ran.append(s) or {"status": {"state": "SUCCEEDED"}})
     dp.do_load(only=["2026-05-08", "2026-08-20"], tables=["measures"])
-    assert len(ran) == 1
+    # One CREATE OR REPLACE, then only the column-comment ALTER.
+    assert [r for r in ran if not r.startswith("ALTER TABLE")] == ran[:1]
     assert ran[0].startswith("CREATE OR REPLACE TABLE workspace.ainpi.measures")
     assert "PARTITIONED BY (release_date)" in ran[0]
     assert "/series/measures.parquet" in ran[0]

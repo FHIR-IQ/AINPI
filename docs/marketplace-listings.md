@@ -119,6 +119,8 @@ apart from a field that was never read. It is not a zero. Where a published
 value was later corrected, the row carries both the current value and the value
 first published.
 
+**Column comments and ontology.** Every table and column carries a comment that says what the field holds and, for columns read from the NDH, which FHIR element it comes from. AINPI also serves an ontology file, ainpi-ndh.ttl, at https://ainpi.dev/api/v1/ontology/ainpi-ndh.ttl.
+
 **What it is for.** Questions that need two releases at once. One worked
 example, included as a notebook: between May and August CMS added about
 seven million PractitionerRole records, a 173% rise. The share of clinicians who
