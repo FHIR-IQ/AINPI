@@ -173,6 +173,8 @@ tables:
         definition: "Reference as published, the full string Organization/Organization-<id>. Join on CONCAT \
           of Organization/ and the organization _id, within the same release_date. NULL when \
           absent."
+      # The 2026-05-08 Medicare-code release note is inferred from CLAUDE.md, not
+      # measured on the partition; provisional until plan Task 6 checks it.
       _specialty_code:
         fhir_path: PractitionerRole.specialty
         stored: singular
@@ -190,6 +192,8 @@ tables:
         definition: "Display text of the first coding of the first specialty entry, as published."
         rule: "Reads only specialty[0]. NULL when its first coding has no display. There is no column \
           of displays for later entries."
+      # The 2026-05-08 Medicare-code release note is inferred from CLAUDE.md, not
+      # measured on the partition; provisional until plan Task 6 checks it.
       _specialty_codes:
         fhir_path: PractitionerRole.specialty
         stored: pipe-joined
@@ -599,7 +603,8 @@ tables:
         datatype: string
         definition: "On ndh rows, the NDH Organization name. On vendor_file rows, the name in the vendor \
           file: the first vendor entry that lists this NPI with the URL, which on a practice-wide \
-          list can name a sibling department."
+          list can name a sibling department. On a row with no NPI, the first name the vendor \
+          file gives for the URL."
       org_state:
         stored: derived
         datatype: string
@@ -882,10 +887,11 @@ relationships:
     join: "oe.base_url = regexp_replace(concat(lower(regexp_extract(trim(e._address), \
       '^[^:/?#]+://[^/?#]*', 0)), substr(trim(e._address), length(regexp_extract(trim(e._address), \
       '^[^:/?#]+://[^/?#]*', 0)) + 1)), '/+$', '') AND oe.release_date = e.release_date"
-    definition: "The NDH endpoints whose _address, normalized the way base_url is, equals base_url. Exact for \
-      ndh rows. vendor_file rows are lower-cased in full with http rewritten to https, so for them \
-      compare lower(e._address) with the same rewrite. The expression matches the builder for URLs \
-      with no query string."
+    definition: "The NDH endpoints whose _address, normalized the way base_url is, equals base_url. On \
+      the 2026-10-07 crosswalk the expression reproduces 16,246 of 16,247 ndh base_url values; the \
+      miss is a URL that ends in an empty query (?), which the builder drops. vendor_file rows are \
+      lower-cased in full with http rewritten to https, so for them compare lower(e._address) \
+      with the same rewrite."
     cross_release: "Join within one release_date."
   - name: practitioner_across_releases
     from: practitioner._id
@@ -933,8 +939,10 @@ concepts:
       namely alias, name-and-state and brand-and-state matches, a vendor list of more than 10 \
       NPIs, and CMS enrollment. For Pennsylvania at 2026-10-07, any route reached 50,880 of \
       227,917 practitioners (22.3%) and deterministic 6,555 (2.9%). In org_endpoint, ndh rows are \
-      deterministic; a vendor_file row counts only when its URL lists 10 or fewer NPIs, which the \
-      table does not show."
+      deterministic; a vendor_file row counts only when its URL lists 10 or fewer NPIs. Count \
+      org_npi per base_url on vendor_file rows to see that number."
+  # The 2026-11-03 and 2026-12-10 claim at the end is provisional until the
+  # archive is read (plan Task 6), as on organization _state, _city, _address_line.
   - name: fhi84_address_rule
     definition: "Organization _state, _city and _address_line read the physical address: the first address \
       typed physical or both, else the first with use work, else the first address. Before \
