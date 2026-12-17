@@ -48,7 +48,9 @@ Requires the `databricks` CLI authenticated (`databricks auth login`).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -56,12 +58,18 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from release import KNOWN_RELEASES  # noqa: E402
-from ontology.model import table_comments  # noqa: E402
+from ontology.model import column_comments, table_comments  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PARQUET_DIR = ROOT / "frontend" / "data" / "parquet-export"
 
 CATALOG = "workspace"
+# The share holds the R2 copy since 2026-12-13, so share objects and the
+# comments recipients read live on this catalog, not on `workspace`.
+SHARED_CATALOG = "ainpi_r2"
+R2_LOCATION = "ainpi-r2-location"
+RW_CREDENTIAL = "ainpi-r2-credential"
+RO_CREDENTIAL = "ainpi-r2-ro-credential"
 SCHEMA = "ainpi"
 VOLUME = "staging"
 SHARE = "ainpi-ndh-archive"
@@ -112,6 +120,95 @@ def sh(args: list[str], check: bool = True) -> str:
     if check and r.returncode != 0:
         raise SystemExit(f"{' '.join(args[:3])}… failed:\n{r.stderr.strip()[:400]}")
     return r.stdout
+
+
+def column_comment_statements(fq_table: str, comments: dict[str, str]) -> list[str]:
+    """One ALTER TABLE per table, every column in the multi-column form.
+
+    A live probe showed the multi-column form runs, and that a comment written
+    on the R2 table reaches OpenSharing recipients.
+    """
+    if not comments:
+        return []
+    parts = []
+    for col, text in comments.items():
+        esc = text.replace("\\", "\\\\").replace("'", "\\'")
+        parts.append(f"`{col}` COMMENT '{esc}'")
+    return [f"ALTER TABLE {fq_table} ALTER COLUMN " + ", ".join(parts)]
+
+
+def apply_column_comments(catalog: str, tables: list[str] | None = None) -> list[str]:
+    """Write the ontology's column comments; return the tables that failed."""
+    want = column_comments()
+    failures: list[str] = []
+    for table in tables or ALL_TABLES:
+        fq = f"{catalog}.{SCHEMA}.{table}"
+        for stmt in column_comment_statements(fq, want.get(table, {})):
+            r = sql(stmt)
+            if r.get("status", {}).get("state") != "SUCCEEDED":
+                print(f"  {fq}: column comments FAILED {json.dumps(r.get('status'))[:200]}")
+                failures.append(fq)
+    return failures
+
+
+def _location_credential() -> str:
+    out = sh(["databricks", "external-locations", "get", R2_LOCATION, "-o", "json"])
+    return json.loads(out or "{}").get("credential_name", "")
+
+
+def _set_location_credential(name: str) -> None:
+    sh(["databricks", "external-locations", "update", R2_LOCATION, "--json",
+        json.dumps({"credential_name": name, "skip_validation": True})])
+
+
+@contextlib.contextmanager
+def with_rw_location():
+    """Put the read-write key on the R2 location, and always take it off.
+
+    The share reads through the read-only key. Writing a comment on an R2
+    table needs the read-write one, so keep this block as short as possible.
+    """
+    _set_location_credential(RW_CREDENTIAL)
+    try:
+        yield
+    finally:
+        _set_location_credential(RO_CREDENTIAL)
+        now = _location_credential()
+        if now != RO_CREDENTIAL:
+            raise SystemExit(
+                f"{R2_LOCATION} reads {now!r} after swapping back; set it to "
+                f"{RO_CREDENTIAL} by hand before anything else"
+            )
+
+
+def verify_recipient_column_comments(tables: list[str] | None = None) -> bool:
+    """Read every column comment as an open-sharing recipient would."""
+    profile = os.environ.get("AINPI_SHARE_PROFILE")
+    if not profile:
+        print("  recipient check could not run: AINPI_SHARE_PROFILE is not set")
+        return False
+    import share_reader  # noqa: E402
+
+    want = column_comments()
+    ok = True
+    n = 0
+    for table in tables or ALL_TABLES:
+        exp = want.get(table, {})
+        if not exp:
+            continue
+        n += 1
+        try:
+            live = share_reader.table_field_comments(profile, table, SHARE, SCHEMA)
+        except RuntimeError as e:
+            print(f"  {table}: could not read as a recipient: {str(e)[:80]}")
+            ok = False
+            continue
+        for prob in share_reader.compare_comments(live, exp):
+            print(f"  {table}: column {prob.split(':', 1)[0]} differs or is missing")
+            ok = False
+    if ok:
+        print(f"  recipient sees every column comment on {n} tables")
+    return ok
 
 
 # Terminal states per the SQL Statement Execution API. Anything else means the
@@ -309,6 +406,7 @@ def load_one_release(release: str, tables: list[str] | None = None) -> bool:
     Returns True only if every table with parquet on disk loaded.
     """
     ok = True
+    loaded: list[str] = []
     for table in tables or ALL_TABLES:
         if table in SERIES_TABLES:
             # A whole-series table has no per-release load. main() refuses an
@@ -351,6 +449,10 @@ def load_one_release(release: str, tables: list[str] | None = None) -> bool:
         if r.get("status", {}).get("state") != "SUCCEEDED":
             print(f"    FAILED {json.dumps(r.get('status'))[:300]}")
             ok = False
+            continue
+        loaded.append(table)
+    if loaded and apply_column_comments(CATALOG, loaded):
+        ok = False
     print(f"{release}: {'loaded' if ok else 'INCOMPLETE'}")
     return ok
 
@@ -363,6 +465,7 @@ def do_load(only: list[str] | None = None, tables: list[str] | None = None) -> b
     archive but its derived parquet is still sitting in the export directory.
     """
     ok = True
+    loaded: list[str] = []
     releases = [r for r in available_releases() if not only or r in only]
     if only:
         releases = [r for r in only if r in releases]
@@ -371,6 +474,8 @@ def do_load(only: list[str] | None = None, tables: list[str] | None = None) -> b
             # Releases do not scope this table: the file is the whole series.
             if not load_series(table):
                 ok = False
+            else:
+                loaded.append(table)
             continue
         present = [r for r in releases if local_parquet(r, table).exists()]
         if not present:
@@ -398,6 +503,9 @@ def do_load(only: list[str] | None = None, tables: list[str] | None = None) -> b
             r = sql(f"INSERT INTO {fq} {select_from_parquet(rel, table)}")
             if r.get("status", {}).get("state") != "SUCCEEDED":
                 print(f"    FAILED: {json.dumps(r.get('status'))[:300]}")
+        loaded.append(table)
+    if loaded and apply_column_comments(CATALOG, loaded):
+        ok = False
     print("load complete" if ok else "load FAILED")
     return ok
 
@@ -405,27 +513,27 @@ def do_load(only: list[str] | None = None, tables: list[str] | None = None) -> b
 def do_share(tables: list[str] | None = None) -> None:
     tables = tables or ALL_TABLES
     shared_now = shared_object_names()
+    # Table and column comments are written on the R2 copy, which is what the
+    # share serves. That needs the read-write key, so both go in one short
+    # block; the share update below needs no key.
+    with with_rw_location():
+        for table in tables:
+            fq = f"{SHARED_CATALOG}.{SCHEMA}.{table}"
+            # Re-apply the comment every run, state-checked: an unchecked
+            # COMMENT is a silent no-op if the text ever breaks the quoting
+            # (several comments contain apostrophes).
+            c = TABLE_COMMENTS.get(table, "").replace("'", "\\'")
+            rc = sql(f"COMMENT ON TABLE {fq} IS '{c}'")
+            if rc.get("status", {}).get("state") != "SUCCEEDED":
+                print(f"  {fq}: COMMENT FAILED {json.dumps(rc.get('status'))[:200]}")
+        apply_column_comments(SHARED_CATALOG, tables)
     for table in tables:
-        fq = f"{CATALOG}.{SCHEMA}.{table}"
-        # Re-apply the comment every run. CREATE TABLE set it once; editing the
-        # dict above would otherwise never reach the published table, and the
-        # comment is the only place a Delta Sharing consumer sees the id-
-        # stability warning.
-        c = TABLE_COMMENTS.get(table, "").replace("'", "\\'")
-        # Check the state. An unchecked COMMENT is a silent no-op if the text
-        # ever breaks the quoting (several comments contain apostrophes), and
-        # the comment is the only place a Delta Sharing consumer sees the
-        # id-stability warning.
-        rc = sql(f"COMMENT ON TABLE {fq} IS '{c}'")
-        if rc.get("status", {}).get("state") != "SUCCEEDED":
-            print(f"  {fq}: COMMENT FAILED {json.dumps(rc.get('status'))[:200]}")
+        fq = f"{SHARED_CATALOG}.{SCHEMA}.{table}"
         # The share object carries its OWN copy of the comment, snapshotted when
         # the table was added, and COMMENT ON TABLE does not propagate to it.
         # A recipient reads the share's copy, so an ADD-only loop leaves every
         # consumer reading whatever the text said the day the table was first
-        # shared. That is how a correction to the Location join guidance sat in
-        # this file for a week while the published share still told consumers to
-        # join on name plus address.
+        # shared.
         #
         # UPDATE refreshes it, but it re-validates the whole object, so
         # history_data_sharing_status has to be restated or the call fails with
@@ -436,8 +544,10 @@ def do_share(tables: list[str] | None = None) -> None:
             "data_object_type": "TABLE",
             "comment": TABLE_COMMENTS.get(table, ""),
         }
+        # shared_as is restated on ADD too: the share names these objects
+        # ainpi.<table>, not ainpi_r2.ainpi.<table>.
+        data_object["shared_as"] = f"{SCHEMA}.{table}"
         if action == "UPDATE":
-            data_object["shared_as"] = f"{SCHEMA}.{table}"
             data_object["history_data_sharing_status"] = "ENABLED"
         payload = json.dumps({"updates": [{"action": action, "data_object": data_object}]})
         r = subprocess.run(
@@ -479,7 +589,7 @@ def verify_share_comments(tables: list[str] | None = None) -> bool:
     tables = tables or ALL_TABLES
     ok = True
     for table in tables:
-        fq = f"{CATALOG}.{SCHEMA}.{table}"
+        fq = f"{SHARED_CATALOG}.{SCHEMA}.{table}"
         want = TABLE_COMMENTS.get(table, "")
         if live.get(fq) != want:
             print(f"  STALE share comment on {fq}: recipients are reading old text")
@@ -512,12 +622,16 @@ def main() -> None:
     ap.add_argument("--load", action="store_true")
     ap.add_argument("--share", action="store_true")
     ap.add_argument("--status", action="store_true")
+    ap.add_argument("--column-comments", action="store_true",
+                    help="write the ontology's column comments on workspace and "
+                         "on the shared R2 copy, then read them as a recipient "
+                         "(needs AINPI_SHARE_PROFILE)")
     ap.add_argument("--table", choices=ALL_TABLES,
                     help="limit --upload/--load/--share to one table. Without it "
                          "every table is touched, and --load with no --release "
                          "runs CREATE OR REPLACE on all of them.")
     a = ap.parse_args()
-    if not (a.upload or a.load or a.share or a.status):
+    if not (a.upload or a.load or a.share or a.status or a.column_comments):
         ap.print_help()
         return
     tables = [a.table] if a.table else None
@@ -551,6 +665,12 @@ def main() -> None:
                 sys.exit(1)
     if a.share:
         do_share(tables)
+    if a.column_comments:
+        failed = apply_column_comments(CATALOG, tables)
+        with with_rw_location():
+            failed += apply_column_comments(SHARED_CATALOG, tables)
+        if not verify_recipient_column_comments(tables) or failed:
+            sys.exit(1)
     if a.status:
         do_status()
 
