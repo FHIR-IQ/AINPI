@@ -24,7 +24,7 @@ _TEN_DIGITS = re.compile(r"(?<!\d)\d{10}(?!\d)")
 
 
 def load_ontology(path: pathlib.Path = YAML_PATH) -> dict:
-    return yaml.safe_load(pathlib.Path(path).read_text())
+    return yaml.safe_load(pathlib.Path(path).read_text(encoding="utf-8"))
 
 
 def table_comments(ont: dict | None = None) -> dict[str, str]:
@@ -36,7 +36,8 @@ def _column_comment(col: dict) -> str:
     parts = [col["definition"]]
     if col.get("rule"):
         parts.append(col["rule"])
-    parts.append(f"FHIR: {col['fhir_path']}.")
+    if col.get("fhir_path"):
+        parts.append(f"FHIR: {col['fhir_path']}.")
     if col.get("release_notes"):
         parts.append(col["release_notes"])
     return " ".join(parts)
@@ -82,6 +83,13 @@ def _resolve(path: str, elements: dict) -> tuple[bool, bool | None]:
 
 
 def validate(ont: dict, elements: dict, schemas: dict) -> list[str]:
+    """Return problems in the entries present (empty means valid).
+
+    A derived column may omit fhir_path; resolution and the cardinality check
+    are then skipped. A path that matches only as a prefix of element ids, and
+    a slice path, get the cardinality check against the path as written: the
+    ancestors found along it decide, and no check runs when none is an element.
+    """
     problems: list[str] = []
     classes = {spec["class"] for spec in ont["tables"].values()}
     classes |= set(ont.get("classes_without_table") or [])
@@ -96,7 +104,9 @@ def validate(ont: dict, elements: dict, schemas: dict) -> list[str]:
             stored = col.get("stored")
             if stored not in STORED:
                 problems.append(f"{where}: stored must be one of {STORED}, got {stored!r}")
-            for key in ("fhir_path", "datatype", "definition"):
+            required = ("datatype", "definition") if stored == "derived" else (
+                "fhir_path", "datatype", "definition")
+            for key in required:
                 if not col.get(key):
                     problems.append(f"{where}: missing {key}")
             path = col.get("fhir_path")
@@ -109,7 +119,7 @@ def validate(ont: dict, elements: dict, schemas: dict) -> list[str]:
                         problems.append(f"{where}: pipe-joined but {path} has max 1")
                     if stored == "singular" and repeats and not col.get("rule"):
                         problems.append(f"{where}: singular storage of repeating {path} needs a rule")
-            if col.get("definition") and col.get("fhir_path"):
+            if col.get("definition"):
                 text = _column_comment(col)
                 if len(text) > COLUMN_COMMENT_MAX:
                     problems.append(f"{where}: comment too long ({len(text)} > {COLUMN_COMMENT_MAX})")

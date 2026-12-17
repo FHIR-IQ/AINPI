@@ -74,3 +74,20 @@ def test_validator_relationship_targets():
     ont["relationships"] = [{"name": "r", "from": "practitioner_role._practitioner_id",
                              "to": "Nonsense", "cardinality": "MANY_TO_ONE", "join": "x"}]
     assert any("Nonsense" in p for p in model.validate(ont, load_elements(), load_schemas()))
+
+
+def test_derived_column_without_fhir_path():
+    ont = model.load_ontology()
+    ont["tables"]["practitioner"]["columns"] = {"release_date": {
+        "stored": "derived", "datatype": "date", "definition": "Release."}}
+    assert model.validate(ont, load_elements(), load_schemas()) == []
+    assert model.column_comments(ont)["practitioner"]["release_date"] == "Release."
+    assert "FHIR:" not in model.column_comments(ont)["practitioner"]["release_date"]
+
+
+def test_non_derived_column_without_fhir_path_is_a_problem():
+    ont = model.load_ontology()
+    ont["tables"]["practitioner"]["columns"] = {"_active": {
+        "stored": "singular", "datatype": "boolean", "definition": "x"}}
+    assert any("_active" in p and "fhir_path" in p
+               for p in model.validate(ont, load_elements(), load_schemas()))
