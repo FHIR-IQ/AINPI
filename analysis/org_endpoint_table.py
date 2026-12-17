@@ -242,6 +242,28 @@ def build_summary(table: pd.DataFrame) -> pd.DataFrame:
                                        "vendors", "sources", "release_date"])
 
 
+def table_schema():
+    """Parquet schema of the org_endpoint table, in column order."""
+    import pyarrow as pa
+    return pa.schema([
+        ("base_url", pa.string()), ("host", pa.string()),
+        ("org_npi", pa.string()), ("org_name", pa.string()),
+        ("org_state", pa.string()), ("vendor", pa.string()),
+        ("source", pa.string()), ("in_ndh", pa.bool_()),
+        ("ndh_has_owner", pa.bool_()), ("release_date", pa.string()),
+    ])
+
+
+def summary_schema():
+    """Parquet schema of the org_endpoint_summary table, in column order."""
+    import pyarrow as pa
+    return pa.schema([
+        ("org_npi", pa.string()), ("org_name", pa.string()),
+        ("n_endpoints", pa.int64()), ("vendors", pa.list_(pa.string())),
+        ("sources", pa.list_(pa.string())), ("release_date", pa.string()),
+    ])
+
+
 def write(ndh_csv=NDH_CSV, vendor_csv=VENDOR_CSV, out_dir=OUT_DIR,
           release=CURRENT_RELEASE) -> dict:
     """Build and write both parquet files plus summary.json. Returns the summary.
@@ -255,20 +277,8 @@ def write(ndh_csv=NDH_CSV, vendor_csv=VENDOR_CSV, out_dir=OUT_DIR,
     table, summary = build(ndh_csv, vendor_csv, release)
     org = build_summary(table)
 
-    table_schema = pa.schema([
-        ("base_url", pa.string()), ("host", pa.string()),
-        ("org_npi", pa.string()), ("org_name", pa.string()),
-        ("org_state", pa.string()), ("vendor", pa.string()),
-        ("source", pa.string()), ("in_ndh", pa.bool_()),
-        ("ndh_has_owner", pa.bool_()), ("release_date", pa.string()),
-    ])
-    summary_schema = pa.schema([
-        ("org_npi", pa.string()), ("org_name", pa.string()),
-        ("n_endpoints", pa.int64()), ("vendors", pa.list_(pa.string())),
-        ("sources", pa.list_(pa.string())), ("release_date", pa.string()),
-    ])
-    t1 = pa.Table.from_pandas(table, schema=table_schema, preserve_index=False)
-    t2 = pa.Table.from_pandas(org, schema=summary_schema, preserve_index=False)
+    t1 = pa.Table.from_pandas(table, schema=table_schema(), preserve_index=False)
+    t2 = pa.Table.from_pandas(org, schema=summary_schema(), preserve_index=False)
 
     part = pathlib.Path(out_dir) / release
     part.mkdir(parents=True, exist_ok=True)
