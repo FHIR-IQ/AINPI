@@ -198,7 +198,7 @@ def with_rw_location():
             try:
                 _set_location_credential(RO_CREDENTIAL)
                 break
-            except Exception:
+            except (Exception, SystemExit):
                 if attempt == 2:
                     raise SystemExit(
                         f"could not swap {R2_LOCATION} back to the read-only key; "

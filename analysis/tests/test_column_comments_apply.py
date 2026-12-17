@@ -142,7 +142,7 @@ def test_swap_back_failure_names_the_manual_command(monkeypatch):
     def flaky(name):
         if name == RO:
             attempts.append(name)
-            raise OSError("network down")
+            raise SystemExit("databricks external-locations update failed")
 
     monkeypatch.setattr(d, "_set_location_credential", flaky)
     monkeypatch.setattr(d, "_location_credential", lambda: RW)
