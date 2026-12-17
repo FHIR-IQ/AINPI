@@ -56,7 +56,7 @@ Practitioner `_family_name` follows `name[0]` in all five releases.
 
 `PractitionerRole` specialty codes:
 
-- 2026-05-08: of 2,276,748 codes, 155,685 are in Medicare form and 1,978,582 are NUCC codes. The other 142,481 match neither form.
+- 2026-05-08: of 2,276,748 roles with a specialty code, 155,685 are in Medicare form and 1,978,582 are NUCC codes. The other 142,481 match neither form.
 - Every later release: no Medicare-form codes; every code is NUCC.
 
 Each of these results agrees with or corrects the release notes in `analysis/ontology/ndh_ontology.yaml`. Commit 6cbeb22 removed the "provisional" markers and states the measured specialty mix.

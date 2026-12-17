@@ -168,15 +168,15 @@ ORDER BY release_date, endpoints DESC
 # MAGIC %md
 # MAGIC ## What the columns mean
 # MAGIC
-# MAGIC Each column carries a comment that says what it holds and which FHIR
-# MAGIC element it comes from. The same mapping is an OWL ontology in Turtle form
+# MAGIC Each column carries a comment that says what it holds and, for columns
+# MAGIC read from the NDH, which FHIR element it comes from. The same mapping is an OWL ontology in Turtle form
 # MAGIC at <https://ainpi.dev/api/v1/ontology/ainpi-ndh.ttl>.
 # MAGIC
-# MAGIC The open-source Unity Catalog `ontology` branch has an importer. Run
-# MAGIC `uc-knowledge-import-rdf --file ainpi-ndh.ttl --dry-run` to load the file
-# MAGIC into your own catalog. The file names
-# MAGIC tables as `ainpi.<table>`, and the importer does not resolve two-part names,
-# MAGIC so substitute your own catalog first. We have not confirmed that Databricks'
+# MAGIC The open-source Unity Catalog `ontology` branch has an importer. The file
+# MAGIC names tables as `ainpi.<table>`, and the importer does not resolve two-part
+# MAGIC names, so first replace `ainpi` with your own catalog in the table names.
+# MAGIC Then run `uc-knowledge-import-rdf --file ainpi-ndh.ttl`, adding `--dry-run`
+# MAGIC to preview without writing. We have not confirmed that Databricks'
 # MAGIC hosted import accepts OWL. This is independent work. Databricks, CMS and HL7
 # MAGIC did not produce or endorse it.
 

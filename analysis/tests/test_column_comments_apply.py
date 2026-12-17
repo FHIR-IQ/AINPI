@@ -134,3 +134,51 @@ def test_verify_recipient_fails_when_nothing_checked(monkeypatch):
     monkeypatch.setenv("AINPI_SHARE_PROFILE", "p")
     monkeypatch.setattr(d, "column_comments", lambda: {})
     assert d.verify_recipient_column_comments(["measures"]) is False
+
+
+def test_swap_back_failure_names_the_manual_command(monkeypatch):
+    attempts = []
+
+    def flaky(name):
+        if name == RO:
+            attempts.append(name)
+            raise OSError("network down")
+
+    monkeypatch.setattr(d, "_set_location_credential", flaky)
+    monkeypatch.setattr(d, "_location_credential", lambda: RW)
+    with pytest.raises(SystemExit) as exc:
+        with d.with_rw_location():
+            pass
+    msg = str(exc.value)
+    assert len(attempts) == 2
+    assert "databricks external-locations update ainpi-r2-location" in msg
+    assert "ainpi-r2-ro-credential" in msg and "read-write key may still be" in msg
+
+
+def test_swap_back_retry_succeeds(monkeypatch):
+    seen = []
+
+    def once_flaky(name):
+        seen.append(name)
+        if name == RO and seen.count(RO) == 1:
+            raise OSError("blip")
+
+    monkeypatch.setattr(d, "_set_location_credential", once_flaky)
+    monkeypatch.setattr(d, "_location_credential", lambda: RO)
+    with d.with_rw_location():
+        pass
+    assert seen == [RW, RO, RO]
+
+
+@pytest.mark.parametrize("exc", [ValueError("x"), OSError("x"), KeyError("x")])
+def test_verify_recipient_reports_failure_not_traceback(monkeypatch, exc, capsys):
+    import share_reader
+    monkeypatch.setenv("AINPI_SHARE_PROFILE", "p")
+    monkeypatch.setattr(d, "column_comments", lambda: {"measures": {"a": "b"}})
+
+    def boom(*a, **k):
+        raise exc
+
+    monkeypatch.setattr(share_reader, "table_field_comments", boom)
+    assert d.verify_recipient_column_comments(["measures"]) is False
+    assert "could not read as a recipient" in capsys.readouterr().out

@@ -150,7 +150,8 @@ def do_clone() -> None:
         cloned.append(t)
     # The clone runs with the read-write key already on, so no swap here.
     if cloned and apply_column_comments(R2_CATALOG, cloned):
-        print("  column comments FAILED on some cloned tables")
+        print("clone complete with column comment FAILURES")
+        raise SystemExit(1)
     print("clone complete")
 
 

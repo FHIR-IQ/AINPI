@@ -192,7 +192,18 @@ def with_rw_location():
     try:
         yield
     finally:
-        _set_location_credential(RO_CREDENTIAL)
+        fix = (f"databricks external-locations update {R2_LOCATION} --json "
+               f"'{{\"credential_name\":\"{RO_CREDENTIAL}\",\"skip_validation\":true}}'")
+        for attempt in (1, 2):
+            try:
+                _set_location_credential(RO_CREDENTIAL)
+                break
+            except Exception:
+                if attempt == 2:
+                    raise SystemExit(
+                        f"could not swap {R2_LOCATION} back to the read-only key; "
+                        f"the read-write key may still be on the location. Run by hand: {fix}"
+                    )
         now = _location_credential()
         if now != RO_CREDENTIAL:
             raise SystemExit(
@@ -219,8 +230,8 @@ def verify_recipient_column_comments(tables: list[str] | None = None) -> bool:
         n += 1
         try:
             live = share_reader.table_field_comments(profile, table, SHARE, SCHEMA)
-        except RuntimeError as e:
-            print(f"  {table}: could not read as a recipient: {str(e)[:80]}")
+        except (RuntimeError, ValueError, OSError, KeyError) as e:
+            print(f"  {table}: could not read as a recipient: {type(e).__name__}")
             ok = False
             continue
         for prob in share_reader.compare_comments(live, exp):

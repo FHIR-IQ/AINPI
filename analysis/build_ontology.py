@@ -163,7 +163,7 @@ def build_graph(ont: dict, elements: dict) -> rdflib.Graph:
     for cls in sorted(ont.get("classes_without_table") or []):
         add_class(cls, profiles[cls]["description"] if cls in profiles else cls)
 
-    column_paths: dict[str, list[str]] = {}
+    column_paths: dict[str, set[str]] = {}
     for t, spec in sorted(ont["tables"].items()):
         cls = class_iri[spec["class"]]
         for name, col in sorted((spec.get("columns") or {}).items()):
