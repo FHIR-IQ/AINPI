@@ -77,3 +77,9 @@ def test_policy_urls_are_the_published_ones():
     for spec in mp.LISTINGS:
         assert spec["terms_of_service"] == "https://ainpi.dev/terms"
         assert spec["privacy_policy_link"] == "https://ainpi.dev/privacy"
+
+
+def test_notebook_points_at_ontology():
+    src = (REPO / "analysis/notebooks/ainpi_archive_quickstart.py").read_text()
+    assert "https://ainpi.dev/api/v1/ontology/ainpi-ndh.ttl" in src
+    assert "DESCRIBE TABLE" in src
