@@ -18,6 +18,8 @@ import FixCard from './FixCard';
 import CommonQuestions from './CommonQuestions';
 import ProfileDownloads from './ProfileDownloads';
 import ProfileSectionNav, { type NavSection } from './ProfileSectionNav';
+import ContextSections, { contextNav } from './ContextSections';
+import { enrichmentView } from '@/lib/enrichment-view';
 import { AffiliationsSection, DetailsSection, EndpointsSection, LocationsSection } from './ProfileSections';
 
 const PRINT_BTN =
@@ -104,6 +106,8 @@ export default function ProviderRecordView({
   const jsonHref = npiPath('/api/npd/search?npi=', profile.npi);
   const hasParity = profile.parity_gaps.length > 0;
 
+  const ctx = enrichmentView(profile, view);
+
   // Each entry is built from the condition that renders its section below.
   const nav: NavSection[] = [];
   const CMS = 'On the CMS record';
@@ -118,6 +122,7 @@ export default function ProviderRecordView({
     nav.push({ id: 'locations-title', label: 'Locations', group: CMS });
     nav.push({ id: 'details-title', label: 'Details on the record', group: CMS });
   }
+  for (const c of contextNav(ctx, individual)) nav.push({ ...c, group: 'Context' });
   nav.push({ id: 'history-title', label: 'What changed across releases', group: 'Change and corrections' });
   nav.push({ id: 'fix-list-title', label: 'What to fix and where', group: 'Change and corrections' });
   if (hasParity) nav.push({ id: 'parity-title', label: 'What this page does not show', group: 'About this page' });
@@ -147,6 +152,7 @@ export default function ProviderRecordView({
         {individual ? <LocationsSection view={view} variant="sheet" /> : <OrganizationSections profile={profile} />}
         <DetailsSection view={view} variant="sheet" />
         {individual && <EndpointsSection profile={profile} />}
+        <ContextSections view={ctx} individual={individual} />
         <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />
         <DataSources sources={sourcesFor(profile)} />
       </>
@@ -185,6 +191,7 @@ export default function ProviderRecordView({
               <DetailsSection view={view} variant="page" />
             </>
           )}
+          <ContextSections view={ctx} individual={individual} />
           <HistoryList history={profile.history} historyReadable={profile.digest.checked} medicareNote={individual} />
           <FixList check={profile.record_check} />
           <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />

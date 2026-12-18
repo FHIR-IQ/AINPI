@@ -125,6 +125,7 @@ describe('profileSummary', () => {
     const vq = buildProfileView(q);
     expect(vq.header.specialty_source).toBe('the CMS directory');
     expect(vq.header.place_source).toBe('NPPES');
+    expect(vq.header.zip).toMatch(/^\d{5}$/);
     expect(profileSummary(q, vq)[0]).toBe('Internal Medicine per the CMS directory, practicing in Testville, PA per NPPES.');
   });
 
@@ -133,7 +134,7 @@ describe('profileSummary', () => {
     const p = await buildProfile(cmsPerson({}, { address: [mail] }), { fetchNppes: async () => nppes({ primary_taxonomy: tax }) });
     const v = buildProfileView(p);
     expect(v.header.location_label).toBe('Address on the record');
-    expect([v.header.city, v.header.state, v.header.place_source]).toEqual([null, null, null]);
+    expect([v.header.city, v.header.state, v.header.place_source, v.header.zip]).toEqual([null, null, null, null]);
     expect(profileSummary(p, v)[0]).toBe(rowOf(p, 'identity').summary);
     const o = await buildProfile(cmsOrg({}, { address: [mail] }), { fetchNppes: async () => nppesOrg() });
     const vo = buildProfileView(o);
@@ -264,5 +265,40 @@ describe('header place source', () => {
     const h = buildProfileView(p).header;
     expect(h.city).toBeNull();
     expect(h.place_source).toBeNull();
+  });
+});
+
+describe('profileSummary: hospital clause', () => {
+  const S = (as_of = '2026-12-18') => ({ as_of, rows: 1, url: 'https://x.test' });
+  const hosp = (ccn: string, known = true) => ({ known, ccn, name: 'H', city: null, state: null, type: null, ownership: null, rating: null });
+  const enr = (hospitals: ReturnType<typeof hosp>[], sources: Record<string, ReturnType<typeof S>> = { facility_affiliation: S(), hospital_general: S() }) =>
+    ({ configured: true, checked: true, build: 'b', sources, hospitals, medicare: null, hospital_facts: [], areas: {} }) as never;
+  const base = 'Family Medicine practicing in Testville, PA, per';
+  async function first(e: unknown) {
+    const { p, v } = await individual({ lookupEnrichment: async () => e as never });
+    return profileSummary(p, v);
+  }
+  it('1 hospital', async () => {
+    const s = await first(enr([hosp('1')]));
+    expect(s[0]).toMatch(new RegExp(`^${base} .*, affiliated with 1 hospital per Medicare's facility affiliation file \\(December 2026\\)\\.$`));
+  });
+  it('2 hospitals', async () => {
+    const s = await first(enr([hosp('1'), hosp('2')]));
+    expect(s[0]).toContain('affiliated with 2 hospitals per');
+  });
+  it('counts unknown CCNs as affiliations', async () => {
+    const s = await first(enr([hosp('1'), hosp('2', false)]));
+    expect(s[0]).toContain('affiliated with 2 hospitals per');
+  });
+  it('0 hospitals adds nothing', async () => {
+    const s = await first(enr([]));
+    expect(s.join(' ')).not.toContain('affiliated with');
+  });
+  it('not checked adds nothing (lookup down, or a source missing)', async () => {
+    expect((await first({ configured: true, checked: false })).join(' ')).not.toContain('affiliated with');
+    expect((await first(enr([hosp('1')], { facility_affiliation: S() }))).join(' ')).not.toContain('affiliated with');
+  });
+  it('unconfigured adds nothing', async () => {
+    expect((await first({ configured: false })).join(' ')).not.toContain('affiliated with');
   });
 });

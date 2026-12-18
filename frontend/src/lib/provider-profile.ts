@@ -9,6 +9,7 @@ import { withDeadline } from '@/lib/deadline';
 import { fetchNppesDetail, type NppesDetail } from '@/lib/nppes-crosscheck';
 import { DIGEST_RELEASES, lookupDigest, type DigestLookup, type DigestRow } from '@/lib/provider-digest';
 import { lookupExclusions, type ExclusionLookup } from '@/lib/exclusions-index';
+import lookupEnrichmentDefault, { type EnrichmentLookup } from '@/lib/provider-enrichment';
 import { buildHistory, type History } from '@/lib/provider-history';
 import { buildRecordCheck, type RecordCheck, type RecordCheckInput } from '@/lib/record-check';
 import { loadOrgIndex } from '@/lib/org-index';
@@ -50,6 +51,8 @@ export interface ProviderProfile {
   nppes: NppesDetail;
   exclusions: ExclusionLookup;
   digest: DigestLookup;
+  /** Public-data context for the places on the record (Task 5 renders it). */
+  enrichment: EnrichmentLookup;
   history: History | null;
   record_check: RecordCheck;
   /** FHIR base URLs. Direct addresses are apart, in `direct_addresses`. */
@@ -78,6 +81,7 @@ export interface ProfileDeps {
   fetchNppes: (npi: string) => Promise<NppesDetail>;
   lookupDigest: (npi: string) => Promise<DigestLookup>;
   lookupExclusions: (npi: string) => Promise<ExclusionLookup>;
+  lookupEnrichment: (npi: string, zips: string[]) => Promise<EnrichmentLookup>;
   loadOrgIndex: () => Promise<LoadedIndex>;
   lookupOrg: (index: OrgIndex, npi: string) => OrgLookupResult;
   now: () => string;
@@ -91,6 +95,7 @@ const defaultDeps: ProfileDeps = {
   fetchNppes: fetchNppesDetail,
   lookupDigest,
   lookupExclusions,
+  lookupEnrichment: lookupEnrichmentDefault,
   loadOrgIndex,
   lookupOrg: (index, npi) => lookupOrganization(index, npi),
   now: () => new Date().toISOString(),
@@ -134,7 +139,7 @@ const CMS_PAGE = 'https://directory.cms.gov';
  * (8 s after the wait for `KIND_WAIT_MS`, and 4 s); the limit here covers
  * whatever those do not.
  */
-const LIMIT_MS = { removals: 5000, cms: 10_000, nppes: 6000, digest: 5000, files: 8000 };
+const LIMIT_MS = { removals: 5000, cms: 10_000, nppes: 6000, digest: 5000, files: 8000, enrichment: 4000 };
 
 /** A dep that rejects, or is late, is "not checked". Its work goes on and can still fill a cache. */
 async function settle<T>(call: () => Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -311,6 +316,44 @@ async function endpointsAndReach(
   return answer(found.incomplete ? { checked: false, cause: 'affiliations' } : { tier: 'none', source: '', as_of: asOf });
 }
 
+const ZIP5 = /^\d{5}$/;
+const zip5Of = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null;
+  const z = v.trim().slice(0, 5);
+  return ZIP5.test(z) ? z : null;
+};
+
+/**
+ * Every ZIP on the record, five digits each, deduplicated, in the order found:
+ * CMS addresses (the record's own and its locations), the NPPES practice and
+ * mailing addresses, and the newest digest row's ZIP and address ZIPs (an
+ * archived profile's header takes its ZIP from those addresses).
+ */
+export function candidateZips(cms: CmsRecord, nppes: NppesDetail, digest: DigestLookup): string[] {
+  const out = new Set<string>();
+  const add = (v: unknown) => { const z = zip5Of(v); if (z) out.add(z); };
+  const fromAddresses = (list: unknown) => {
+    for (const a of Array.isArray(list) ? list : []) if (isRes(a)) add(a.postalCode);
+  };
+  if (cms.checked && cms.found) {
+    fromAddresses(cms.resource.address);
+    const locs = cms.kind === 'individual' ? cms.locations : cms.locations.items;
+    for (const l of locs) {
+      if (isRes(l.address)) add(l.address.postalCode);
+    }
+  }
+  if (nppes.checked && nppes.found) {
+    add(nppes.practice_location?.postal_code);
+    add(nppes.mailing_address?.postal_code);
+  }
+  if (digest.checked && digest.rows.length) {
+    const latest = digest.rows[digest.rows.length - 1];
+    add(latest.zip5);
+    for (const a of latest.addresses ?? []) if (isRes(a)) add(a.postal_code);
+  }
+  return [...out];
+}
+
 function decideKind(cms: CmsRecord, nppes: NppesDetail, latest: DigestRow | null): 'individual' | 'organization' {
   if (cms.checked && cms.found) return cms.kind;
   if (nppes.checked && nppes.found) return nppes.enumeration_type === 'NPI-2' ? 'organization' : 'individual';
@@ -361,10 +404,21 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
   const latest = rows.length ? rows[rows.length - 1] : null;
   const cmsNone = cms.checked && !cms.found;
   const nppesNone = nppes.checked && !nppes.found;
-  if (cmsNone && nppesNone && digest.checked && rows.length === 0) return { status: 'not_found' };
+  // A digest the daily ceiling refused asked nothing; with CMS and NPPES both silent the answer is the
+  // same as for an unknown NPI, so a removed NPI and an unknown one still cannot be told apart.
+  const archiveNone = digest.checked ? rows.length === 0 : digest.refused === true;
+  if (cmsNone && nppesNone && archiveNone) return { status: 'not_found' };
 
   const kind = decideKind(cms, nppes, latest);
-  const { endpoints, direct_addresses, reach, direct, addresses_unread } = await endpointsAndReach(npi, kind, cms, digest, d, indexP, hidden);
+  // After the removal check and the three record sources, so a suppressed NPI never reaches it.
+  const [enrichment, { endpoints, direct_addresses, reach, direct, addresses_unread }] = await Promise.all([
+    settle<EnrichmentLookup>(
+      () => d.lookupEnrichment(npi, candidateZips(cms, nppes, digest)),
+      LIMIT_MS.enrichment,
+      { configured: true, checked: false },
+    ),
+    endpointsAndReach(npi, kind, cms, digest, d, indexP, hidden),
+  ]);
   const record_check = buildRecordCheck({
     npi,
     kind,
@@ -387,7 +441,9 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
       cms,
       nppes,
       exclusions,
-      digest,
+      // The refusal marker decides not_found above and is not part of the published profile.
+      digest: digest.checked ? digest : { checked: false },
+      enrichment,
       history: rows.length ? buildHistory(rows, DIGEST_RELEASES) : null,
       record_check,
       endpoints,
