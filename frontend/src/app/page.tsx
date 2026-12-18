@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
+import HomeSearch from '@/components/HomeSearch';
 import { loadConnectivityHeadline, loadLandscape } from '@/lib/load-api-v1';
 import { loadHubFeed } from '@/lib/hub-feed';
 import LandscapeExplorer from './landscape/landscape-explorer';
@@ -29,13 +30,21 @@ export default function HomePage() {
     <div className="min-h-screen bg-gray-50">
       <Navbar />
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="max-w-3xl mb-8 rise">
+        <section aria-labelledby="home-search-title" className="mb-10 border border-gray-300 bg-paper p-6 sm:p-8">
+          <p className="eyebrow mb-3">Provider search</p>
+          <h1 id="home-search-title" className="mb-6 max-w-3xl text-3xl sm:text-4xl text-balance">
+            Look up any provider or organization in the CMS directory, checked against other federal sources
+          </h1>
+          <HomeSearch />
+        </section>
+
+        <div id="landscape" className="max-w-3xl mb-8 rise scroll-mt-20">
           <p className="eyebrow mb-3">
             Provider data landscape · One cell per state × specialty
           </p>
-          <h1 className="text-4xl sm:text-5xl mb-4 text-balance">
+          <h2 className="text-4xl sm:text-5xl mb-4 text-balance">
             Where the federal provider directory is accurate, and where it is not
-          </h1>
+          </h2>
           <p className="lede measure">
             Every state and specialty in the CMS National Provider Directory,
             scored on six dimensions of accuracy. One tile is one state and

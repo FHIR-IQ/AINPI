@@ -23,15 +23,16 @@ test.describe('map-first homepage', () => {
     );
   });
 
-  test('nav has exactly 5 items', async ({ page }) => {
+  test('nav shows five primary links and a More button', async ({ page }) => {
     await page.goto('/');
     // Scope to the navbar; the footer also has Methodology/Developer links,
     // and the homepage body has an "All findings →" link that would collide.
     const nav = page.getByRole('navigation');
-    const labels = ['Explore', 'Findings', 'For States', 'Methodology', 'Developer'];
+    const labels = ['Search', 'Findings', 'States', 'Networks', 'Data & API'];
     for (const label of labels) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
+    await expect(nav.getByRole('button', { name: 'More' })).toBeVisible();
   });
 
   test('for-state-medicaid index links to per-state pages', async ({ page }) => {

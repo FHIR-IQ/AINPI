@@ -295,7 +295,7 @@ export default function RealHealthProvidersPage() {
                     : ''}
                   . The
                   in-development{' '}
-                  <a href="/" className="underline">
+                  <a href="/#landscape" className="underline">
                     landscape view
                   </a>{' '}
                   shows median{' '}
@@ -619,7 +619,7 @@ export default function RealHealthProvidersPage() {
               AINPI methodology
             </a>
             {' · '}
-            <a href="/" className="underline">
+            <a href="/#landscape" className="underline">
               Provider data landscape
             </a>
             {' · '}
