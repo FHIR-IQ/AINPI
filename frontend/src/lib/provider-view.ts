@@ -91,6 +91,18 @@ export interface ProfileView {
     location_label: string;
     /** Organizations only, e.g. "Healthcare Provider"; null when not stated. */
     organization_type: string | null;
+    /** Where the organization type was read: the CMS directory (or its archived release). Null when `organization_type` is. */
+    organization_type_source: string | null;
+    /**
+     * City and two-letter state of the location shown. Each is set when known;
+     * `place_source` is set only when both are, so a source is never named for half a place.
+     */
+    city: string | null;
+    state: string | null;
+    place_source: string | null;
+    /** The NUCC code behind `specialty`; set together with `specialty_source`. */
+    specialty_code: string | null;
+    specialty_source: string | null;
   };
   affiliations: {
     items: AffiliationFact[];
@@ -289,10 +301,12 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   if (individual && archive) for (const c of archive.taxonomy_codes ?? []) if (!onRecord.has(c)) onRecord.set(c, { text: taxonomyText(c), license_only: false });
   const codes = [...onRecord].map(([code, t]) => ({ code, ...t }));
   const registryFirst = primary ?? (individual ? nppesOk?.taxonomies?.[0] : null) ?? null;
-  const headSpecialty =
-    codes.find((s) => s.code === primary?.code)?.text ??
-    (codes.find((s) => !s.license_only) ?? codes[0])?.text ??
-    (registryFirst ? taxonomyText(registryFirst.code, registryFirst.desc) : null);
+  const cmsHead = codes.find((s) => s.code === primary?.code) ?? codes.find((s) => !s.license_only) ?? codes[0] ?? null;
+  const headSpecialty = cmsHead?.text ?? (registryFirst ? taxonomyText(registryFirst.code, registryFirst.desc) : null);
+  const specialty_code = cmsHead ? cmsHead.code : registryFirst?.code ?? null;
+  // An archived row is a past release of the CMS file, and is named as one.
+  const cmsSource = archive ? `the CMS directory release ${archive.release_date}` : 'the CMS directory';
+  const specialty_source: string | null = cmsHead ? cmsSource : registryFirst ? 'NPPES' : null;
   // Only a record whose roles were all read can be said to lack a specialty.
   const wholeRecord = person?.roles_read === 'whole';
   const registryCodes = [...(nppesOk?.taxonomies ?? []), ...(primary ? [primary] : [])].filter((t, i, all) => all.findIndex((o) => o.code === t.code) === i);
@@ -321,6 +335,19 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   /** Addresses `locations` or the header already show, so "other addresses" does not repeat them. */
   const listed = new Set<string>(person?.locations.map((l) => (isRes(l.address) ? addressKey(l.address) : '')));
   let shown: PlaceFact | null = roleLocations.find((p) => p.active && p.on_active_role) ?? null;
+  // City and state of the place shown, set with the place so both describe the same address.
+  type Geo = { city: string | null; state: string | null; source: string };
+  const geoOf = (a: Res | null | undefined, source: string): Geo => {
+    const st = a ? str(a.state) : null;
+    return { city: a ? str(a.city) : null, state: st && /^[A-Za-z]{2}$/.test(st) ? st.toUpperCase() : null, source };
+  };
+  const locAddress = (l: Res): Res | null => (isRes(l.address) ? l.address : null);
+  let shownGeo: Geo | null = null;
+  if (shown) {
+    const at = shown.address;
+    const l = (person?.locations ?? []).find((x) => placeFact(x).address === at);
+    shownGeo = geoOf(l ? locAddress(l) : null, cmsSource);
+  }
   if (roleLocations.length) {
     locations = roleLocations.map(({ on_active_role: _r, ...p }) => p);
     locations_source = recordSource;
@@ -331,7 +358,10 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     locations_source = recordSource;
     for (const a of individual ? siteAddresses(own) : siteAddresses(own).slice(0, 1)) listed.add(addressKey(a));
   }
-  shown ??= sites[0] ?? null;
+  if (!shown && sites[0]) {
+    shown = sites[0];
+    shownGeo = geoOf(siteAddresses(own).find((a) => addressOnly(a).address === sites[0].address), cmsSource);
+  }
   const registry = nppesOk?.practice_location ?? null;
   const registryPlace = registry && {
     ...addressOnly({ line: registry.line, city: registry.city, state: registry.state, postal_code: registry.postal_code }),
@@ -341,6 +371,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   if (registryPlace?.address) {
     if (!shown) {
       shown = registryPlace;
+      shownGeo = geoOf(registry as unknown as Res, 'NPPES');
       place_label = 'Practice location in NPPES';
     }
     if (!locations.length) {
@@ -351,12 +382,20 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   }
   if (!shown && org) {
     shown = managedPlaces(org.locations.items).find((p) => p.address && p.active) ?? null;
-    if (shown) place_label = 'A location it manages';
+    if (shown) {
+      const at = shown.address;
+      shownGeo = geoOf(org.locations.items.map(locAddress).find((a) => fmtAddress(a) === at), cmsSource);
+      place_label = 'A location it manages';
+    }
   }
   if (!shown) {
     // Only an address for mail is left. It is shown for what it is.
     shown = own.map(addressOnly).find((p) => p.address) ?? null;
-    if (shown) place_label = 'Address on the record';
+    if (shown) {
+      // An address for mail is not a place: no city, state or source is claimed for it.
+      shownGeo = null;
+      place_label = 'Address on the record';
+    }
   }
   const recordName = live ? 'CMS directory' : `CMS file, ${archive?.release_date}`;
   const other_places = mergePlaces(
@@ -499,6 +538,12 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       archived,
       location_label: place_label,
       organization_type: org ? organizationType(org.resource) : null,
+      organization_type_source: org && organizationType(org.resource) ? cmsSource : null,
+      city: shownGeo?.city ?? null,
+      state: shownGeo?.state ?? null,
+      place_source: shownGeo?.city && shownGeo.state ? shownGeo.source : null,
+      specialty_code,
+      specialty_source,
     },
     affiliations: { items, unnamed_roles: unnamed, unread_orgs: unreadOrgs.size, archived_release: archive?.release_date ?? null, roles_read: rolesRead && !profile.affiliations_withheld, no_record: noRecord, complete: person ? person.roles_read === 'whole' && unreadOrgs.size === 0 : rolesRead, partly_read: person?.roles_read === 'part', medicare_read: groupsRead, withheld: profile.affiliations_withheld },
     unread,

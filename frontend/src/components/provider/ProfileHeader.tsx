@@ -1,10 +1,8 @@
 import type { ProviderProfile } from '@/lib/provider-profile';
+import { fmtUtc } from '@/lib/format-time';
 import { NOT_HELD, NOT_READ, type ProfileView } from '@/lib/provider-view';
 
-export function fmtUtc(iso: string): string {
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
-  return m ? `${m[1]} ${m[2]} UTC` : iso;
-}
+export { fmtUtc };
 
 /**
  * Says which record the page rests on. A live CMS read shows nothing; an
@@ -39,7 +37,15 @@ export function PartialNotice({ profile }: { profile: ProviderProfile }) {
   );
 }
 
-export default function ProfileHeader({ profile, view }: { profile: ProviderProfile; view: ProfileView }) {
+export default function ProfileHeader({
+  profile,
+  view,
+  actions,
+}: {
+  profile: ProviderProfile;
+  view: ProfileView;
+  actions?: React.ReactNode;
+}) {
   const h = view.header;
   const individual = profile.kind === 'individual';
   const patients = profile.record_check.rows.find((r) => r.fact === 'new_patients');
@@ -48,11 +54,16 @@ export default function ProfileHeader({ profile, view }: { profile: ProviderProf
   return (
     <header className="mb-6">
       <SourceBanner profile={profile} />
-      <p className="eyebrow mb-2">{individual ? 'Provider profile' : 'Organization profile'}</p>
-      <h1 className="font-serif text-3xl text-ink">
-        {h.name}
-        {h.credential ? <span className="text-gray-600 text-xl">, {h.credential}</span> : null}
-      </h1>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div>
+          <p className="eyebrow mb-2">{individual ? 'Provider profile' : 'Organization profile'}</p>
+          <h1 className="font-serif text-3xl text-ink">
+            {h.name}
+            {h.credential ? <span className="text-gray-600 text-xl">, {h.credential}</span> : null}
+          </h1>
+        </div>
+        {actions && <div className="print:hidden">{actions}</div>}
+      </div>
       {h.cms_listed_name && (
         <p className="text-sm text-gray-700 mt-1">
           The CMS directory lists this provider first as {h.cms_listed_name}. NPPES lists {h.name} as the current name.

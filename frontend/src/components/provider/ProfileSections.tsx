@@ -8,7 +8,7 @@ import { readableName } from '@/lib/readable-name';
 export function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
     <section className="bg-white border border-gray-200 p-6 mb-6" aria-labelledby={id}>
-      <h2 id={id} className="eyebrow border-b border-gray-300 pb-2 mb-4 block">
+      <h2 id={id} className="eyebrow scroll-mt-20 border-b border-gray-300 pb-2 mb-4 block">
         {title}
       </h2>
       {children}

@@ -1,7 +1,8 @@
 import type { CheckRow, RecordCheck } from '@/lib/record-check';
 import NoBreakDates from '@/components/NoBreakDates';
 import { FIX_LINKS } from '@/lib/fix-links';
-import { FACT_LABEL, VerdictBadge } from './RecordCheckTable';
+import { FACT_LABEL } from '@/lib/record-check-labels';
+import { VerdictBadge } from './RecordCheckTable';
 
 /** "Fully", because the exclusions row is not checked as soon as one of its two lists was not. */
 function Unchecked({ rows }: { rows: CheckRow[] }) {
@@ -18,7 +19,7 @@ export default function FixList({ check }: { check: RecordCheck }) {
   const unchecked = check.rows.filter((r) => r.verdict === 'not_checked');
   return (
     <section className="bg-white border border-gray-200 p-6 mb-6" aria-labelledby="fix-list-title">
-      <h2 id="fix-list-title" className="eyebrow border-b border-gray-300 pb-2 mb-4 block">
+      <h2 id="fix-list-title" className="eyebrow scroll-mt-20 border-b border-gray-300 pb-2 mb-4 block">
         For providers: what to fix and where
       </h2>
       {failed.length === 0 ? (

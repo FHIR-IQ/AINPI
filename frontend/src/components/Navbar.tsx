@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LogOut, User, ChevronDown, Menu as MenuIcon, X } from 'lucide-react';
 import { MORE_NAV, PRIMARY_NAV } from './nav-items';
+import { useDismiss } from './useDismiss';
 
 /**
  * Top-level navigation: five primary links and a "More" disclosure holding
@@ -22,33 +23,6 @@ import { MORE_NAV, PRIMARY_NAV } from './nav-items';
  */
 const LINK_CLASS =
   'flex items-center px-2.5 py-2 text-[13px] font-medium text-gray-700 transition-colors hover:text-primary-600 border-b-2 border-transparent hover:border-primary-600';
-
-/** Close an open menu on Escape (focus goes back to its button) and on a press outside `containerRef`. */
-function useDismiss(
-  open: boolean,
-  close: () => void,
-  buttonRef: React.RefObject<HTMLElement>,
-  containerRef: React.RefObject<HTMLElement>,
-) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        close();
-        buttonRef.current?.focus();
-      }
-    };
-    const onPress = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) close();
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onPress);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onPress);
-    };
-  }, [open, close, buttonRef, containerRef]);
-}
 
 const SHEET_LINK_CLASS =
   'flex items-center min-h-[44px] px-4 text-[15px] text-gray-800 hover:text-primary-600 hover:bg-gray-100 border-b border-gray-200';

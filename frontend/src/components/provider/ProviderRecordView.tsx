@@ -12,6 +12,12 @@ import FixList from './FixList';
 import HistoryList from './HistoryList';
 import OrganizationSections from './OrganizationSections';
 import ParityNote from './ParityNote';
+import ProfileBreadcrumb from './ProfileBreadcrumb';
+import ProfileSummary from './ProfileSummary';
+import FixCard from './FixCard';
+import CommonQuestions from './CommonQuestions';
+import ProfileDownloads from './ProfileDownloads';
+import ProfileSectionNav, { type NavSection } from './ProfileSectionNav';
 import { AffiliationsSection, DetailsSection, EndpointsSection, LocationsSection } from './ProfileSections';
 
 const PRINT_BTN =
@@ -82,7 +88,8 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
 
 /**
  * The whole profile for a built `ProviderProfile`. The page and the verify
- * sheet differ only in `variant`.
+ * sheet differ only in `variant`: the sheet is the header, the summary and
+ * then the record, with none of the page's navigation.
  */
 export default function ProviderRecordView({
   profile,
@@ -93,27 +100,37 @@ export default function ProviderRecordView({
 }) {
   const view = buildProfileView(profile);
   const individual = profile.kind === 'individual';
-  const verifyHref = npiPath('/provider/', profile.npi);
-  const sheetHref = verifyHref ? `${verifyHref}/verify` : null;
+  const page = variant === 'page';
   const jsonHref = npiPath('/api/npd/search?npi=', profile.npi);
-  const actions =
-    variant === 'page' ? (
-      <>
-        {sheetHref && (
-          <Link href={sheetHref} prefetch={false} className={PRINT_BTN} rel="nofollow">
-            Verify sheet
-          </Link>
-        )}
-        <PrintButton label="Print" className={PRINT_BTN} />
-      </>
-    ) : (
-      <PrintButton label="Print" className={PRINT_BTN} />
-    );
+  const hasParity = profile.parity_gaps.length > 0;
 
-  return (
-    <>
-      <ProfileHeader profile={profile} view={view} />
-      {variant === 'sheet' && (
+  // Each entry is built from the condition that renders its section below.
+  const nav: NavSection[] = [];
+  const CMS = 'On the CMS record';
+  if (individual) {
+    nav.push({ id: 'affiliations-title', label: 'Practices and affiliations', group: CMS });
+    nav.push({ id: 'locations-title', label: 'Locations', group: CMS });
+    nav.push({ id: 'details-title', label: 'Details on the record', group: CMS });
+    nav.push({ id: 'endpoints-title', label: 'Electronic endpoints', group: CMS });
+  } else {
+    nav.push({ id: 'endpoints-title', label: 'Electronic endpoints', group: CMS });
+    nav.push({ id: 'people-title', label: 'People who work here', group: CMS });
+    nav.push({ id: 'locations-title', label: 'Locations', group: CMS });
+    nav.push({ id: 'details-title', label: 'Details on the record', group: CMS });
+  }
+  nav.push({ id: 'history-title', label: 'What changed across releases', group: 'Change and corrections' });
+  nav.push({ id: 'fix-list-title', label: 'What to fix and where', group: 'Change and corrections' });
+  if (hasParity) nav.push({ id: 'parity-title', label: 'What this page does not show', group: 'About this page' });
+  nav.push({ id: 'data-sources-title', label: 'Data sources', group: 'About this page' });
+  nav.push({ id: 'questions-title', label: 'Common questions', group: 'About this page' });
+
+  const printOnly = <PrintButton label="Print" className={PRINT_BTN} />;
+
+  if (!page) {
+    return (
+      <>
+        <ProfileHeader profile={profile} view={view} />
+        <ProfileSummary profile={profile} view={view} />
         <p className="text-sm text-gray-800 mb-6">
           Checked {fmtUtc(profile.record_check.checked_at)}.{' '}
           {jsonHref && (
@@ -123,23 +140,59 @@ export default function ProviderRecordView({
           )}{' '}
           <span className="hidden print:inline">({jsonHref ? `ainpi.dev${jsonHref}` : ''})</span>
         </p>
-      )}
-      <RecordCheckTable check={profile.record_check} actions={actions} />
-      <PartialNotice profile={profile} />
-      {individual && <AffiliationsSection view={view} variant={variant} />}
-      {!individual && <EndpointsSection profile={profile} />}
-      {individual ? <LocationsSection view={view} variant={variant} /> : <OrganizationSections profile={profile} />}
-      <DetailsSection view={view} variant={variant} />
-      {individual && <EndpointsSection profile={profile} />}
-      <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />
-      {variant === 'page' && (
-        <>
+        <RecordCheckTable check={profile.record_check} actions={printOnly} />
+        <PartialNotice profile={profile} />
+        {individual && <AffiliationsSection view={view} variant="sheet" />}
+        {!individual && <EndpointsSection profile={profile} />}
+        {individual ? <LocationsSection view={view} variant="sheet" /> : <OrganizationSections profile={profile} />}
+        <DetailsSection view={view} variant="sheet" />
+        {individual && <EndpointsSection profile={profile} />}
+        <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />
+        <DataSources sources={sourcesFor(profile)} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <ProfileBreadcrumb view={view} kind={profile.kind} />
+      <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+        <div className="hidden lg:block print:hidden">
+          <div className="sticky top-20">
+            <ProfileSectionNav sections={nav} layout="column" />
+          </div>
+        </div>
+        <div>
+          <ProfileHeader profile={profile} view={view} actions={<ProfileDownloads profile={profile} sheetHref={npiPath('/provider/', profile.npi)} />} />
+          <ProfileSummary profile={profile} view={view} />
+          <FixCard check={profile.record_check} />
+          <RecordCheckTable check={profile.record_check} actions={printOnly} />
+          <PartialNotice profile={profile} />
+          <div className="lg:hidden print:hidden">
+            <ProfileSectionNav sections={nav} layout="row" />
+          </div>
+          {individual ? (
+            <>
+              <AffiliationsSection view={view} variant="page" />
+              <LocationsSection view={view} variant="page" />
+              <DetailsSection view={view} variant="page" />
+              <EndpointsSection profile={profile} />
+            </>
+          ) : (
+            <>
+              <EndpointsSection profile={profile} />
+              <OrganizationSections profile={profile} />
+              <DetailsSection view={view} variant="page" />
+            </>
+          )}
           <HistoryList history={profile.history} historyReadable={profile.digest.checked} medicareNote={individual} />
           <FixList check={profile.record_check} />
-        </>
-      )}
-      <DataSources sources={sourcesFor(profile)} />
-      {variant === 'page' && individual && <RemovalRequestLink npi={profile.npi} />}
+          <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />
+          <DataSources sources={sourcesFor(profile)} />
+          <CommonQuestions profile={profile} view={view} />
+          {individual && <RemovalRequestLink npi={profile.npi} />}
+        </div>
+      </div>
     </>
   );
 }
