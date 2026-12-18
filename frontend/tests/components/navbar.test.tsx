@@ -85,3 +85,66 @@ describe('Navbar More menu', () => {
     expect(screen.queryByTestId('more-menu')).toBeNull();
   });
 });
+
+describe('Navbar mobile sheet', () => {
+  it('has a Menu button in an md:hidden wrapper, collapsed at first', () => {
+    render(<Navbar />);
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    expect(menu.closest('.md\\:hidden')).not.toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Site menu' })).toBeNull();
+  });
+
+  it('opens a sheet with all 14 links, primary first, then a More heading', () => {
+    render(<Navbar />);
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.click(menu);
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    const sheet = screen.getByRole('dialog', { name: 'Site menu' });
+    expect(menu.getAttribute('aria-controls')).toBe(sheet.id);
+    const links = within(sheet).getAllByRole('link');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      ...PRIMARY_NAV.map((i) => i.href),
+      ...MORE_NAV.map((i) => i.href),
+    ]);
+    const heading = within(sheet).getByRole('heading', { name: 'More' });
+    // The heading sits between the fifth and sixth link.
+    expect(links[4].compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(heading.compareDocumentPosition(links[5]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('moves focus to the first link on open', () => {
+    render(<Navbar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const first = within(screen.getByRole('dialog', { name: 'Site menu' })).getAllByRole('link')[0];
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('closes on Escape and returns focus to the Menu button', () => {
+    render(<Navbar />);
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    fireEvent.click(menu);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Site menu' })).toBeNull();
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(menu);
+  });
+
+  it('closes when a link in the sheet is clicked', () => {
+    render(<Navbar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Site menu' })).getByRole('link', { name: 'Map' }));
+    expect(screen.queryByRole('dialog', { name: 'Site menu' })).toBeNull();
+  });
+
+  it('keeps the More menu and the sheet from being open together', () => {
+    render(<Navbar />);
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.queryByTestId('more-menu')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Site menu' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.queryByRole('dialog', { name: 'Site menu' })).toBeNull();
+    expect(screen.getByTestId('more-menu')).toBeTruthy();
+  });
+});

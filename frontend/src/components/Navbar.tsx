@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { LogOut, User, ChevronDown } from 'lucide-react';
+import { LogOut, User, ChevronDown, Menu as MenuIcon, X } from 'lucide-react';
 import { MORE_NAV, PRIMARY_NAV } from './nav-items';
 
 /**
@@ -15,31 +15,31 @@ import { MORE_NAV, PRIMARY_NAV } from './nav-items';
  * The More menu is a plain disclosure, not an ARIA menu: a button with
  * `aria-expanded`/`aria-controls` and a list of links. It closes on Escape
  * (focus returns to the button), on an outside press and on a link click.
+ *
+ * Below `md` the row is hidden and a Menu button opens a full-width sheet
+ * listing all fourteen links. It closes the same ways (`useDismiss`), and
+ * opening one of the two menus closes the other.
  */
 const LINK_CLASS =
   'flex items-center px-2.5 py-2 text-[13px] font-medium text-gray-700 transition-colors hover:text-primary-600 border-b-2 border-transparent hover:border-primary-600';
 
-export default function Navbar() {
-  const router = useRouter();
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreRef = useRef<HTMLDivElement>(null);
-  const moreButtonRef = useRef<HTMLButtonElement>(null);
-
+/** Close an open menu on Escape (focus goes back to its button) and on a press outside `containerRef`. */
+function useDismiss(
+  open: boolean,
+  close: () => void,
+  buttonRef: React.RefObject<HTMLElement>,
+  containerRef: React.RefObject<HTMLElement>,
+) {
   useEffect(() => {
-    setIsLoggedIn(!!localStorage.getItem('token'));
-  }, []);
-
-  useEffect(() => {
-    if (!moreOpen) return;
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setMoreOpen(false);
-        moreButtonRef.current?.focus();
+        close();
+        buttonRef.current?.focus();
       }
     };
     const onPress = (e: MouseEvent) => {
-      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) close();
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onPress);
@@ -47,7 +47,35 @@ export default function Navbar() {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('mousedown', onPress);
     };
-  }, [moreOpen]);
+  }, [open, close, buttonRef, containerRef]);
+}
+
+const SHEET_LINK_CLASS =
+  'flex items-center min-h-[44px] px-4 text-[15px] text-gray-800 hover:text-primary-600 hover:bg-gray-100 border-b border-gray-200';
+
+export default function Navbar() {
+  const router = useRouter();
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetWrapRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setIsLoggedIn(!!localStorage.getItem('token'));
+  }, []);
+
+  const closeMore = useCallback(() => setMoreOpen(false), []);
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
+  useDismiss(moreOpen, closeMore, moreButtonRef, moreRef);
+  useDismiss(sheetOpen, closeSheet, sheetButtonRef, sheetWrapRef);
+
+  useEffect(() => {
+    if (sheetOpen) sheetRef.current?.querySelector('a')?.focus();
+  }, [sheetOpen]);
 
   return (
     <nav className="bg-paper/85 backdrop-blur-sm border-b border-gray-300 sticky top-0 z-40">
@@ -75,7 +103,10 @@ export default function Navbar() {
                 type="button"
                 aria-expanded={moreOpen}
                 aria-controls="more-menu"
-                onClick={() => setMoreOpen((o) => !o)}
+                onClick={() => {
+                  setSheetOpen(false);
+                  setMoreOpen((o) => !o);
+                }}
                 className={`${LINK_CLASS} gap-1`}
               >
                 More
@@ -103,6 +134,57 @@ export default function Navbar() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <div className="md:hidden" ref={sheetWrapRef}>
+              <button
+                ref={sheetButtonRef}
+                type="button"
+                aria-expanded={sheetOpen}
+                aria-controls="site-menu"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setSheetOpen((o) => !o);
+                }}
+                className="flex items-center gap-1.5 min-h-[44px] px-2 text-[13px] font-medium text-gray-700 hover:text-primary-600"
+              >
+                {sheetOpen ? (
+                  <X className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <MenuIcon className="w-4 h-4" aria-hidden="true" />
+                )}
+                Menu
+              </button>
+              {sheetOpen && (
+                <div
+                  id="site-menu"
+                  ref={sheetRef}
+                  role="dialog"
+                  aria-label="Site menu"
+                  className="fixed inset-x-0 top-16 max-h-[calc(100vh-4rem)] overflow-y-auto bg-paper border-t border-gray-300"
+                >
+                  {PRIMARY_NAV.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={closeSheet}
+                      className={SHEET_LINK_CLASS}
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                  <h2 className="eyebrow px-4 pt-4 pb-1">More</h2>
+                  {MORE_NAV.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={closeSheet}
+                      className={SHEET_LINK_CLASS}
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
             {isLoggedIn ? (
               <button
                 type="button"
