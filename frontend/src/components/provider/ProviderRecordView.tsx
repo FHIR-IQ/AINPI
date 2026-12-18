@@ -157,18 +157,18 @@ export default function ProviderRecordView({
     <>
       <ProfileBreadcrumb view={view} kind={profile.kind} />
       <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
-        <div className="hidden lg:block">
+        <div className="hidden lg:block print:hidden">
           <div className="sticky top-20">
             <ProfileSectionNav sections={nav} layout="column" />
           </div>
         </div>
         <div>
-          <ProfileHeader profile={profile} view={view} actions={<ProfileDownloads profile={profile} />} />
+          <ProfileHeader profile={profile} view={view} actions={<ProfileDownloads profile={profile} sheetHref={npiPath('/provider/', profile.npi)} />} />
           <ProfileSummary profile={profile} view={view} />
           <FixCard check={profile.record_check} />
           <RecordCheckTable check={profile.record_check} actions={printOnly} />
           <PartialNotice profile={profile} />
-          <div className="lg:hidden">
+          <div className="lg:hidden print:hidden">
             <ProfileSectionNav sections={nav} layout="row" />
           </div>
           {individual ? (

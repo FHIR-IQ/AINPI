@@ -52,13 +52,13 @@ export default function ProfileSectionNav({
 
   return (
     <nav aria-label="On this page" className={column ? 'text-sm' : 'mb-6 border border-gray-200 bg-white p-4 text-sm'}>
-      <div className={column ? 'space-y-4' : 'flex flex-wrap gap-x-8 gap-y-3'}>
+      <div className={column ? 'space-y-4' : 'flex items-baseline gap-x-8 overflow-x-auto whitespace-nowrap'}>
         {groups.map((g) => (
-          <div key={g.name}>
-            <p data-nav-group className="eyebrow mb-1">
+          <div key={g.name} className={column ? undefined : 'flex shrink-0 items-baseline gap-x-3'}>
+            <p data-nav-group className={column ? 'eyebrow mb-1' : 'eyebrow'}>
               {g.name}
             </p>
-            <ul className={column ? 'space-y-1' : 'flex flex-wrap gap-x-4 gap-y-1'}>
+            <ul className={column ? 'space-y-1' : 'flex gap-x-4'}>
               {g.items.map((s) => (
                 <li key={s.id}>
                   <a

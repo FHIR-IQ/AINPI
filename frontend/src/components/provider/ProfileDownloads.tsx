@@ -4,21 +4,21 @@ import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useDismiss } from '../useDismiss';
 import { exportFileName, profileJson, recordCheckCsv } from '@/lib/profile-export';
-import { npiPath } from '@/lib/provider-view';
 import type { ProviderProfile } from '@/lib/provider-profile';
 
 const BTN = 'border border-gray-400 bg-white px-3 py-1 text-xs font-semibold text-gray-900 hover:bg-gray-100';
 const ITEM = 'block w-full px-3 py-1.5 text-left text-xs text-gray-900 hover:bg-gray-100';
 
 /** Hands `text` to the browser as a file. Nothing is requested: the text is already in memory. */
-function saveText(text: string, type: string, name: string) {
+function saveText(text: string, type: string, name: string, bom = false) {
   if (typeof URL.createObjectURL !== 'function') return;
-  const url = URL.createObjectURL(new Blob([text], { type }));
+  const url = URL.createObjectURL(new Blob([bom ? `\uFEFF${text}` : text], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
   a.click();
-  if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
+  // Revoked a moment later: some browsers start the save after click() returns.
+  if (typeof URL.revokeObjectURL === 'function') setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**
@@ -26,14 +26,18 @@ function saveText(text: string, type: string, name: string) {
  * ARIA menu, like the Navbar's More. Both files are built from the profile
  * already on the page, never by a second request.
  */
-export default function ProfileDownloads({ profile }: { profile: ProviderProfile }) {
+export default function ProfileDownloads({ profile, sheetHref }: { profile: ProviderProfile; sheetHref: string | null }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(open, close, buttonRef, wrapRef);
 
-  const sheet = npiPath('/provider/', profile.npi);
+  /** After a download the menu closes and focus goes back to the button, so keyboard users keep their place. */
+  const done = () => {
+    close();
+    buttonRef.current?.focus();
+  };
 
   /** Close when focus moves to something outside the wrapper. Focus is not sent back: the user moved on. */
   const onBlur = (e: React.FocusEvent) => {
@@ -60,8 +64,9 @@ export default function ProfileDownloads({ profile }: { profile: ProviderProfile
               type="button"
               className={ITEM}
               onClick={() => {
-                saveText(recordCheckCsv(profile), 'text/csv;charset=utf-8', exportFileName(profile, 'csv'));
-                close();
+                // The BOM is in the file only, so Excel reads accented names as UTF-8.
+                saveText(recordCheckCsv(profile), 'text/csv;charset=utf-8', exportFileName(profile, 'csv'), true);
+                done();
               }}
             >
               Record check (CSV)
@@ -73,15 +78,15 @@ export default function ProfileDownloads({ profile }: { profile: ProviderProfile
               className={ITEM}
               onClick={() => {
                 saveText(profileJson(profile), 'application/json', exportFileName(profile, 'json'));
-                close();
+                done();
               }}
             >
               Full record (JSON)
             </button>
           </li>
-          {sheet && (
+          {sheetHref && (
             <li>
-              <Link href={`${sheet}/verify`} prefetch={false} rel="nofollow" className={ITEM} onClick={close}>
+              <Link href={`${sheetHref}/verify`} prefetch={false} rel="nofollow" className={ITEM} onClick={close}>
                 Verify sheet (print)
               </Link>
             </li>

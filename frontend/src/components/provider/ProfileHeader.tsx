@@ -1,10 +1,8 @@
 import type { ProviderProfile } from '@/lib/provider-profile';
+import { fmtUtc } from '@/lib/format-time';
 import { NOT_HELD, NOT_READ, type ProfileView } from '@/lib/provider-view';
 
-export function fmtUtc(iso: string): string {
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
-  return m ? `${m[1]} ${m[2]} UTC` : iso;
-}
+export { fmtUtc };
 
 /**
  * Says which record the page rests on. A live CMS read shows nothing; an

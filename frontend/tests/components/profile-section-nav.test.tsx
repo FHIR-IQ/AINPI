@@ -62,6 +62,25 @@ describe('section nav', () => {
     expect(container.querySelector('#parity-title')).toBeNull();
   });
 
+  it('has no "What this page does not show" link for an organization with no gaps', async () => {
+    const { container } = render(<ProviderRecordView profile={await organization({ parity_gaps: [] })} />);
+    expect(labels(container)).not.toContain('What this page does not show');
+    expect(container.querySelector('#parity-title')).toBeNull();
+  });
+
+  it('prints no navigation, and the row layout is one scrolling row', async () => {
+    const { container } = render(<ProviderRecordView profile={await individual()} />);
+    expect(container.querySelector('nav[aria-label="Breadcrumb"]')!.className).toContain('print:hidden');
+    const navs = [...container.querySelectorAll('nav[aria-label="On this page"]')];
+    for (const n of navs) expect(n.closest('.print\\:hidden'), 'a nav wrapper hides in print').not.toBeNull();
+    const row = container.querySelector('.lg\\:hidden nav[aria-label="On this page"]') as HTMLElement;
+    const strip = row.firstElementChild as HTMLElement;
+    expect(strip.className).toContain('overflow-x-auto');
+    expect(strip.className).toContain('whitespace-nowrap');
+    expect(strip.className).not.toContain('flex-wrap');
+    expect(labels(container)).toEqual(INDIVIDUAL_LABELS);
+  });
+
   it('renders with no IntersectionObserver', async () => {
     vi.stubGlobal('IntersectionObserver', undefined);
     expect('IntersectionObserver' in window ? (window as { IntersectionObserver?: unknown }).IntersectionObserver : undefined).toBeUndefined();

@@ -1,5 +1,5 @@
 import type { RecordCheck } from '@/lib/record-check';
-import { FACT_LABEL } from './RecordCheckTable';
+import { FACT_LABEL } from '@/lib/record-check-labels';
 
 /** A short prompt above the record check; nothing at all when no row needs a fix. */
 export default function FixCard({ check }: { check: RecordCheck }) {

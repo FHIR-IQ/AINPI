@@ -91,7 +91,12 @@ export interface ProfileView {
     location_label: string;
     /** Organizations only, e.g. "Healthcare Provider"; null when not stated. */
     organization_type: string | null;
-    /** City and two-letter state of the location shown; set together with `place_source`. */
+    /** Where the organization type was read: the CMS directory (or its archived release). Null when `organization_type` is. */
+    organization_type_source: string | null;
+    /**
+     * City and two-letter state of the location shown. Each is set when known;
+     * `place_source` is set only when both are, so a source is never named for half a place.
+     */
     city: string | null;
     state: string | null;
     place_source: string | null;
@@ -533,6 +538,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       archived,
       location_label: place_label,
       organization_type: org ? organizationType(org.resource) : null,
+      organization_type_source: org && organizationType(org.resource) ? cmsSource : null,
       city: shownGeo?.city ?? null,
       state: shownGeo?.state ?? null,
       place_source: shownGeo?.city && shownGeo.state ? shownGeo.source : null,

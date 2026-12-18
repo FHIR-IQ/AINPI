@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { exportFileName, profileJson, recordCheckCsv } from '@/lib/profile-export';
-import { badgeFor, FACT_LABEL } from '@/components/provider/RecordCheckTable';
+import { badgeFor, FACT_LABEL } from '@/lib/record-check-labels';
 import { FIX_LINKS } from '@/lib/fix-links';
 import { buildProfile, cmsOrg, cmsPerson, screenDown, NPI, ORG } from '../profile-fixtures';
 

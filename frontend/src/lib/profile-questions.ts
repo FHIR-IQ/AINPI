@@ -6,7 +6,7 @@
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { ProfileView } from '@/lib/provider-view';
 import type { Fact } from '@/lib/record-check';
-import { fmtUtc } from '@/components/provider/ProfileHeader';
+import { fmtUtc } from '@/lib/format-time';
 
 const sentence = (t: string): string => (/[.!?]$/.test(t) ? t : `${t}.`);
 
@@ -22,8 +22,12 @@ export function commonQuestions(profile: ProviderProfile, view: ProfileView): { 
     a: `${fallback ? who.charAt(0).toUpperCase() + who.slice(1) : who}'s NPI is ${profile.npi}.`,
   });
 
-  const exclusions = summaryOf('exclusions');
-  if (exclusions) out.push({ q: `Is ${who} on a federal exclusion list?`, a: exclusions });
+  const exclusionRow = rows.find((r) => r.fact === 'exclusions');
+  if (exclusionRow) {
+    // "None found" matched the NPI only; the row's own caveat about name searches goes with it.
+    const caveat = exclusionRow.verdict === 'none_found' && exclusionRow.detail ? ` ${sentence(exclusionRow.detail)}` : '';
+    out.push({ q: `Is ${who} on a federal exclusion list?`, a: `${caveat ? sentence(exclusionRow.summary) : exclusionRow.summary}${caveat}` });
+  }
 
   const identity = summaryOf('identity');
   if (identity) {

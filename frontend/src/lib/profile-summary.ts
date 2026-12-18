@@ -9,7 +9,7 @@
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { ProfileView } from '@/lib/provider-view';
 import type { CheckRow, Fact } from '@/lib/record-check';
-import { FACT_LABEL } from '@/components/provider/RecordCheckTable';
+import { FACT_LABEL } from '@/lib/record-check-labels';
 
 const sentence = (t: string): string => (/[.!?]$/.test(t) ? t : `${t}.`);
 
@@ -41,7 +41,18 @@ export function profileSummary(profile: ProviderProfile, view: ProfileView): str
 
   const place = header.city && header.state && header.place_source ? `${header.city}, ${header.state}, per ${header.place_source}` : null;
   if (profile.kind === 'organization') {
-    if (place) out.push(`${header.organization_type ? `${header.organization_type} organization` : 'Organization'} in ${place}.`);
+    if (place) {
+      const type = header.organization_type ? `${header.organization_type} organization` : 'Organization';
+      // A managed location is not the organization's own address, so it is not called one.
+      const managed = header.location_label === 'A location it manages';
+      const typeSource = header.organization_type ? header.organization_type_source : null;
+      const where = managed ? 'with a location it manages in' : 'in';
+      if (typeSource && typeSource !== header.place_source) {
+        out.push(`${type} per ${typeSource}, ${where} ${header.city}, ${header.state} per ${header.place_source}.`);
+      } else {
+        out.push(`${type} ${where} ${place}.`);
+      }
+    }
   } else if (place && header.specialty) {
     if (header.specialty_source && header.specialty_source !== header.place_source) {
       out.push(`${header.specialty} per ${header.specialty_source}, practicing in ${header.city}, ${header.state} per ${header.place_source}.`);

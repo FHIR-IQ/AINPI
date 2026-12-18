@@ -3,7 +3,7 @@ import { commonQuestions } from '@/lib/profile-questions';
 import { buildProfileView } from '@/lib/provider-view';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { Fact } from '@/lib/record-check';
-import { fmtUtc } from '@/components/provider/ProfileHeader';
+import { fmtUtc } from '@/lib/format-time';
 import { buildProfile, cmsPerson, cmsOrg, nppes, nppesOrg, lists, exclusionHit, digest, digestRow, NPI } from '../profile-fixtures';
 
 const FORBIDDEN = /verified|accurate|confirmed|good standing|score/i;
@@ -22,7 +22,10 @@ describe('commonQuestions', () => {
     const qs = commonQuestions(p, v);
     expect(qs[0]).toEqual({ q: `What is ${name}'s NPI?`, a: `${name}'s NPI is ${p.npi}.` });
     expect(qs[1].q).toBe(`Is ${name} on a federal exclusion list?`);
-    expect(qs[1].a).toBe(rowOf(p, 'exclusions').summary);
+    const ex = rowOf(p, 'exclusions');
+    expect(ex.verdict).toBe('none_found');
+    expect(qs[1].a).toBe(`${dot(ex.summary)} ${ex.detail}`);
+    expect(qs[1].a).toContain('Only the NPI was matched');
     expect(qs[2].q).toBe(`Is ${name}'s record in the CMS directory current?`);
     expect(qs[3]).toEqual({
       q: 'How can the record be corrected?',

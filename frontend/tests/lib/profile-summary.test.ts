@@ -3,8 +3,8 @@ import { profileSummary } from '@/lib/profile-summary';
 import { buildProfileView } from '@/lib/provider-view';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { CheckRow, Fact, Verdict } from '@/lib/record-check';
-import { FACT_LABEL } from '@/components/provider/RecordCheckTable';
-import { buildProfile, digest, digestRow, cmsPerson, cmsOrg, nppes, nppesOrg, lists, exclusionHit, place, role, refs, screenDown, ORG } from '../profile-fixtures';
+import { FACT_LABEL } from '@/lib/record-check-labels';
+import { whole, buildProfile, digest, digestRow, cmsPerson, cmsOrg, nppes, nppesOrg, lists, exclusionHit, place, role, refs, screenDown, ORG } from '../profile-fixtures';
 
 const tax = { code: '207Q00000X', desc: 'Family Medicine', state: 'PA' };
 const here = { line: '1 Test St', city: 'Testville', state: 'PA', postal_code: '19000', phone: null, fax: null };
@@ -173,23 +173,43 @@ describe('profileSummary', () => {
     expect(s.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('organization', async () => {
+  it('organization: NPPES place with a CMS type names both sources', async () => {
     const withPlace = await buildProfile(cmsOrg({}, { type: [{ coding: [{ display: 'Healthcare Provider' }] }] }), {
       fetchNppes: async () => nppesOrg({ practice_location: here }),
     });
     const v = buildProfileView(withPlace);
     expect(v.header.organization_type).toBe('Healthcare Provider');
+    expect(v.header.organization_type_source).toBe('the CMS directory');
+    expect(v.header.place_source).toBe('NPPES');
     const s = profileSummary(withPlace, v);
-    expect(s[0]).toBe(`Healthcare Provider organization in Testville, PA, per ${v.header.place_source}.`);
+    expect(s[0]).toBe('Healthcare Provider organization per the CMS directory, in Testville, PA per NPPES.');
     expect(s.length).toBeLessThanOrEqual(4);
 
     const noType = await buildProfile(cmsOrg(), { fetchNppes: async () => nppesOrg({ practice_location: here }) });
-    expect(profileSummary(noType, buildProfileView(noType))[0]).toMatch(/^Organization in Testville, PA, per /);
+    expect(profileSummary(noType, buildProfileView(noType))[0]).toBe('Organization in Testville, PA, per NPPES.');
 
     const noPlace = await buildProfile(cmsOrg(), { fetchNppes: async () => nppesOrg() });
     const sn = profileSummary(noPlace, buildProfileView(noPlace));
     expect(sn[0]).toBe(rowOf(noPlace, 'identity').summary);
     expect(sn.length).toBeLessThanOrEqual(4);
+  });
+
+  it('organization: its own address in the CMS record', async () => {
+    const own = { type: 'physical', use: 'work', line: ['1 Org St'], city: 'Orgtown', state: 'PA', postalCode: '19000' };
+    const p = await buildProfile(cmsOrg({}, { address: [own], type: [{ coding: [{ display: 'Healthcare Provider' }] }] }), { fetchNppes: async () => nppesOrg() });
+    const v = buildProfileView(p);
+    expect(v.header.location_label).toBe('Address');
+    expect(profileSummary(p, v)[0]).toBe('Healthcare Provider organization in Orgtown, PA, per the CMS directory.');
+  });
+
+  it('organization: a managed location is not called its address', async () => {
+    const loc = place('L1', '2 Loc St', { status: 'active' });
+    const p = await buildProfile(cmsOrg({ locations: whole([loc]) }, { type: [{ coding: [{ display: 'Healthcare Provider' }] }] }), { fetchNppes: async () => nppesOrg() });
+    const v = buildProfileView(p);
+    expect(v.header.location_label).toBe('A location it manages');
+    const first = profileSummary(p, v)[0];
+    expect(first).toBe('Healthcare Provider organization with a location it manages in Testville, PA, per the CMS directory.');
+    expect(first).not.toMatch(/organization in /);
   });
 
   it('forbidden words and em dashes, across every fixture', async () => {

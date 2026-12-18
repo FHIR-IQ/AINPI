@@ -1,7 +1,8 @@
 import type { CheckRow, RecordCheck } from '@/lib/record-check';
 import NoBreakDates from '@/components/NoBreakDates';
 import { FIX_LINKS } from '@/lib/fix-links';
-import { FACT_LABEL, VerdictBadge } from './RecordCheckTable';
+import { FACT_LABEL } from '@/lib/record-check-labels';
+import { VerdictBadge } from './RecordCheckTable';
 
 /** "Fully", because the exclusions row is not checked as soon as one of its two lists was not. */
 function Unchecked({ rows }: { rows: CheckRow[] }) {

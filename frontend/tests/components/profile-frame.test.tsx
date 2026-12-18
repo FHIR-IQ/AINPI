@@ -4,7 +4,7 @@ import ProfileBreadcrumb from '@/components/provider/ProfileBreadcrumb';
 import ProfileSummary from '@/components/provider/ProfileSummary';
 import FixCard from '@/components/provider/FixCard';
 import CommonQuestions from '@/components/provider/CommonQuestions';
-import { FACT_LABEL } from '@/components/provider/RecordCheckTable';
+import { FACT_LABEL } from '@/lib/record-check-labels';
 import { profileSummary } from '@/lib/profile-summary';
 import { commonQuestions } from '@/lib/profile-questions';
 import { buildProfileView, type ProfileView } from '@/lib/provider-view';
@@ -36,9 +36,12 @@ describe('ProfileBreadcrumb', () => {
     const links = [...nav.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
     expect(links).toEqual([
       ['Provider search', '/npd'],
-      ['PA', '/npd?state=PA'],
       [v.header.specialty, '/npd?state=PA&specialty=207Q00000X'],
     ]);
+    // A whole-state search is refused by /npd, so the state is text.
+    const crumbs = [...nav.querySelectorAll('li')].map((li) => li.textContent);
+    expect(crumbs).toContain('PA/');
+    expect(nav.className).toContain('print:hidden');
     const cur = nav.querySelector('[aria-current="page"]')!;
     expect(cur.textContent).toBe(v.header.name);
     expect(cur.closest('a')).toBeNull();
@@ -58,7 +61,8 @@ describe('ProfileBreadcrumb', () => {
     const v = buildProfileView(p);
     expect(v.header.state).toBe('PA');
     const { container } = render(<ProfileBreadcrumb view={v} kind="organization" />);
-    expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/npd', '/npd?state=PA']);
+    expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/npd']);
+    expect(container.textContent).toContain('PA');
   });
 });
 

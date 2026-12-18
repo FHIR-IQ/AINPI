@@ -5,7 +5,7 @@
  */
 import type { ProviderProfile } from '@/lib/provider-profile';
 import { FIX_LINKS } from '@/lib/fix-links';
-import { badgeFor, FACT_LABEL } from '@/components/provider/RecordCheckTable';
+import { badgeFor, FACT_LABEL } from '@/lib/record-check-labels';
 
 const EOL = '\r\n';
 
