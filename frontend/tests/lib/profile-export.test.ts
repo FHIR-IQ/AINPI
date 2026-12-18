@@ -42,8 +42,15 @@ describe('recordCheckCsv', () => {
       expect(rows[i][1]).toBe(badgeFor(r).label);
       expect(rows[i][2]).toBe(r.summary);
     });
-    const np = p.record_check.rows.findIndex((r) => r.fact === 'new_patients');
-    if (np >= 0 && p.record_check.rows[np].verdict === 'ok') expect(rows[np][1]).toBe('As stated');
+  });
+
+  it('reads As stated for an ok new-patients row', async () => {
+    const p = await buildProfile(cmsPerson());
+    const base = p.record_check.rows[0];
+    p.record_check.rows[0] = { ...base, fact: 'new_patients', verdict: 'ok' };
+    const rows = parseCsv(recordCheckCsv(p)).slice(2);
+    expect(rows[0][0]).toBe(FACT_LABEL.new_patients);
+    expect(rows[0][1]).toBe('As stated');
   });
 
   it('joins sources, dates and fix targets', async () => {
@@ -77,6 +84,25 @@ describe('recordCheckCsv', () => {
     p.record_check.rows[0] = { ...p.record_check.rows[0], summary: s };
     const cell = parseCsv(recordCheckCsv(p))[2][2];
     expect(cell).toBe(`'${s}`);
+  });
+
+  it('guards source names, source dates and fix targets', async () => {
+    const p = await buildProfile(cmsPerson());
+    p.record_check.rows[0] = {
+      ...p.record_check.rows[0],
+      sources: [{ name: '=evil', as_of: '2026-12-01', url: null }],
+      fix_at: ['practice'],
+    };
+    const original = FIX_LINKS.practice.label;
+    FIX_LINKS.practice.label = '=The practice';
+    try {
+      const r = parseCsv(recordCheckCsv(p))[2];
+      expect(r[3]).toBe("'=evil");
+      expect(r[4]).toBe("'=evil: 2026-12-01");
+      expect(r[5]).toBe("'=The practice");
+    } finally {
+      FIX_LINKS.practice.label = original;
+    }
   });
 
   it('leaves the NPI and dates untouched', async () => {
