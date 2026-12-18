@@ -9,6 +9,7 @@
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { ProfileView } from '@/lib/provider-view';
 import type { CheckRow, Fact } from '@/lib/record-check';
+import { enrichmentView, monthYear } from '@/lib/enrichment-view';
 import { FACT_LABEL } from '@/lib/record-check-labels';
 
 const sentence = (t: string): string => (/[.!?]$/.test(t) ? t : `${t}.`);
@@ -58,6 +59,17 @@ export function profileSummary(profile: ProviderProfile, view: ProfileView): str
       out.push(`${header.specialty} per ${header.specialty_source}, practicing in ${header.city}, ${header.state} per ${header.place_source}.`);
     } else {
       out.push(`${header.specialty} practicing in ${place}.`);
+    }
+  }
+
+  if (profile.kind === 'individual') {
+    const hosp = enrichmentView(profile, view)?.hospitals;
+    const src = profile.enrichment.configured && profile.enrichment.checked ? profile.enrichment.sources.facility_affiliation : undefined;
+    if (hosp?.state === 'found' && src) {
+      const n = hosp.count ?? 0;
+      const clause = `affiliated with ${n} ${n === 1 ? 'hospital' : 'hospitals'} per Medicare's facility affiliation file (${monthYear(src.as_of)})`;
+      if (out.length) out[0] = `${out[0].replace(/\.$/, '')}, ${clause}.`;
+      else out.push(`Clinician ${clause}.`);
     }
   }
 
