@@ -192,4 +192,33 @@ describe('createEnrichmentReader', () => {
     const r = await read(NPI, []);
     expect(r.configured && r.checked).toBe(true);
   });
+
+  it('asks for no-store on every read, so no private object enters the data cache', async () => {
+    const inits: (RequestInit | undefined)[] = [];
+    const base = fake(files()).fn;
+    const fn = ((url: Parameters<typeof fetch>[0], init?: RequestInit) => { inits.push(init); return base(url, init); }) as typeof fetch;
+    await createEnrichmentReader({ env: ENV, fetch: fn })(NPI, ['02134']);
+    expect(inits.length).toBeGreaterThan(0);
+    for (const i of inits) expect(i?.cache).toBe('no-store');
+  });
+
+  it('reads the bucket file and the ZIP areas at the same time', async () => {
+    const f = files();
+    const started: string[] = [];
+    const waiting: (() => void)[] = [];
+    const slow = new Set([`${P}/npi/${bucketOf(NPI)}.json.gz`, `${P}/zip-area.json.gz`]);
+    const fn = (async (url: Parameters<typeof fetch>[0]) => {
+      const path = new URL(String(url)).pathname;
+      started.push(path);
+      if (slow.has(path)) await new Promise<void>((res) => waiting.push(res));
+      const v = f[path];
+      return v === undefined || typeof v === 'number' ? new Response('', { status: 404 }) : new Response(new Uint8Array(v), { status: 200 });
+    }) as typeof fetch;
+    const p = createEnrichmentReader({ env: ENV, fetch: fn })(NPI, ['02134']);
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    expect(started).toEqual(expect.arrayContaining([...slow]));
+    waiting.forEach((w) => w());
+    const r = await p;
+    expect(r.configured && r.checked).toBe(true);
+  });
 });

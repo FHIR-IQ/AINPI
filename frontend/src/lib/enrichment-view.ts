@@ -60,7 +60,8 @@ const DISCIPLINES: [keyof NonNullable<Area['hpsa']>, string][] = [
 
 function ownersLines(f: HospitalFacts): string {
   if (f.owners === null) return 'Owners: not listed in the CMS hospital ownership files.';
-  const shown = f.owners.slice(0, 10).map((o) => `${o.name} (${o.pct == null ? o.role : `${o.role}, ${o.pct}%`})`);
+  // A blank percentage (null, or "" from an older build) is left out, never printed as "%".
+  const shown = f.owners.slice(0, 10).map((o) => `${o.name} (${o.pct == null || o.pct === '' ? o.role : `${o.role}, ${o.pct}%`})`);
   const pieces: string[] = shown.length ? shown : ['none listed'];
   if (f.owners.length > 10) pieces.push(`and ${f.owners.length - 10} more`);
   if (f.individual_owners && f.individual_owners > 0) {
@@ -87,8 +88,11 @@ function areaSection(a: Area, zip: string, sources: Partial<Record<EnrichmentSou
   else if (a.rucc_text) lines.push(`Rural or metro: ${a.rucc_text} (USDA Rural-Urban Continuum Code ${a.rucc}, 2023).`);
   else lines.push(`Rural or metro: USDA Rural-Urban Continuum Code ${a.rucc} (2023).`);
   const hpsa = sources.hpsa;
-  if (!hpsa || !a.hpsa) {
+  if (!hpsa) {
     lines.push('HRSA shortage areas could not be read just now.');
+  } else if (!a.hpsa) {
+    // The source was read; the county code did not match one HRSA uses.
+    lines.push('Shortage areas: not matched for this county. The ZIP file uses 2010 county codes and HRSA uses current ones.');
   } else {
     for (const [key, word] of DISCIPLINES) {
       const v = a.hpsa[key];
@@ -150,7 +154,7 @@ export function enrichmentView(profile: ProviderProfile, view: ProfileView): Enr
       const rows = [
         { label: `Medicare patients (${src.year})`, value: m.benes == null ? NP : num(m.benes) },
         { label: 'Services billed', value: m.services == null ? NP : num(m.services) },
-        { label: 'Average patient age', value: m.avg_age == null ? NP : num(m.avg_age, 1) },
+        { label: 'Average patient age', value: m.avg_age == null ? NP : num(m.avg_age) },
         { label: 'Share also on Medicaid', value: m.dual_pct == null ? NP : `${num(m.dual_pct, 1)}%` },
         { label: 'Average risk score (CMS HCC)', value: m.risk == null ? NP : num(m.risk, 2) },
       ];

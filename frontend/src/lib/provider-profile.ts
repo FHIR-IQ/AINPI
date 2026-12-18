@@ -326,7 +326,8 @@ const zip5Of = (v: unknown): string | null => {
 /**
  * Every ZIP on the record, five digits each, deduplicated, in the order found:
  * CMS addresses (the record's own and its locations), the NPPES practice and
- * mailing addresses, and the newest digest row's ZIP.
+ * mailing addresses, and the newest digest row's ZIP and address ZIPs (an
+ * archived profile's header takes its ZIP from those addresses).
  */
 export function candidateZips(cms: CmsRecord, nppes: NppesDetail, digest: DigestLookup): string[] {
   const out = new Set<string>();
@@ -345,7 +346,11 @@ export function candidateZips(cms: CmsRecord, nppes: NppesDetail, digest: Digest
     add(nppes.practice_location?.postal_code);
     add(nppes.mailing_address?.postal_code);
   }
-  if (digest.checked && digest.rows.length) add(digest.rows[digest.rows.length - 1].zip5);
+  if (digest.checked && digest.rows.length) {
+    const latest = digest.rows[digest.rows.length - 1];
+    add(latest.zip5);
+    for (const a of latest.addresses ?? []) if (isRes(a)) add(a.postal_code);
+  }
   return [...out];
 }
 
@@ -399,16 +404,21 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
   const latest = rows.length ? rows[rows.length - 1] : null;
   const cmsNone = cms.checked && !cms.found;
   const nppesNone = nppes.checked && !nppes.found;
-  if (cmsNone && nppesNone && digest.checked && rows.length === 0) return { status: 'not_found' };
+  // A digest the daily ceiling refused asked nothing; with CMS and NPPES both silent the answer is the
+  // same as for an unknown NPI, so a removed NPI and an unknown one still cannot be told apart.
+  const archiveNone = digest.checked ? rows.length === 0 : digest.refused === true;
+  if (cmsNone && nppesNone && archiveNone) return { status: 'not_found' };
 
   const kind = decideKind(cms, nppes, latest);
   // After the removal check and the three record sources, so a suppressed NPI never reaches it.
-  const enrichment = await settle<EnrichmentLookup>(
-    () => d.lookupEnrichment(npi, candidateZips(cms, nppes, digest)),
-    LIMIT_MS.enrichment,
-    { configured: true, checked: false },
-  );
-  const { endpoints, direct_addresses, reach, direct, addresses_unread } = await endpointsAndReach(npi, kind, cms, digest, d, indexP, hidden);
+  const [enrichment, { endpoints, direct_addresses, reach, direct, addresses_unread }] = await Promise.all([
+    settle<EnrichmentLookup>(
+      () => d.lookupEnrichment(npi, candidateZips(cms, nppes, digest)),
+      LIMIT_MS.enrichment,
+      { configured: true, checked: false },
+    ),
+    endpointsAndReach(npi, kind, cms, digest, d, indexP, hidden),
+  ]);
   const record_check = buildRecordCheck({
     npi,
     kind,
@@ -431,7 +441,8 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
       cms,
       nppes,
       exclusions,
-      digest,
+      // The refusal marker decides not_found above and is not part of the published profile.
+      digest: digest.checked ? digest : { checked: false },
       enrichment,
       history: rows.length ? buildHistory(rows, DIGEST_RELEASES) : null,
       record_check,

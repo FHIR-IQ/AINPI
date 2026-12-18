@@ -93,7 +93,7 @@ describe('enrichmentView', () => {
       expect(v.medicare!.rows).toEqual([
         { label: 'Medicare patients (2023)', value: '1,467' },
         { label: 'Services billed', value: '25,000' },
-        { label: 'Average patient age', value: '71.3' },
+        { label: 'Average patient age', value: '71' },
         { label: 'Share also on Medicaid', value: '43.0%' },
         { label: 'Average risk score (CMS HCC)', value: '1.04' },
       ]);
@@ -154,6 +154,14 @@ describe('enrichmentView', () => {
       expect(v.area.lines.filter((l) => /geographic shortage area/.test(l))).toEqual([]);
       expect(v.area.lines).toContain('HRSA shortage areas could not be read just now.');
     });
+    it('hpsa read but the county not matched: its own line, never "none" or "not read"', async () => {
+      const v = await ind(lookup({ areas: { '19000': area({ county: null, state: null, fips: '09003', rucc: null, rucc_text: null, hpsa: null }) } }));
+      expect(v.area.lines).toContain('Shortage areas: not matched for this county. The ZIP file uses 2010 county codes and HRSA uses current ones.');
+      expect(v.area.lines).toContain('Rural or metro: not matched for this county.');
+      expect(v.area.lines).not.toContain('HRSA shortage areas could not be read just now.');
+      expect(v.area.lines.filter((l) => /geographic shortage area/.test(l))).toEqual([]);
+      expect(v.area.source).toContain('HRSA shortage areas, 2026-10-05');
+    });
     it('county null (Connecticut 2010): code line, County <fips> in sentences', async () => {
       const v = await ind(lookup({ areas: { '19000': area({ county: null, state: null, fips: '09003', share: 60 }) } }));
       expect(v.area.lines).toContain('County: code 09003 (Census 2010), not named in the USDA 2023 file.');
@@ -202,6 +210,13 @@ describe('enrichmentView', () => {
       expect(line).not.toContain('O10');
       expect(line).toContain('and 2 more');
       expect(line).toContain('and 1 individual listed with an ownership or control role');
+    });
+    it('a blank percentage prints the role alone, never "%"', async () => {
+      for (const pct of [null, '']) {
+        const owners = [{ name: 'Parent Health', role: 'OPERATIONAL/MANAGERIAL CONTROL', pct }];
+        const v = (await org(lookup({ hospital_facts: [f({ owners, individual_owners: 0 })] }))).hospital_facts!;
+        expect(v.groups![0][1]).toBe('Owners that are organizations: Parent Health (OPERATIONAL/MANAGERIAL CONTROL).');
+      }
     });
     it('unknown owned CCN: only the not-in-file line', async () => {
       const u = f({ ccn: '888888', known: false, name: null, city: null, state: null, type: null, ownership: null, rating: null, owners: null, individual_owners: null });

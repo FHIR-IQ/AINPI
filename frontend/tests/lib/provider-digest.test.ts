@@ -177,10 +177,53 @@ describe('the daily ceiling', () => {
 
     allowProfileQuery.mockResolvedValue(false);
     queryBigQuery.mockClear();
-    expect(await lookupDigest('2000000002')).toEqual({ checked: false });
+    expect(await lookupDigest('2000000002')).toEqual({ checked: false, refused: true });
     expect(queryBigQuery).not.toHaveBeenCalled();
     allowProfileQuery.mockResolvedValue(true);
     queryBigQuery.mockResolvedValue([raw({ npi: '2000000002' })]);
     expect((await lookupDigest('2000000002')).checked).toBe(true); // refusal was not cached
+  });
+});
+
+describe('the ceiling check inside the time limit', () => {
+  it('a check that never answers allows the query, and nothing outlives the limit', async () => {
+    vi.useFakeTimers();
+    try {
+      const { lookupDigest, CEILING_CHECK_MS } = await load();
+      allowProfileQuery.mockReturnValueOnce(new Promise(() => undefined));
+      queryBigQuery.mockResolvedValueOnce([raw()]);
+      const p = lookupDigest('1234567893');
+      await vi.advanceTimersByTimeAsync(CEILING_CHECK_MS);
+      const r = await p;
+      expect(r.checked).toBe(true);
+      expect(queryBigQuery).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a check that throws allows the query', async () => {
+    const { lookupDigest } = await load();
+    allowProfileQuery.mockRejectedValueOnce(new Error('counter down'));
+    queryBigQuery.mockResolvedValueOnce([raw()]);
+    expect((await lookupDigest('1234567893')).checked).toBe(true);
+  });
+
+  it('a slow check followed by a query that never answers ends at 20 seconds in all', async () => {
+    vi.useFakeTimers();
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { lookupDigest, CEILING_CHECK_MS } = await load();
+      allowProfileQuery.mockImplementationOnce(() => new Promise((res) => setTimeout(() => res(true), CEILING_CHECK_MS - 1)));
+      queryBigQuery.mockReturnValueOnce(new Promise(() => undefined));
+      const first = lookupDigest('1234567893');
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await first).toEqual({ checked: false });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      spy.mockRestore();
+    }
   });
 });

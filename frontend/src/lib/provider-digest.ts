@@ -73,7 +73,11 @@ export interface DigestRow {
   lng: number | null;
 }
 
-export type DigestLookup = { checked: false } | { checked: true; rows: DigestRow[] }; // oldest first
+/**
+ * `refused`: the daily ceiling stopped the query, so nothing was asked. Any
+ * other `checked: false` is a query that failed or was late.
+ */
+export type DigestLookup = { checked: false; refused?: true } | { checked: true; rows: DigestRow[] }; // oldest first
 
 export function digestSql(project: string, dataset: string): string {
   return (
@@ -140,22 +144,27 @@ export function parseDigestRow(r: Record<string, unknown>): DigestRow {
   };
 }
 
+/** How long the ceiling check may take. Past it the query is allowed, as when the counter cannot be read. */
+export const CEILING_CHECK_MS = 2000;
+
 const cache = new Map<string, { at: number; value: DigestLookup & { checked: true } }>();
 const inflight = new Map<string, Promise<DigestLookup>>();
 
 async function fetchDigest(npi: string, bucket: number): Promise<DigestLookup> {
   try {
-    // Counted here, so a cache hit or a joined in-flight query never uses it. A refusal is not cached.
-    if (!(await allowProfileQuery())) return { checked: false };
-    // Without a limit, a query that never answers would stay the shared one for this NPI.
-    const raw = await withDeadline(
-      () => queryBigQuery<Record<string, unknown>>(
+    // The ceiling check and the query share one limit, so this in-flight entry never outlives LOAD_ABORT_MS.
+    const raw = await withDeadline(async () => {
+      // Counted here, so a cache hit or a joined in-flight query never uses it. A check that fails or
+      // is late allows the query (fail open), as a counter that cannot be read does.
+      const allowed = await withDeadline(() => allowProfileQuery(), CEILING_CHECK_MS).catch(() => true);
+      if (!allowed) return null;
+      return queryBigQuery<Record<string, unknown>>(
         digestSql(getProjectId(), getDatasetId()),
         { npi, npi_bucket: bucket },
         { maximumBytesBilled: PROFILE_MAX_BYTES },
-      ),
-      LOAD_ABORT_MS,
-    );
+      );
+    }, LOAD_ABORT_MS);
+    if (raw === null) return { checked: false, refused: true }; // a refusal is not cached
     const value = { checked: true as const, rows: raw.map(parseDigestRow) };
     cache.delete(npi);
     cache.set(npi, { at: Date.now(), value });

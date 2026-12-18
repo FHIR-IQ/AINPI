@@ -159,6 +159,20 @@ describe('getProviderProfile', () => {
     expect(await getProviderProfile(NPI, deps())).toEqual({ status: 'not_found' });
   });
 
+  it('a digest refused by the daily ceiling, with CMS and NPPES both silent, is not_found like an unknown NPI', async () => {
+    const d = deps({ lookupDigest: vi.fn(async () => ({ checked: false as const, refused: true as const })) });
+    expect(await getProviderProfile(NPI, d)).toEqual({ status: 'not_found' });
+    expect(d.lookupEnrichment).not.toHaveBeenCalled();
+  });
+
+  it('a refused digest with a record elsewhere is a profile, and the marker is not published', async () => {
+    const p = await ok(deps({ fetchNppes: vi.fn(async () => nppesFound('NPI-1')), lookupDigest: vi.fn(async () => ({ checked: false as const, refused: true as const })) }));
+    expect(p.digest).toEqual({ checked: false });
+    // CMS unread and a refusal: not every source answered, so no 404.
+    const out = await getProviderProfile(NPI, deps({ fetchCms: vi.fn(async () => cmsDown), lookupDigest: vi.fn(async () => ({ checked: false as const, refused: true as const })) }));
+    expect(out.status).toBe('ok');
+  });
+
   it('unchecked sources do not 404', async () => {
     for (const over of [
       { fetchCms: vi.fn(async () => cmsDown) },
@@ -743,6 +757,34 @@ describe('enrichment', () => {
     const out = await getProviderProfile(NPI, d);
     if (out.status !== 'ok') throw new Error(out.status);
     expect(out.profile.enrichment).toEqual({ configured: true, checked: false });
+  });
+  it('candidateZips adds every address ZIP of the newest digest row, which an archived header shows', () => {
+    const latest = row('2026-12-10', {
+      zip5: '15213',
+      addresses: [
+        { use: 'work', type: 'physical', line: ['1 Main St'], city: 'Town', state: 'MA', postal_code: '02134-1234' },
+        { use: null, type: 'postal', line: [], city: null, state: null, postal_code: '1234' },
+        { use: null, type: null, line: [], city: null, state: null, postal_code: null },
+      ],
+    });
+    const older = row('2026-10-07', { addresses: [{ use: null, type: null, line: [], city: null, state: null, postal_code: '90210' }] });
+    const z = candidateZips(cmsMissing, { checked: false, fetched_at: NOW, page_url: '' }, { checked: true, rows: [older, latest] });
+    expect(z).toEqual(['15213', '02134']);
+  });
+  it('enrichment and endpoints are read at the same time', async () => {
+    let releaseEnrichment: () => void = () => {};
+    const gate = new Promise<void>((res) => { releaseEnrichment = res; });
+    const lookupOrg = vi.fn(() => ({ npi: ORG, found: false, names: [], state: null, states: [], endpoints: [], release_date: '', notes: '' }));
+    const d = deps({
+      fetchCms: vi.fn(async () => cmsInd()),
+      lookupEnrichment: vi.fn(async () => { await gate; return { configured: false as const }; }),
+      lookupOrg,
+    });
+    const out = getProviderProfile(NPI, d);
+    // The endpoint lookup runs while the enrichment read is still open.
+    await vi.waitFor(() => expect(lookupOrg).toHaveBeenCalled());
+    releaseEnrichment();
+    expect((await out).status).toBe('ok');
   });
   it('candidateZips drops blanks and non-ZIPs', () => {
     const z = candidateZips(cmsMissing, { checked: false, fetched_at: NOW, page_url: '' }, { checked: true, rows: [row('2026-12-10', { zip5: '' })] });

@@ -18,6 +18,7 @@
  */
 import { gunzipSync } from 'zlib';
 import { FAILED_LOAD_MS } from '@/lib/deadline';
+import { NPI_BUCKETS } from '@/lib/provider-digest';
 import { signS3Get } from '@/lib/r2-sign';
 
 export type EnrichmentSourceKey =
@@ -33,7 +34,10 @@ export interface MedicareStats { benes: number | null; services: number | null; 
 export interface Area {
   zip: string; fips: string; county: string | null; state: string | null; share: number;
   rucc: number | null; rucc_text: string | null;
-  /** null when the build has no HPSA source. */
+  /**
+   * null when the build has no HPSA source, or when the county was not matched
+   * (the ZIP file's 2010 county code has no current code in RUCC and HRSA).
+   */
   hpsa: Record<'primary_care' | 'mental_health' | 'dental', 'whole' | 'part' | 'none'> | null;
 }
 export type EnrichmentLookup =
@@ -52,7 +56,6 @@ const TTL_REF = 6 * HOUR;
 const TTL_BUCKET = 24 * HOUR;
 const LRU_MAX = 500;
 const FETCH_MS = 8_000;
-const NPI_BUCKETS = 3900;
 
 type Raw = Record<string, any>;
 
@@ -92,7 +95,8 @@ export function createEnrichmentReader(o: {
           const headers = signS3Get({
             host: cfg.host, path, region: 'auto', accessKeyId: cfg.id, secretAccessKey: cfg.secret, date: new Date(now()),
           });
-          const res = await o.fetch(`https://${cfg.host}${path}`, { headers, signal: ctl.signal });
+          // no-store: Next.js must not keep a private object in its data cache.
+          const res = await o.fetch(`https://${cfg.host}${path}`, { headers, signal: ctl.signal, cache: 'no-store' });
           if (!res.ok) throw new Error(`enrichment object status ${res.status}`);
           const buf = Buffer.from(await res.arrayBuffer());
           const value = JSON.parse((gz ? gunzipSync(buf) : buf).toString('utf8'));
@@ -129,7 +133,12 @@ export function createEnrichmentReader(o: {
       const manifest = (await get(`${base}/manifest.json`, TTL_ROOT, false, cfg)) as { sources?: Partial<Record<EnrichmentSourceKey, EnrichmentSource>> };
       const sources = manifest.sources ?? {};
 
-      const bucketFile = (await get(`${base}/npi/${Number(npi) % NPI_BUCKETS}.json.gz`, TTL_BUCKET, true, cfg)) as Raw;
+      const keys = [...new Set(zips.map((z) => String(z).trim().slice(0, 5)))];
+      // The bucket file and the ZIP areas do not depend on each other: read both at once.
+      const [bucketFile, zipRef] = (await Promise.all([
+        get(`${base}/npi/${Number(npi) % NPI_BUCKETS}.json.gz`, TTL_BUCKET, true, cfg),
+        keys.length ? get(`${base}/zip-area.json.gz`, TTL_REF, true, cfg) : Promise.resolve(null),
+      ])) as [Raw, Raw | null];
       const rec: Raw | undefined = Object.prototype.hasOwnProperty.call(bucketFile, npi) ? bucketFile[npi] : undefined;
       const aff: string[] = Array.isArray(rec?.aff) ? rec!.aff : [];
       const own: string[] = Array.isArray(rec?.own) ? rec!.own : [];
@@ -163,9 +172,7 @@ export function createEnrichmentReader(o: {
         : null;
 
       const areas: Record<string, Area | null> = {};
-      const keys = [...new Set(zips.map((z) => String(z).trim().slice(0, 5)))];
-      if (keys.length) {
-        const zipRef = (await get(`${base}/zip-area.json.gz`, TTL_REF, true, cfg)) as Raw;
+      if (zipRef) {
         for (const zip of keys) {
           const a = Object.prototype.hasOwnProperty.call(zipRef, zip) ? zipRef[zip] : undefined;
           areas[zip] = !a ? null : {
