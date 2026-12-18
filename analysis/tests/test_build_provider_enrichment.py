@@ -202,3 +202,30 @@ def test_utf8_bom_read(tmp_path):
     p = tmp_path / "f.csv"
     p.write_bytes("a,b\n1,caf\u00e9\n".encode("utf-8-sig"))
     assert read_csv_rows(p) == [{"a": "1", "b": "caf\u00e9"}]
+
+
+def test_ownership_two_org_npis_on_one_ccn_counts_owners_once():
+    cross = [
+        {"npi": "2000000002", "ccn": "390111", "owner": "Test Holdings LLC",
+         "owner_role": "DIRECT", "percentage": "100"},
+        {"npi": "2000000010", "ccn": "390111", "owner": "Test Holdings LLC",
+         "owner_role": "DIRECT", "percentage": "100"},
+    ]
+    owners = [{"ENROLLMENT ID": "E1", "ASSOCIATE ID - OWNER": "A1", "TYPE - OWNER": "I"}]
+    enroll = [{"ENROLLMENT ID": "E1", "CCN": "390111"}]
+    by_npi, by_ccn = parse_ownership(cross, owners, enroll)
+    assert by_npi == {"2000000002": ["390111"], "2000000010": ["390111"]}
+    assert by_ccn["390111"]["owners"] == [
+        {"name": "Test Holdings LLC", "role": "DIRECT", "pct": "100"}]
+    assert by_ccn["390111"]["individual_owners"] == 1
+
+
+def test_medicare_blank_counts_are_none_not_zero():
+    row = {"Rndrng_NPI": "1234567893", "Tot_Benes": "", "Tot_Srvcs": " ",
+           "Bene_Avg_Age": "", "Bene_Dual_Cnt": "", "Bene_Ndual_Cnt": "",
+           "Bene_Avg_Risk_Scre": ""}
+    out = parse_medicare([row, {**row, "Rndrng_NPI": "2000000002",
+                                "Tot_Benes": "0", "Tot_Srvcs": "0"}])
+    assert out["1234567893"] == {"benes": None, "services": None, "avg_age": None,
+                                 "dual_pct": None, "risk": None}
+    assert out["2000000002"]["benes"] == 0 and out["2000000002"]["services"] == 0

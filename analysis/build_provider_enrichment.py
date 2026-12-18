@@ -117,8 +117,8 @@ def parse_medicare(rows) -> dict[str, dict]:
         if dual is not None and ndual is not None and dual + ndual > 0:
             pct = round(dual / (dual + ndual) * 100, 1)
         out[npi] = {
-            "benes": int(benes) if benes is not None else 0,
-            "services": int(services) if services is not None else 0,
+            "benes": int(benes) if benes is not None else None,
+            "services": int(services) if services is not None else None,
             "avg_age": int(age) if age is not None else None,
             "dual_pct": pct,
             "risk": risk,
@@ -171,8 +171,10 @@ def parse_ownership(crosswalk_rows, owner_rows, enrollment_rows):
         if not npi or not ccn:
             continue
         by_npi[npi].add(ccn)
-        owners[ccn].append({"name": _s(r.get("owner")), "role": _s(r.get("owner_role")),
-                            "pct": _s(r.get("percentage"))})
+        entry = {"name": _s(r.get("owner")), "role": _s(r.get("owner_role")),
+                 "pct": _s(r.get("percentage"))}
+        if entry not in owners[ccn]:  # a CCN can have several org NPIs
+            owners[ccn].append(entry)
     enroll_ccn = {_s(r.get("ENROLLMENT ID")): _s(r.get("CCN")) for r in enrollment_rows}
     people: dict[str, set[str]] = collections.defaultdict(set)
     for r in owner_rows:
