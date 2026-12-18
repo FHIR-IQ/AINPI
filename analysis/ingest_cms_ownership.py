@@ -53,6 +53,7 @@ import collections
 import csv
 import io
 import json
+import re
 import pathlib
 import subprocess
 import sys
@@ -92,6 +93,28 @@ def _curl(url, dest):
     return dest
 
 
+def pick_dataset(datasets, title):
+    """The dataset for a catalog title, newest first.
+
+    CMS titles now carry a release date ("Hospital All Owners : 2026-11-01"),
+    so an exact match on the bare title finds nothing. Accept the bare title or
+    "<title> : <YYYY-MM-DD>", and take the newest date.
+    """
+    best, best_date = None, ""
+    for ds in datasets:
+        t = (ds.get("title") or "").strip()
+        if t == title:
+            date = ""
+        else:
+            m = re.fullmatch(re.escape(title) + r" : (\d{4}-\d{2}-\d{2})", t)
+            if not m:
+                continue
+            date = m.group(1)
+        if best is None or date > best_date:
+            best, best_date = ds, date
+    return best
+
+
 def resolve_csv_url(title):
     """Newest CSV distribution for a dataset title in the CMS catalog."""
     out = subprocess.run(
@@ -99,13 +122,21 @@ def resolve_csv_url(title):
          "-H", "User-Agent: ainpi-research/1.0 (+https://ainpi.dev)", CATALOG],
         capture_output=True, text=True,
     ).stdout
-    catalog = json.loads(out)
-    for ds in catalog.get("dataset", []):
-        if ds.get("title") == title:
-            for dist in ds.get("distribution", []):
-                if dist.get("format") == "CSV" and dist.get("downloadURL"):
-                    return dist["downloadURL"], ds.get("modified")
+    ds = pick_dataset(json.loads(out).get("dataset", []), title)
+    if ds:
+        for dist in ds.get("distribution", []):
+            if dist.get("format") == "CSV" and dist.get("downloadURL"):
+                return dist["downloadURL"], ds.get("modified")
     raise RuntimeError(f"no CSV distribution for {title!r}")
+
+
+def norm_ccn(value):
+    """CCNs are six characters. Some CMS files drop the leading zero of an
+    all-digit CCN (the August 2026 Hospital Enrollments file did for 934
+    enrollments in AL, AK, AZ, AR, CA, CO, CT, DE and DC), which breaks any join
+    to Hospital General Information. Pad those; leave lettered CCNs alone."""
+    v = (value or "").strip()
+    return v.zfill(6) if v.isdigit() and len(v) < 6 else v
 
 
 def read_cms_csv(path):
@@ -124,7 +155,7 @@ def build(owners_path, enroll_path):
         if not eid or not npi:
             continue
         npi_by_enrollment.setdefault(eid, npi)
-        ccn_by_enrollment.setdefault(eid, (row.get("CCN") or "").strip())
+        ccn_by_enrollment.setdefault(eid, norm_ccn(row.get("CCN")))
         state_by_enrollment.setdefault(eid, (row.get("ENROLLMENT STATE") or "").strip())
 
     rows = []
@@ -187,7 +218,7 @@ def main():
     out_path = out_dir / "hospital-ownership-crosswalk.csv"
     fields = list(rows[0].keys()) if rows else []
     with out_path.open("w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=fields)
+        writer = csv.DictWriter(fh, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     print(f"Wrote {out_path}")
