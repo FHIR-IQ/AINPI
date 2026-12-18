@@ -73,6 +73,17 @@ export default function Navbar() {
   useDismiss(moreOpen, closeMore, moreButtonRef, moreRef);
   useDismiss(sheetOpen, closeSheet, sheetButtonRef, sheetWrapRef);
 
+  // The sheet is for phones: close it if the viewport grows to `md`.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setSheetOpen(false);
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   useEffect(() => {
     if (sheetOpen) sheetRef.current?.querySelector('a')?.focus();
   }, [sheetOpen]);
@@ -154,12 +165,11 @@ export default function Navbar() {
                 Menu
               </button>
               {sheetOpen && (
-                <div
+                <nav
                   id="site-menu"
                   ref={sheetRef}
-                  role="dialog"
                   aria-label="Site menu"
-                  className="fixed inset-x-0 top-16 max-h-[calc(100vh-4rem)] overflow-y-auto bg-paper border-t border-gray-300"
+                  className="fixed inset-x-0 top-16 max-h-[calc(100dvh-4rem)] overflow-y-auto bg-paper border-t border-gray-300"
                 >
                   {PRIMARY_NAV.map((item) => (
                     <Link
@@ -182,7 +192,7 @@ export default function Navbar() {
                       {item.label}
                     </Link>
                   ))}
-                </div>
+                </nav>
               )}
             </div>
             {isLoggedIn ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import Navbar from '@/components/Navbar';
 import { MORE_NAV, PRIMARY_NAV } from '@/components/nav-items';
 
@@ -92,7 +92,7 @@ describe('Navbar mobile sheet', () => {
     const menu = screen.getByRole('button', { name: 'Menu' });
     expect(menu.getAttribute('aria-expanded')).toBe('false');
     expect(menu.closest('.md\\:hidden')).not.toBeNull();
-    expect(screen.queryByRole('dialog', { name: 'Site menu' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Site menu' })).toBeNull();
   });
 
   it('opens a sheet with all 14 links, primary first, then a More heading', () => {
@@ -100,7 +100,7 @@ describe('Navbar mobile sheet', () => {
     const menu = screen.getByRole('button', { name: 'Menu' });
     fireEvent.click(menu);
     expect(menu.getAttribute('aria-expanded')).toBe('true');
-    const sheet = screen.getByRole('dialog', { name: 'Site menu' });
+    const sheet = screen.getByRole('navigation', { name: 'Site menu' });
     expect(menu.getAttribute('aria-controls')).toBe(sheet.id);
     const links = within(sheet).getAllByRole('link');
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
@@ -116,7 +116,7 @@ describe('Navbar mobile sheet', () => {
   it('moves focus to the first link on open', () => {
     render(<Navbar />);
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    const first = within(screen.getByRole('dialog', { name: 'Site menu' })).getAllByRole('link')[0];
+    const first = within(screen.getByRole('navigation', { name: 'Site menu' })).getAllByRole('link')[0];
     expect(document.activeElement).toBe(first);
   });
 
@@ -125,7 +125,7 @@ describe('Navbar mobile sheet', () => {
     const menu = screen.getByRole('button', { name: 'Menu' });
     fireEvent.click(menu);
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Site menu' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Site menu' })).toBeNull();
     expect(menu.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(menu);
   });
@@ -133,8 +133,8 @@ describe('Navbar mobile sheet', () => {
   it('closes when a link in the sheet is clicked', () => {
     render(<Navbar />);
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Site menu' })).getByRole('link', { name: 'Map' }));
-    expect(screen.queryByRole('dialog', { name: 'Site menu' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Site menu' })).getByRole('link', { name: 'Map' }));
+    expect(screen.queryByRole('navigation', { name: 'Site menu' })).toBeNull();
   });
 
   it('keeps the More menu and the sheet from being open together', () => {
@@ -142,9 +142,35 @@ describe('Navbar mobile sheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     expect(screen.queryByTestId('more-menu')).toBeNull();
-    expect(screen.getByRole('dialog', { name: 'Site menu' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Site menu' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.queryByRole('dialog', { name: 'Site menu' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Site menu' })).toBeNull();
     expect(screen.getByTestId('more-menu')).toBeTruthy();
+  });
+
+  it('closes on an outside press', () => {
+    render(<Navbar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('navigation', { name: 'Site menu' })).toBeNull();
+  });
+
+  it('closes when the viewport reaches md', () => {
+    let handler: ((e: { matches: boolean }) => void) | undefined;
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+      addEventListener: (_: string, h: typeof handler) => { handler = h; },
+      removeEventListener: vi.fn(),
+    }) as unknown as typeof window.matchMedia;
+    try {
+      render(<Navbar />);
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      expect(screen.getByRole('navigation', { name: 'Site menu' })).toBeTruthy();
+      act(() => handler?.({ matches: true }));
+      expect(screen.queryByRole('navigation', { name: 'Site menu' })).toBeNull();
+    } finally {
+      // @ts-expect-error jsdom has no matchMedia; restore that
+      delete window.matchMedia;
+    }
   });
 });
