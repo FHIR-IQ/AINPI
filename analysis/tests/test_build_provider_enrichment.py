@@ -277,7 +277,7 @@ class _FakeClient:
 
 def test_upload_order(tmp_path):
     from analysis.build_provider_enrichment import upload_build
-    build = "20261218T000000Z"
+    build = "20261218T0000Z"
     manifest = {"build": build, "counts": {"rucc": 3}}
     write_build(tmp_path, build, {}, {}, {}, manifest)
     client = _FakeClient()
@@ -292,10 +292,26 @@ def test_upload_order(tmp_path):
 def test_upload_keeps_newest_three(tmp_path):
     from analysis.build_provider_enrichment import upload_build
     client = _FakeClient()
-    for b in ("20261201T000000Z", "20261202T000000Z", "20261203T000000Z"):
+    for b in ("20261201T0000Z", "20261202T0000Z", "20261203T0000Z"):
         client.objects[f"enrichment/{b}/manifest.json"] = b"{}"
-    build = "20261218T000000Z"
+    build = "20261218T0000Z"
     write_build(tmp_path, build, {}, {}, {}, {"build": build, "counts": {}})
     upload_build(tmp_path, build, client, "bkt")
-    assert not any("20261201T000000Z" in k for k in client.objects)
-    assert any("20261203T000000Z" in k for k in client.objects)
+    assert not any("20261201T0000Z" in k for k in client.objects)
+    assert any("20261203T0000Z" in k for k in client.objects)
+    assert any(k.startswith(f"enrichment/{build}/") for k in client.objects)
+    assert json.loads(client.objects["enrichment/current.json"]) == {"build": build}
+
+
+def test_upload_prune_never_deletes_new_build_or_foreign_prefix(tmp_path):
+    from analysis.build_provider_enrichment import upload_build
+    client = _FakeClient()
+    for b in ("20300101T0000Z", "20300102T0000Z", "20300103T0000Z"):
+        client.objects[f"enrichment/{b}/manifest.json"] = b"{}"
+    client.objects["enrichment/tmp/keep.txt"] = b"x"
+    build = "20261218T0000Z"  # sorts before every existing build
+    write_build(tmp_path, build, {}, {}, {}, {"build": build, "counts": {}})
+    upload_build(tmp_path, build, client, "bkt")
+    assert f"enrichment/{build}/manifest.json" in client.objects
+    assert json.loads(client.objects["enrichment/current.json"]) == {"build": build}
+    assert "enrichment/tmp/keep.txt" in client.objects

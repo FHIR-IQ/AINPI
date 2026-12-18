@@ -41,6 +41,7 @@ HRSA_URLS = {
 RUCC_URL = "https://www.ers.usda.gov/media/5768/2023-rural-urban-continuum-codes.csv"
 MEDICARE_BASE = "Medicare Physician & Other Practitioners - by Provider"
 KEEP_BUILDS = 3
+BUILD_PREFIX = re.compile(r"^enrichment/\d{8}T\d{4}Z/$")
 
 # Pinned equal to analysis/publish_provider_digest.py by a test.
 NPI_BUCKETS = 3900
@@ -392,7 +393,7 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
     areas = zip_areas(zc, rucc, hpsa)
     shards = shard_rows(aff, medicare, own_by_npi)
 
-    build = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    build = datetime.now(timezone.utc).strftime("%Y%m%dT%H%MZ")
     sources = {
         "facility_affiliation": {**_src(src["facility_affiliation"]), "rows": counts["facility_affiliation"]},
         "hospital_general": {**_src(src["hospital_general"]), "rows": counts["hospital_general_information"]},
@@ -471,17 +472,21 @@ def upload_build(out_dir: pathlib.Path, build: str, client, bucket: str) -> None
     manifest_key = f"enrichment/{build}/manifest.json"
     manifest_bytes = (base / "manifest.json").read_bytes()
     client.put_object(Bucket=bucket, Key=manifest_key, Body=manifest_bytes, ContentType="application/json")
-    pointer = json.dumps({"build": build, "manifest": manifest_key}, separators=(",", ":")).encode()
+    pointer = json.dumps({"build": build}, separators=(",", ":")).encode()
     client.put_object(Bucket=bucket, Key="enrichment/current.json", Body=pointer, ContentType="application/json")
 
     # Read back what a reader will see.
     cur = json.loads(client.get_object(Bucket=bucket, Key="enrichment/current.json")["Body"].read())
-    got = json.loads(client.get_object(Bucket=bucket, Key=cur["manifest"])["Body"].read())
+    got = json.loads(client.get_object(Bucket=bucket, Key=f"enrichment/{cur['build']}/manifest.json")["Body"].read())
     want = json.loads(manifest_bytes)
     if cur.get("build") != build or got.get("build") != build or got.get("counts") != want.get("counts"):
         raise RuntimeError("upload verification failed: pointer, build id or row counts differ")
 
-    for prefix in _build_prefixes(client, bucket)[:-KEEP_BUILDS]:
+    own = f"enrichment/{build}/"
+    builds = [p for p in _build_prefixes(client, bucket) if BUILD_PREFIX.match(p)]
+    for prefix in builds[:-KEEP_BUILDS]:
+        if prefix == own:
+            continue
         keys = _list_keys(client, bucket, prefix)
         for i in range(0, len(keys), 1000):
             client.delete_objects(Bucket=bucket, Delete={"Objects": [{"Key": k} for k in keys[i:i + 1000]]})
