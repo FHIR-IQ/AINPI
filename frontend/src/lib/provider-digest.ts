@@ -10,6 +10,7 @@
  */
 import { getDatasetId, getProjectId, queryBigQuery } from '@/lib/bigquery';
 import { LOAD_ABORT_MS, withDeadline } from '@/lib/deadline';
+import { allowProfileQuery } from '@/lib/profile-ceiling';
 
 export const PROFILE_MAX_BYTES = 1_000_000_000;
 export const DIGEST_CACHE_MAX = 5000;
@@ -144,6 +145,8 @@ const inflight = new Map<string, Promise<DigestLookup>>();
 
 async function fetchDigest(npi: string, bucket: number): Promise<DigestLookup> {
   try {
+    // Counted here, so a cache hit or a joined in-flight query never uses it. A refusal is not cached.
+    if (!(await allowProfileQuery())) return { checked: false };
     // Without a limit, a query that never answers would stay the shared one for this NPI.
     const raw = await withDeadline(
       () => queryBigQuery<Record<string, unknown>>(

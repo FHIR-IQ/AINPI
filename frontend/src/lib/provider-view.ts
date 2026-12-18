@@ -100,6 +100,8 @@ export interface ProfileView {
     city: string | null;
     state: string | null;
     place_source: string | null;
+    /** Five-digit ZIP of the same address as `city` and `state`; null whenever `place_source` is null. */
+    zip: string | null;
     /** The NUCC code behind `specialty`; set together with `specialty_source`. */
     specialty_code: string | null;
     specialty_source: string | null;
@@ -336,10 +338,12 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   const listed = new Set<string>(person?.locations.map((l) => (isRes(l.address) ? addressKey(l.address) : '')));
   let shown: PlaceFact | null = roleLocations.find((p) => p.active && p.on_active_role) ?? null;
   // City and state of the place shown, set with the place so both describe the same address.
-  type Geo = { city: string | null; state: string | null; source: string };
+  type Geo = { city: string | null; state: string | null; zip: string | null; source: string };
   const geoOf = (a: Res | null | undefined, source: string): Geo => {
     const st = a ? str(a.state) : null;
-    return { city: a ? str(a.city) : null, state: st && /^[A-Za-z]{2}$/.test(st) ? st.toUpperCase() : null, source };
+    // FHIR says postalCode, the NPPES reader postal_code. Five digits or nothing; ZIPs stay strings.
+    const zip = a ? (str(a.postalCode) ?? str(a.postal_code))?.match(/^\s*(\d{5})/)?.[1] ?? null : null;
+    return { city: a ? str(a.city) : null, state: st && /^[A-Za-z]{2}$/.test(st) ? st.toUpperCase() : null, zip, source };
   };
   const locAddress = (l: Res): Res | null => (isRes(l.address) ? l.address : null);
   let shownGeo: Geo | null = null;
@@ -542,6 +546,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       city: shownGeo?.city ?? null,
       state: shownGeo?.state ?? null,
       place_source: shownGeo?.city && shownGeo.state ? shownGeo.source : null,
+      zip: shownGeo?.city && shownGeo.state ? shownGeo.zip : null,
       specialty_code,
       specialty_source,
     },

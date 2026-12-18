@@ -125,6 +125,7 @@ describe('profileSummary', () => {
     const vq = buildProfileView(q);
     expect(vq.header.specialty_source).toBe('the CMS directory');
     expect(vq.header.place_source).toBe('NPPES');
+    expect(vq.header.zip).toMatch(/^\d{5}$/);
     expect(profileSummary(q, vq)[0]).toBe('Internal Medicine per the CMS directory, practicing in Testville, PA per NPPES.');
   });
 
@@ -133,7 +134,7 @@ describe('profileSummary', () => {
     const p = await buildProfile(cmsPerson({}, { address: [mail] }), { fetchNppes: async () => nppes({ primary_taxonomy: tax }) });
     const v = buildProfileView(p);
     expect(v.header.location_label).toBe('Address on the record');
-    expect([v.header.city, v.header.state, v.header.place_source]).toEqual([null, null, null]);
+    expect([v.header.city, v.header.state, v.header.place_source, v.header.zip]).toEqual([null, null, null, null]);
     expect(profileSummary(p, v)[0]).toBe(rowOf(p, 'identity').summary);
     const o = await buildProfile(cmsOrg({}, { address: [mail] }), { fetchNppes: async () => nppesOrg() });
     const vo = buildProfileView(o);

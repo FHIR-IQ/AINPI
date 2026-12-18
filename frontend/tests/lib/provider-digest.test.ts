@@ -9,6 +9,9 @@ vi.mock('@/lib/bigquery', () => ({
   getDatasetId: () => 'ds',
 }));
 
+const { allowProfileQuery } = vi.hoisted(() => ({ allowProfileQuery: vi.fn(async () => true) }));
+vi.mock('@/lib/profile-ceiling', () => ({ allowProfileQuery }));
+
 async function load() {
   vi.resetModules();
   return import('@/lib/provider-digest');
@@ -29,7 +32,11 @@ function raw(over: Record<string, unknown> = {}) {
   };
 }
 
-beforeEach(() => queryBigQuery.mockReset());
+beforeEach(() => {
+  queryBigQuery.mockReset();
+  allowProfileQuery.mockReset();
+  allowProfileQuery.mockResolvedValue(true);
+});
 
 describe('digestSql', () => {
   it('filters on npi and selects from provider_npi_digest', async () => {
@@ -155,5 +162,25 @@ describe('a query that never answers', () => {
       vi.useRealTimers();
       spy.mockRestore();
     }
+  });
+});
+
+describe('the daily ceiling', () => {
+  it('a cache hit and a joined in-flight call never count; a refusal is checked:false, not cached', async () => {
+    const { lookupDigest } = await load();
+    queryBigQuery.mockResolvedValue([raw()]);
+    const [a, b] = await Promise.all([lookupDigest('1234567893'), lookupDigest('1234567893')]);
+    expect(a.checked && b.checked).toBe(true);
+    await lookupDigest('1234567893'); // cache hit
+    expect(allowProfileQuery).toHaveBeenCalledTimes(1);
+    expect(queryBigQuery).toHaveBeenCalledTimes(1);
+
+    allowProfileQuery.mockResolvedValue(false);
+    queryBigQuery.mockClear();
+    expect(await lookupDigest('2000000002')).toEqual({ checked: false });
+    expect(queryBigQuery).not.toHaveBeenCalled();
+    allowProfileQuery.mockResolvedValue(true);
+    queryBigQuery.mockResolvedValue([raw({ npi: '2000000002' })]);
+    expect((await lookupDigest('2000000002')).checked).toBe(true); // refusal was not cached
   });
 });

@@ -5,6 +5,7 @@ import type { CmsIndividual, CmsOrganization, CmsPerson, CmsRecord } from '@/lib
 import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import type { OrgIndex } from '@/lib/org-lookup';
 import { lists } from '../profile-fixtures';
+import { candidateZips } from '@/lib/provider-profile';
 
 // Synthetic, check-digit-valid NPIs and made-up names only.
 const NPI = '1234567893';
@@ -59,6 +60,7 @@ function deps(over: Partial<ProfileDeps> = {}): ProfileDeps {
     fetchNppes: vi.fn(async () => nppesMissing),
     lookupDigest: vi.fn(async () => ({ checked: true as const, rows: [] })),
     lookupExclusions: vi.fn(async () => noHits),
+    lookupEnrichment: vi.fn(async () => ({ configured: false as const })),
     loadOrgIndex: vi.fn(async () => ({ index: fakeIndex(), stale: false, loadedAt: 0 })),
     lookupOrg: vi.fn(() => ({ npi: ORG, found: false, names: [], state: null, states: [], endpoints: [], release_date: '', notes: '' })),
     now: () => NOW,
@@ -711,5 +713,39 @@ describe('getProviderProfile', () => {
     expect(p.parity_gaps.join(' ')).not.toMatch(/license numbers|other names|gender|fax|taxonomy/i);
     // A field, a colon and the reason.
     for (const g of [...PARITY_GAPS.individual, ...PARITY_GAPS.organization]) expect(g.split(':')).toHaveLength(2);
+  });
+});
+
+describe('enrichment', () => {
+  const cmsZip: CmsRecord = {
+    ...(cmsInd() as CmsIndividual),
+    resource: { resourceType: 'Practitioner', address: [{ postalCode: '02134-1234' }, { postalCode: '1234' }, { postalCode: '02134' }] },
+    locations: [{ address: { postalCode: '15213' } }],
+  };
+  it('a suppressed NPI never reaches it', async () => {
+    const d = deps({ getSuppressedNpis: vi.fn(async () => new Set([NPI])) });
+    const out = await getProviderProfile(NPI, d);
+    expect(out.status).toBe('suppressed');
+    expect(d.lookupEnrichment).not.toHaveBeenCalled();
+  });
+  it('is called with five-digit ZIPs, leading zeros kept, deduplicated', async () => {
+    const d = deps({
+      fetchCms: vi.fn(async () => cmsZip),
+      lookupDigest: vi.fn(async () => ({ checked: true as const, rows: [row('2026-12-10', { zip5: '90210' })] })),
+    });
+    const out = await getProviderProfile(NPI, d);
+    expect(out.status).toBe('ok');
+    expect(d.lookupEnrichment).toHaveBeenCalledWith(NPI, ['02134', '15213', '90210']);
+    if (out.status === 'ok') expect(out.profile.enrichment).toEqual({ configured: false });
+  });
+  it('a late or failing read settles to configured, not checked', async () => {
+    const d = deps({ fetchCms: vi.fn(async () => cmsInd()), lookupEnrichment: vi.fn(async () => { throw new Error('x'); }) });
+    const out = await getProviderProfile(NPI, d);
+    if (out.status !== 'ok') throw new Error(out.status);
+    expect(out.profile.enrichment).toEqual({ configured: true, checked: false });
+  });
+  it('candidateZips drops blanks and non-ZIPs', () => {
+    const z = candidateZips(cmsMissing, { checked: false, fetched_at: NOW, page_url: '' }, { checked: true, rows: [row('2026-12-10', { zip5: '' })] });
+    expect(z).toEqual([]);
   });
 });

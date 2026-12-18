@@ -655,3 +655,17 @@ export async function sendTrialCeilingAlert(ceiling: number): Promise<void> {
   const text = `The daily ceiling of ${ceiling} new API trials was reached. Further sign-ups today get "trials are paused, try tomorrow". Raise TRIAL_DAILY_CEILING in Vercel if this is real demand.`;
   await sendOnce({ subject: 'API trials paused for today (ceiling reached)', text, html: `<p>${esc(text)}</p>`, tag: 'trial-ceiling' });
 }
+
+/** One alert a UTC day when the daily ceiling on profile BigQuery lookups is reached. */
+export async function sendProfileQueryCeilingAlert(ceiling: number): Promise<void> {
+  const text =
+    `The daily ceiling on provider profile BigQuery lookups (${ceiling}, PROFILE_QUERY_DAILY_CEILING) was reached. ` +
+    'Profiles still load, but their release history reads "not checked" until 00:00 UTC. ' +
+    'Raise the ceiling in Vercel if this is genuine demand rather than a crawl.';
+  await sendOnce({
+    subject: '[AINPI admin] Profile lookup daily ceiling reached',
+    text,
+    html: `<p>${esc(text)}</p>`,
+    tag: 'profile-query-ceiling',
+  });
+}
