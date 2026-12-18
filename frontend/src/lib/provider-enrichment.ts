@@ -106,10 +106,12 @@ export function createEnrichmentReader(o: {
           throw e;
         } finally {
           clearTimeout(timer);
-          inflight.delete(key);
         }
       })();
       inflight.set(key, p);
+      // After the set: a throw before the first await settles p early, and a delete inside it would run first.
+      const done = () => { inflight.delete(key); };
+      p.then(done, done);
     }
     return p;
   }

@@ -166,4 +166,19 @@ describe('createEnrichmentReader', () => {
     await read(NPI, []);
     expect(calls.filter((c) => c === bucketPath)).toHaveLength(1);
   });
+
+  it('a synchronous throw from fetch does not poison the in-flight map', async () => {
+    let t = 1_000_000;
+    const good = fake(files()).fn;
+    let first = true;
+    const fn = ((...a: Parameters<typeof fetch>) => {
+      if (first) { first = false; throw new Error('sync boom'); }
+      return good(...a);
+    }) as typeof fetch;
+    const read = createEnrichmentReader({ env: ENV, fetch: fn, now: () => t });
+    expect(await read(NPI, [])).toEqual({ configured: true, checked: false });
+    t += 61_000;
+    const r = await read(NPI, []);
+    expect(r.configured && r.checked).toBe(true);
+  });
 });
