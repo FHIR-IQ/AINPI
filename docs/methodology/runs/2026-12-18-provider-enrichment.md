@@ -45,4 +45,4 @@ Pending first workflow run. The controller records the build id, the `current.js
 
 ## Limits
 
-A clinician absent from a file reads "none found", which describes the file, not the person. The Medicare file omits small cells and anyone who did not bill Part B that year. The ZCTA file is 2010 geography. Open Payments is not part of the enrichment and is not shown on profiles.
+A clinician absent from a file reads "none found", which describes the file, not the person. CMS leaves out clinicians with fewer than 11 Medicare patients, and anyone who did not bill Part B that year. The ZCTA file is 2010 geography. Open Payments is not part of the enrichment and is not shown on profiles.

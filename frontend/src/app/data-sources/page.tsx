@@ -143,7 +143,7 @@ const AUDIT_SOURCES: SourceRow[] = [
     cadence: 'Annual',
     ainpiStatus: 'ingested',
     mappedTo: 'Profile Context, "Medicare patients" section for individuals. H29 and H40 use the by-service companion file.',
-    notes: 'Shows counts only. A clinician absent from the file reads "none found": the file omits providers with 10 or fewer beneficiaries per service and anyone who did not bill Part B that year. Previously listed here as out of scope; that applied to directory auditing, not to profile context.',
+    notes: 'Shows counts only. A clinician absent from the file reads "none found": CMS leaves out clinicians with fewer than 11 Medicare patients and anyone who did not bill Part B that year. Previously listed here as out of scope; that applied to directory auditing, not to profile context.',
   },
   {
     name: 'USDA ERS Rural-Urban Continuum Codes',
@@ -160,10 +160,10 @@ const AUDIT_SOURCES: SourceRow[] = [
     url: 'https://data.hrsa.gov/data/download',
     description: 'Designated and proposed-for-withdrawal shortage areas for primary care, mental health and dental health.',
     license: 'Public domain (US federal government work)',
-    cadence: 'Continuous; files refreshed daily',
+    cadence: 'HRSA updates designations continuously; read at each enrichment build',
     ainpiStatus: 'ingested',
     mappedTo: 'Profile Context, "Area" section.',
-    notes: 'Geographic and high-needs geographic designations only. Moved here from "Considered, not ingested" in December 2026. HRSA MUA and NHSC rosters are still not used.',
+    notes: 'Geographic and high-needs geographic designations only. Moved here from the roadmap list in December 2026. HRSA MUA and NHSC rosters are still not used.',
   },
   {
     name: 'Census ZCTA-to-county relationship file',
