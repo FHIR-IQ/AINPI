@@ -229,3 +229,73 @@ def test_medicare_blank_counts_are_none_not_zero():
     assert out["1234567893"] == {"benes": None, "services": None, "avg_age": None,
                                  "dual_pct": None, "risk": None}
     assert out["2000000002"]["benes"] == 0 and out["2000000002"]["services"] == 0
+
+
+def test_pick_medicare_title():
+    from analysis.build_provider_enrichment import pick_medicare_title
+    titles = [
+        "Medicare Physician & Other Practitioners - by Provider : 2023-12-31",
+        "Medicare Physician & Other Practitioners - by Provider : 2024-12-01",
+        "Medicare Physician & Other Practitioners - by Provider and Service : 2025-12-01",
+        "Hospital All Owners : 2026-11-01",
+    ]
+    assert pick_medicare_title(titles) == titles[1]
+    with pytest.raises(RuntimeError):
+        pick_medicare_title([titles[2]])
+
+
+def test_pick_dated_title_newest_per_base():
+    from analysis.build_provider_enrichment import pick_dated_title
+    titles = ["Hospital All Owners : 2026-10-01", "Hospital All Owners : 2026-11-01",
+              "Hospital Enrollments : 2026-12-01"]
+    assert pick_dated_title(titles, "Hospital All Owners") == titles[1]
+
+
+class _FakeClient:
+    def __init__(self):
+        self.puts, self.objects = [], {}
+
+    def put_object(self, Bucket, Key, Body, **kw):
+        self.puts.append(Key)
+        self.objects[Key] = Body
+
+    def get_object(self, Bucket, Key):
+        import io
+        return {"Body": io.BytesIO(self.objects[Key])}
+
+    def list_objects_v2(self, Bucket, Prefix, Delimiter=None, **kw):
+        if Delimiter is None:
+            return {"Contents": [{"Key": k} for k in sorted(self.objects) if k.startswith(Prefix)],
+                    "IsTruncated": False}
+        builds = sorted({k.split("/")[1] for k in self.objects if k.startswith(Prefix) and k.count("/") > 1})
+        return {"CommonPrefixes": [{"Prefix": f"{Prefix}{b}/"} for b in builds], "IsTruncated": False}
+
+    def delete_objects(self, Bucket, Delete, **kw):
+        for o in Delete["Objects"]:
+            self.objects.pop(o["Key"], None)
+
+
+def test_upload_order(tmp_path):
+    from analysis.build_provider_enrichment import upload_build
+    build = "20261218T000000Z"
+    manifest = {"build": build, "counts": {"rucc": 3}}
+    write_build(tmp_path, build, {}, {}, {}, manifest)
+    client = _FakeClient()
+    upload_build(tmp_path, build, client, "bkt")
+    keys = client.puts
+    assert keys[-1] == "enrichment/current.json"
+    assert keys[-2] == f"enrichment/{build}/manifest.json"
+    assert all(k.startswith(f"enrichment/{build}/") for k in keys[:-1])
+    assert len(keys) == NPI_BUCKETS + 2 + 1 + 1
+
+
+def test_upload_keeps_newest_three(tmp_path):
+    from analysis.build_provider_enrichment import upload_build
+    client = _FakeClient()
+    for b in ("20261201T000000Z", "20261202T000000Z", "20261203T000000Z"):
+        client.objects[f"enrichment/{b}/manifest.json"] = b"{}"
+    build = "20261218T000000Z"
+    write_build(tmp_path, build, {}, {}, {}, {"build": build, "counts": {}})
+    upload_build(tmp_path, build, client, "bkt")
+    assert not any("20261201T000000Z" in k for k in client.objects)
+    assert any("20261203T000000Z" in k for k in client.objects)
