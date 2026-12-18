@@ -79,10 +79,17 @@ export default function Navbar() {
     const mq = window.matchMedia('(min-width: 768px)');
     const onChange = (e: MediaQueryListEvent) => {
       if (e.matches) setSheetOpen(false);
+      else setMoreOpen(false);
     };
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
+
+  /** Close when focus moves to something outside `wrap`. Focus is not sent back: the user moved on. */
+  const closeOnFocusOut = (wrap: React.RefObject<HTMLElement>, close: () => void) => (e: React.FocusEvent) => {
+    const next = e.relatedTarget as Node | null;
+    if (next && wrap.current && !wrap.current.contains(next)) close();
+  };
 
   useEffect(() => {
     if (sheetOpen) sheetRef.current?.querySelector('a')?.focus();
@@ -108,7 +115,7 @@ export default function Navbar() {
                 {item.label}
               </Link>
             ))}
-            <div className="relative" ref={moreRef}>
+            <div className="relative" ref={moreRef} onBlur={closeOnFocusOut(moreRef, closeMore)}>
               <button
                 ref={moreButtonRef}
                 type="button"
@@ -145,7 +152,7 @@ export default function Navbar() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <div className="md:hidden" ref={sheetWrapRef}>
+            <div className="md:hidden" ref={sheetWrapRef} onBlur={closeOnFocusOut(sheetWrapRef, closeSheet)}>
               <button
                 ref={sheetButtonRef}
                 type="button"
@@ -169,29 +176,29 @@ export default function Navbar() {
                   id="site-menu"
                   ref={sheetRef}
                   aria-label="Site menu"
-                  className="fixed inset-x-0 top-16 max-h-[calc(100dvh-4rem)] overflow-y-auto bg-paper border-t border-gray-300"
+                  className="absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto bg-paper border-t border-gray-300"
                 >
-                  {PRIMARY_NAV.map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={closeSheet}
-                      className={SHEET_LINK_CLASS}
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
-                  <h2 className="eyebrow px-4 pt-4 pb-1">More</h2>
-                  {MORE_NAV.map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={closeSheet}
-                      className={SHEET_LINK_CLASS}
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
+                  <ul>
+                    {PRIMARY_NAV.map((item) => (
+                      <li key={item.href}>
+                        <Link href={item.href} onClick={closeSheet} className={SHEET_LINK_CLASS}>
+                          {item.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  <p id="site-menu-more" className="eyebrow px-4 pt-4 pb-1">
+                    More
+                  </p>
+                  <ul aria-labelledby="site-menu-more">
+                    {MORE_NAV.map((item) => (
+                      <li key={item.href}>
+                        <Link href={item.href} onClick={closeSheet} className={SHEET_LINK_CLASS}>
+                          {item.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
                 </nav>
               )}
             </div>

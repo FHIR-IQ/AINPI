@@ -19,5 +19,6 @@ describe('searchQueryFromParams', () => {
   });
   it('refuses a bad type', () => expect(refusal('type=bogus')).toBe('bad_type'));
   it('refuses q and name together', () => expect(refusal('q=a&name=b')).toBe('two_names'));
+  it('refuses a flag value that is not true or false', () => expect(refusal('exact=maybe')).toBe('bad_flag'));
   it('refuses a distance without near_zip', () => expect(refusal('miles=5')).toBe('bad_miles'));
 });

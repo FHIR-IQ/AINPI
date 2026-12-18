@@ -51,6 +51,19 @@ describe('HomeSearch', () => {
     expect(document.activeElement).toBe(box());
   });
 
+  it('shows the /npd message on an empty submit and clears it on typing', () => {
+    render(<HomeSearch />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.submit(screen.getByRole('search'));
+    expect(screen.getByRole('alert').textContent).toBe('Enter a name, an NPI or a place.');
+    expect(box().getAttribute('aria-invalid')).toBe('true');
+    expect(box().getAttribute('aria-describedby')).toContain('search-problem');
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.change(box(), { target: { value: 'UPMC' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(box().getAttribute('aria-invalid')).toBeNull();
+  });
+
   it('never calls fetch', () => {
     const spy = vi.spyOn(global, 'fetch').mockResolvedValue(new Response('{}'));
     render(<HomeSearch />);

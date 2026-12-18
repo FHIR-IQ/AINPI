@@ -72,7 +72,7 @@ const nextConfig = {
       // /landscape was the original deep URL for the treemap. As of 2026-06-02
       // the homepage renders the same content directly; keep external bookmarks
       // and the social-share-card URL working.
-      { source: '/landscape', destination: '/', permanent: true },
+      { source: '/landscape', destination: '/#landscape', permanent: true },
       // The old NPI deep link on /npd moves to the provider page. Only a
       // 10-digit value matches, so a malformed one stays on /npd.
       {

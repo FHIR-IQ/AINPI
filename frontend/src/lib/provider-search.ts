@@ -114,6 +114,7 @@ export function searchQueryFromParams(sp: URLSearchParams): SearchQuery {
     limit: Number(get('limit') ?? DEFAULT_LIMIT),
   };
 }
+
 const MAX_TEXT = 200;
 const MAX_MILES = 50;
 const MIN_ORG_LETTERS = 3;

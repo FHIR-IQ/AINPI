@@ -17,21 +17,32 @@ export const HOME_EXAMPLES: { label: string; query: string }[] = [
 export default function HomeSearch() {
   const router = useRouter();
   const [form, setForm] = useState<SearchForm>(EMPTY_FORM);
-  const set = (fields: Partial<SearchForm>) => setForm((f) => ({ ...f, ...fields }));
+  const [empty, setEmpty] = useState(false);
+  const set = (fields: Partial<SearchForm>) => {
+    if (fields.q !== undefined && fields.q.trim()) setEmpty(false);
+    setForm((f) => ({ ...f, ...fields }));
+  };
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.q.trim()) {
+      setEmpty(true);
       document.getElementById('search-q')?.focus();
       return;
     }
+    setEmpty(false);
     router.push('/npd?' + formToQuery(form));
   }
 
   return (
     <div>
-      <form role="search" aria-label="Provider search" onSubmit={submit}>
-        <SearchBox form={form} set={set} invalid={false} />
+      <form role="search" aria-label="Provider search" onSubmit={submit} noValidate>
+        <SearchBox form={form} set={set} errorId={empty ? 'search-problem' : undefined} invalid={empty} />
+        {empty && (
+          <p id="search-problem" role="alert" className="text-sm font-semibold text-signal border-l-2 border-signal pl-3 mt-3">
+            Enter a name, an NPI or a place.
+          </p>
+        )}
       </form>
       <p className="mt-4 text-sm text-gray-700">
         <span className="mr-2 text-gray-600">Try:</span>
