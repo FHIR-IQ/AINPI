@@ -10,16 +10,14 @@
  */
 import { getDatasetId, getProjectId, queryBigQuery } from '@/lib/bigquery';
 import { LOAD_ABORT_MS, withDeadline } from '@/lib/deadline';
+import { NPI_BUCKETS } from '@/lib/npi-buckets';
 import { allowProfileQuery } from '@/lib/profile-ceiling';
+
+/** Re-exported for callers and the Python pin test; defined in `npi-buckets.ts`. */
+export { NPI_BUCKETS };
 
 export const PROFILE_MAX_BYTES = 1_000_000_000;
 export const DIGEST_CACHE_MAX = 5000;
-/**
- * Bucket count of the digest table. Must equal NPI_BUCKETS in
- * analysis/publish_provider_digest.py (a test reads that file and compares);
- * change both together, and rebuild the table, or lookups read the wrong bucket.
- */
-export const NPI_BUCKETS = 3900;
 
 /** MOD(SAFE_CAST(npi AS INT64), NPI_BUCKETS); null where the cast would be NULL. */
 export function npiBucket(npi: string): number | null {

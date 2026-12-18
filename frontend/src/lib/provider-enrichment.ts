@@ -18,7 +18,7 @@
  */
 import { gunzipSync } from 'zlib';
 import { FAILED_LOAD_MS } from '@/lib/deadline';
-import { NPI_BUCKETS } from '@/lib/provider-digest';
+import { NPI_BUCKETS } from '@/lib/npi-buckets';
 import { signS3Get } from '@/lib/r2-sign';
 
 export type EnrichmentSourceKey =

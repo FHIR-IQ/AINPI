@@ -221,4 +221,12 @@ describe('createEnrichmentReader', () => {
     const r = await p;
     expect(r.configured && r.checked).toBe(true);
   });
+
+  it('keeps BigQuery out of its import graph', async () => {
+    const { readFileSync } = await import('node:fs');
+    const path = await import('node:path');
+    const read = (f: string) => readFileSync(path.resolve(__dirname, '../../src/lib', f), 'utf8');
+    expect(read('provider-enrichment.ts')).not.toMatch(/from '@\/lib\/(provider-digest|bigquery)'/);
+    expect(read('npi-buckets.ts')).not.toMatch(/^import /m);
+  });
 });
