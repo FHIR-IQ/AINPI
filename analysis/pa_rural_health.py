@@ -61,8 +61,11 @@ CACHE_DIR = REPO_ROOT / "analysis" / ".cache"
 # Pinned source URLs. CMS rotates the resource hash on each refresh; resolve it
 # from the metastore rather than hardcoding a URL that silently 404s.
 CMS_METASTORE = "https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/xubh-q36u"
-ERS_RUCC = "https://ers.usda.gov/sites/default/files/_laserfiche/DataFiles/53251/Ruralurbancontinuumcodes2023.csv"
-ERS_INCOME = "https://ers.usda.gov/sites/default/files/_laserfiche/DataFiles/48747/Unemployment2023.csv"
+# ERS moved the file; the _laserfiche/DataFiles/53251 link returned 404 on 2026-12-18.
+# The new copy matched the cached old one row for row (9,703 rows, same values).
+ERS_RUCC = "https://www.ers.usda.gov/media/5768/2023-rural-urban-continuum-codes.csv"
+# Moved the same way (old _laserfiche/DataFiles/48747 link 404 on 2026-12-18); same 329,726 rows and values.
+ERS_INCOME = "https://www.ers.usda.gov/media/5497/unemployment-and-median-household-income-for-the-united-states-states-and-counties-2000-23.csv"
 # The Census population estimates are published one file per state, keyed by
 # the two-digit state FIPS in the filename. Formatted rather than hardcoded so
 # load_counties() works for any state; PA (42) stays the default.
