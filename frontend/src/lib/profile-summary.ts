@@ -29,7 +29,7 @@ function verdictSentence(rows: CheckRow[]): string {
   const clauses: string[] = [];
   if (problem.length) clauses.push(`${problem.length} ${problem.length === 1 ? 'fact has' : 'facts have'} a problem: ${factList(problem)}`);
   if (review.length) clauses.push(`${review.length} ${review.length === 1 ? 'fact needs' : 'facts need'} review: ${factList(review)}`);
-  if (unchecked.length) clauses.push(`${unchecked.length} ${unchecked.length === 1 ? 'fact' : 'facts'} could not be checked just now: ${factList(unchecked)}`);
+  if (unchecked.length) clauses.push(`${unchecked.length} ${unchecked.length === 1 ? 'fact' : 'facts'} could not be checked: ${factList(unchecked)}`);
   if (!clauses.length) return 'No fact on the record check has a problem or needs review.';
   return `${clauses.join('; ')}.`;
 }

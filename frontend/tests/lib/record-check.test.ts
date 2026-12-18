@@ -608,6 +608,10 @@ describe('medicare', () => {
 });
 
 describe('reachable', () => {
+  it('names the endpoint source in words, never as a code', () => {
+    expect(row({ reach: { tier: 'deterministic', source: 'vendor_file' } }, 'reachable').detail).toBe('Source: EHR vendor file (the vendor’s own claim).');
+    expect(row({ reach: { tier: 'deterministic', source: 'ndh' } }, 'reachable').detail).toBe('Source: CMS directory.');
+  });
   it('deterministic is ok', () => {
     expect(row({ reach: { tier: 'deterministic', source: 'ndh' } }, 'reachable')).toMatchObject({ verdict: 'ok', fix_at: ['organization'] });
   });

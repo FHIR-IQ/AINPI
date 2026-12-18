@@ -4,6 +4,7 @@ import type { ProviderProfile } from '@/lib/provider-profile';
 import { npiPath, safeHttpsUrl, type PlaceFact, type ProfileView } from '@/lib/provider-view';
 import { placeText } from '@/lib/provider-details';
 import { readableName } from '@/lib/readable-name';
+import { ENDPOINT_SOURCE_WORDS } from '@/lib/record-check';
 
 export function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -183,11 +184,6 @@ export function DetailsSection({ view, variant }: { view: ProfileView; variant: 
   );
 }
 
-const SOURCE_WORDS: Record<string, string> = {
-  ndh: 'CMS directory',
-  vendor_file: 'EHR vendor file (the vendor’s own claim)',
-};
-
 export function EndpointsSection({ profile }: { profile: ProviderProfile }) {
   const reach = profile.record_check.rows.find((r) => r.fact === 'reachable');
   const { endpoints, direct_addresses: direct } = profile;
@@ -217,7 +213,7 @@ export function EndpointsSection({ profile }: { profile: ProviderProfile }) {
                     )}
                   </span>
                   <span className="block text-xs text-gray-600">
-                    {e.tier === 'deterministic' ? 'Direct link' : 'Inferred link'} · {SOURCE_WORDS[e.source] ?? e.source}
+                    {e.tier === 'deterministic' ? 'Direct link' : 'Inferred link'} · {ENDPOINT_SOURCE_WORDS[e.source] ?? e.source}
                   </span>
                 </li>
               );
