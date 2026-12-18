@@ -114,7 +114,10 @@ def read_csv_rows(path: pathlib.Path) -> list[dict]:
     path = pathlib.Path(path)
     for enc in ("utf-8-sig", "latin-1"):
         try:
-            text = path.read_text(encoding=enc, newline="")
+            # open() rather than read_text(): read_text() takes newline only
+            # from Python 3.13, and CI and the refresh workflow run 3.12.
+            with open(path, encoding=enc, newline="") as fh:
+                text = fh.read()
         except UnicodeDecodeError:
             continue
         return list(csv.DictReader(text.splitlines(keepends=True)))
