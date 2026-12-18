@@ -4,7 +4,7 @@ import { buildProfileView } from '@/lib/provider-view';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { CheckRow, Fact, Verdict } from '@/lib/record-check';
 import { FACT_LABEL } from '@/components/provider/RecordCheckTable';
-import { buildProfile, cmsPerson, cmsOrg, nppes, nppesOrg, lists, exclusionHit, place, role, refs, screenDown, ORG } from '../profile-fixtures';
+import { buildProfile, digest, digestRow, cmsPerson, cmsOrg, nppes, nppesOrg, lists, exclusionHit, place, role, refs, screenDown, ORG } from '../profile-fixtures';
 
 const tax = { code: '207Q00000X', desc: 'Family Medicine', state: 'PA' };
 const here = { line: '1 Test St', city: 'Testville', state: 'PA', postal_code: '19000', phone: null, fax: null };
@@ -30,6 +30,7 @@ const allOk = (p: ProviderProfile): ProviderProfile => ({
   record_check: { ...p.record_check, rows: p.record_check.rows.map((r) => ({ ...r, verdict: 'ok' as const })) },
 });
 const rowOf = (p: ProviderProfile, f: Fact): CheckRow => p.record_check.rows.find((r) => r.fact === f)!;
+const CLEAN = 'No fact on the record check has a problem or needs review.';
 const FORBIDDEN = /verified|accurate|confirmed|good standing|score/i;
 
 const fixtures: Record<string, () => Promise<string[]>> = {};
@@ -96,6 +97,62 @@ describe('profileSummary', () => {
     expect(s[1]).toBe(rowOf(p, 'exclusions').summary);
     expect(s.join(' ')).not.toMatch(/OK|no exclusion/);
     expect(s.length).toBeGreaterThanOrEqual(2);
+    expect(s).not.toContain(CLEAN);
+    expect(s[s.length - 1]).toContain('could not be checked just now');
+  });
+
+  it('only the exclusion lists down', async () => {
+    const { p, v } = await individual({ lookupExclusions: async () => ({ checked: false }) as never });
+    const s = profileSummary(p, v);
+    expect(rowOf(p, 'exclusions').verdict).toBe('not_checked');
+    expect(s).toContain(rowOf(p, 'exclusions').summary);
+    expect(s).not.toContain(CLEAN);
+    expect(s[s.length - 1]).toContain('exclusions');
+  });
+
+  it('specialty and place from different sources name both', async () => {
+    const loc = place('L1', '9 Main St');
+    const p = await buildProfile(
+      cmsPerson({ roles: [role(ORG, { location: refs('Location', 'L1') })], locations: [loc] }, { qualification: [{ code: { coding: [{ code: '207R00000X', display: 'Internal Medicine' }] } }] }),
+      { fetchNppes: async () => nppes({ primary_taxonomy: null }) },
+    );
+    const v = buildProfileView(p);
+    expect(v.header.specialty_source).toBe('the CMS directory');
+    const q = await buildProfile(
+      cmsPerson({}, { qualification: [{ code: { coding: [{ code: '207R00000X', display: 'Internal Medicine' }] } }] }),
+      { fetchNppes: async () => goodNppes() },
+    );
+    const vq = buildProfileView(q);
+    expect(vq.header.specialty_source).toBe('the CMS directory');
+    expect(vq.header.place_source).toBe('NPPES');
+    expect(profileSummary(q, vq)[0]).toBe('Internal Medicine per the CMS directory, practicing in Testville, PA per NPPES.');
+  });
+
+  it('a mail-only address claims no place', async () => {
+    const mail = { use: 'billing', type: 'postal', line: ['PO Box 1'], city: 'Mailtown', state: 'PA', postalCode: '19001' };
+    const p = await buildProfile(cmsPerson({}, { address: [mail] }), { fetchNppes: async () => nppes({ primary_taxonomy: tax }) });
+    const v = buildProfileView(p);
+    expect(v.header.location_label).toBe('Address on the record');
+    expect([v.header.city, v.header.state, v.header.place_source]).toEqual([null, null, null]);
+    expect(profileSummary(p, v)[0]).toBe(rowOf(p, 'identity').summary);
+    const o = await buildProfile(cmsOrg({}, { address: [mail] }), { fetchNppes: async () => nppesOrg() });
+    const vo = buildProfileView(o);
+    expect(vo.header.place_source).toBeNull();
+    expect(profileSummary(o, vo)[0]).toBe(rowOf(o, 'identity').summary);
+  });
+
+  it('an archived record names the release', async () => {
+    const row = digestRow({
+      release_date: '2026-12-10', taxonomy_codes: ['207Q00000X'],
+      addresses: [{ use: 'work', type: 'physical', line: ['2 Old St'], city: 'Oldtown', state: 'pa', postal_code: '19002' }] as never,
+    });
+    const p = await buildProfile({ checked: true, found: false, fetched_at: '2026-12-15T12:00:00.000Z' }, { fetchNppes: async () => nppes(), ...digest(row) });
+    expect(p.record_source.kind).toBe('archive');
+    const v = buildProfileView(p);
+    expect(v.header.place_source).toBe('the CMS directory release 2026-12-10');
+    expect(v.header.specialty_source).toBe('the CMS directory release 2026-12-10');
+    expect(v.header.state).toBe('PA');
+    expect(profileSummary(p, v)[0]).toBe('Family Medicine practicing in Oldtown, PA, per the CMS directory release 2026-12-10.');
   });
 
   it('only unchecked rows, no Problem or Review', async () => {
@@ -177,5 +234,15 @@ describe('profileSummary', () => {
     const p = await buildProfile(cmsPerson(), { fetchNppes: async () => nppes() });
     const h = buildProfileView(p).header;
     expect([h.city, h.state, h.place_source, h.specialty_code, h.specialty_source]).toEqual([null, null, null, null, null]);
+  });
+});
+
+describe('header place source', () => {
+  it('is null whenever city or state is null', async () => {
+    const noCity = { ...here, city: null as unknown as string };
+    const p = await buildProfile(cmsPerson(), { fetchNppes: async () => nppes({ primary_taxonomy: tax, practice_location: noCity }) });
+    const h = buildProfileView(p).header;
+    expect(h.city).toBeNull();
+    expect(h.place_source).toBeNull();
   });
 });

@@ -94,10 +94,10 @@ export interface ProfileView {
     /** City and two-letter state of the location shown; set together with `place_source`. */
     city: string | null;
     state: string | null;
-    place_source: 'the CMS directory' | 'NPPES' | null;
+    place_source: string | null;
     /** The NUCC code behind `specialty`; set together with `specialty_source`. */
     specialty_code: string | null;
-    specialty_source: 'the CMS directory' | 'NPPES' | null;
+    specialty_source: string | null;
   };
   affiliations: {
     items: AffiliationFact[];
@@ -299,7 +299,9 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   const cmsHead = codes.find((s) => s.code === primary?.code) ?? codes.find((s) => !s.license_only) ?? codes[0] ?? null;
   const headSpecialty = cmsHead?.text ?? (registryFirst ? taxonomyText(registryFirst.code, registryFirst.desc) : null);
   const specialty_code = cmsHead ? cmsHead.code : registryFirst?.code ?? null;
-  const specialty_source: 'the CMS directory' | 'NPPES' | null = cmsHead ? 'the CMS directory' : registryFirst ? 'NPPES' : null;
+  // An archived row is a past release of the CMS file, and is named as one.
+  const cmsSource = archive ? `the CMS directory release ${archive.release_date}` : 'the CMS directory';
+  const specialty_source: string | null = cmsHead ? cmsSource : registryFirst ? 'NPPES' : null;
   // Only a record whose roles were all read can be said to lack a specialty.
   const wholeRecord = person?.roles_read === 'whole';
   const registryCodes = [...(nppesOk?.taxonomies ?? []), ...(primary ? [primary] : [])].filter((t, i, all) => all.findIndex((o) => o.code === t.code) === i);
@@ -329,8 +331,8 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   const listed = new Set<string>(person?.locations.map((l) => (isRes(l.address) ? addressKey(l.address) : '')));
   let shown: PlaceFact | null = roleLocations.find((p) => p.active && p.on_active_role) ?? null;
   // City and state of the place shown, set with the place so both describe the same address.
-  type Geo = { city: string | null; state: string | null; source: 'the CMS directory' | 'NPPES' };
-  const geoOf = (a: Res | null | undefined, source: Geo['source']): Geo => {
+  type Geo = { city: string | null; state: string | null; source: string };
+  const geoOf = (a: Res | null | undefined, source: string): Geo => {
     const st = a ? str(a.state) : null;
     return { city: a ? str(a.city) : null, state: st && /^[A-Za-z]{2}$/.test(st) ? st.toUpperCase() : null, source };
   };
@@ -339,7 +341,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   if (shown) {
     const at = shown.address;
     const l = (person?.locations ?? []).find((x) => placeFact(x).address === at);
-    shownGeo = geoOf(l ? locAddress(l) : null, 'the CMS directory');
+    shownGeo = geoOf(l ? locAddress(l) : null, cmsSource);
   }
   if (roleLocations.length) {
     locations = roleLocations.map(({ on_active_role: _r, ...p }) => p);
@@ -353,7 +355,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   }
   if (!shown && sites[0]) {
     shown = sites[0];
-    shownGeo = geoOf(siteAddresses(own).find((a) => addressOnly(a).address === sites[0].address), 'the CMS directory');
+    shownGeo = geoOf(siteAddresses(own).find((a) => addressOnly(a).address === sites[0].address), cmsSource);
   }
   const registry = nppesOk?.practice_location ?? null;
   const registryPlace = registry && {
@@ -377,7 +379,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     shown = managedPlaces(org.locations.items).find((p) => p.address && p.active) ?? null;
     if (shown) {
       const at = shown.address;
-      shownGeo = geoOf(org.locations.items.map(locAddress).find((a) => fmtAddress(a) === at), 'the CMS directory');
+      shownGeo = geoOf(org.locations.items.map(locAddress).find((a) => fmtAddress(a) === at), cmsSource);
       place_label = 'A location it manages';
     }
   }
@@ -385,8 +387,8 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     // Only an address for mail is left. It is shown for what it is.
     shown = own.map(addressOnly).find((p) => p.address) ?? null;
     if (shown) {
-      const at = shown.address;
-      shownGeo = geoOf(own.find((a) => fmtAddress(a) === at), 'the CMS directory');
+      // An address for mail is not a place: no city, state or source is claimed for it.
+      shownGeo = null;
       place_label = 'Address on the record';
     }
   }
@@ -533,7 +535,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       organization_type: org ? organizationType(org.resource) : null,
       city: shownGeo?.city ?? null,
       state: shownGeo?.state ?? null,
-      place_source: shown ? shownGeo?.source ?? null : null,
+      place_source: shownGeo?.city && shownGeo.state ? shownGeo.source : null,
       specialty_code,
       specialty_source,
     },

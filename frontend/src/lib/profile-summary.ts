@@ -43,7 +43,11 @@ export function profileSummary(profile: ProviderProfile, view: ProfileView): str
   if (profile.kind === 'organization') {
     if (place) out.push(`${header.organization_type ? `${header.organization_type} organization` : 'Organization'} in ${place}.`);
   } else if (place && header.specialty) {
-    out.push(`${header.specialty} practicing in ${place}.`);
+    if (header.specialty_source && header.specialty_source !== header.place_source) {
+      out.push(`${header.specialty} per ${header.specialty_source}, practicing in ${header.city}, ${header.state} per ${header.place_source}.`);
+    } else {
+      out.push(`${header.specialty} practicing in ${place}.`);
+    }
   }
 
   for (const fact of ['identity', 'exclusions'] as const) {
