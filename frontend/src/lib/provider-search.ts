@@ -67,6 +67,53 @@ export class SearchRefused extends Error {
 
 export const DEFAULT_LIMIT = 25;
 export const MAX_LIMIT = 50;
+const DEFAULT_NEAR_MILES = 10;
+
+const PROVIDER_TYPES: Record<string, SearchType> = {
+  all: 'all',
+  individual: 'individual',
+  practitioner: 'individual',
+  organization: 'organization',
+};
+
+function flag(sp: URLSearchParams, name: string): boolean {
+  const v = (sp.get(name) ?? '').trim().toLowerCase();
+  if (['1', 'true', 'yes'].includes(v)) return true;
+  if (['', '0', 'false', 'no'].includes(v)) return false;
+  throw new SearchRefused('bad_flag', `${name} is true or false.`);
+}
+
+/** The provider search parameters. Throws `SearchRefused` on a value that has no meaning. */
+export function searchQueryFromParams(sp: URLSearchParams): SearchQuery {
+  const get = (name: string) => sp.get(name)?.trim() || undefined;
+  const type = PROVIDER_TYPES[get('type') ?? 'all'];
+  if (!type) {
+    throw new SearchRefused('bad_type', 'The type is individual, organization, all, location or endpoint.');
+  }
+  if (get('q') && get('name')) {
+    throw new SearchRefused('two_names', 'q and name are the same search box. Send one of them.');
+  }
+  const nearZip = get('near_zip');
+  if (get('miles') && !nearZip) {
+    throw new SearchRefused('bad_miles', 'A distance needs near_zip, the ZIP code to measure from.');
+  }
+  return {
+    type,
+    q: get('q') ?? get('name'),
+    family: get('family'),
+    given: get('given'),
+    gender: get('gender'),
+    specialty: get('specialty'),
+    credential: get('credential'),
+    city: get('city'),
+    state: get('state'),
+    zip: get('zip'),
+    exact: flag(sp, 'exact'),
+    newPatients: flag(sp, 'new_patients'),
+    near: nearZip ? { zip: nearZip, miles: Number(get('miles') ?? DEFAULT_NEAR_MILES) } : undefined,
+    limit: Number(get('limit') ?? DEFAULT_LIMIT),
+  };
+}
 const MAX_TEXT = 200;
 const MAX_MILES = 50;
 const MIN_ORG_LETTERS = 3;
