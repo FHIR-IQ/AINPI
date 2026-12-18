@@ -57,7 +57,7 @@ export default function HomeSearch() {
           </Link>
         ))}
       </p>
-      <p className="mt-2 text-sm text-gray-600">Every result shows where each fact came from and what disagrees.</p>
+      <p className="mt-2 text-sm text-gray-600">Each provider page names the source of every fact and marks where sources disagree.</p>
     </div>
   );
 }
