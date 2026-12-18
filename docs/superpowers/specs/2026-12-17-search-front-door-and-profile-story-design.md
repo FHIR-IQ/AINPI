@@ -1,6 +1,6 @@
 # Search as the front door, and a profile that tells the story: design
 
-Date: 2026-12-17. Status: draft for approval. Builds on the provider lookup
+Date: 2026-12-17. Status: approved by Gene on 2026-12-17, with Decisions 1 and 2 as proposed and Decision 3 left out of scope. Builds on the provider lookup
 (`2026-12-14-provider-lookup-design.md`, live since #245). Open decisions
 for Gene are at the end.
 
@@ -428,7 +428,7 @@ Four PRs, each shippable alone:
 - HRSA file choice (geographic HPSA designations by county), as long as it
   is a federal bulk download with a stated update date.
 
-## Decisions (open for Gene)
+## Decisions (approved 2026-12-17: 1 and 2 as proposed; 3 out of scope)
 
 1. **Phase 1 enrichment set.** Proposed: hospital affiliations with hospital
    facts, Medicare patient counts and mix without dollars, county rural and
