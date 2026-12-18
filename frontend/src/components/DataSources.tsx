@@ -27,7 +27,7 @@ export default function DataSources({
 }) {
   return (
     <section className="bg-white border border-gray-200 p-6 mb-6" aria-labelledby="data-sources-title">
-      <h2 id="data-sources-title" className="eyebrow border-b border-gray-300 pb-2 mb-4 block">
+      <h2 id="data-sources-title" className="eyebrow scroll-mt-20 border-b border-gray-300 pb-2 mb-4 block">
         {title}
       </h2>
       <dl className="divide-y divide-gray-200">

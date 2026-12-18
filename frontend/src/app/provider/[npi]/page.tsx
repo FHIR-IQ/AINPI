@@ -19,7 +19,7 @@ export default async function ProviderPage({ params }: { params: { npi: string }
   return (
     <div className="min-h-screen bg-paper">
       <Navbar />
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <ProviderRecordView profile={loaded.profile} variant="page" />
       </main>
     </div>

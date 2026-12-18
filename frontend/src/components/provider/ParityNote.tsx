@@ -6,7 +6,7 @@ export default function ParityNote({ gaps, cmsPageUrl }: { gaps: string[]; cmsPa
   const href = safeHttpsUrl(cmsPageUrl);
   return (
     <section className="bg-white border border-gray-200 p-6 mb-6" aria-labelledby="parity-title">
-      <h2 id="parity-title" className="eyebrow border-b border-gray-300 pb-2 mb-4 block">
+      <h2 id="parity-title" className="eyebrow scroll-mt-20 border-b border-gray-300 pb-2 mb-4 block">
         What this page does not show
       </h2>
       <p className="text-sm text-gray-800 mb-2">CMS&apos;s site shows these when it has them. This page does not, for the reason given:</p>

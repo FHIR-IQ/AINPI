@@ -99,7 +99,7 @@ export default function HistoryList({
 }) {
   return (
     <section className="bg-white border border-gray-200 p-6 mb-6" aria-labelledby="history-title">
-      <h2 id="history-title" className="eyebrow border-b border-gray-300 pb-2 mb-4 block">
+      <h2 id="history-title" className="eyebrow scroll-mt-20 border-b border-gray-300 pb-2 mb-4 block">
         What changed across releases
       </h2>
       {!history ? (

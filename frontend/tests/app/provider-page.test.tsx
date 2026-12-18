@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { createRequire } from 'module';
 
 // Synthetic, check-digit-valid NPIs and made-up names only. No network, no BigQuery.
@@ -261,7 +261,10 @@ describe('individual profile', () => {
     expect(container.textContent).toContain('1 Test St, Testville, PA 19000');
     expect(container.textContent).toContain(NPI);
     expect(screen.getByText('Request removal of this page')).toBeTruthy();
-    expect(screen.getByText('Verify sheet').getAttribute('href')).toBe(`/provider/${NPI}/verify`);
+    // The verify sheet link now lives in the Download menu.
+    expect(screen.queryByRole('link', { name: /Verify sheet/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /download/i }));
+    expect(screen.getByRole('link', { name: /Verify sheet/ }).getAttribute('href')).toBe(`/provider/${NPI}/verify`);
     expect(screen.getByText('Print')).toBeTruthy();
   });
 
@@ -691,7 +694,9 @@ describe('live-smoke fixes', () => {
     const notice = 'CMS did not return all of this record just now, so some practices or locations may be missing. Reload in a few minutes.';
     expect(container.textContent).toContain(notice);
     expect(container.textContent!.split(notice).length).toBe(2);
-    expect(container.textContent!.indexOf(notice)).toBeLessThan(container.textContent!.indexOf('Practices and affiliations'));
+    // The section nav also names "Practices and affiliations", so compare with the section itself.
+    const noticeEl = [...container.querySelectorAll('[role="status"]')].find((e) => e.textContent === notice)!;
+    expect(noticeEl.compareDocumentPosition(container.querySelector('#affiliations-title')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     unmount();
     const sheet = render(<ProviderRecordView profile={p} variant="sheet" />);
     expect(sheet.container.textContent).toContain(notice);
