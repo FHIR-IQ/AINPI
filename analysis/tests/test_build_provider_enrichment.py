@@ -13,8 +13,15 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from analysis.build_provider_enrichment import (  # noqa: E402
+    FIPS_RENAMED,
     NPI_BUCKETS,
+    PARSED_FLOORS,
+    ccn6,
+    ccn_in_hgi_share,
+    check_columns,
     check_floors,
+    check_parsed,
+    parsed_sizes,
     parse_affiliations,
     parse_hospitals,
     parse_hpsa,
@@ -140,7 +147,8 @@ def test_zip_areas_low_share_and_missing_rucc():
     zc = ZipCounty({"02134": ("25025", 100.0), "15213": ("42003", 60.0),
                     "06001": ("09003", 98.0)}, 1, 1)
     rucc = {"42003": {"county": "Allegheny County", "state": "PA", "rucc": 1,
-                      "text": "Metro"}}
+                      "text": "Metro"},
+            "25025": {"county": "Suffolk County", "state": "MA", "rucc": 1, "text": "Metro"}}
     hpsa = {"primary_care": {"42003": "whole"}, "mental_health": {"42003": "part"},
             "dental": {}}
     out = zip_areas(zc, rucc, hpsa)
@@ -150,6 +158,8 @@ def test_zip_areas_low_share_and_missing_rucc():
                                     "dental": "none"}
     assert out["06001"]["rucc"] is None and out["06001"]["rucc_text"] is None
     assert out["06001"]["county"] is None
+    # An unmatched county says nothing about HRSA, which keys on current codes.
+    assert out["06001"]["hpsa"] is None
     assert out["02134"]["fips"] == "25025"
     assert out["02134"]["hpsa"] == {"primary_care": "none", "mental_health": "none",
                                     "dental": "none"}
@@ -315,3 +325,183 @@ def test_upload_prune_never_deletes_new_build_or_foreign_prefix(tmp_path):
     assert f"enrichment/{build}/manifest.json" in client.objects
     assert json.loads(client.objects["enrichment/current.json"]) == {"build": build}
     assert "enrichment/tmp/keep.txt" in client.objects
+
+
+def test_zip_areas_map_2010_county_codes_to_current_ones():
+    assert FIPS_RENAMED == {"46113": "46102", "02270": "02158", "51515": "51019"}
+    zc = ZipCounty({"57770": ("46113", 100.0), "99604": ("02270", 100.0),
+                    "06001": ("09003", 98.0)}, 0, 0)
+    rucc = {"46102": {"county": "Oglala Lakota County", "state": "SD", "rucc": 9, "text": "Nonmetro"},
+            "02158": {"county": "Kusilvak Census Area", "state": "AK", "rucc": 9, "text": "Nonmetro"}}
+    hpsa = {"primary_care": {"46102": "whole", "02158": "whole"},
+            "mental_health": {"46102": "whole"}, "dental": {"46102": "part"}}
+    out = zip_areas(zc, rucc, hpsa)
+    assert out["57770"]["fips"] == "46102"
+    assert out["57770"]["county"] == "Oglala Lakota County"
+    assert out["57770"]["rucc"] == 9
+    assert out["57770"]["hpsa"] == {"primary_care": "whole", "mental_health": "whole", "dental": "part"}
+    assert out["99604"]["fips"] == "02158"
+    assert out["99604"]["hpsa"] == {"primary_care": "whole", "mental_health": "none", "dental": "none"}
+    # A Connecticut 2010 county has no single current code: unmatched, not "none".
+    assert out["06001"]["fips"] == "09003"
+    assert out["06001"]["rucc"] is None and out["06001"]["hpsa"] is None
+
+
+def test_ccn6_pads_digits_only():
+    assert ccn6("10001") == "010001"
+    assert ccn6(" 390111 ") == "390111"
+    assert ccn6("39T111") == "39T111"
+    assert ccn6("") == ""
+
+
+def test_ccns_padded_in_every_source():
+    aff = parse_affiliations([{"NPI": "1234567893", "facility_type": "Hospital", AFF_COL: "10001"}])
+    assert aff == {"1234567893": ["010001"]}
+    hosp = parse_hospitals([{"Facility ID": "10001", "Facility Name": "H", "Hospital overall rating": "3"}])
+    assert "010001" in hosp
+    cross = [{"npi": "2000000002", "ccn": "10001", "owner": "Test Holdings LLC",
+              "owner_role": "DIRECT", "percentage": "100"}]
+    owners = [{"ENROLLMENT ID": "E1", "ASSOCIATE ID - OWNER": "A1", "TYPE - OWNER": "I"}]
+    enroll = [{"ENROLLMENT ID": "E1", "CCN": "010001"}]
+    by_npi, by_ccn = parse_ownership(cross, owners, enroll)
+    assert by_npi == {"2000000002": ["010001"]}
+    assert by_ccn["010001"]["individual_owners"] == 1
+    assert ccn_in_hgi_share(cross, hosp) == 1.0
+
+
+def test_ownership_blank_percentage_is_none():
+    cross = [{"npi": "2000000002", "ccn": "390111", "owner": "Test Holdings LLC",
+              "owner_role": "OPERATIONAL/MANAGERIAL CONTROL", "percentage": ""}]
+    _, by_ccn = parse_ownership(cross, [], [])
+    assert by_ccn["390111"]["owners"] == [
+        {"name": "Test Holdings LLC", "role": "OPERATIONAL/MANAGERIAL CONTROL", "pct": None}]
+
+
+def test_hpsa_without_a_record_date_gives_none():
+    rows = [{"Designation Type": "HPSA Geographic", "HPSA Status": "Designated",
+             "HPSA Component Type Description": "Single County",
+             "Common State County FIPS Code": "42003", "Data Warehouse Record Create Date": ""}]
+    out, date = parse_hpsa(rows)
+    assert out == {"42003": "whole"} and date is None
+
+
+def test_check_columns_names_source_and_column():
+    with pytest.raises(RuntimeError, match=r"hospital_general: missing column 'Facility ID'"):
+        check_columns("hospital_general", [{"Facility Id": "390111"}], ("Facility ID",))
+    with pytest.raises(RuntimeError, match="rucc: no rows read"):
+        check_columns("rucc", [], ("FIPS",))
+    check_columns("rucc", [{"FIPS": "42003"}], ("FIPS",))
+
+
+def test_parsed_floors_catch_an_empty_parse():
+    # A renamed column parses to nothing while the row count stays healthy.
+    sizes = parsed_sizes({}, {}, {}, {}, {}, {})
+    assert sizes == {"npis_with_aff": 0, "npis_with_mc": 0, "rucc_fips": 0, "hospitals_with_owners": 0,
+                     "hpsa_primary_care_fips": 0, "hpsa_mental_health_fips": 0, "hpsa_dental_fips": 0}
+    with pytest.raises(RuntimeError, match="npis_with_aff"):
+        check_parsed(sizes, PARSED_FLOORS, 1.0, 0.5)
+    ok = {k: v for k, v in PARSED_FLOORS.items()}
+    check_parsed(ok, PARSED_FLOORS, 0.6, 0.5)
+    with pytest.raises(RuntimeError, match="ccn_in_hgi_share"):
+        check_parsed(ok, PARSED_FLOORS, 0.4, 0.5)
+
+
+def test_parsed_sizes_count_what_was_parsed():
+    sizes = parsed_sizes(
+        {"1234567893": ["390111"], "2000000002": []},
+        {"1234567893": {"benes": 12}},
+        {"42003": {}},
+        {"primary_care": {"42003": "whole", "42005": "part"}, "mental_health": {}, "dental": {"42003": "part"}},
+        {"390111": {}, "390112": {}},
+        {"390111": {"owners": [], "individual_owners": 1}, "999999": {"owners": [], "individual_owners": 1}},
+    )
+    assert sizes == {"npis_with_aff": 1, "npis_with_mc": 1, "rucc_fips": 1, "hospitals_with_owners": 1,
+                     "hpsa_primary_care_fips": 2, "hpsa_mental_health_fips": 0, "hpsa_dental_fips": 1}
+
+
+def _fake_sources(tmp_path, monkeypatch, hpsa_date="11/02/2026", aff_col=AFF_COL):
+    """run_build over tiny local files: no network, no catalog."""
+    import csv
+    import analysis.build_provider_enrichment as b
+    import analysis.zip_county as zcm
+
+    raw = tmp_path / "raw"
+    raw.mkdir()
+
+    def w(name, rows):
+        with (raw / name).open("w", newline="", encoding="utf-8") as fh:
+            wr = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            wr.writeheader()
+            wr.writerows(rows)
+        return raw / name
+
+    files = {
+        "facility_affiliation": w("facility_affiliation.csv", [
+            {"NPI": "1234567893", "facility_type": "Hospital", aff_col: "10001"}]),
+        "hospital_general": w("hospital_general.csv", [
+            {"Facility ID": "010001", "Facility Name": "H", "City/Town": "T", "State": "AL",
+             "Hospital Type": "Acute Care Hospitals", "Hospital Ownership": "Voluntary non-profit",
+             "Hospital overall rating": "3"}]),
+        "medicare_by_provider": w("medicare_by_provider.csv", [
+            {"Rndrng_NPI": "1234567893", "Tot_Benes": "20", "Tot_Srvcs": "40", "Bene_Avg_Age": "76",
+             "Bene_Dual_Cnt": "", "Bene_Ndual_Cnt": "", "Bene_Avg_Risk_Scre": "1.1"}]),
+        "hospital_owners": w("hospital_owners.csv", [
+            {"ENROLLMENT ID": "E1", "TYPE - OWNER": "I", "ASSOCIATE ID - OWNER": "A1"}]),
+        "hospital_enrollments": w("hospital_enrollments.csv", [{"ENROLLMENT ID": "E1", "CCN": "010001"}]),
+        "rucc": w("rucc2023.csv", [
+            {"FIPS": "46102", "State": "SD", "County_Name": "Oglala Lakota County", "Attribute": "RUCC_2023", "Value": "9"}]),
+    }
+    for d in ("primary_care", "mental_health", "dental"):
+        files[f"hpsa_{d}"] = w(f"hpsa_{d}.csv", [
+            {"Designation Type": "HPSA Geographic", "HPSA Status": "Designated",
+             "HPSA Component Type Description": "Single County",
+             "Common State County FIPS Code": "46102", "Data Warehouse Record Create Date": hpsa_date}])
+    cross = w("crosswalk.csv", [{"npi": "2000000002", "ccn": "10001", "owner": "Test Holdings LLC",
+                                 "owner_role": "DIRECT", "percentage": ""}])
+    by_name = {p.name: p for p in files.values()}
+    monkeypatch.setattr(b, "resolve_sources", lambda: {
+        k: {"url": f"https://example.invalid/{k}.csv", "as_of": "2026-12-01", "year": 2024}
+        for k in ("facility_affiliation", "hospital_general", "medicare_by_provider",
+                  "hospital_owners", "hospital_enrollments")})
+    monkeypatch.setattr(b, "_curl", lambda url, dest, ua: by_name[pathlib.Path(dest).name])
+    monkeypatch.setattr(b, "CROSSWALK", cross)
+    monkeypatch.setattr(b, "FLOORS", {})
+    monkeypatch.setattr(b, "PARSED_FLOORS", {k: 1 for k in b.PARSED_FLOORS})
+    monkeypatch.setattr(b, "CCN_IN_HGI_FLOOR", 0.9)
+    monkeypatch.setattr(zcm, "load_zip_county", lambda: ZipCounty({"57770": ("46113", 100.0)}, 0, 0))
+    return b
+
+
+def test_run_build_end_to_end_offline(tmp_path, monkeypatch):
+    b = _fake_sources(tmp_path, monkeypatch)
+    build, manifest = b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
+    base = tmp_path / "out" / "enrichment" / build
+    hospitals = json.loads(gzip.decompress((base / "hospitals.json.gz").read_bytes()))
+    assert hospitals["010001"]["owners"] == [{"name": "Test Holdings LLC", "role": "DIRECT", "pct": None}]
+    areas = json.loads(gzip.decompress((base / "zip-area.json.gz").read_bytes()))
+    assert areas["57770"]["fips"] == "46102"
+    assert areas["57770"]["hpsa"] == {"primary_care": "whole", "mental_health": "whole", "dental": "whole"}
+    assert manifest["sources"]["hpsa"]["as_of"] == "2026-11-02"
+    assert manifest["ccn_in_hgi_share"] == 1.0
+
+
+def test_run_build_raises_without_an_hpsa_date_and_writes_nothing(tmp_path, monkeypatch):
+    b = _fake_sources(tmp_path, monkeypatch, hpsa_date="")
+    with pytest.raises(RuntimeError, match="hpsa_primary_care: no record date"):
+        b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
+    assert not (tmp_path / "out").exists()
+
+
+def test_run_build_renamed_column_raises_before_writing(tmp_path, monkeypatch):
+    b = _fake_sources(tmp_path, monkeypatch, aff_col="Facility Affiliation CCN")
+    with pytest.raises(RuntimeError, match="facility_affiliation: missing column"):
+        b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
+    assert not (tmp_path / "out").exists()
+
+
+def test_run_build_parsed_floor_raises_before_writing(tmp_path, monkeypatch):
+    b = _fake_sources(tmp_path, monkeypatch)
+    monkeypatch.setattr(b, "PARSED_FLOORS", {**b.PARSED_FLOORS, "npis_with_mc": 5})
+    with pytest.raises(RuntimeError, match="npis_with_mc"):
+        b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
+    assert not (tmp_path / "out").exists()

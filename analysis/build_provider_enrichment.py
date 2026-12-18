@@ -60,6 +60,46 @@ FLOORS: dict[str, int] = {
     "zip_county": 29808,  # measured 2026-12-18 (33120)
 }
 
+# The ZIP file (Census 2010) uses 2010 county codes; RUCC 2023 and HRSA use
+# current ones. These three counties were renamed or merged since 2010 and map
+# one to one. Valdez-Cordova (02261, split in 2019) and the Connecticut 2010
+# counties (09xxx, replaced by planning regions in 2022) have no single
+# current code and stay unmatched.
+FIPS_RENAMED = {"46113": "46102", "02270": "02158", "51515": "51019"}
+
+# Parsed-size floors: 90% of the first real build, checked before anything is
+# written. A renamed column yields an empty parse that row floors cannot see.
+PARSED_FLOORS: dict[str, int] = {
+    "npis_with_aff": 851163,  # measured 2026-12-18 (945737)
+    "npis_with_mc": 1167065,  # measured 2026-12-18 (1296739)
+    "hpsa_primary_care_fips": 1080,  # measured 2026-12-18 (1200)
+    "hpsa_mental_health_fips": 1831,  # measured 2026-12-18 (2035)
+    "hpsa_dental_fips": 603,  # measured 2026-12-18 (671)
+    "rucc_fips": 2909,  # measured 2026-12-18 (3233)
+    "hospitals_with_owners": 4667,  # measured 2026-12-18 (5186)
+}
+# Share of distinct crosswalk CCNs, normalised to 6 characters, that Hospital
+# General Information lists: 4,280 of 7,521 (the denominator is distinct
+# normalised CCNs). The rest are not in that file, so the share is low by
+# nature; the floor catches a normalisation that breaks, as the unpadded CCNs
+# did (3,592 of 7,521 before padding).
+CCN_IN_HGI_FLOOR = 0.512  # measured 2026-12-18 (0.5691)
+
+# Header columns each source must carry; checked before it is parsed.
+REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
+    "facility_affiliation": ("NPI", "facility_type", "Facility Affiliations Certification Number"),
+    "hospital_general": ("Facility ID", "Facility Name", "City/Town", "State", "Hospital Type",
+                         "Hospital Ownership", "Hospital overall rating"),
+    "medicare_by_provider": ("Rndrng_NPI", "Tot_Benes", "Tot_Srvcs", "Bene_Avg_Age", "Bene_Dual_Cnt",
+                             "Bene_Ndual_Cnt", "Bene_Avg_Risk_Scre"),
+    "rucc": ("FIPS", "State", "County_Name", "Attribute", "Value"),
+    "hpsa": ("Designation Type", "HPSA Status", "HPSA Component Type Description",
+             "Common State County FIPS Code", "Data Warehouse Record Create Date"),
+    "hospital_enrollments": ("ENROLLMENT ID", "CCN"),
+    "hospital_owners": ("ENROLLMENT ID", "TYPE - OWNER", "ASSOCIATE ID - OWNER"),
+    "ownership_crosswalk": ("npi", "ccn", "owner", "owner_role", "percentage"),
+}
+
 HPSA_TYPES = {"HPSA Geographic", "HPSA Geographic High Needs"}
 HPSA_STATUSES = {"Designated", "Proposed For Withdrawal"}
 HPSA_DISCIPLINES = ("primary_care", "mental_health", "dental")
@@ -85,6 +125,23 @@ def _s(value) -> str:
     return (value or "").strip()
 
 
+def ccn6(value) -> str:
+    """A CCN as 6 characters. Some files drop the leading zero (`10001` for
+    `010001`); only an all-digit value is padded, never one with a letter."""
+    v = _s(value)
+    return v.zfill(6) if v.isdigit() else v
+
+
+def check_columns(name: str, rows: list[dict], required) -> None:
+    """Raise naming the source when it is empty or a required column is missing."""
+    if not rows:
+        raise RuntimeError(f"{name}: no rows read")
+    have = set(rows[0].keys())
+    missing = [c for c in required if c not in have]
+    if missing:
+        raise RuntimeError(f"{name}: missing column {', '.join(repr(c) for c in missing)}")
+
+
 def _num(value):
     try:
         return float(_s(value))
@@ -98,7 +155,7 @@ def parse_affiliations(rows) -> dict[str, list[str]]:
         if _s(r.get("facility_type")) != "Hospital":
             continue
         npi = _s(r.get("NPI"))
-        ccn = _s(r.get("Facility Affiliations Certification Number"))
+        ccn = ccn6(r.get("Facility Affiliations Certification Number"))
         if npi and ccn:
             out[npi].add(ccn)
     return {k: sorted(v) for k, v in out.items()}
@@ -107,7 +164,7 @@ def parse_affiliations(rows) -> dict[str, list[str]]:
 def parse_hospitals(rows) -> dict[str, dict]:
     out = {}
     for r in rows:
-        ccn = _s(r.get("Facility ID"))
+        ccn = ccn6(r.get("Facility ID"))
         if not ccn:
             continue
         rating = _s(r.get("Hospital overall rating"))
@@ -148,7 +205,7 @@ def parse_medicare(rows) -> dict[str, dict]:
     return out
 
 
-def parse_hpsa(rows) -> tuple[dict[str, str], str]:
+def parse_hpsa(rows) -> tuple[dict[str, str], str | None]:
     out: dict[str, str] = {}
     newest = None
     for r in rows:
@@ -166,7 +223,7 @@ def parse_hpsa(rows) -> tuple[dict[str, str], str]:
         if raw:
             d = datetime.strptime(raw, "%m/%d/%Y").date()
             newest = d if newest is None or d > newest else newest
-    return out, newest.isoformat() if newest else ""
+    return out, newest.isoformat() if newest else None
 
 
 def parse_rucc(rows) -> dict[str, dict]:
@@ -189,15 +246,15 @@ def parse_ownership(crosswalk_rows, owner_rows, enrollment_rows):
     by_npi: dict[str, set[str]] = collections.defaultdict(set)
     owners: dict[str, list[dict]] = collections.defaultdict(list)
     for r in crosswalk_rows:
-        npi, ccn = _s(r.get("npi")), _s(r.get("ccn"))
+        npi, ccn = _s(r.get("npi")), ccn6(r.get("ccn"))
         if not npi or not ccn:
             continue
         by_npi[npi].add(ccn)
         entry = {"name": _s(r.get("owner")), "role": _s(r.get("owner_role")),
-                 "pct": _s(r.get("percentage"))}
+                 "pct": _s(r.get("percentage")) or None}
         if entry not in owners[ccn]:  # a CCN can have several org NPIs
             owners[ccn].append(entry)
-    enroll_ccn = {_s(r.get("ENROLLMENT ID")): _s(r.get("CCN")) for r in enrollment_rows}
+    enroll_ccn = {_s(r.get("ENROLLMENT ID")): ccn6(r.get("CCN")) for r in enrollment_rows}
     people: dict[str, set[str]] = collections.defaultdict(set)
     for r in owner_rows:
         if _s(r.get("TYPE - OWNER")) != "I":
@@ -212,8 +269,13 @@ def parse_ownership(crosswalk_rows, owner_rows, enrollment_rows):
 
 
 def zip_areas(zc, rucc: dict, hpsa: dict) -> dict[str, dict]:
+    """One area per ZIP. The 2010 county code is mapped to the current one
+    (`FIPS_RENAMED`) before both lookups. A county still absent from RUCC 2023
+    is unmatched: rucc and hpsa are None, never "none", because HRSA keys on
+    the same current codes and an unmatched county says nothing about it."""
     out = {}
-    for zipcode, (fips, share) in zc._by_zip.items():
+    for zipcode, (fips2010, share) in zc._by_zip.items():
+        fips = FIPS_RENAMED.get(fips2010, fips2010)
         r = rucc.get(fips)
         out[zipcode] = {
             "fips": fips,
@@ -222,7 +284,7 @@ def zip_areas(zc, rucc: dict, hpsa: dict) -> dict[str, dict]:
             "share": share,
             "rucc": r["rucc"] if r else None,
             "rucc_text": r["text"] if r else None,
-            "hpsa": {d: hpsa.get(d, {}).get(fips, "none") for d in HPSA_DISCIPLINES},
+            "hpsa": {d: hpsa.get(d, {}).get(fips, "none") for d in HPSA_DISCIPLINES} if r else None,
         }
     return out
 
@@ -242,6 +304,38 @@ def check_floors(counts: dict[str, int], floors: dict[str, int]) -> None:
              for name, floor in floors.items() if counts.get(name, 0) < floor]
     if short:
         raise RuntimeError("source below its row floor: " + "; ".join(short))
+
+
+def ccn_in_hgi_share(crosswalk_rows, hospitals: dict) -> float:
+    """Share of distinct crosswalk CCNs, normalised to 6 characters, that
+    Hospital General Information lists. Falls when CCN normalisation breaks."""
+    ccns = {ccn6(r.get("ccn")) for r in crosswalk_rows if _s(r.get("ccn"))}
+    if not ccns:
+        return 0.0
+    return sum(1 for c in ccns if c in hospitals) / len(ccns)
+
+
+def parsed_sizes(aff: dict, medicare: dict, rucc: dict, hpsa: dict, hospitals: dict,
+                 own_by_ccn: dict) -> dict[str, int]:
+    """Sizes of what was parsed, not of what was read."""
+    sizes = {
+        "npis_with_aff": sum(1 for v in aff.values() if v),
+        "npis_with_mc": len(medicare),
+        "rucc_fips": len(rucc),
+        "hospitals_with_owners": len(set(own_by_ccn) & set(hospitals)),
+    }
+    for d in HPSA_DISCIPLINES:
+        sizes[f"hpsa_{d}_fips"] = sum(1 for v in hpsa.get(d, {}).values() if v != "none")
+    return sizes
+
+
+def check_parsed(sizes: dict[str, int], floors: dict[str, int], share: float, share_floor: float) -> None:
+    short = [f"{name}: {sizes.get(name, 0)}, floor {floor}"
+             for name, floor in floors.items() if sizes.get(name, 0) < floor]
+    if share < share_floor:
+        short.append(f"ccn_in_hgi_share: {share:.4f}, floor {share_floor}")
+    if short:
+        raise RuntimeError("parsed result below its floor: " + "; ".join(short))
 
 
 def _gz_json(path: pathlib.Path, obj) -> None:
@@ -365,26 +459,47 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
         paths[f"hpsa_{disc}"] = _curl(url, raw_dir / f"hpsa_{disc}.csv", None)  # HRSA 403s a custom UA
 
     counts: dict[str, int] = {}
-    aff_rows = read_csv_rows(paths["facility_affiliation"]); counts["facility_affiliation"] = len(aff_rows)
+
+    def load(name: str, path, required, count_key: str | None = None) -> list[dict]:
+        rows = read_csv_rows(path)
+        check_columns(name, rows, required)
+        if count_key:
+            counts[count_key] = len(rows)
+        return rows
+
+    aff_rows = load("facility_affiliation", paths["facility_affiliation"],
+                    REQUIRED_COLUMNS["facility_affiliation"], "facility_affiliation")
     aff = parse_affiliations(aff_rows); del aff_rows
-    hosp_rows = read_csv_rows(paths["hospital_general"]); counts["hospital_general_information"] = len(hosp_rows)
+    hosp_rows = load("hospital_general", paths["hospital_general"],
+                     REQUIRED_COLUMNS["hospital_general"], "hospital_general_information")
     hospitals = parse_hospitals(hosp_rows); del hosp_rows
-    mc_rows = read_csv_rows(paths["medicare_by_provider"]); counts["medicare_by_provider"] = len(mc_rows)
+    mc_rows = load("medicare_by_provider", paths["medicare_by_provider"],
+                   REQUIRED_COLUMNS["medicare_by_provider"], "medicare_by_provider")
     medicare = parse_medicare(mc_rows); del mc_rows
-    rucc_rows = read_csv_rows(paths["rucc"]); counts["rucc"] = len(rucc_rows)
+    rucc_rows = load("rucc", paths["rucc"], REQUIRED_COLUMNS["rucc"], "rucc")
     rucc = parse_rucc(rucc_rows)
-    hpsa, hpsa_asof = {}, ""
+    hpsa: dict[str, dict[str, str]] = {}
+    hpsa_dates: list[str] = []
     for disc in HPSA_DISCIPLINES:
-        rows = read_csv_rows(paths[f"hpsa_{disc}"]); counts[f"hpsa_{disc}"] = len(rows)
+        rows = load(f"hpsa_{disc}", paths[f"hpsa_{disc}"], REQUIRED_COLUMNS["hpsa"], f"hpsa_{disc}")
         hpsa[disc], asof = parse_hpsa(rows)
-        hpsa_asof = max(hpsa_asof, asof)
-    enroll_rows = read_csv_rows(paths["hospital_enrollments"]); counts["hospital_enrollments"] = len(enroll_rows)
-    owner_rows = read_csv_rows(paths["hospital_owners"]); counts["hospital_all_owners"] = len(owner_rows)
-    cross_rows = read_csv_rows(CROSSWALK)
+        if not asof:  # never today's date in its place
+            raise RuntimeError(f"hpsa_{disc}: no record date could be read")
+        hpsa_dates.append(asof)
+    hpsa_asof = max(hpsa_dates)
+    enroll_rows = load("hospital_enrollments", paths["hospital_enrollments"],
+                       REQUIRED_COLUMNS["hospital_enrollments"], "hospital_enrollments")
+    owner_rows = load("hospital_owners", paths["hospital_owners"],
+                      REQUIRED_COLUMNS["hospital_owners"], "hospital_all_owners")
+    cross_rows = load("ownership_crosswalk", CROSSWALK, REQUIRED_COLUMNS["ownership_crosswalk"])
     own_by_npi, own_by_ccn = parse_ownership(cross_rows, owner_rows, enroll_rows)
     del owner_rows
     zc = load_zip_county(); counts["zip_county"] = len(zc)
+    share = ccn_in_hgi_share(cross_rows, hospitals)
+    sizes = parsed_sizes(aff, medicare, rucc, hpsa, hospitals, own_by_ccn)
+    # Every floor before anything is written.
     check_floors(counts, FLOORS)
+    check_parsed(sizes, PARSED_FLOORS, share, CCN_IN_HGI_FLOOR)
 
     for ccn, facts in own_by_ccn.items():
         if ccn in hospitals:
@@ -400,14 +515,15 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
         "medicare_by_provider": {**_src(src["medicare_by_provider"]), "rows": counts["medicare_by_provider"],
                                  "year": src["medicare_by_provider"]["year"]},
         "rucc": {"as_of": today, "rows": counts["rucc"], "url": RUCC_URL, "year": 2023},
-        "hpsa": {"as_of": hpsa_asof or today, "url": "https://data.hrsa.gov/DataDownload/DD_Files/BCD_HPSA_FCT_DET_*.csv",
+        "hpsa": {"as_of": hpsa_asof, "url": "https://data.hrsa.gov/DataDownload/DD_Files/BCD_HPSA_FCT_DET_*.csv",
                  "rows": sum(counts[f"hpsa_{d}"] for d in HPSA_DISCIPLINES)},
         "zip_county": {"as_of": today, "rows": counts["zip_county"],
                        "url": "https://www2.census.gov/geo/docs/maps-data/data/rel/zcta_county_rel_10.txt"},
         "hospital_ownership": {**_src(src["hospital_owners"]), "rows": counts["hospital_all_owners"]},
     }
     manifest = {"build": build, "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "sources": sources, "counts": counts,
+                "sources": sources, "counts": counts, "parsed": sizes,
+                "ccn_in_hgi_share": round(share, 4),
                 "npis": len({n for s in shards.values() for n in s}),
                 "hospitals": len(hospitals), "zips": len(areas)}
     write_build(out_dir, build, shards, hospitals, areas, manifest)
@@ -507,6 +623,9 @@ def main(argv=None) -> int:
     print(f"build {build}")
     for name, n in sorted(manifest["counts"].items()):
         print(f"  {name}: {n} rows")
+    for name, n in sorted(manifest["parsed"].items()):
+        print(f"  parsed {name}: {n}")
+    print(f"  ccn_in_hgi_share: {manifest['ccn_in_hgi_share']}")
     print(f"  npis with data: {manifest['npis']}, hospitals: {manifest['hospitals']}, zips: {manifest['zips']}")
     print(f"  npi/ total {total} bytes, largest shard {biggest} bytes")
     if args.upload:
