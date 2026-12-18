@@ -78,6 +78,14 @@ Afterwards `ainpi-r2-location` read `ainpi-r2-ro-credential`.
 
 The share still lists exactly nine objects, so it neither renamed nor duplicated any. A second recipient read after the share update again found every column comment.
 
+## 7. Marketplace republish
+
+PR #247 merged as 8c24533. After the deploy, `https://ainpi.dev/api/v1/ontology/ainpi-ndh.ttl` answered 200, and `manifest.json` lists it under `ontology`.
+
+`python3 analysis/marketplace_publish.py --check` passed. `--publish` then updated the listing "CMS National Provider Directory: Release Archive" and attached the regenerated notebook (52,507 bytes). The read-back requires exactly one embedded notebook, and it passed.
+
+From the consumer side, listing `6cf064b7-1fca-4a8f-addf-03ffd8bfdfd6` is PUBLISHED and PUBLIC. Its description carries the ontology sentence, with the FHIR-element claim limited to columns read from the NDH.
+
 ## Cost
 
 Read from `system.billing.usage` joined to `system.billing.list_prices`:
