@@ -6,6 +6,7 @@ import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import type { OrgIndex } from '@/lib/org-lookup';
 import { lists } from '../profile-fixtures';
 import { candidateZips } from '@/lib/provider-profile';
+import { buildProfileView } from '@/lib/provider-view';
 
 // Synthetic, check-digit-valid NPIs and made-up names only.
 const NPI = '1234567893';
@@ -770,6 +771,19 @@ describe('enrichment', () => {
     const older = row('2026-10-07', { addresses: [{ use: null, type: null, line: [], city: null, state: null, postal_code: '90210' }] });
     const z = candidateZips(cmsMissing, { checked: false, fetched_at: NOW, page_url: '' }, { checked: true, rows: [older, latest] });
     expect(z).toEqual(['15213', '02134']);
+  });
+  it('an archived profile looks up the ZIP its header shows, from the address and not zip5', async () => {
+    const latest = row('2026-12-10', {
+      zip5: '15213',
+      addresses: [{ use: 'work', type: 'physical', line: ['1 Main St'], city: 'Boston', state: 'MA', postal_code: '02134-1111' }],
+    });
+    const d = deps({ lookupDigest: vi.fn(async () => ({ checked: true as const, rows: [latest] })) });
+    const p = await ok(d);
+    expect(p.record_source.kind).toBe('archive');
+    const zip = buildProfileView(p).header.zip;
+    expect(zip).toBe('02134');
+    const zips = (d.lookupEnrichment as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1] as string[];
+    expect(zips).toContain(zip);
   });
   it('enrichment and endpoints are read at the same time', async () => {
     let releaseEnrichment: () => void = () => {};

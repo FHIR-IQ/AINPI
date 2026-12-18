@@ -51,17 +51,17 @@ The HRSA date is now required: a discipline file with no readable record date ra
 
 ## County codes: 2010 against current
 
-The ZIP-to-county file is Census 2010 and keys on 2010 county codes. RUCC 2023 and HRSA key on current ones. Before this fix a county renamed since 2010 matched no RUCC row and read "Not in a geographic shortage area" for all three disciplines, which was false for some of the highest-need counties. `FIPS_RENAMED` maps the three one-to-one changes before both lookups, and the area keeps the current code:
+The ZIP-to-county file is Census 2010 and keys on 2010 county codes. RUCC 2023 and HRSA key on current ones. Before this fix a ZIP whose 2010 code has no RUCC 2023 row read "Not in a geographic shortage area" for all three disciplines, which was false for 46102 and 02158: both are whole-county shortage areas for primary care in the HRSA file. `FIPS_RENAMED` maps three 2010 codes that are absent from RUCC 2023, each to the one current code that is present, before both lookups, and the area keeps the current code:
 
 | 2010 code | Current code | County | ZIPs in the ZIP file |
 | --- | --- | --- | --- |
 | 46113 | 46102 | Oglala Lakota County, SD | 7 |
 | 02270 | 02158 | Kusilvak Census Area, AK | 12 |
-| 51515 | 51019 | Bedford city, now part of Bedford County, VA | 0 (no ZIP has it as its main county) |
+| 51515 | 51019 | Bedford city, VA, mapped to Bedford County | 0 (no ZIP has it as its main county) |
 
-Checked on the build of 2026-12-18: ZIP 57770 (Pine Ridge) now reads code 46102, RUCC 9, and a whole-county shortage area for primary care, mental health and dental care; so does 57752.
+Checked on the build of 2026-12-18: ZIP 57770 now reads code 46102, RUCC 9, and a whole-county shortage area for primary care, mental health and dental care; so does 57752.
 
-A county still absent from RUCC after the mapping is unmatched, and its RUCC and its shortage status are both null, never "none", because HRSA uses the same current codes. That is Valdez-Cordova, AK (02261, split in 2019, 8 ZIPs) and the eight Connecticut 2010 counties (09001 to 09015, replaced by planning regions in 2022, 282 ZIPs): 290 ZIPs in all. The page prints "Rural or metro: not matched for this county." and "Shortage areas: not matched for this county. The ZIP file uses 2010 county codes and HRSA uses current ones."
+A county still absent from RUCC after the mapping is unmatched, and its RUCC and its shortage status are both null, never "none", because HRSA uses the same current codes. That is Valdez-Cordova, AK (02261, 8 ZIPs) and the eight Connecticut 2010 counties (09001 to 09015, 282 ZIPs; RUCC 2023 lists Connecticut planning regions instead): 290 ZIPs in all. The page prints "Rural or metro: not matched for this county." and "Shortage areas: not matched for this county. The ZIP file uses 2010 county codes and HRSA uses current ones."
 
 ## Why R2 and not a second BigQuery table
 

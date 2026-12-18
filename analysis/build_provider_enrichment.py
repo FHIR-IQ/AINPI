@@ -61,9 +61,9 @@ FLOORS: dict[str, int] = {
 }
 
 # The ZIP file (Census 2010) uses 2010 county codes; RUCC 2023 and HRSA use
-# current ones. These three counties were renamed or merged since 2010 and map
-# one to one. Valdez-Cordova (02261, split in 2019) and the Connecticut 2010
-# counties (09xxx, replaced by planning regions in 2022) have no single
+# current ones. Each 2010 code here is absent from RUCC 2023 and maps to one
+# current code that is present. Valdez-Cordova (02261) and the Connecticut
+# 2010 counties (09xxx; RUCC 2023 lists planning regions) have no single
 # current code and stay unmatched.
 FIPS_RENAMED = {"46113": "46102", "02270": "02158", "51515": "51019"}
 
