@@ -1,0 +1,55 @@
+/**
+ * The plain summary at the top of a provider profile. Pure: it reads the
+ * record check and the view, and adds no request of its own.
+ *
+ * Every sentence comes from a row the record check already holds, or from a
+ * header field set together with its source. A source that was not read is
+ * said to be unread; it is never turned into a clean result.
+ */
+import type { ProviderProfile } from '@/lib/provider-profile';
+import type { ProfileView } from '@/lib/provider-view';
+import type { CheckRow, Fact } from '@/lib/record-check';
+import { FACT_LABEL } from '@/components/provider/RecordCheckTable';
+
+const sentence = (t: string): string => (/[.!?]$/.test(t) ? t : `${t}.`);
+
+const labelOf = (fact: Fact): string => FACT_LABEL[fact].toLowerCase();
+
+/** One fact "a"; two "a and b"; three or more "a, b and N more". */
+function factList(rows: CheckRow[]): string {
+  const labels = rows.map((r) => labelOf(r.fact));
+  if (labels.length <= 2) return labels.join(' and ');
+  return `${labels[0]}, ${labels[1]} and ${labels.length - 2} more`;
+}
+
+function verdictSentence(rows: CheckRow[]): string {
+  const problem = rows.filter((r) => r.verdict === 'problem');
+  const review = rows.filter((r) => r.verdict === 'review');
+  const unchecked = rows.filter((r) => r.verdict === 'not_checked');
+  const clauses: string[] = [];
+  if (problem.length) clauses.push(`${problem.length} ${problem.length === 1 ? 'fact has' : 'facts have'} a problem: ${factList(problem)}`);
+  if (review.length) clauses.push(`${review.length} ${review.length === 1 ? 'fact needs' : 'facts need'} review: ${factList(review)}`);
+  if (unchecked.length) clauses.push(`${unchecked.length} ${unchecked.length === 1 ? 'fact' : 'facts'} could not be checked just now: ${factList(unchecked)}`);
+  if (!clauses.length) return 'No fact on the record check has a problem or needs review.';
+  return `${clauses.join('; ')}.`;
+}
+
+export function profileSummary(profile: ProviderProfile, view: ProfileView): string[] {
+  const rows = profile.record_check.rows;
+  const { header } = view;
+  const out: string[] = [];
+
+  const place = header.city && header.state && header.place_source ? `${header.city}, ${header.state}, per ${header.place_source}` : null;
+  if (profile.kind === 'organization') {
+    if (place) out.push(`${header.organization_type ? `${header.organization_type} organization` : 'Organization'} in ${place}.`);
+  } else if (place && header.specialty) {
+    out.push(`${header.specialty} practicing in ${place}.`);
+  }
+
+  for (const fact of ['identity', 'exclusions'] as const) {
+    const row = rows.find((r) => r.fact === fact);
+    if (row) out.push(sentence(row.summary));
+  }
+  out.push(verdictSentence(rows));
+  return out;
+}
