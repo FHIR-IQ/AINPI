@@ -4,7 +4,7 @@ import { buildProfileView } from '@/lib/provider-view';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { Fact } from '@/lib/record-check';
 import { fmtUtc } from '@/components/provider/ProfileHeader';
-import { buildProfile, cmsPerson, cmsOrg, nppes, nppesOrg, lists, exclusionHit, digest, digestRow, NPI, ORG } from '../profile-fixtures';
+import { buildProfile, cmsPerson, cmsOrg, nppes, nppesOrg, lists, exclusionHit, digest, digestRow, NPI } from '../profile-fixtures';
 
 const FORBIDDEN = /verified|accurate|confirmed|good standing|score/i;
 const FIXED = { q: 'Does AINPI work for CMS?', a: 'No. AINPI is independent research; CMS did not make or review this page.' };
@@ -50,7 +50,7 @@ describe('commonQuestions', () => {
 
   it('no record: identity summary only', async () => {
     const p = await buildProfile(down, { fetchNppes: async () => nppes() });
-    if (p.record_source.kind !== 'none') return;
+    expect(p.record_source.kind).toBe('none');
     const a = run(p).find((x) => x.q.includes('current?'))!.a;
     expect(a).toBe(dot(rowOf(p, 'identity').summary));
   });
@@ -80,10 +80,12 @@ describe('commonQuestions', () => {
   });
 
   it('uses "this organization" for an organization with no name', async () => {
-    const p = await buildProfile(cmsOrg(), { fetchNppes: async () => ({ ...down, page_url: 'x' }) });
+    const p = await buildProfile(cmsOrg({}, { name: undefined }), { fetchNppes: async () => nppesOrg({ organization_name: null }) });
     const v = buildProfileView(p);
-    if (v.header.name !== `NPI ${p.npi}`) return;
-    expect(commonQuestions(p, v)[0].q).toBe("What is this organization's NPI?");
+    expect(v.header.name).toBe(`NPI ${p.npi}`);
+    const qs = commonQuestions(p, v);
+    expect(qs[0]).toEqual({ q: "What is this organization's NPI?", a: `This organization's NPI is ${p.npi}.` });
+    expect(qs.some((x) => x.q.includes('this provider'))).toBe(false);
   });
 
   it('no forbidden words or em dashes in any fixture', async () => {
@@ -93,7 +95,6 @@ describe('commonQuestions', () => {
       await buildProfile(down, { fetchNppes: async () => ({ ...down, page_url: 'x' }), lookupExclusions: async () => ({ checked: false }) as never }),
       await buildProfile(cmsOrg(), { fetchNppes: async () => nppesOrg() }),
     ];
-    void ORG;
     for (const p of ps) {
       for (const { q, a } of run(p)) {
         expect(q).not.toMatch(FORBIDDEN);
