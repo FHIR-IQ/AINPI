@@ -23,7 +23,7 @@ import { signS3Get } from '@/lib/r2-sign';
 export type EnrichmentSourceKey =
   | 'facility_affiliation' | 'hospital_general' | 'medicare_by_provider' | 'rucc' | 'hpsa' | 'zip_county' | 'hospital_ownership';
 export interface EnrichmentSource { as_of: string; rows: number; url: string; year?: number }
-export interface Hospital { ccn: string; name: string | null; city: string | null; state: string | null; type: string | null; ownership: string | null; rating: string | null }
+export interface Hospital { ccn: string; /** false: the CCN is not in Hospital General Information, so every other field is null. */ known: boolean; name: string | null; city: string | null; state: string | null; type: string | null; ownership: string | null; rating: string | null }
 export interface HospitalFacts extends Hospital {
   /** null when the build has no ownership entry for this hospital: unknown, not none. */
   owners: { name: string; role: string; pct: string | null }[] | null;
@@ -136,20 +136,20 @@ export function createEnrichmentReader(o: {
 
       let hospitalsRef: Raw = {};
       if (aff.length || own.length) hospitalsRef = (await get(`${base}/hospitals.json.gz`, TTL_REF, true, cfg)) as Raw;
-      const toHospital = (ccn: string): Hospital | null => {
+      const toHospital = (ccn: string): Hospital => {
         const h = Object.prototype.hasOwnProperty.call(hospitalsRef, ccn) ? hospitalsRef[ccn] : undefined;
-        if (!h) return null;
+        // An unknown CCN is still an affiliation in the source file: kept, never dropped.
+        if (!h) return { ccn, known: false, name: null, city: null, state: null, type: null, ownership: null, rating: null };
         return {
-          ccn, name: h.name ?? null, city: h.city ?? null, state: h.state ?? null, type: h.type ?? null,
+          ccn, known: true, name: h.name ?? null, city: h.city ?? null, state: h.state ?? null, type: h.type ?? null,
           ownership: h.ownership ?? null, rating: h.rating == null ? null : String(h.rating),
         };
       };
-      const hospitals = aff.map(toHospital).filter((h): h is Hospital => h !== null);
+      const hospitals = aff.map(toHospital);
       const hospital_facts: HospitalFacts[] = [];
       for (const ccn of own) {
         const h = toHospital(ccn);
-        if (!h) continue;
-        const raw = hospitalsRef[ccn];
+        const raw = h.known ? hospitalsRef[ccn] : {};
         hospital_facts.push({
           ...h,
           owners: Array.isArray(raw.owners) ? raw.owners : null,

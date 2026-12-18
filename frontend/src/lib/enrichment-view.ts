@@ -43,10 +43,13 @@ const num = (n: number, digits = 0): string =>
 const notChecked = (name: string): ContextSection => ({ state: 'not_checked', lines: [`${name} could not be read just now.`], source: '' });
 
 export function hospitalLine(h: Hospital): string {
+  if (!h.known) return `CCN ${h.ccn}, not in Hospital General Information.`;
   const head = [h.name ?? `CCN ${h.ccn}`, h.city, h.state].filter((p): p is string => !!p).join(', ');
   const rating = h.rating == null ? 'no overall rating published' : `overall rating ${h.rating} of 5`;
-  const clauses = [h.type, h.ownership, rating].filter((p): p is string => !!p);
-  return `${head}. ${clauses.join('; ')}.`;
+  const lead = [h.type, h.ownership].filter((p): p is string => !!p);
+  // The rating follows a semicolon after type or ownership; with neither it starts the second sentence.
+  if (!lead.length) return `${head}. ${rating[0].toUpperCase()}${rating.slice(1)}.`;
+  return `${head}. ${[...lead, rating].join('; ')}.`;
 }
 
 const DISCIPLINES: [keyof NonNullable<Area['hpsa']>, string][] = [
@@ -81,7 +84,8 @@ function areaSection(a: Area, zip: string, sources: Partial<Record<EnrichmentSou
   if (a.share < 75) lines.push(`ZIP ${zip} spans more than one county; about ${num(a.share, 1)}% of its residents live in ${county}.`);
   if (!sources.rucc) lines.push('USDA Rural-Urban Continuum Codes could not be read just now.');
   else if (a.rucc === null) lines.push('Rural or metro: not matched for this county.');
-  else lines.push(`Rural or metro: ${a.rucc_text ? `${a.rucc_text} (` : '('}USDA Rural-Urban Continuum Code ${a.rucc}, 2023).`.replace('((', '('));
+  else if (a.rucc_text) lines.push(`Rural or metro: ${a.rucc_text} (USDA Rural-Urban Continuum Code ${a.rucc}, 2023).`);
+  else lines.push(`Rural or metro: USDA Rural-Urban Continuum Code ${a.rucc} (2023).`);
   const hpsa = sources.hpsa;
   if (!hpsa || !a.hpsa) {
     lines.push('HRSA shortage areas could not be read just now.');
@@ -175,7 +179,7 @@ export function enrichmentView(profile: ProviderProfile, view: ProfileView): Enr
     const gen = s.hospital_general;
     if (!own || !gen) hospital_facts = notChecked('The CMS hospital ownership files');
     else {
-      const groups = e.hospital_facts.map((f) => [hospitalLine(f), ownersLines(f)]);
+      const groups = e.hospital_facts.map((f) => (f.known ? [hospitalLine(f), ownersLines(f)] : [hospitalLine(f)]));
       hospital_facts = {
         state: 'found',
         groups,

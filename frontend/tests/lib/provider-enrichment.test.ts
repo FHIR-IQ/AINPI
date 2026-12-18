@@ -79,8 +79,10 @@ describe('createEnrichmentReader', () => {
     if (!r.configured || !r.checked) throw new Error('expected checked');
     expect(r.build).toBe(BUILD);
     expect(r.sources.medicare_by_provider?.year).toBe(2023);
-    expect(r.hospitals).toHaveLength(1);
-    expect(r.hospitals[0]).toMatchObject({ ccn: '010001', name: 'A HOSP', rating: '4', ownership: 'Nonprofit' });
+    // 999999 is not in hospitals.json: kept as an unknown hospital, never dropped.
+    expect(r.hospitals).toHaveLength(2);
+    expect(r.hospitals[0]).toMatchObject({ ccn: '010001', known: true, name: 'A HOSP', rating: '4', ownership: 'Nonprofit' });
+    expect(r.hospitals[1]).toEqual({ ccn: '999999', known: false, name: null, city: null, state: null, type: null, ownership: null, rating: null });
     expect(r.medicare).toEqual({ benes: 120, services: null, avg_age: 71.5, dual_pct: 0.2, risk: 1.1 });
     expect(r.hospital_facts).toEqual([]);
     expect(r.areas['02134']).toMatchObject({ zip: '02134', fips: '25025', rucc: 1, hpsa: { dental: 'none' } });
@@ -97,6 +99,15 @@ describe('createEnrichmentReader', () => {
     expect(r.hospital_facts[1].individual_owners).toBeNull();
     expect(r.hospital_facts[1].rating).toBeNull();
     expect(r.hospitals).toEqual([]);
+  });
+
+  it('keeps an owned CCN missing from hospitals.json as unknown facts', async () => {
+    const f = files({ [`${P}/npi/${bucketOf(NPI2)}.json.gz`]: gz({ [NPI2]: { own: ['888888'] } }) });
+    const r = await createEnrichmentReader({ env: ENV, fetch: fake(f).fn })(NPI2, []);
+    if (!r.configured || !r.checked) throw new Error('expected checked');
+    expect(r.hospital_facts).toEqual([
+      { ccn: '888888', known: false, name: null, city: null, state: null, type: null, ownership: null, rating: null, owners: null, individual_owners: null },
+    ]);
   });
 
   it('an NPI absent from a present bucket file is empty, not unchecked', async () => {

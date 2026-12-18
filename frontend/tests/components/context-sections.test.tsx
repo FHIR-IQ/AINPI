@@ -7,7 +7,7 @@ import { buildProfile, cmsPerson, cmsOrg, nppes, nppesOrg } from '../profile-fix
 const here = { line: '1 Test St', city: 'Testville', state: 'PA', postal_code: '19000', phone: null, fax: null };
 const tax = { code: '207Q00000X', desc: 'Family Medicine', state: 'PA' };
 const S = (extra = {}) => ({ as_of: '2026-12-18', rows: 1, url: 'https://x.test', ...extra });
-const hosp = { ccn: '390001', name: 'Test General', city: 'Testville', state: 'PA', type: 'Acute Care Hospitals', ownership: 'Voluntary non-profit', rating: '4' };
+const hosp = { known: true, ccn: '390001', name: 'Test General', city: 'Testville', state: 'PA', type: 'Acute Care Hospitals', ownership: 'Voluntary non-profit', rating: '4' };
 const enr: EnrichmentLookup = {
   configured: true, checked: true, build: 'b',
   sources: { facility_affiliation: S(), hospital_general: S(), medicare_by_provider: S({ year: 2023 }), rucc: S(), hpsa: S(), zip_county: S(), hospital_ownership: S() },

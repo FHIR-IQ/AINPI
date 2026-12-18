@@ -270,7 +270,7 @@ describe('header place source', () => {
 
 describe('profileSummary: hospital clause', () => {
   const S = (as_of = '2026-12-18') => ({ as_of, rows: 1, url: 'https://x.test' });
-  const hosp = (ccn: string) => ({ ccn, name: 'H', city: null, state: null, type: null, ownership: null, rating: null });
+  const hosp = (ccn: string, known = true) => ({ known, ccn, name: 'H', city: null, state: null, type: null, ownership: null, rating: null });
   const enr = (hospitals: ReturnType<typeof hosp>[], sources: Record<string, ReturnType<typeof S>> = { facility_affiliation: S(), hospital_general: S() }) =>
     ({ configured: true, checked: true, build: 'b', sources, hospitals, medicare: null, hospital_facts: [], areas: {} }) as never;
   const base = 'Family Medicine practicing in Testville, PA, per';
@@ -284,6 +284,10 @@ describe('profileSummary: hospital clause', () => {
   });
   it('2 hospitals', async () => {
     const s = await first(enr([hosp('1'), hosp('2')]));
+    expect(s[0]).toContain('affiliated with 2 hospitals per');
+  });
+  it('counts unknown CCNs as affiliations', async () => {
+    const s = await first(enr([hosp('1'), hosp('2', false)]));
     expect(s[0]).toContain('affiliated with 2 hospitals per');
   });
   it('0 hospitals adds nothing', async () => {

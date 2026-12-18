@@ -11,7 +11,7 @@ const ALL = {
   facility_affiliation: SRC(), hospital_general: SRC({ as_of: '2026-11-02' }), medicare_by_provider: SRC({ year: 2023 }),
   rucc: SRC(), hpsa: SRC({ as_of: '2026-10-05' }), zip_county: SRC(), hospital_ownership: SRC({ as_of: '2026-09-01' }),
 };
-const hosp = (o: Partial<Hospital> = {}): Hospital => ({ ccn: '390001', name: 'Test General', city: 'Testville', state: 'PA', type: 'Acute Care Hospitals', ownership: 'Voluntary non-profit', rating: '4', ...o });
+const hosp = (o: Partial<Hospital> = {}): Hospital => ({ known: true, ccn: '390001', name: 'Test General', city: 'Testville', state: 'PA', type: 'Acute Care Hospitals', ownership: 'Voluntary non-profit', rating: '4', ...o });
 const area = (o: Partial<Area> = {}): Area => ({ zip: '19000', fips: '42101', county: 'Test County', state: 'PA', share: 100, rucc: 1, rucc_text: 'Metro, 1 million or more', hpsa: { primary_care: 'whole', mental_health: 'part', dental: 'none' }, ...o });
 type Checked = Extract<EnrichmentLookup, { checked: true }>;
 const lookup = (o: Partial<Checked> = {}): EnrichmentLookup => ({
@@ -59,8 +59,22 @@ describe('enrichmentView', () => {
     });
     it('omits null type and ownership; null name uses the CCN', async () => {
       const v = await ind(lookup({ hospitals: [hosp({ name: null, type: null, ownership: null, city: null })] }));
-      expect(v.hospitals.lines[0]).toBe('CCN 390001, PA. overall rating 4 of 5.');
+      expect(v.hospitals.lines[0]).toBe('CCN 390001, PA. Overall rating 4 of 5.');
       expect(v.hospitals.lines[0]).not.toMatch(/null|;;|; ;/);
+    });
+    it('unknown CCN reads exactly the not-in-file line, and is not "none"', async () => {
+      const v = await ind(lookup({ hospitals: [hosp({ ccn: '999999', known: false, name: null, city: null, state: null, type: null, ownership: null, rating: null })] }));
+      expect(v.hospitals.state).toBe('found');
+      expect(v.hospitals.lines).toEqual(['CCN 999999, not in Hospital General Information.']);
+      expect(v.hospitals.count).toBe(1);
+    });
+    it('capitalises the rating clause when it starts the second sentence', async () => {
+      const v = await ind(lookup({ hospitals: [hosp({ name: null, type: null, ownership: null, city: null }), hosp({ type: null, ownership: null, rating: null })] }));
+      expect(v.hospitals.lines).toEqual(['CCN 390001, PA. Overall rating 4 of 5.', 'Test General, Testville, PA. No overall rating published.']);
+    });
+    it('keeps a lowercase rating after a semicolon', async () => {
+      const v = await ind(lookup({ hospitals: [hosp({ ownership: null, rating: null })] }));
+      expect(v.hospitals.lines).toEqual(['Test General, Testville, PA. Acute Care Hospitals; no overall rating published.']);
     });
     it('none', async () => {
       const v = await ind(lookup());
@@ -127,6 +141,10 @@ describe('enrichmentView', () => {
       const v = await ind(lookup({ areas: { '19000': area({ rucc: null, rucc_text: null }) } }));
       expect(v.area.lines).toContain('Rural or metro: not matched for this county.');
     });
+    it('rucc present, text null', async () => {
+      const v = await ind(lookup({ areas: { '19000': area({ rucc: 3, rucc_text: null }) } }));
+      expect(v.area.lines).toContain('Rural or metro: USDA Rural-Urban Continuum Code 3 (2023).');
+    });
     it('rucc source missing', async () => {
       const v = await ind(lookup({ sources: srcWithout('rucc') }));
       expect(v.area.lines).toContain('USDA Rural-Urban Continuum Codes could not be read just now.');
@@ -184,6 +202,11 @@ describe('enrichmentView', () => {
       expect(line).not.toContain('O10');
       expect(line).toContain('and 2 more');
       expect(line).toContain('and 1 individual listed with an ownership or control role');
+    });
+    it('unknown owned CCN: only the not-in-file line', async () => {
+      const u = f({ ccn: '888888', known: false, name: null, city: null, state: null, type: null, ownership: null, rating: null, owners: null, individual_owners: null });
+      const v = (await org(lookup({ hospital_facts: [u] }))).hospital_facts!;
+      expect(v.groups).toEqual([['CCN 888888, not in Hospital General Information.']]);
     });
     it('owners null: not listed, no individuals clause', async () => {
       const v = (await org(lookup({ hospital_facts: [f({ owners: null, individual_owners: 3 })] }))).hospital_facts!;
