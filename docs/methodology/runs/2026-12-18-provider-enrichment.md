@@ -77,7 +77,17 @@ The bucket `ainpi-enrichment` is private with public access off. Two tokens, eac
 
 ## Upload
 
-Pending first workflow run. The controller records the build id, the `current.json` read-back and the manifest read-back here after it.
+The first two builds were uploaded from a local run with `--upload` on 2026-12-18, because a dispatch-only workflow cannot run before it is on main. Build `20261218T1741Z` came from the code before the final review fixes. Build `20261218T1808Z` came from the fixed code and is the one `current.json` points to. The row counts and parsed counts matched the measured run above, and the script reported "uploaded and verified".
+
+Read back with the read-only key:
+
+- `enrichment/current.json` is `{"build":"20261218T1808Z"}`.
+- The manifest lists seven sources (facility_affiliation, hospital_general, hospital_ownership, hpsa, medicare_by_provider, rucc, zip_county) and 1,466,364 NPIs.
+- ZIP 57770 reads FIPS 46102 (Oglala Lakota County, SD), RUCC 9, and a whole-county shortage area in all three disciplines. Under the retired code 46113 it had read as no shortage area.
+- ZIP 06010 reads FIPS 09003 with no county, RUCC or shortage data. That is the unmatched case: the ZIP file uses 2010 county codes and Connecticut's no longer exist in the current files.
+- npi/ is 31,690,043 bytes and the largest shard is 9,312 bytes.
+
+Both builds are under `enrichment/`. The build keeps the newest three, so the older one is pruned after two more builds.
 
 ## Limits
 
