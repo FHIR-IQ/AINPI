@@ -559,6 +559,12 @@ function medicareRow(i: RecordCheckInput): CheckRow {
   return row('medicare', 'none_found', WORDS.medicare.none, sources, ['pecos']);
 }
 
+/** Where an endpoint link came from, in words. */
+export const ENDPOINT_SOURCE_WORDS: Record<string, string> = {
+  ndh: 'CMS directory',
+  vendor_file: 'EHR vendor file (the vendor’s own claim)',
+};
+
 function reachRow(i: RecordCheckInput): CheckRow {
   const r = i.reach;
   const org = i.kind === 'organization';
@@ -566,7 +572,7 @@ function reachRow(i: RecordCheckInput): CheckRow {
   const result = (verdict: Verdict, summary: string, detail: string | null = null, sources = [own]) =>
     row('reachable', verdict, summary, sources, ['organization'], detail);
   if (!('checked' in r) && r.tier !== 'none') {
-    const detail = r.source ? `Source: ${r.source}.` : null;
+    const detail = r.source ? `Source: ${ENDPOINT_SOURCE_WORDS[r.source] ?? r.source}.` : null;
     if (r.tier === 'deterministic') return result('ok', org ? WORDS.reach.orgDeterministic : WORDS.reach.deterministic, detail);
     return result('review', org ? WORDS.reach.orgInferred : WORDS.reach.inferred, detail);
   }

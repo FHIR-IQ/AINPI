@@ -273,6 +273,13 @@ describe('how values read on the page', () => {
   });
 
   const added = (after: string) => [{ field: 'x', change: 'added', before: null, after, directory_wide_pct: null }] as never;
+  it('a placeholder word in the name field is quoted as the CMS file had it, not read as a name', () => {
+    const swap = [{ field: 'name', change: 'changed', before: 'SOUTHERN CLINIC LLC', after: 'NONE', directory_wide_pct: null }] as never;
+    expect(fieldLine('name', swap, 'organization')).toBe('Name: added the placeholder "NONE" in place of a name. removed Southern Clinic LLC.');
+    const back = [{ field: 'name', change: 'changed', before: 'NULL', after: 'NEW CLINIC', directory_wide_pct: null }] as never;
+    expect(fieldLine('name', back, 'organization')).toBe('Name: added New Clinic. removed the placeholder "NULL" in place of a name.');
+  });
+
   it('history keeps NPI and state capitals, names the specialties it can, and calls a Medicare code what it is', () => {
     expect(fieldLine('affiliation', added(`FILE CLINIC (NPI ${NPI})`))).toBe(`Practice affiliation: added File Clinic (NPI ${NPI}).`);
     expect(fieldLine('medicare_group', added('FILE CLINIC - TESTVILLE, CA'))).toBe('Medicare group: added File Clinic - Testville, CA.');

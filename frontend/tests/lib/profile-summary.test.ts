@@ -98,7 +98,7 @@ describe('profileSummary', () => {
     expect(s.join(' ')).not.toMatch(/OK|no exclusion/);
     expect(s.length).toBeGreaterThanOrEqual(2);
     expect(s).not.toContain(CLEAN);
-    expect(s[s.length - 1]).toContain('could not be checked just now');
+    expect(s[s.length - 1]).toContain('could not be checked: ');
   });
 
   it('only the exclusion lists down', async () => {
@@ -160,9 +160,9 @@ describe('profileSummary', () => {
     const p = allOk(base);
     const q = withRows(p, [['name', 'not_checked'], ['specialty', 'not_checked'], ['license', 'not_checked']]);
     const s = profileSummary(q, v);
-    expect(s[s.length - 1]).toMatch(/^\d fact(s)? could not be checked just now: /);
+    expect(s[s.length - 1]).toMatch(/^\d fact(s)? could not be checked: /);
     expect(s[s.length - 1]).toMatch(/and \d more\.$/);
-    expect(profileSummary(withRows(p, [['name', 'not_checked']]), v).pop()).toBe('1 fact could not be checked just now: name.');
+    expect(profileSummary(withRows(p, [['name', 'not_checked']]), v).pop()).toBe('1 fact could not be checked: name.');
   });
 
   it('no specialty, no place: sentence 1 left out', async () => {

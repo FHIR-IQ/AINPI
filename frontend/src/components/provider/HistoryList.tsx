@@ -38,6 +38,7 @@ function itemText(field: HistoryField, v: string): string {
 }
 
 const SHOWN_MAX = 5;
+const PLACEHOLDER_NAME = /^(none|null|n\/a|unknown)$/i;
 
 /** The first few values, then how many more there are. The JSON holds them all. */
 function someOf(items: string[]): string {
@@ -54,7 +55,8 @@ export function fieldLine(field: HistoryField, changes: HistoryChange[], kind: '
     const after = uniq(changes.flatMap((c) => (c.after ?? '').split('; ').filter(Boolean)));
     const bk = new Set(before.map(key));
     const ak = new Set(after.map(key));
-    const read = (n: string) => readableName(n, kind);
+    // Some files put a word such as NONE where the name belongs. Say so rather than print it as a name.
+    const read = (n: string) => (PLACEHOLDER_NAME.test(n.trim()) ? `the placeholder "${n.trim()}" in place of a name` : readableName(n, kind));
     const added = after.filter((n) => !bk.has(key(n))).map(read);
     const removed = before.filter((n) => !ak.has(key(n))).map(read);
     if (added.length === 0 && removed.length === 0) return `${label}: name labels changed, names did not.`;
