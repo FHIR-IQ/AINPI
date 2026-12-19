@@ -96,8 +96,8 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
       )}
       {a.unnamed_roles > 0 && (
         <p className="text-xs text-gray-600 mt-2">
-          {a.unnamed_roles} {a.unnamed_roles === 1 ? 'role in the CMS record names' : 'roles in the CMS record name'} no
-          organization, so {a.unnamed_roles === 1 ? 'it is' : 'they are'} not shown as an affiliation.
+          {a.unnamed_roles} {a.unnamed_roles === 1 ? 'role in the CMS record gives' : 'roles in the CMS record give'} an
+          organization&apos;s NPI and no name, so {a.unnamed_roles === 1 ? 'it is' : 'they are'} not shown as an affiliation.
         </p>
       )}
       <PreviousAffiliationsList list={view.previous_affiliations} />

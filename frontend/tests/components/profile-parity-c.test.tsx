@@ -37,6 +37,29 @@ describe('an archived profile: roles that name no organization', () => {
   });
 });
 
+describe('a live profile: roles that name no organization', () => {
+  it('are not counted; a role that gives only an organization NPI is', async () => {
+    const roles = [role(null), role(null), role(null, { organization: { display: '' } }), role(null, { organization: { identifier: npiId(ORG_B) } })];
+    const p = await buildProfile(cmsPerson({ roles }));
+    const v = buildProfileView(p);
+    expect(v.affiliations.unnamed_roles).toBe(1);
+    expect(v.affiliations.unread_orgs).toBe(0);
+    const text = sectionText(show(p), 'affiliations-title');
+    expect(text).toContain("1 role in the CMS record gives an organization's NPI and no name");
+  });
+
+  it('a record whose only roles name nothing has no count line', async () => {
+    const p = await buildProfile(cmsPerson({ roles: [role(null), role(null)] }));
+    expect(buildProfileView(p).affiliations.unnamed_roles).toBe(0);
+    expect(sectionText(show(p), 'affiliations-title')).not.toContain('and no name');
+  });
+
+  it('an identifier that is not a valid NPI is not counted', async () => {
+    const p = await buildProfile(cmsPerson({ roles: [role(null, { organization: { identifier: npiId('1234567890') } })] }));
+    expect(buildProfileView(p).affiliations.unnamed_roles).toBe(0);
+  });
+});
+
 // ---- B: endpoints per affiliation, role dates on locations, every number of an organization ----
 
 const endpoint = (url: string, over: Record<string, unknown> = {}) =>

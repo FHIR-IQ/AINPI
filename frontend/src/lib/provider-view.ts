@@ -207,6 +207,12 @@ function cmsTaxonomy(resource: Res, roles: Res[]): Map<string, { text: string; l
   return out;
 }
 
+/** The NPI a Reference carries in its own identifier, when it is one. */
+function refNpi(v: unknown): string | null {
+  const id = isRes(v) && isRes(v.identifier) ? str(v.identifier.value) : null;
+  return id && isValidNpi(id) ? id : null;
+}
+
 /** An address for mail or bills only, so not a place to go to. */
 export const isMail = (a: { type?: unknown; use?: unknown }): boolean => a.type === 'postal' || a.use === 'billing';
 
@@ -541,7 +547,9 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       if (!orgName) orgName = str(record?.name);
       if (!orgName) {
         if (ref) unreadOrgs.add(ref);
-        else unnamed += 1;
+        // An organization given only by its NPI is counted. A role that names neither an organization nor its NPI
+        // is not an affiliation and is not counted: since 2026-12-10 most such roles are network memberships.
+        else if (refNpi(role.organization)) unnamed += 1;
         continue;
       }
       items.push({

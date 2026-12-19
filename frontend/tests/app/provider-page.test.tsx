@@ -64,7 +64,8 @@ function cmsInd(opts: { newpt?: string; unnamed?: number } = {}): CmsRecord {
   const roles: Res[] = [
     { resourceType: 'PractitionerRole', active: true, organization: { reference: `Organization/${ORG}`, display: 'Example Clinic' }, ...(opts.newpt ? { extension: [newPt(opts.newpt)] } : {}) },
   ];
-  for (let i = 0; i < (opts.unnamed ?? 0); i++) roles.push({ resourceType: 'PractitionerRole', active: true });
+  // A role that names no organization (a network membership) is not an affiliation; one giving only an NPI is counted.
+  for (let i = 0; i < (opts.unnamed ?? 0); i++) roles.push({ resourceType: 'PractitionerRole', active: true }, { resourceType: 'PractitionerRole', active: true, organization: { identifier: { value: '2000000044' } } });
   return {
     checked: true, found: true, fetched_at: NOW, kind: 'individual',
     resource: {
@@ -270,11 +271,12 @@ describe('individual profile', () => {
     expect(screen.getByText('Print')).toBeTruthy();
   });
 
-  it('roles that name no organization are one count line, never blank rows', async () => {
+  it('roles that give only an organization NPI are one count line; roles naming no organization are not counted', async () => {
     render(<ProviderRecordView profile={await liveInd()} />);
     const sec = screen.getByRole('heading', { name: 'Practices and affiliations' }).closest('section')!;
     expect(sec.querySelectorAll('li').length).toBe(2); // Example Clinic + Medicare Group LLC
-    expect(sec.textContent).toContain('2 roles in the CMS record name no organization');
+    // Two of the four organization-less roles carry an NPI; the other two name nothing.
+    expect(sec.textContent).toContain("2 roles in the CMS record give an organization's NPI and no name");
   });
 
   it('shows a verdict as a labelled badge; not checked differs from none found and ok', async () => {
@@ -821,6 +823,8 @@ describe('fix round 1: affiliation counts', () => {
       { active: true, organization: { reference: `Organization/${ORG}`, display: 'Example Clinic' } },
       { active: true },
       { active: true },
+      { active: true, organization: { identifier: { value: '2000000044' } } },
+      { active: true, organization: { display: '' } },
       { active: true, organization: { reference: 'Organization/2000000010' } },
       { active: true, organization: { reference: 'Organization/2000000010' } },
       { active: true, organization: { reference: 'Organization/2000000028' } },
@@ -832,7 +836,8 @@ describe('fix round 1: affiliation counts', () => {
     });
     const { container } = render(<ProviderRecordView profile={p} />);
     const t = container.textContent!;
-    expect(t).toContain('2 roles in the CMS record name no organization');
+    // Three roles name no organization and are not counted; one gives an NPI only.
+    expect(t).toContain("1 role in the CMS record gives an organization's NPI and no name");
     expect(t).toContain('2 practices in the CMS record could not be read just now.');
     expect(t).not.toContain('2000000036');
   });
@@ -851,6 +856,6 @@ describe('fix round 1: affiliation counts', () => {
     const p = await build({ fetchCms: async () => c, fetchNppes: async () => nppesInd() });
     const { container } = render(<ProviderRecordView profile={p} />);
     expect(container.textContent).toContain('1 practice in the CMS record could not be read just now.');
-    expect(container.textContent).not.toContain('name no organization');
+    expect(container.textContent).not.toContain('and no name');
   });
 });
