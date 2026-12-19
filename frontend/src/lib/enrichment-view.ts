@@ -16,11 +16,23 @@ export interface ContextSection {
   lines: string[];
   /** Label/value rows (Medicare only); `lines` repeats them as "label: value". */
   rows?: { label: string; value: string }[];
-  /** One group of lines per hospital (hospital facts only). */
+  /** One group of lines per hospital (hospital facts only); plain text, one line per owner group. */
   groups?: string[][];
+  /** Hospital facts only: the same content as `groups`, structured for the page. */
+  facts?: HospitalFactView[];
   /** Number of hospitals shown (hospitals only). */
   count?: number;
   source: string;
+}
+export interface OwnerGroup { label: string; items: string[] }
+export interface HospitalFactView {
+  head: string;
+  /** Organizations by CMS role, in a fixed order; empty when none are listed. */
+  owners: OwnerGroup[];
+  /** "Owners: not listed ..." when the build has no ownership entry, "No organizations ..." when it lists none. */
+  missing: string | null;
+  /** Individuals are counted, never named. */
+  individuals: string | null;
 }
 export interface EnrichmentView {
   hospitals: ContextSection;
@@ -58,20 +70,73 @@ const DISCIPLINES: [keyof NonNullable<Area['hpsa']>, string][] = [
   ['dental', 'dental care'],
 ];
 
-function ownersLines(f: HospitalFacts): string {
-  if (f.owners === null) return 'Owners: not listed in the CMS hospital ownership files.';
-  // A blank percentage (null, or "" from an older build) is left out, never printed as "%".
-  const shown = f.owners.slice(0, 10).map((o) => `${o.name} (${o.pct == null || o.pct === '' ? o.role : `${o.role}, ${o.pct}%`})`);
-  const pieces: string[] = shown.length ? shown : ['none listed'];
-  if (f.owners.length > 10) pieces.push(`and ${f.owners.length - 10} more`);
-  if (f.individual_owners && f.individual_owners > 0) {
-    pieces.push(
-      f.individual_owners === 1
-        ? 'and 1 individual listed with an ownership or control role'
-        : `and ${f.individual_owners} individuals listed with an ownership or control role`,
-    );
+const OWNERS_SHOWN = 8;
+
+/**
+ * CMS role text to a group. INDIRECT is tested before DIRECT, which it contains.
+ * Anything not listed falls into "Other roles" with its own role in lower case.
+ */
+function ownerGroupKey(role: string): 'direct' | 'indirect' | 'control' | 'other' {
+  const r = role.toUpperCase();
+  if (r.includes('INDIRECT OWNERSHIP')) return 'indirect';
+  if (r.includes('DIRECT OWNERSHIP')) return 'direct';
+  if (r.includes('OPERATIONAL/MANAGERIAL CONTROL')) return 'control';
+  return 'other';
+}
+
+const OWNER_GROUP_LABELS: [ReturnType<typeof ownerGroupKey>, string][] = [
+  ['direct', 'Direct owners (5% or more)'],
+  ['indirect', 'Indirect owners (5% or more)'],
+  ['control', 'Operational or managerial control'],
+  ['other', 'Other roles'],
+];
+
+const pctOf = (pct: string | null): number | null => {
+  if (pct == null || pct === '') return null;
+  const n = Number(pct);
+  return Number.isFinite(n) ? n : null;
+};
+
+export function ownerGroups(owners: { name: string; role: string; pct: string | null }[]): OwnerGroup[] {
+  const buckets = new Map<string, { name: string; role: string; pct: number | null }[]>();
+  for (const o of owners) {
+    const k = ownerGroupKey(o.role);
+    buckets.set(k, [...(buckets.get(k) ?? []), { name: o.name, role: o.role, pct: pctOf(o.pct) }]);
   }
-  return `Owners that are organizations: ${pieces.join('; ')}.`;
+  const out: OwnerGroup[] = [];
+  for (const [key, label] of OWNER_GROUP_LABELS) {
+    const list = (buckets.get(key) ?? []).sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1) || a.name.localeCompare(b.name));
+    if (!list.length) continue;
+    const items = list.slice(0, OWNERS_SHOWN).map((o) => {
+      // A blank percentage is left out, never printed as "%".
+      const pct = o.pct == null || key === 'control' ? '' : `, ${o.pct}%`;
+      const role = key === 'other' ? ` (${o.role.toUpperCase() === 'OTHER' ? 'other role' : o.role.toLowerCase()})` : '';
+      return `${o.name}${pct}${role}`;
+    });
+    if (list.length > OWNERS_SHOWN) items.push(`and ${list.length - OWNERS_SHOWN} more`);
+    out.push({ label, items });
+  }
+  return out;
+}
+
+export function hospitalFact(f: HospitalFacts): HospitalFactView {
+  const head = hospitalLine(f);
+  if (!f.known) return { head, owners: [], missing: null, individuals: null };
+  if (f.owners === null) return { head, owners: [], missing: 'Owners: not listed in the CMS hospital ownership files.', individuals: null };
+  const owners = ownerGroups(f.owners);
+  const n = f.individual_owners ?? 0;
+  const individuals = n > 0 ? `Also listed: ${n === 1 ? '1 individual' : `${n} individuals`} with an ownership or control role.` : null;
+  return { head, owners, missing: owners.length ? null : 'No organizations listed as owners.', individuals };
+}
+
+/** Plain-text form of one hospital: head, one line per owner group, then the notes. */
+export function hospitalFactLines(v: HospitalFactView): string[] {
+  return [
+    v.head,
+    ...v.owners.map((g) => `${g.label}: ${g.items.join('; ')}.`),
+    ...(v.missing ? [v.missing] : []),
+    ...(v.individuals ? [v.individuals] : []),
+  ];
 }
 
 function areaSection(a: Area, zip: string, sources: Partial<Record<EnrichmentSourceKey, { as_of: string }>>): ContextSection {
@@ -183,10 +248,12 @@ export function enrichmentView(profile: ProviderProfile, view: ProfileView): Enr
     const gen = s.hospital_general;
     if (!own || !gen) hospital_facts = notChecked('The CMS hospital ownership files');
     else {
-      const groups = e.hospital_facts.map((f) => (f.known ? [hospitalLine(f), ownersLines(f)] : [hospitalLine(f)]));
+      const facts = e.hospital_facts.map(hospitalFact);
+      const groups = facts.map(hospitalFactLines);
       hospital_facts = {
         state: 'found',
         groups,
+        facts,
         lines: groups.flat(),
         count: groups.length,
         source: `Hospital General Information, ${monthYear(gen.as_of)}; CMS hospital ownership files, ${monthYear(own.as_of)}.`,

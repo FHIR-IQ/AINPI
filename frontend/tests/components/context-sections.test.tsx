@@ -13,7 +13,7 @@ const enr: EnrichmentLookup = {
   sources: { facility_affiliation: S(), hospital_general: S(), medicare_by_provider: S({ year: 2023 }), rucc: S(), hpsa: S(), zip_county: S(), hospital_ownership: S() },
   hospitals: [hosp],
   medicare: { benes: 1467, services: 25000, avg_age: 71.2, dual_pct: 43, risk: 1.04 },
-  hospital_facts: [{ ...hosp, owners: [{ name: 'Parent Health', role: 'direct', pct: '100' }], individual_owners: 1 }],
+  hospital_facts: [{ ...hosp, owners: [{ name: 'Parent Health', role: '5% OR GREATER DIRECT OWNERSHIP INTEREST', pct: '100' }], individual_owners: 1 }],
   areas: { '19000': { zip: '19000', fips: '42101', county: 'Test County', state: 'PA', share: 100, rucc: 1, rucc_text: 'Metro', hpsa: { primary_care: 'none', mental_health: 'none', dental: 'none' } } },
 };
 const indiv = (e: EnrichmentLookup) => buildProfile(cmsPerson(), { fetchNppes: async () => nppes({ credential: 'MD', primary_taxonomy: tax, practice_location: here }), lookupEnrichment: async () => e });
@@ -42,7 +42,9 @@ describe('Context sections', () => {
     expect(navLinks(container, 'Context')).toEqual([['#hospital-facts-title', 'Hospital facts'], ['#area-title', 'Area']]);
     expect(container.querySelector('#medicare-title')).toBeNull();
     expect(container.querySelector('#hospitals-title')).toBeNull();
-    expect(container.textContent).toContain('Parent Health (direct, 100%)');
+    expect(container.textContent).toContain('Direct owners (5% or more)');
+    expect(container.textContent).toContain('Parent Health, 100%');
+    expect(container.textContent).toContain('Also listed: 1 individual with an ownership or control role.');
   });
   it('organization with no own hospitals: area only', async () => {
     const { container } = render(<ProviderRecordView profile={await orgp({ ...enr, hospital_facts: [] } as EnrichmentLookup)} />);
