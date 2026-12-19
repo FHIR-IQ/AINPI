@@ -469,7 +469,7 @@ export interface AlertItem {
 export function alertEmail(to: string, items: AlertItem[], unsubscribeToken: string, today: string, site = SITE): Email {
   const unsub = unsubscribeUrl(unsubscribeToken, site);
   const n = items.length;
-  const body: string[] = [`Changes found by ${today} for ${n === 1 ? 'an NPI' : `${n} NPIs`} you watch on ainpi.dev.`, ``];
+  const body: string[] = [`Changes found on ${today} for ${n === 1 ? 'an NPI' : `${n} NPIs`} you watch on ainpi.dev.`, ``];
   for (const it of items) {
     body.push(`NPI ${it.npi} (${site}/provider/${it.npi})`);
     for (const l of it.lines) body.push(`- ${l}`);
