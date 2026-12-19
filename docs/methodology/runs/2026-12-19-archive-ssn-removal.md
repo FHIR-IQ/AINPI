@@ -87,7 +87,7 @@ their shape, and stay as CMS published them.
 | Recipient request for version 5, the last before the UPDATE: 2026-05-08 files listed, answering 404 | 8 of 8 |
 | Same request for the current version, as a control: files answering 206 | 9 of 9 |
 | Change Data Feed on the shared table | off (share listing `cdf_enabled: false`) |
-| Practitioner records in the R2 table carrying the pattern in PractitionerRole, Location, Endpoint, OrganizationAffiliation, any release | see below |
+| PractitionerRole, Location, Endpoint and OrganizationAffiliation, every release: records holding `\b###-##-####\b` anywhere | 0 |
 | R2 location credential at the end | read-only |
 
 ## Not changed
