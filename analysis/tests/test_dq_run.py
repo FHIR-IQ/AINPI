@@ -600,3 +600,53 @@ def test_committed_results_round_trip_byte_identical():
     out = D.merge_results(json.loads(text), [])
     assert json.dumps(out, indent=2, sort_keys=False) + "\n" == text
     assert dangling(out["rows"]) == []
+
+
+def test_repeated_lower_version_rerun_adds_nothing():
+    v2 = row("2026-10-07", version=2)
+    v1 = row("2026-10-07", version=1, run_at="2026-11-04T00:00:00Z")
+    once = D.merge_results(doc([v2]), [v1])
+    again = row("2026-10-07", version=1, run_at="2026-11-05T00:00:00Z", git_sha="def")
+    out, stored, dropped = D.merge_counted(once, [again])
+    assert out == once and (stored, dropped) == (0, 1)
+
+
+def test_repeated_error_behind_good_row_adds_nothing():
+    good = row("2026-10-07")
+    err = row("2026-10-07", status="error", numerator=None, detail="x",
+              run_at="2026-11-04T00:00:00Z")
+    once = D.merge_results(doc([good]), [err])
+    err2 = row("2026-10-07", status="error", numerator=None, detail="x",
+               run_at="2026-11-05T00:00:00Z")
+    out, stored, dropped = D.merge_counted(once, [err2])
+    assert out == once and (stored, dropped) == (0, 1)
+
+
+def test_different_error_behind_good_row_is_still_stored():
+    good = row("2026-10-07")
+    e1 = row("2026-10-07", status="error", numerator=None, detail="x",
+             run_at="2026-11-04T00:00:00Z")
+    e2 = row("2026-10-07", status="error", numerator=None, detail="y",
+             run_at="2026-11-05T00:00:00Z")
+    out = D.merge_results(D.merge_results(doc([good]), [e1]), [e2])
+    assert [r["detail"] for r in out["rows"] if r["status"] == "error"] == ["x", "y"]
+    assert [r["status"] for r in live(out["rows"])] == ["recorded"]
+
+
+def test_superseded_identical_row_does_not_block_a_live_reading():
+    # A (0.1) superseded by B (0.2); a rerun reading 0.1 again becomes live,
+    # because only a row that would be stored superseded is matched against
+    # superseded rows.
+    a = row("2026-10-07", value=0.1)
+    b = row("2026-10-07", value=0.2, run_at="2026-11-04T00:00:00Z")
+    a2 = row("2026-10-07", value=0.1, run_at="2026-11-05T00:00:00Z")
+    out = D.merge_results(D.merge_results(doc([a]), [b]), [a2])
+    assert [r["value"] for r in live(out["rows"])] == [0.1]
+    assert dangling(out["rows"]) == []
+
+
+def test_merge_counted_counts():
+    out, stored, dropped = D.merge_counted(
+        doc([row("2026-10-07")]),
+        [row("2026-10-07", run_at="2026-11-04T00:00:00Z"), row("2026-05-08")])
+    assert (stored, dropped) == (1, 1) and len(out["rows"]) == 2

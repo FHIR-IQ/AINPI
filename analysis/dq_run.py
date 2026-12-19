@@ -168,6 +168,13 @@ def _stamp(r: dict) -> str:
     return f"{r['rule_version']}@{r['run_at']}"
 
 
+def _identical(a: dict, b: dict) -> bool:
+    """Same release, rule, version, input fingerprint and content."""
+    return (_key(a) == _key(b)
+            and a.get("input_fingerprint") == b.get("input_fingerprint")
+            and _content(a) == _content(b))
+
+
 def merge_results(existing: dict, new_rows: list[dict]) -> dict:
     """Merge new rows into an existing results document. Pure; inputs untouched.
 
@@ -184,6 +191,9 @@ def merge_results(existing: dict, new_rows: list[dict]) -> dict:
       a measurement.
     - An error never replaces a row that is not an error. The good row stays
       live; the error row is stored already marked superseded by it.
+    - A row that would be stored already superseded (the two cases above) is
+      dropped when any stored row, live or superseded, is identical to it, so
+      repeating such a run adds nothing.
     - Any other live row of the same version (different input or different
       content) is kept and marked superseded by the new row.
     - A live row of a lower rule_version is kept and marked superseded, unless
@@ -192,31 +202,36 @@ def merge_results(existing: dict, new_rows: list[dict]) -> dict:
     generated_at moves only when a row is stored, so a rerun that changes
     nothing leaves the document as it was.
     """
+    return merge_counted(existing, new_rows)[0]
+
+
+def merge_counted(existing: dict, new_rows: list[dict]) -> tuple[dict, int, int]:
+    """merge_results, plus how many new rows were stored and how many dropped."""
     rows = [copy.deepcopy(r) for r in existing.get("rows", [])]
     stored: list[dict] = []
+    dropped = 0
     for new in new_rows:
         new = copy.deepcopy(new)
         same_rule = [o for o in rows if not o.get("superseded_by")
                      and o["release_date"] == new["release_date"]
                      and o["rule_id"] == new["rule_id"]]
         same_key = [o for o in same_rule if o["rule_version"] == new["rule_version"]]
-        if any(o.get("input_fingerprint") == new.get("input_fingerprint")
-               and _content(o) == _content(new) for o in same_key):
+        if any(_identical(o, new) for o in same_key):
+            dropped += 1
             continue
         higher = [o for o in same_rule if o["rule_version"] > new["rule_version"]
                   and o.get("status") != "error"]
-        if higher:
-            new["superseded_by"] = _stamp(max(higher, key=lambda o: o["rule_version"]))
+        blocker = max(higher, key=lambda o: o["rule_version"]) if higher else None
+        if blocker is None and new.get("status") == "error":
+            blocker = next((o for o in same_key if o.get("status") != "error"), None)
+        if blocker is not None:
+            if any(_identical(o, new) for o in rows):
+                dropped += 1
+                continue
+            new["superseded_by"] = _stamp(blocker)
             rows.append(new)
             stored.append(new)
             continue
-        if new.get("status") == "error":
-            good = next((o for o in same_key if o.get("status") != "error"), None)
-            if good is not None:
-                new["superseded_by"] = _stamp(good)
-                rows.append(new)
-                stored.append(new)
-                continue
         for old in same_rule:
             if old["rule_version"] > new["rule_version"]:
                 continue
@@ -229,7 +244,8 @@ def merge_results(existing: dict, new_rows: list[dict]) -> dict:
                              0 if r.get("superseded_by") else 1, r.get("run_at") or ""))
     stamps = [r["run_at"] for r in stored if r.get("run_at")]
     generated = max(stamps) if stamps else existing.get("generated_at") or utc_now()
-    return {"schema_version": SCHEMA_VERSION, "generated_at": generated, "rows": rows}
+    doc = {"schema_version": SCHEMA_VERSION, "generated_at": generated, "rows": rows}
+    return doc, len(stored), dropped
 
 
 def _point(measure: dict, release: str) -> dict | None:
@@ -412,9 +428,10 @@ def write_results(new_rows: list[dict], label: str) -> int:
     """
     with locked("dq-results"):
         existing = json.loads(RESULTS.read_text()) if RESULTS.exists() else {"rows": []}
-        out = merge_results(existing, new_rows)
+        out, stored, dropped = merge_counted(existing, new_rows)
         atomic_write_text(RESULTS, json.dumps(out, indent=2, sort_keys=False) + "\n")
-    print(f"dq_run: wrote {len(new_rows)} rows for {label} to {RESULTS}")
+    print(f"dq_run: stored {stored} of {len(new_rows)} rows for {label} in {RESULTS} "
+          f"({dropped} identical to a stored row, dropped)")
     failed = [r for r in new_rows if r["severity"] == "pipeline" and r["status"] != "pass"]
     for r in failed:
         print(f"dq_run: pipeline rule {r['rule_id']} {r['release_date']}: {r['status']}",
