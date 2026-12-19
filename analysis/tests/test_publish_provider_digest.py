@@ -160,3 +160,10 @@ def test_staging_counts_refuse_empty_and_other_releases():
         ppd.check_staging_counts("2026-12-10", total=5, matching=0)
     with pytest.raises(SystemExit, match="other release"):
         ppd.check_staging_counts("2026-12-10", total=5, matching=3)
+
+
+def test_publish_cap_covers_the_table_scan_of_a_replace():
+    # A replace DELETEs on release_date, not the partition key, and bills the
+    # whole table: 32,935,772,160 bytes on 2026-12-19, refused under 20 GB.
+    assert ppd.publish_cap(existing=True) >= 32_935_772_160
+    assert ppd.publish_cap(existing=False) == ppd.INSERT_BYTES_CAP

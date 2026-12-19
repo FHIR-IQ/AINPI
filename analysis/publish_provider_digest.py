@@ -61,6 +61,10 @@ DIGEST_COLUMNS = [
 SEARCH_TABLE = f"{DATASET}.practitioner_search"
 INDEX_BYTES_CAP = 30_000_000_000  # 30 GB
 INSERT_BYTES_CAP = 20_000_000_000  # one release is about 6.5 GB
+# Replacing a release that is already loaded runs a DELETE on release_date,
+# which is not the partition key, so it bills the whole table (32.9 GB on
+# 2026-12-19, refused under the 20 GB insert cap). 50 GB is about $0.31.
+REPLACE_BYTES_CAP = 50_000_000_000
 MIGRATE_BYTES_CAP = 40_000_000_000  # one-off: the table is 32.6 GB
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -113,6 +117,11 @@ def check_staging_counts(release: str, total: int, matching: int) -> None:
                          "refusing to replace the release with nothing")
     if total != matching:
         raise SystemExit(f"staging holds {total - matching} rows of another release_date; refusing to load")
+
+
+def publish_cap(existing: bool) -> int:
+    """Byte cap for the publish transaction: a replace also scans the table."""
+    return REPLACE_BYTES_CAP if existing else INSERT_BYTES_CAP
 
 
 def publish_sql(release: str, existing: bool, staging_rows: int,
@@ -224,7 +233,6 @@ def load_release(release: str, parquet: pathlib.Path, digest_table: str = DIGEST
     check_staging_schema(json.loads(shown.stdout)["schema"]["fields"])
 
     client = bigquery.Client(project=PROJECT)
-    cap = bq_job_config(INSERT_BYTES_CAP)
     counts = next(iter(client.query(
         f"SELECT COUNT(*) AS total, COUNTIF(release_date = DATE '{release}') AS matching "
         f"FROM `{PROJECT}.{staging_table}`", job_config=bq_job_config()).result()))
@@ -233,7 +241,8 @@ def load_release(release: str, parquet: pathlib.Path, digest_table: str = DIGEST
     existing = next(iter(client.query(
         f"SELECT COUNT(*) AS n FROM `{PROJECT}.{digest_table}` WHERE release_date = DATE '{release}'",
         job_config=bq_job_config()).result())).n > 0
-    job = client.query(publish_sql(release, existing, counts.matching, digest_table, staging_table), job_config=cap)
+    job = client.query(publish_sql(release, existing, counts.matching, digest_table, staging_table),
+                       job_config=bq_job_config(publish_cap(existing)))
     job.result()
     print(f"release {release} loaded (replaced={existing}, rows={counts.matching:,}): "
           f"bytes_billed={job.total_bytes_billed:,}")
