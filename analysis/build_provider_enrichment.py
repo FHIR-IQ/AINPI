@@ -7,13 +7,14 @@ pure; downloads, catalog resolution and the upload sit at the end of the file.
 Layout written by `write_build` under `<out_dir>/enrichment/<build>/`:
   npi/<bucket>.json.gz   every bucket 0..NPI_BUCKETS-1, `{}` when empty
   hospitals.json.gz, zip-area.json.gz
+  taxonomy-medicare.json.gz  CMS's taxonomy crosswalk: NUCC code to Medicare specialty codes
   manifest.json          written last
 
 No payment dollars from the Medicare file are read. Individuals in the
 hospital ownership files are counted, never named. The Medicare enrollment
 files (order and referring, attending and rendering, opt-out, revalidation,
-the NPPES deactivation report and the missing digital contact report) are read
-by NPI only: no name column and no opt-out street address is ever kept.
+the NPPES deactivation report, the missing digital contact report and the
+public provider enrollment file, PPEF) are read by NPI only: no name column and no opt-out street address is ever kept.
 """
 from __future__ import annotations
 
@@ -53,7 +54,12 @@ ENROLLMENT_TITLES = {
     "opt_out": "Opt Out Affidavits",
     "revalidation": "Revalidation Due Date List",
     "no_digital_contact": "Public Reporting of Missing Digital Contact Information",
+    # PPEF: each enrollment's Medicare provider type code and description. Quarterly.
+    "ppef": "Medicare Fee-For-Service Public Provider Enrollment",
 }
+# NUCC taxonomy code to Medicare specialty code. A reference file, written whole
+# beside the shards; CMS revises it about once a year.
+TAXONOMY_CROSSWALK_TITLE = "Medicare Provider and Supplier Taxonomy Crosswalk"
 # The NPPES deactivation report is not in data.json; its page names the newest file.
 NPPES_FILES_PAGE = "https://download.cms.gov/nppes/NPI_Files.html"
 KEEP_BUILDS = 3
@@ -80,6 +86,8 @@ FLOORS: dict[str, int] = {
     "revalidation": 2704235,  # measured 2026-12-18 (3004706)
     "deactivated": 327806,  # measured 2026-12-18 (364229)
     "no_digital_contact": 3630651,  # measured 2026-12-18 (4034057)
+    "ppef": 2727019,  # measured 2026-12-19 (3030022)
+    "taxonomy_crosswalk": 509,  # measured 2026-12-19 (566)
 }
 
 # The ZIP file (Census 2010) uses 2010 county codes; RUCC 2023 and HRSA use
@@ -105,6 +113,8 @@ PARSED_FLOORS: dict[str, int] = {
     "npis_with_rv": 2240300,  # measured 2026-12-18 (2489223)
     "npis_with_dx": 327806,  # measured 2026-12-18 (364229)
     "npis_with_ndc": 3630651,  # measured 2026-12-18 (4034057)
+    "npis_with_pt": 2319079,  # measured 2026-12-19 (2576755)
+    "crosswalk_taxonomies": 413,  # measured 2026-12-19 (459)
 }
 # Share of distinct crosswalk CCNs, normalised to 6 characters, that Hospital
 # General Information lists: 4,280 of 7,521 (the denominator is distinct
@@ -133,6 +143,9 @@ REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
                      "Revalidation Due Date"),
     "deactivated": ("NPI", "NPPES Deactivation Date"),
     "no_digital_contact": ("NPI",),
+    "ppef": ("NPI", "PROVIDER_TYPE_CD", "PROVIDER_TYPE_DESC"),
+    "taxonomy_crosswalk": ("MEDICARE SPECIALTY CODE", "MEDICARE PROVIDER/SUPPLIER TYPE DESCRIPTION",
+                           "PROVIDER TAXONOMY CODE"),
 }
 
 HPSA_TYPES = {"HPSA Geographic", "HPSA Geographic High Needs"}
@@ -444,6 +457,57 @@ def parse_npi_set(rows, column: str = "NPI") -> set[str]:
     return out
 
 
+def parse_ppef(rows) -> dict[str, list[list[str]]]:
+    """NPI to its Medicare provider types, `[[code, description], ...]`, as
+    PPEF lists them: one row per enrollment, so an NPI enrolled more than once
+    can carry several. Duplicates are removed and the pairs sorted by code.
+    Name columns are never read. Each pair is one shared list: there are about
+    200 of them across 2.5 million NPIs."""
+    pairs: dict[tuple[str, str], list[str]] = {}
+    out: dict[str, list[list[str]]] = {}
+    for r in rows:
+        npi = _s(r.get("NPI"))
+        code = _s(r.get("PROVIDER_TYPE_CD"))
+        if not _NPI.match(npi) or not code:
+            continue
+        desc = " ".join(_s(r.get("PROVIDER_TYPE_DESC")).split())
+        pair = pairs.setdefault((code, desc), [code, desc])
+        have = out.setdefault(npi, [])
+        if pair not in have:
+            have.append(pair)
+            if len(have) > 1:
+                have.sort()
+    return out
+
+
+_FOOTNOTE = re.compile(r"\[\d+\]")
+
+
+def _clean(value) -> str:
+    """A crosswalk cell without its footnote markers (`87[3]`, `...Biller[2]`)
+    and with its whitespace collapsed (codes carry trailing spaces)."""
+    return " ".join(_FOOTNOTE.sub("", _s(value)).split())
+
+
+def parse_taxonomy_crosswalk(rows) -> dict[str, list[list[str]]]:
+    """NUCC taxonomy code to the Medicare specialty codes CMS's crosswalk
+    lists for it, `[[code, description], ...]` sorted by code. A taxonomy can
+    map to more than one (207RC0000X: 06 and 11). Rows with no taxonomy code
+    (73, 88, 95, C9 in the August 2026 file) map nothing and are skipped."""
+    out: dict[str, list[list[str]]] = {}
+    for r in rows:
+        tax = _clean(r.get("PROVIDER TAXONOMY CODE")).upper()
+        code = _clean(r.get("MEDICARE SPECIALTY CODE"))
+        if not tax or not code:
+            continue
+        pair = [code, _clean(r.get("MEDICARE PROVIDER/SUPPLIER TYPE DESCRIPTION"))]
+        have = out.setdefault(tax, [])
+        if pair not in have:
+            have.append(pair)
+            have.sort()
+    return out
+
+
 def parse_opt_out(rows, today: str | None = None) -> tuple[dict[str, dict], str | None]:
     """NPI to `{start, end, order_refer}`, and the newest `Last Updated` date
     on or before `today` (a mistyped future date must not date the file).
@@ -650,12 +714,15 @@ def _gz_json(path: pathlib.Path, obj) -> None:
     path.write_bytes(gzip.compress(data, mtime=0))
 
 
-def write_build(out_dir: pathlib.Path, build: str, shards, hospitals, areas, manifest) -> None:
+def write_build(out_dir: pathlib.Path, build: str, shards, hospitals, areas, manifest,
+                taxonomy_medicare: dict | None = None) -> None:
     base = pathlib.Path(out_dir) / "enrichment" / build
     for bucket in range(NPI_BUCKETS):
         _gz_json(base / "npi" / f"{bucket}.json.gz", shards.get(bucket, {}))
     _gz_json(base / "hospitals.json.gz", hospitals)
     _gz_json(base / "zip-area.json.gz", areas)
+    if taxonomy_medicare is not None:
+        _gz_json(base / "taxonomy-medicare.json.gz", taxonomy_medicare)
     (base / "manifest.json").write_text(
         json.dumps(manifest, separators=(",", ":"), sort_keys=True), encoding="utf-8")
 
@@ -722,16 +789,18 @@ def _curl_text(url: str) -> str:
 
 
 _NAME_YMD = re.compile(r"_(\d{8})\.csv$", re.I)
+_NAME_Y_M_D = re.compile(r"_(\d{4})\.(\d{2})\.(\d{2})\.csv$", re.I)
 _NAME_DMY = re.compile(r"(\d{1,2})([A-Za-z]{3})(\d{4})")
 
 
 def date_in_file_name(url: str) -> str | None:
-    """The data date a CMS file name carries: `OrderReferring_20261210.csv`
-    or `... -30Sep2026 03-01-16.csv`. None when it carries none."""
+    """The data date a CMS file name carries: `OrderReferring_20261210.csv`,
+    `PPEF_Enrollment_Extract_2026.09.29.csv` or `... -30Sep2026 03-01-16.csv`.
+    None when it carries none."""
     from urllib.parse import unquote
 
     name = unquote(url.rsplit("/", 1)[-1])
-    for rx, fmt in ((_NAME_YMD, "%Y%m%d"), (_NAME_DMY, "%d%b%Y")):
+    for rx, fmt in ((_NAME_YMD, "%Y%m%d"), (_NAME_Y_M_D, "%Y%m%d"), (_NAME_DMY, "%d%b%Y")):
         m = rx.search(name)
         if m:
             try:
@@ -753,8 +822,8 @@ def resolve_enrollment(datasets: list[dict]) -> dict[str, dict]:
     """The newest file of each enrollment title, with its own date.
 
     `as_of` is the data date: the file name's date where it carries one
-    (order and referring, attending and rendering, missing digital contact,
-    which falls back to the end of the catalog's period), else the catalog
+    (order and referring, attending and rendering, PPEF, missing digital
+    contact, which falls back to the end of the catalog's period), else the catalog
     title date (revalidation, whose file carries no date). Opt-out's is
     replaced by the newest `Last Updated` in the file once it is read.
     """
@@ -765,7 +834,7 @@ def resolve_enrollment(datasets: list[dict]) -> dict[str, dict]:
         ds = by_title[title]
         url = _csv_url(ds)
         title_date = _DATED.match(title)["date"]
-        if key in ("order_referring", "fiss_attending"):
+        if key in ("order_referring", "fiss_attending", "ppef"):
             as_of = date_in_file_name(url) or title_date
         elif key == "no_digital_contact":
             as_of = date_in_file_name(url) or _temporal_end(ds) or title_date
@@ -818,6 +887,9 @@ def resolve_sources() -> dict[str, dict]:
     for key, title in picks.items():
         out[key] = {"url": _csv_url(by_title[title]), "as_of": _DATED.match(title)["date"]}
     out.update(resolve_enrollment(catalog))
+    # The crosswalk's file names a month, not a day: the catalog title date is its date.
+    title = pick_dated_title(titles, TAXONOMY_CROSSWALK_TITLE)
+    out["taxonomy_crosswalk"] = {"url": _csv_url(by_title[title]), "as_of": _DATED.match(title)["date"]}
     out["deactivated"] = pick_deactivated(_curl_text(NPPES_FILES_PAGE))
     # The year is the data year. The file name carries it (`_D24_` = 2024) and
     # agrees with the year of the title date; the name wins if they differ.
@@ -853,6 +925,7 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
     for key in ENROLLMENT_TITLES:
         paths[key] = _curl(src[key]["url"], raw_dir / f"{key}.csv", CMS_UA)
     paths["deactivated"] = _curl(src["deactivated"]["url"], raw_dir / "deactivated.zip", CMS_UA)
+    paths["taxonomy_crosswalk"] = _curl(src["taxonomy_crosswalk"]["url"], raw_dir / "taxonomy_crosswalk.csv", CMS_UA)
 
     counts: dict[str, int] = {}
 
@@ -897,6 +970,10 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
     del aff, medicare
     # One enrollment file at a time, each freed once it is in the shards.
     enroll = load_enrollment(shards, paths, counts, sizes)
+    xw_rows = Counted(stream_csv("taxonomy_crosswalk", paths["taxonomy_crosswalk"],
+                                 REQUIRED_COLUMNS["taxonomy_crosswalk"]))
+    taxonomy_medicare = parse_taxonomy_crosswalk(xw_rows)
+    counts["taxonomy_crosswalk"], sizes["crosswalk_taxonomies"] = xw_rows.n, len(taxonomy_medicare)
     # Every floor before anything is written.
     check_floors(counts, FLOORS)
     check_parsed(sizes, PARSED_FLOORS, share, CCN_IN_HGI_FLOOR)
@@ -924,18 +1001,19 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
         # The file's own data date; opt-out's and the deactivation report's come from inside the file.
         sources[key] = {"as_of": enroll["as_of"].get(key) or src[key]["as_of"], "rows": counts[key],
                         "url": src[key]["url"]}
+    sources["taxonomy_crosswalk"] = {**_src(src["taxonomy_crosswalk"]), "rows": counts["taxonomy_crosswalk"]}
     manifest = {"build": build, "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "sources": sources, "counts": counts, "parsed": sizes,
                 "ccn_in_hgi_share": round(share, 4),
                 "revalidation_bad_due": enroll["revalidation_bad_due"],
                 "npis": sum(len(s) for s in shards.values()),  # an NPI is in one shard only
                 "hospitals": len(hospitals), "zips": len(areas)}
-    write_build(out_dir, build, shards, hospitals, areas, manifest)
+    write_build(out_dir, build, shards, hospitals, areas, manifest, taxonomy_medicare)
     return build, manifest
 
 
 def load_enrollment(shards, paths: dict, counts: dict, sizes: dict) -> dict:
-    """Parse the six enrollment sources into the shards, one at a time.
+    """Parse the seven enrollment sources into the shards, one at a time.
 
     Fills `counts` (rows read) and `sizes` (NPIs parsed) and returns the dates
     read from inside the files: `{"as_of": {...}, "revalidation_bad_due": n}`.
@@ -985,6 +1063,12 @@ def load_enrollment(shards, paths: dict, counts: dict, sizes: dict) -> dict:
     counts["no_digital_contact"], sizes["npis_with_ndc"] = rows.n, len(ndc)
     add_to_shards(shards, "ndc", ndc)
     del ndc
+
+    rows = csv_rows("ppef")
+    pt = parse_ppef(rows)
+    counts["ppef"], sizes["npis_with_pt"] = rows.n, len(pt)
+    add_to_shards(shards, "pt", pt)
+    del pt
     return {"as_of": as_of, "revalidation_bad_due": bad}
 
 
