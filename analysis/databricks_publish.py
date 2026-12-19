@@ -287,16 +287,15 @@ def local_parquet(release: str, table: str) -> pathlib.Path:
 
 
 # CMS's 2026-05-08 export carried social security numbers as the whole value
-# of Practitioner.qualification[].identifier[].value, and as the start of a few
-# telecom values followed by a second -##-#### group (H27 counts both; 36 and
-# 5 of its 41 rows). The archive must not republish them, so a JSON "value"
-# that is exactly ###-##-####, alone or followed by one -##-#### group, is
-# replaced on the way in, and redact_ssn() removes any already loaded. License
-# numbers such as 2012-01-1234, international phone numbers and longer
-# identifiers that merely contain the digits are kept. One pattern for the
-# load and the UPDATE; Java and Python read it the same.
-SSN_VALUE_PATTERN = r'("value":\s*")\d{3}-\d{2}-\d{4}(?:-\d{2}-\d{4})?(")'
-SSN_MATCH_PATTERN = r'"value":\s*"\d{3}-\d{2}-\d{4}(?:-\d{2}-\d{4})?"'
+# of Practitioner.qualification[].identifier[].value: 36 records (H27). The
+# archive must not republish them, so a JSON "value" that is exactly
+# ###-##-#### is replaced on the way in, and redact_ssn() removes any already
+# loaded. Nothing longer is touched: license numbers such as 2012-01-1234 and
+# international fax numbers such as 011-##-####-##-#### (5 more records H27
+# counted, measured 2026-12-19) are kept. One pattern for the load and the
+# UPDATE; Java and Python read it the same.
+SSN_VALUE_PATTERN = r'("value":\s*")\d{3}-\d{2}-\d{4}(")'
+SSN_MATCH_PATTERN = r'"value":\s*"\d{3}-\d{2}-\d{4}"'
 SSN_MARKER = "[removed by AINPI]"
 SSN_TABLES = ("practitioner", "organization")
 

@@ -26,9 +26,10 @@ def test_exact_ssn_form_is_replaced():
     assert re.search(dp.SSN_MATCH_PATTERN, out) is None
 
 
-def test_form_followed_by_one_more_group_is_replaced():
-    out = redact(json.dumps({"telecom": [{"system": "phone", "value": "000-12-3456-78-9012"}]}))
-    assert json.loads(out)["telecom"][0]["value"] == dp.SSN_MARKER
+def test_international_fax_with_the_digits_inside_is_kept():
+    # The 5 extra records H27 counted were fax numbers like this one.
+    text = json.dumps({"telecom": [{"system": "fax", "value": "011-12-3456-78-9012"}]})
+    assert redact(text) == text
 
 
 def test_compact_json_is_replaced_too():
@@ -39,7 +40,7 @@ def test_compact_json_is_replaced_too():
 def test_other_shapes_are_kept():
     for value in ("2012-01-1234", "MD000-12-3456", "A123-000-12-3456",
                   "000-12-34567", "000-12-3456-01", "000-12-3456-7890",
-                  "000-12-3456-78-90123", "39-123-45-6789", "000123456"):
+                  "000-12-3456-78-9012", "39-123-45-6789", "000123456"):
         text = record(value)
         assert redact(text) == text, value
         assert re.search(dp.SSN_MATCH_PATTERN, text) is None, value
