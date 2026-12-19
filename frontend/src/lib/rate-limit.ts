@@ -107,6 +107,15 @@ export const ROUTE_COST: Record<string, number> = {
   // 8,416,570 and 8,427,677 bytes; real runs billed 10,485,760 (the 10 MB
   // minimum) and 0. About $0.00005 at most, so 1 unit.
   'provider/profile': 1,
+  // MCP provider tools that reach no warehouse (2026-12-18). check_exclusions
+  // reads the exclusions index from the CDN, cached in memory, plus live
+  // NPPES for NPIs with a SAM entry: 1 unit per NPI, charged as units. The
+  // payer check makes four live calls to public payer directories, and an
+  // endpoint check two to the endpoint itself: priced to bound how often a
+  // caller can make AINPI call third parties, not for any scan.
+  'mcp:exclusions': 1,
+  'mcp:payer-directory': 10,
+  'mcp:endpoint-probe': 10,
   default: 25,
 };
 
@@ -115,7 +124,13 @@ export const ROUTE_COST: Record<string, number> = {
  * caller, but never add to the global usage_ledger, so traffic on them cannot
  * trip the daily breaker that protects the warehouse.
  */
-export const NON_WAREHOUSE_SHAPES: ReadonlySet<string> = new Set(['privacy/remove', 'mcp:static']);
+export const NON_WAREHOUSE_SHAPES: ReadonlySet<string> = new Set([
+  'privacy/remove',
+  'mcp:static',
+  'mcp:exclusions',
+  'mcp:payer-directory',
+  'mcp:endpoint-probe',
+]);
 
 // ---------------------------------------------------------------------------
 // Tiers

@@ -95,6 +95,10 @@ const nextConfig = {
     return config;
   },
   experimental: {
+    // undici is loaded from node_modules rather than bundled, so the endpoint
+    // probe (src/lib/endpoint-capabilities.ts) runs the same undici Agent and
+    // fetch the tests exercise. The tracer copies the package into the lambda.
+    serverComponentsExternalPackages: ['undici'],
     // public/api/v1/** is served as static CDN assets by Vercel, never read from
     // inside a lambda at runtime — the loaders only touch them during `next build`
     // for static page generation. Tracer is over-inclusive and bundles them into

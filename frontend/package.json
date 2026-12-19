@@ -53,6 +53,7 @@
     "remark-gfm": "^4.0.1",
     "resend": "^6.12.4",
     "topojson-client": "^3.1.0",
+    "undici": "^7.25.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

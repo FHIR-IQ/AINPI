@@ -193,6 +193,12 @@ export interface OrgIndex {
   vendorByNpi: Map<string, VendorRow[]>;
   /** Vendor name for every URL any vendor file lists, NPI or not. */
   vendorByUrl: Map<string, string>;
+  /**
+   * Every endpoint URL either file lists, normalized (normalizeUrl), with or
+   * without an organization NPI. The allowlist for a live endpoint check:
+   * nothing outside it is ever fetched.
+   */
+  knownUrls: Set<string>;
   h50: H50Figure | null;
   rows: { crosswalk: number; vendor: number; vendor_with_npi: number };
 }
@@ -249,7 +255,10 @@ export function buildOrgIndex(input: {
   const vf = requireRows('vendor-endpoint-attribution.csv', input.vendorCsv, VENDOR_COLS);
 
   const ndhByNpi = new Map<string, NdhRow[]>();
+  const knownUrls = new Set<string>();
   for (const r of cw) {
+    const url = normalizeUrl(r.base_url);
+    if (url) knownUrls.add(url);
     if (!NPI_RE.test(r.org_npi)) continue;
     push(ndhByNpi, r.org_npi, {
       endpoint_id: r.endpoint_id,
@@ -265,6 +274,7 @@ export function buildOrgIndex(input: {
   let withNpi = 0;
   for (const r of vf) {
     const key = normalizeUrl(r.url);
+    if (key) knownUrls.add(key);
     if (key && r.vendor && !vendorByUrl.has(key)) vendorByUrl.set(key, r.vendor);
     if (!NPI_RE.test(r.org_npi)) continue;
     withNpi++;
@@ -282,6 +292,7 @@ export function buildOrgIndex(input: {
     ndhByNpi,
     vendorByNpi,
     vendorByUrl,
+    knownUrls,
     h50: parseH50(input.linkageJson),
     rows: { crosswalk: cw.length, vendor: vf.length, vendor_with_npi: withNpi },
   };

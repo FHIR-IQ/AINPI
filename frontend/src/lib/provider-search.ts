@@ -777,7 +777,15 @@ export interface SearchHit {
    * be one they no longer use. The other name is never returned.
    */
   matched_other_name: boolean;
+  /**
+   * The exclusion lists holding this NPI: `leie`, `sam` (the SAM name also
+   * matches), `sam_review` (a SAM entry under another name, or one that could
+   * not be compared). Empty when none holds it or the lists were not read.
+   */
+  excluded_by: ExcludedBy[];
 }
+
+export type ExcludedBy = 'leie' | 'sam' | 'sam_review';
 
 export interface ExclusionListState {
   /**
@@ -946,12 +954,14 @@ function toFound(r: ResolvedSearch, rank: number, row: IndexRow | null, live: Cm
       credentials: live?.credentials.length ? live.credentials : (row?.credentials ?? []),
       approx_miles: miles === undefined ? null : Math.round(miles * 10) / 10,
       matched_other_name: !!live && rank === RANK.otherName,
+      excluded_by: [],
     },
   };
 }
 
 /** A LEIE row counts; a SAM row counts only when it names the same party, as on the profile. */
-function isExcluded(f: Found, hits: ExclusionHit[]): boolean {
+/** Which lists hold this NPI. Only `leie` and `sam` earn the `excluded` badge. */
+function excludedBy(f: Found, hits: ExclusionHit[]): ExcludedBy[] {
   const named = {
     checked: true as const,
     found: true as const,
@@ -963,11 +973,17 @@ function isExcluded(f: Found, hits: ExclusionHit[]): boolean {
     primary_taxonomy: null,
     last_updated: null,
   };
-  return hits.some(
-    (h) =>
-      h.source === 'leie' ||
-      samNameMatches({ active_date: h.date, name: h.sam_name, first_name: h.sam_first, last_name: h.sam_last, agency: h.sam_agency }, named) === true,
-  );
+  const out = new Set<ExcludedBy>();
+  for (const h of hits) {
+    if (h.source === 'leie') out.add('leie');
+    else {
+      const match = samNameMatches({ active_date: h.date, name: h.sam_name, first_name: h.sam_first, last_name: h.sam_last, agency: h.sam_agency }, named);
+      out.add(match === true ? 'sam' : 'sam_review');
+    }
+  }
+  // A matching SAM entry makes a second, unmatched one beside it moot.
+  if (out.has('sam')) out.delete('sam_review');
+  return [...out];
 }
 
 /** One lookup that failed leaves both lists not checked: some hit was not looked up. */
@@ -1071,7 +1087,10 @@ export async function searchProviders(q: SearchQuery, deps: Partial<SearchDeps> 
     shown.map((f) => withDeadline(() => d.lookupExclusions(f.hit.npi), SOURCE_MS).catch((): ExclusionLookup => ({ checked: false }))),
   );
   checks.forEach((c, i) => {
-    if (c.checked && isExcluded(shown[i], c.hits)) shown[i].hit.badges.unshift('excluded');
+    if (!c.checked) return;
+    const by = excludedBy(shown[i], c.hits);
+    shown[i].hit.excluded_by = by;
+    if (by.includes('leie') || by.includes('sam')) shown[i].hit.badges.unshift('excluded');
   });
   const exclusions = listStates(checks);
 
