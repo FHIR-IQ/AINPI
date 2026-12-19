@@ -26,9 +26,9 @@ parsing. Every release runs through the same extraction code, which matters more
 than it sounds: comparing two releases should not mean comparing two parsers.
 
 **One change from CMS's file.** CMS's 2026-05-08 release carried social
-security numbers in 41 Practitioner records: in 36 as the value of a license
-identifier, and in 5 at the start of 7 phone or fax values
-([H27](/findings/pii-exposure-ndh)). On 2026-12-19 AINPI replaced each of those
+security numbers in 41 Practitioner records ([H27](/findings/pii-exposure-ndh)).
+In 36 the number was the value of a license identifier; in 5 it began 7 phone
+or fax values. On 2026-12-19 AINPI replaced each of those
 values with `[removed by AINPI]` and deleted the stored files that held them, so
 no version of the table, current or earlier, carries them. Nothing else in those
 records changed, and no later release carries one. A reading of the archive now
