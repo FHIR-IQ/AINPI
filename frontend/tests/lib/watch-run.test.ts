@@ -609,6 +609,26 @@ describe('runWatchCheck', () => {
     expect(next.deps.digest).toHaveBeenCalledTimes(2);
   });
 
+  it('an NPI listed in neither release does not count toward the majority rule', async () => {
+    const db = new FakeDb();
+    await confirmedSub(db, 'a@example.org', [A, B]);
+    await runWatchCheck(checkDeps(db, { releases: ['2026-11-03'], now: () => new Date('2026-12-02T06:37:00Z') }).deps);
+    // A really left the directory; B was never in it. Only A counts, and it is reported.
+    const r = checkDeps(db, {
+      digest: vi.fn(async (npi: string) => ({
+        checked: true as const,
+        rows: npi === A ? [{ npi, release_date: '2026-11-03', kind: 'individual' } as never] : [],
+      })),
+    });
+    const s = await runWatchCheck(r.deps);
+    // One listed NPI, absent: present*2 <= compared, so it is held (a lone removal waits for company).
+    expect(s.digestHeld).toBe(1);
+    expect(r.deps.adminAlert).toHaveBeenCalledWith('digest:2026-12-10', expect.stringMatching(/no row for 1 of 1 watched NPIs/));
+    // B, never listed, is recorded at the new release and not read again.
+    expect(db.snaps.get(B)!.snapshot.digest).toMatchObject({ release: '2026-12-10' });
+    expect(db.snaps.get(A)!.snapshot.digest).toEqual({ release: '2026-11-03' });
+  });
+
   it('an unverified removal holds the watch: not read, not snapshotted, its lines not sent; declined resumes it, full force deletes it', async () => {
     const db = new FakeDb();
     await confirmedSub(db, 'a@example.org', [A, B]);

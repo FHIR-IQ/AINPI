@@ -503,7 +503,7 @@ export function confirmationEmail(
       `We check ${watchedSourcesText(sources)}.`,
       `We check up to ${NPIS_PER_RUN} watched NPIs a day, those checked longest ago first.`,
       `You get at most one email a day, only when something changed. It is free.`,
-      `Every alert has a one-click link to stop the emails and delete your address.`,
+      `Every alert has a link to stop the emails and delete your address.`,
       ``,
       `If you did not ask for this, ignore this email. The request is deleted after ${UNCONFIRMED_TTL_DAYS} days.`,
       ``,

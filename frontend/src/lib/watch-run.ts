@@ -497,11 +497,13 @@ async function readDigests(
     );
     for (const [npi, r] of got) if (r) out.set(npi, r);
   }
-  const compared = [...out.values()].filter((r): r is NonNullable<DigestPart> => Boolean(r?.previous));
+  // Only NPIs the stored release listed can be "removed"; one in neither release says nothing about the load.
+  const wasListed = (r: DigestPart): r is NonNullable<DigestPart> => Boolean(r?.previous) && r?.was_present === true;
+  const compared = [...out.values()].filter(wasListed);
   const absent = compared.filter((r) => r.present === false).length;
   const present = compared.filter((r) => r.present === true).length;
   if (absent > 0 && present * 2 <= compared.length) {
-    for (const [npi, r] of out) if (r?.previous && r.present === false) out.delete(npi);
+    for (const [npi, r] of out) if (wasListed(r) && r.present === false) out.delete(npi);
     s.digestHeld = absent;
     await deps.adminAlert(
       `digest:${newest}`,
