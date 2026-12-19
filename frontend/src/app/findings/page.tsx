@@ -4,6 +4,7 @@ import { loadHubFeed } from '@/lib/hub-feed';
 import { LeadStory } from '@/components/findings-hub/LeadStory';
 import { Timeline } from '@/components/findings-hub/Timeline';
 import { FindingsCatalogTable } from '@/components/findings-hub/FindingsCatalogTable';
+import Link from 'next/link';
 
 export const dynamic = 'force-static';
 
@@ -27,6 +28,15 @@ export default function FindingsHubPage() {
       <Navbar />
       <main className="max-w-3xl mx-auto bg-white shadow-sm">
         <LeadStory item={lead} />
+        <aside className="border-t border-gray-200 px-6 py-5 text-sm text-gray-700">
+          <p className="m-0">
+            <Link href="/readings" className="font-semibold text-primary-600 hover:underline">
+              Directory Readings
+            </Link>
+            : the same open rules run against every archived release of the directory, one dated
+            result per rule and release, with numerators and denominators.
+          </p>
+        </aside>
         <Timeline entries={timeline} />
         <FindingsCatalogTable rows={catalog} />
       </main>

@@ -1,4 +1,6 @@
 import { allSlugs } from '@/data/findings';
+import { releaseHref } from '@/lib/directory-readings';
+import { loadDirectoryReadings } from '@/lib/load-directory-readings';
 
 /**
  * A second, deliberately small sitemap listing only the pages that carry
@@ -23,6 +25,9 @@ export function GET() {
     ...allSlugs().map((s) => `/findings/${s}`),
     '/rural-health',
     '/states/pa/rural-health',
+    // Directory Readings carry Dataset markup on the index and every release page.
+    '/readings',
+    ...loadDirectoryReadings().releases.map((r) => releaseHref(r.release)),
   ];
 
   // Date only: these pages change when a refresh commits new numbers, and a

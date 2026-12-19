@@ -43,6 +43,9 @@ nearly five.
 Both of those are real improvements and they are different improvements. A
 headline record count cannot tell them apart, and neither can a single release.
 
+[Directory Readings](/readings) also come from the archive: the same open rules
+run against every release it holds, one dated result per rule and release.
+
 ## One thing to know before you write a diff
 
 Practitioner ids embed the NPI, and most Organization ids do.
@@ -122,6 +125,7 @@ anyone sends.
 ## Related
 
 - [Findings](/findings), the measurements this data supports
+- [Directory Readings](/readings), every rule run against every archived release
 - [Per-state audit slices](/states), all 50 states and DC
 - [Methodology](/methodology), how a finding gets registered before it is computed
 - [Data sources](/data-sources), every public dataset this project uses or rejects
