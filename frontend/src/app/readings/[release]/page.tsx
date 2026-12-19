@@ -86,9 +86,9 @@ export default function ReleaseReadingsPage({ params }: Props) {
             its expectation where it has one, and the change from the previous archived release.
           </p>
           <p className="m-0 text-sm text-gray-700">
-            A change is printed only when both readings come from the same rule version and
-            nothing on record changes what the rule counts between the two releases. Otherwise
-            the entry says not comparable, and why. A reading counts what the file holds. It
+            The page prints a change only when both readings come from the same rule version
+            and nothing on record changes what the rule counts between the two releases.
+            Otherwise the entry says not comparable, and why. A reading counts what the file holds. It
             does not judge, rank or certify any provider, organization or agency.
           </p>
           <p className="m-0 text-xs text-gray-500">

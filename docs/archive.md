@@ -43,9 +43,8 @@ nearly five.
 Both of those are real improvements and they are different improvements. A
 headline record count cannot tell them apart, and neither can a single release.
 
-The archive is also what [Directory Readings](/readings) are read from: the same
-open rules run against every release it holds, one dated result per rule and
-release.
+[Directory Readings](/readings) also come from the archive: the same open rules
+run against every release it holds, one dated result per rule and release.
 
 ## One thing to know before you write a diff
 

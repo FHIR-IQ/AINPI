@@ -66,9 +66,8 @@ export default function ReadingsPage() {
         <div className="measure mt-4 space-y-4">
           <p className="lede m-0">
             A reading is the dated result of one published rule run against one archived release
-            of the CMS National Provider Directory file. Every release is read from the AINPI
-            archive with the same rules, and the readings are repeated when a new release is
-            archived.
+            of the CMS National Provider Directory file. AINPI reads every release in its archive
+            with the same rules, and reads again each time it archives a new release.
           </p>
           <p className="m-0 text-sm text-gray-700">
             A reading counts what the file holds. It does not judge, rank or certify any
@@ -78,7 +77,7 @@ export default function ReadingsPage() {
             Each row is a rule and each column a release. A cell gives the value as the rule
             reports it, with its numerator and denominator below. Where a rule has a registered
             expectation, the row label states it and the cell says Pass or Fail. A rule with no
-            threshold is recorded each release so that change can be seen. A hatched cell
+            threshold has no Pass or Fail; we record it every release so you can see it move. A hatched cell
             labelled Not measured has no reading for that release. It is not a zero. A row
             marked as a control checks our own read of the file: if it fails, our read is
             wrong, not the directory.
@@ -153,8 +152,9 @@ export default function ReadingsPage() {
               <a href={RAW_JSON_PATH} className="font-mono text-primary-600 hover:underline">
                 {RAW_JSON_PATH}
               </a>
-              . Only rows whose <code className="font-mono text-xs">superseded_by</code> is null
-              are shown here; earlier runs stay in the file, marked.
+              . This page shows only rows whose{' '}
+              <code className="font-mono text-xs">superseded_by</code> is null; earlier runs stay
+              in the file, marked.
             </li>
             <li>
               How the releases were read:{' '}
