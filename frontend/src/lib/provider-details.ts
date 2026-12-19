@@ -234,7 +234,7 @@ const PPEF_NAME = "CMS's enrollment file";
 const MISSING: FileFact<MedicareType[]> = { state: 'not_checked', reason: 'missing', as_of: null };
 const typeText = (t: MedicareType): string => (t.desc ? `${t.code} ${t.desc}` : t.code);
 /** A build uploaded before a source was added carries no copy of it: not checked, and not a passing failure. */
-const NOT_IN_BUILD = "Not checked: AINPI's current build does not carry this file yet";
+export const NOT_IN_BUILD = "Not checked: AINPI's current build does not carry this file yet";
 
 /** What CMS's enrollment file (PPEF) lists as this NPI's Medicare types, or why it was not checked. */
 function enrolledTypeRow(label: string, f: FileFact<MedicareType[]> | undefined, verb: (asOf: string) => string): DetailRow {

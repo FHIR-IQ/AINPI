@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'zlib';
 import { render } from '@testing-library/react';
-import ProviderRecordView from '@/components/provider/ProviderRecordView';
+import ProviderRecordView, { sourcesFor } from '@/components/provider/ProviderRecordView';
 import { buildProfileView } from '@/lib/provider-view';
 import { candidateTaxonomies, PARITY_GAPS } from '@/lib/provider-profile';
 import {
@@ -68,7 +68,8 @@ describe('PPEF in the enrollment facts', () => {
   });
   it('an index the type table cannot answer is not checked, never not listed', () => {
     const src = { ppef: S('2026-09-29') };
-    const unread = { state: 'not_checked', reason: 'missing', as_of: '2026-09-29' };
+    // The build carries the file, so this is unread, never 'missing' (not in the build).
+    const unread = { state: 'not_checked', reason: 'unread', as_of: '2026-09-29' };
     for (const types of [undefined, 'junk', [['14-08', 'X'], [5]], [['14-08', 'X']]]) {
       expect(enrollmentFacts({ pt: [0, 1] }, src, T, types).ppef).toEqual(unread);
     }
@@ -209,6 +210,21 @@ describe('Medicare codes in Details on the record', () => {
     const failed = buildProfileView(await person({ configured: true, checked: false } as EnrichmentLookup));
     expect(rowOf(failed.details, 'Medicare enrolled type')!.empty).toBe('Could not be read just now');
     expect(rowOf(failed.details, 'Medicare specialty code')!.empty).toBe('Could not be read just now');
+    // A build that carries PPEF but whose entry for this NPI cannot be read: never "does not carry this file".
+    const bad = buildProfileView(await person(lookup({ rec: { pt: [9] } })));
+    expect(rowOf(bad.details, 'Medicare enrolled type')!.empty).toBe('Could not be read just now');
+  });
+
+  it('the sources list uses the same words for a build without PPEF or the crosswalk', async () => {
+    const NOT_IN_BUILD = "Not checked: AINPI's current build does not carry this file yet";
+    const asOf = (p: Awaited<ReturnType<typeof person>>) => Object.fromEntries(sourcesFor(p).map((s) => [s.name, s.asOf]));
+    const missing = asOf(await person(lookup({ rec: { pt: PT }, ppef: null, crosswalk: crosswalkAnswer({}, {}, ['207RC0000X'], T) })));
+    expect(missing['CMS Medicare Fee-For-Service Public Provider Enrollment']).toBe(NOT_IN_BUILD);
+    expect(missing['CMS Medicare Provider and Supplier Taxonomy Crosswalk']).toBe(NOT_IN_BUILD);
+    // A failed crosswalk read, or an unreadable PPEF entry, still says it could not be read.
+    const unread = asOf(await person(lookup({ rec: { pt: [9] }, crosswalk: crosswalkAnswer(null, { taxonomy_crosswalk: S('2026-08-01') }, ['207RC0000X'], T) })));
+    expect(unread['CMS Medicare Fee-For-Service Public Provider Enrollment']).toBe('Could not be read');
+    expect(unread['CMS Medicare Provider and Supplier Taxonomy Crosswalk']).toBe('Could not be read');
   });
 
   it('an organization: the PPEF provider type, per the enrollment file', async () => {

@@ -86,11 +86,12 @@ export const CROSSWALK_MAX_AGE_DAYS = 400;
 
 /**
  * One enrollment file's answer for one NPI. `not_checked` says why: the build
- * has no such source (`missing`), its date is past the age limit (`old`), or
- * its date is unreadable or in the future (`undated`).
+ * has no such source (`missing`), its date is past the age limit (`old`), its
+ * date is unreadable or in the future (`undated`), or the build has the file
+ * but this NPI's entry cannot be read from it (`unread`, PPEF only).
  */
 export type FileFact<T> =
-  | { state: 'not_checked'; reason: 'missing' | 'old' | 'undated'; as_of: string | null }
+  | { state: 'not_checked'; reason: 'missing' | 'old' | 'undated' | 'unread'; as_of: string | null }
   | { state: 'none'; as_of: string }
   | { state: 'found'; as_of: string; value: T };
 /** Which of the five Order and Referring columns read Y. */
@@ -218,7 +219,8 @@ export function enrollmentFacts(
 
 /**
  * A shard's `pt` is a list of indexes into the manifest's PPEF type table. An index the table cannot
- * answer (no table, or one too short) means this build cannot be read for PPEF: not checked, never "not listed".
+ * answer (no table, or one too short) means this entry cannot be read: not checked (`unread`), never "not listed",
+ * and never "not in the build", because the build does carry the file.
  */
 function ppefFact(
   raw: unknown,
@@ -232,7 +234,7 @@ function ppefFact(
   // Anything but a list of indexes (a malformed entry, the old pair form) cannot be read: never "not listed".
   const ids = Array.isArray(raw) && raw.length && raw.every((i) => Number.isInteger(i) && i >= 0) ? (raw as number[]) : null;
   const table = medicareTable(types);
-  if (!ids || !table || ids.some((i) => i >= table.length)) return { state: 'not_checked', reason: 'missing', as_of: age.as_of };
+  if (!ids || !table || ids.some((i) => i >= table.length)) return { state: 'not_checked', reason: 'unread', as_of: age.as_of };
   return { state: 'found', as_of: age.as_of, value: ids.map((i) => table[i]) };
 }
 

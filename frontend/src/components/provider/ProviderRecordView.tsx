@@ -21,6 +21,7 @@ import ProfileSectionNav, { type NavSection } from './ProfileSectionNav';
 import ContextSections, { contextNav } from './ContextSections';
 import { DIGITAL_CONTACT_FIX, DIGITAL_CONTACT_LABEL, dayDate, digitalContact, enrichmentView, enrollmentOf } from '@/lib/enrichment-view';
 import type { CrosswalkAnswer, EnrollmentFactKey, FileFact } from '@/lib/provider-enrichment';
+import { NOT_IN_BUILD } from '@/lib/provider-details';
 import FactChips from './FactChips';
 import FieldChecklist from './FieldChecklist';
 import AskAnAgent from './AskAnAgent';
@@ -42,6 +43,7 @@ function fileCopyDate(f: FileFact<unknown>): string {
   if (f.state !== 'not_checked') return `Copy from ${dayDate(f.as_of)}`;
   if (f.reason === 'old' && f.as_of) return `Copy from ${dayDate(f.as_of)}, too old to rely on`;
   if (f.reason === 'undated') return 'Our copy has no usable date';
+  if (f.reason === 'missing') return NOT_IN_BUILD;
   return 'Could not be read';
 }
 
@@ -117,7 +119,7 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
       out.push({
         name: 'CMS Medicare Provider and Supplier Taxonomy Crosswalk',
         provides: 'The Medicare specialty codes CMS maps each taxonomy code to. Applied to this provider\'s taxonomy codes by AINPI, so the codes are derived, not read from this provider\'s record.',
-        asOf: !x ? 'Could not be read' : x.state === 'checked' ? `Copy from ${dayDate(x.as_of)}` : x.reason === 'old' && x.as_of ? `Copy from ${dayDate(x.as_of)}, too old to rely on` : x.reason === 'undated' ? 'Our copy has no usable date' : 'Could not be read',
+        asOf: !x ? 'Could not be read' : x.state === 'checked' ? `Copy from ${dayDate(x.as_of)}` : x.reason === 'old' && x.as_of ? `Copy from ${dayDate(x.as_of)}, too old to rely on` : x.reason === 'undated' ? 'Our copy has no usable date' : x.reason === 'missing' ? NOT_IN_BUILD : 'Could not be read',
       });
     }
   }
