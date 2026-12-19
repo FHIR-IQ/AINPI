@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { applyRemovals, type ProfileSources } from '@/lib/profile-removals';
 import type { DigestRoleOrg, DigestRow } from '@/lib/provider-digest';
+import { cmsOrg } from '../profile-fixtures';
 
 const ORG = '2000000002';
 const PARENT = '1999936853';
+const HIDDEN = '1234567893';
+const ORG2 = '1000000004';
 const AT = '2026-12-19T00:00:00Z';
 
 function row(role_orgs: DigestRoleOrg[]): DigestRow {
@@ -34,9 +37,40 @@ describe('applyRemovals on the role parent fields', () => {
     expect(roleOrgs(applyRemovals(sources([entry()]), new Set(), new Set()))).toEqual([entry()]);
   });
 
-  it('drops both parent keys (unknown, not "none") when the parent NPI is hidden', () => {
+  it('nulls both parent keys when the parent NPI is hidden, as if no parent were listed', () => {
     const out = roleOrgs(applyRemovals(sources([entry()]), new Set([PARENT]), new Set([PARENT])));
-    expect(out).toEqual([{ org_npi: ORG, org_name: 'Example Clinic', active: true, new_patients: null, period_start: '2012-05-01' }]);
+    expect(out).toEqual([entry({ parent_npi: null, parent_name: null })]);
+    expect(Object.keys(out![0])).toEqual(Object.keys(entry()));
+  });
+
+  it('leaves an old-release entry without the keys untouched', () => {
+    const old = { org_npi: ORG, org_name: 'Example Clinic', active: true, new_patients: null };
+    expect(roleOrgs(applyRemovals(sources([old]), new Set([PARENT]), new Set([PARENT])))).toEqual([old]);
+  });
+
+  // The 2026-12-10 shape: every parent is a tax-level record with no NPI, so only its name can match.
+  it('withholds an ein parent (null NPI) whose name is a removed name, and keeps a different one', () => {
+    const removedOrg = entry({ org_npi: HIDDEN, org_name: 'Example Health System', parent_npi: null, parent_name: null });
+    const matching = entry({ parent_npi: null, parent_name: 'Example Health System' });
+    const other = entry({ org_npi: ORG2, parent_npi: null, parent_name: 'Other Health System' });
+    const out = roleOrgs(applyRemovals(sources([removedOrg, matching, other]), new Set([HIDDEN]), new Set([HIDDEN])));
+    expect(out).toEqual([entry({ parent_npi: null, parent_name: null }), other]);
+  });
+
+  it('screens another entry by the name of a hidden parent', () => {
+    const viaParent = entry({ org_npi: ORG2, org_name: 'Other Clinic', parent_npi: HIDDEN, parent_name: 'Example Health System' });
+    const sameName = entry({ org_npi: ORG, org_name: 'Example Health System', parent_npi: null, parent_name: null });
+    const out = roleOrgs(applyRemovals(sources([viaParent, sameName]), new Set([HIDDEN]), new Set([HIDDEN])));
+    expect(out).toEqual([entry({ org_npi: ORG2, org_name: 'Other Clinic', parent_npi: null, parent_name: null })]);
+  });
+
+  it('keeps a parent whose NPI is on the removal list but not confirmed (organization data uses the confirmed list)', () => {
+    expect(roleOrgs(applyRemovals(sources([entry()]), new Set([PARENT]), new Set()))).toEqual([entry()]);
+  });
+
+  it('withholds a hidden parent on the organization-profile branch too', () => {
+    const s: ProfileSources = { ...sources([entry()]), cms: cmsOrg() };
+    expect(roleOrgs(applyRemovals(s, new Set([PARENT]), new Set([PARENT])))).toEqual([entry({ parent_npi: null, parent_name: null })]);
   });
 
   it('cleans a number out of the parent name and leaves a missing one missing', () => {

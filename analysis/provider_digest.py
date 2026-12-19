@@ -165,7 +165,9 @@ ROLE_KEYS = ("org_npi", "org_name", "active", "new_patients", "period_start", "p
 def role_entry(r: dict) -> dict:
     """One role_orgs entry from a role row of PRACTITIONER_SQL. The three
     newer keys are always written, null when the record has no value, so a
-    rebuilt release never reads as unknown."""
+    rebuilt release never reads as unknown. A parent name that is nothing
+    but a social security number is cleaned to null by `named_rows`, which
+    reads as no parent; that is deliberate, as for org_name."""
     out = {k: r.get(k) for k in ROLE_KEYS}
     out["period_start"] = iso_date_of(r.get("period_start"))
     for k in ("parent_npi", "parent_name"):
@@ -398,36 +400,50 @@ class Dac:
         return self.groups.get(npi, []), accepts, telehealth
 
 
+# The role JSON is parsed once per role: one json_extract with three paths
+# gives the extension list, period.start and the organization element.
 _NP_EXPR = (
-    "json_extract_string(list_filter(json_transform(json_extract(r.resource,'$.extension'),'[\"JSON\"]'),"
+    "json_extract_string(list_filter(json_transform(r.jx[1],'[\"JSON\"]'),"
     " lambda e: json_extract_string(e,'$.url') LIKE '%" + EXT_NEWPATIENTS + "')[1],"
     " '$.extension[0].valueCodeableConcept.coding[0].code')"
 )
 
 # One row per organization reference, built once before the partition loop so
 # the organization table (and its resource JSON, read here for partOf only) is
-# scanned once, not once per partition. The parent is the organization that
-# partOf names in the same release, matched as 'Organization/' || _id, which
-# holds for both id formats ('Organization/Organization-<NPI>' before
-# 2026-12-10, 'Organization/<NPI>' or a UUID since). parent_npi is only ever
-# the parent's extracted _npi: the 2026-12-10 parents are tax-level `ein`
-# records whose other identifiers are never read. One row per ref, picked
-# deterministically, so the role join cannot fan out.
+# scanned once, not once per partition. The inner SELECT projects only the
+# columns the window and the join need, so no resource JSON is carried into
+# the sort. The parent is the organization that partOf names in the same
+# release, matched as 'Organization/' || _id, which holds for both id formats
+# ('Organization/Organization-<NPI>' before 2026-12-10, 'Organization/<NPI>'
+# or a UUID since). parent_npi is only ever the parent's extracted _npi: the
+# 2026-12-10 parents are tax-level `ein` records whose other identifiers are
+# never read. One row per ref, picked deterministically (parent_ref breaks a
+# tie), so the role join cannot fan out. has_part_of_key and json_ok are the
+# positive control for the partOf read (see build_batches).
 ORG_LOOKUP_SQL = """
 CREATE OR REPLACE TEMP TABLE org_lookup AS
-WITH o AS MATERIALIZED (
-  SELECT _id, _npi, _name, _active,
-         NULLIF(regexp_extract(CASE WHEN json_valid(resource)
-                                    THEN json_extract_string(resource, '$.partOf.reference') END,
+WITH src AS (
+  SELECT _id, _npi, _name, _active, json_valid(resource) AS json_ok,
+         CASE WHEN json_valid(resource) THEN json_extract(resource, '$.partOf') END AS part_of
+  FROM organization WHERE _id IS NOT NULL),
+o AS MATERIALIZED (
+  SELECT _id, _npi, _name, _active, json_ok,
+         part_of IS NOT NULL AND json_type(part_of) <> 'NULL' AS has_part_of_key,
+         NULLIF(regexp_extract(json_extract_string(part_of, '$.reference'),
                                '(Organization/[^/?#]+)$', 1), '') AS parent_ref
-  FROM organization WHERE _id IS NOT NULL
-  QUALIFY row_number() OVER (PARTITION BY _id ORDER BY _active DESC NULLS LAST, _npi, _name) = 1)
+  FROM src
+  QUALIFY row_number() OVER (PARTITION BY _id
+                             ORDER BY _active DESC NULLS LAST, _npi, _name, parent_ref) = 1)
 SELECT 'Organization/' || o._id AS ref, o._npi AS org_npi, o._name AS org_name,
-       p._npi AS parent_npi, p._name AS parent_name, o.parent_ref IS NOT NULL AS has_part_of,
-       p._id IS NOT NULL AS part_of_resolved
+       p._npi AS parent_npi, p._name AS parent_name, o.json_ok, o.has_part_of_key,
+       o.parent_ref IS NOT NULL AS has_part_of, p._id IS NOT NULL AS part_of_resolved
 FROM o LEFT JOIN o p ON o.parent_ref = 'Organization/' || p._id
 """
 
+# A role is an affiliation when its JSON has an organization element, with or
+# without a resolvable reference (a display-only or logical reference stays an
+# unnamed entry, as before). A role with no organization element is an
+# insurance-network membership in 2026-12-10 and is counted, not written.
 PRACTITIONER_SQL = f"""
 WITH roles AS (
   SELECT r._practitioner_id AS pref,
@@ -436,23 +452,27 @@ WITH roles AS (
                'period_start': CASE WHEN json_type(r.pstart) = 'VARCHAR'
                                     THEN json_extract_string(r.pstart, '$') END,
                'parent_npi': o.parent_npi, 'parent_name': o.parent_name}})
-           FILTER (WHERE r._org_id IS NOT NULL) AS roles,
+           FILTER (WHERE r.has_org) AS roles,
          list(r.npcode = 'newpt')
-           FILTER (WHERE r._org_id IS NULL AND r._active AND r.npcode IS NOT NULL) AS network_flags,
-         count(*) FILTER (WHERE r._org_id IS NULL) AS network_only,
+           FILTER (WHERE NOT r.has_org AND r._active AND r.npcode IS NOT NULL) AS network_flags,
+         count(*) FILTER (WHERE NOT r.has_org) AS network_only,
+         count(*) FILTER (WHERE r.has_org AND r._org_id IS NULL) AS org_without_reference,
          string_agg(r._specialty_codes, '|') AS codes,
          arg_min(l.lat, r._id) FILTER (WHERE l.lat IS NOT NULL AND l.lng IS NOT NULL) AS lat,
          arg_min(l.lng, r._id) FILTER (WHERE l.lat IS NOT NULL AND l.lng IS NOT NULL) AS lng
-  FROM (SELECT r.*, {_NP_EXPR} AS npcode, split_part(r._location_ids, '|', 1) AS loc1,
-               json_extract(r.resource, '$.period.start') AS pstart
-        FROM practitioner_role r WHERE r._practitioner_id IS NOT NULL
-          AND hash(r._practitioner_id) % __PARTS__ = __PART__) r
+  FROM (SELECT r.*, {_NP_EXPR} AS npcode, r.jx[2] AS pstart,
+               (r._org_id IS NOT NULL OR (r.jx[3] IS NOT NULL AND json_type(r.jx[3]) <> 'NULL')) AS has_org
+        FROM (SELECT r.*, split_part(r._location_ids, '|', 1) AS loc1,
+                     json_extract(r.resource, ['$.extension', '$.period.start', '$.organization']) AS jx
+              FROM practitioner_role r WHERE r._practitioner_id IS NOT NULL
+                AND hash(r._practitioner_id) % __PARTS__ = __PART__) r) r
   LEFT JOIN org_lookup o ON r._org_id = o.ref
   LEFT JOIN (SELECT _id, TRY_CAST(_position_lat AS DOUBLE) AS lat,
                     TRY_CAST(_position_lng AS DOUBLE) AS lng FROM location) l
          ON r.loc1 = 'Location/' || l._id
   GROUP BY r._practitioner_id)
-SELECT p.resource, ro.roles, ro.network_flags, ro.network_only, ro.codes, ro.lat, ro.lng
+SELECT p.resource, ro.roles, ro.network_flags, ro.network_only, ro.org_without_reference,
+       ro.codes, ro.lat, ro.lng
 FROM practitioner p LEFT JOIN roles ro ON ro.pref = 'Practitioner/' || p._id
 WHERE (p._npi IS NULL OR p._id IN (
         SELECT _id FROM (SELECT _id, row_number() OVER (PARTITION BY _npi ORDER BY _active DESC, _id) AS rn
@@ -499,8 +519,28 @@ def _to_table(rows: list[dict]) -> pa.Table:
     return pa.Table.from_pylist(rows, schema=SCHEMA)
 
 
+def check_part_of(stats: dict, allow_no_parent: bool = False) -> None:
+    """Positive control for the partOf read, run before any role is read.
+
+    Organizations whose JSON has a partOf element but from none of which a
+    reference was extracted means the read broke (a path or shape change), and
+    every parent would be written as "none". So does a release in which no
+    organization JSON parses at all."""
+    if allow_no_parent:
+        return
+    if stats["organizations"] and stats["org_json_invalid"] == stats["organizations"]:
+        raise SystemExit(f"guard failed: none of {stats['organizations']:,} organization records "
+                         "parses as JSON; refusing to build (pass --allow-no-parent to override)")
+    if stats["orgs_with_part_of_key"] and not stats["orgs_with_part_of"]:
+        raise SystemExit(
+            f"guard failed: {stats['orgs_with_part_of_key']:,} organizations carry partOf and no "
+            "reference was read from any of them (a broken read would publish 'no parent' on "
+            "every row); pass --allow-no-parent only for a release measured to carry none")
+
+
 def build_batches(parquet_dir: pathlib.Path, release: str, dac_path: pathlib.Path | None,
-                  temp_dir: pathlib.Path | None = None, stats: dict | None = None):
+                  temp_dir: pathlib.Path | None = None, stats: dict | None = None,
+                  allow_no_parent: bool = False):
     """Yield pyarrow tables of digest rows. One row per NPI (first seen wins)."""
     stats = stats if stats is not None else {}
     release_date = dt.date.fromisoformat(release)
@@ -512,29 +552,37 @@ def build_batches(parquet_dir: pathlib.Path, release: str, dac_path: pathlib.Pat
     dac = Dac(dac_path)
     seen: set[str] = set()
     # network_only_roles_dropped is the positive control for the drop: roles
-    # with no organization, left out of role_orgs. role_entries,
-    # with_period_start and with_parent count what was written.
+    # with no organization element, left out of role_orgs.
+    # org_without_reference counts roles kept with an organization element that
+    # has no reference. role_entries, with_period_start and with_parent count
+    # what was written.
     stats.update(practitioner_rows=n_prac, duplicate_npis=0, no_npi=0, network_only_roles_dropped=0,
-                 role_entries=0, with_period_start=0, with_parent=0, orgs_with_part_of=0, part_of_resolved=0)
+                 org_without_reference=0, role_entries=0, with_period_start=0, with_parent=0)
 
     def emit(rows):
         return _to_table(rows) if rows else None
 
     con.execute(ORG_LOOKUP_SQL)
-    # Organization-level control for the parent fields: a release whose partOf
+    # Organization-level counts for the parent fields. A release whose partOf
     # references all fail to resolve (2026-05-08 had 148,834 to unpublished
-    # parents) can rightly give with_parent = 0; one with no partOf read at all
-    # cannot be told apart from a broken read without these two counts.
-    stats["orgs_with_part_of"], stats["part_of_resolved"] = con.execute(
-        "SELECT count(*) FILTER (WHERE has_part_of), count(*) FILTER (WHERE part_of_resolved) "
+    # parents) can rightly give with_parent = 0; a broken read cannot be told
+    # apart from that without these counts (check_part_of, write_digest).
+    (stats["organizations"], stats["org_json_invalid"], stats["orgs_with_part_of_key"],
+     stats["orgs_with_part_of"], stats["part_of_resolved"]) = con.execute(
+        "SELECT count(*), count(*) FILTER (WHERE NOT json_ok), count(*) FILTER (WHERE has_part_of_key), "
+        "count(*) FILTER (WHERE has_part_of), count(*) FILTER (WHERE part_of_resolved) "
         "FROM org_lookup").fetchone()
+    print(f"organizations={stats['organizations']:,} invalid_json={stats['org_json_invalid']:,} "
+          f"with_part_of_key={stats['orgs_with_part_of_key']:,} "
+          f"part_of_references={stats['orgs_with_part_of']:,} part_of_resolved={stats['part_of_resolved']:,}")
+    check_part_of(stats, allow_no_parent)
     rows: list[dict] = []
     for part in range(PARTS):
         # Hash partitions keep the role aggregation inside the memory limit.
         sql = PRACTITIONER_SQL.replace("__PARTS__", str(PARTS)).replace("__PART__", str(part))
         for batch in con.execute(sql).to_arrow_reader(BATCH):
-            cols = (batch.column(i).to_pylist() for i in range(7))
-            for resource, roles, network_flags, network_only, codes, lat, lng in zip(*cols):
+            cols = (batch.column(i).to_pylist() for i in range(8))
+            for resource, roles, network_flags, network_only, no_ref, codes, lat, lng in zip(*cols):
                 try:
                     res = json.loads(resource)
                 except (TypeError, ValueError):
@@ -549,6 +597,7 @@ def build_batches(parquet_dir: pathlib.Path, release: str, dac_path: pathlib.Pat
                     seen.add(row["npi"])
                     rows.append(row)
                     stats["network_only_roles_dropped"] += network_only or 0
+                    stats["org_without_reference"] += no_ref or 0
                     for r in roles or []:
                         stats["role_entries"] += 1
                         stats["with_period_start"] += iso_date_of(r.get("period_start")) is not None
@@ -611,6 +660,9 @@ def main(argv=None):
     ap.add_argument("--allow-no-period-start", action="store_true",
                     help="build even when no role carries period.start (only for a release "
                          "measured to carry none)")
+    ap.add_argument("--allow-no-parent", action="store_true",
+                    help="build even when the partOf read finds no parent (only for a release "
+                         "measured to carry none)")
     args = ap.parse_args(argv)
 
     parquet_dir = args.parquet_dir or PARQUET_ROOT / args.release
@@ -623,24 +675,34 @@ def main(argv=None):
     active = duckdb.connect().execute(
         f"SELECT count(DISTINCT _npi) FROM read_parquet('{parquet_dir}/practitioner.parquet')").fetchone()[0]
     total, individuals, with_groups = write_digest(
-        build_batches(parquet_dir, args.release, dac_path, args.temp_dir, stats), out, active,
-        stats=None if args.allow_no_period_start else stats)
+        build_batches(parquet_dir, args.release, dac_path, args.temp_dir, stats,
+                      allow_no_parent=args.allow_no_parent),
+        out, active, stats=stats, allow_no_period_start=args.allow_no_period_start,
+        allow_no_parent=args.allow_no_parent)
     print(f"rows={total:,} individuals={individuals:,} practitioners={active:,} "
           f"with_medicare_groups={with_groups:,} stats={stats} seconds={time.time() - t0:.0f}")
     if stats.get("orgs_with_part_of") and not stats.get("part_of_resolved"):
-        print(f"WARNING: {stats['orgs_with_part_of']:,} organizations name a partOf and none resolves "
+        print(f"NOTE: {stats['orgs_with_part_of']:,} organizations name a partOf and none resolves "
               "in this release; every parent reads as none")
     print(f"wrote {out}")
 
 
-def write_digest(batches, out: pathlib.Path, active_count: int, stats: dict | None = None):
+# Below this share of role entries with a start date the build warns. The
+# 2026-12-10 sample: 83.3% of active and 27.0% of inactive roles with an
+# organization carry period.start (63.7% together).
+PERIOD_START_WARN_SHARE = 0.5
+
+
+def write_digest(batches, out: pathlib.Path, active_count: int, stats: dict | None = None,
+                 allow_no_period_start: bool = False, allow_no_parent: bool = False):
     """Write batches to `<out>.tmp`, run the guards, then replace `out`.
 
     The final path only ever holds a complete, guarded file: a crash or a failed
     guard removes the temp file, so a loader never sees a truncated parquet.
-    `stats` is the dict `build_batches` fills; given, a build in which role
-    entries exist and none carries a period_start is refused, because on a
-    rebuilt row null reads as "the record states none".
+    `stats` is the dict `build_batches` fills. Given, a build is refused when
+    role entries exist and none carries a period_start, or when organizations
+    resolve a parent and no role entry carries one, because on a rebuilt row
+    null reads as "the record states none". Each has its override.
     """
     tmp = out.with_name(out.name + ".tmp")
     total = individuals = with_groups = with_roles = 0
@@ -665,12 +727,24 @@ def write_digest(batches, out: pathlib.Path, active_count: int, stats: dict | No
         if with_roles == 0:
             raise SystemExit("guard failed: no individual row has a role organization "
                              "(a silent-zero role join); refusing to publish the digest")
-        if stats is not None and stats.get("role_entries") and not stats.get("with_period_start"):
-            # 83% of active 2026-12-10 roles with an organization carry period.start.
-            raise SystemExit(
-                f"guard failed: none of {stats['role_entries']:,} role entries has a period_start "
-                "(a path or shape change reads as 'no start date'); refusing to publish the digest. "
-                "Pass --allow-no-period-start only for a release measured to carry none")
+        entries = (stats or {}).get("role_entries") or 0
+        if entries:
+            share = stats.get("with_period_start", 0) / entries
+            print(f"role_entries={entries:,} with_period_start={stats.get('with_period_start', 0):,} "
+                  f"({share:.1%}) with_parent={stats.get('with_parent', 0):,}")
+            if not stats.get("with_period_start") and not allow_no_period_start:
+                raise SystemExit(
+                    f"guard failed: none of {entries:,} role entries has a period_start "
+                    "(a path or shape change reads as 'no start date'); refusing to publish the digest. "
+                    "Pass --allow-no-period-start only for a release measured to carry none")
+            if share < PERIOD_START_WARN_SHARE:
+                print(f"WARNING: only {share:.1%} of role entries have a period_start "
+                      f"(below {PERIOD_START_WARN_SHARE:.0%}); check PractitionerRole.period")
+            if stats.get("part_of_resolved") and not stats.get("with_parent") and not allow_no_parent:
+                raise SystemExit(
+                    f"guard failed: {stats['part_of_resolved']:,} organizations resolve a parent and no "
+                    "role entry carries one (a broken role join reads as 'no parent'); refusing to "
+                    "publish the digest. Pass --allow-no-parent only for a release measured to carry none")
         os.replace(tmp, out)
     except BaseException:
         tmp.unlink(missing_ok=True)

@@ -292,7 +292,7 @@ def test_the_name_picked_for_search_is_not_a_number():
 
 # ---- role dates, parent organization, network-only roles (2026-12-19) ----
 
-from provider_digest import ROLE_KEYS, iso_date_of  # noqa: E402
+from provider_digest import ROLE_KEYS, check_part_of, iso_date_of, main as digest_main  # noqa: E402
 
 PARENT_UUID = "0b9c6c1e-5d3a-4a8e-9a51-6f2b4f1d2a77"
 ORG2 = "1999936853"
@@ -405,7 +405,9 @@ def test_parent_npi_only_from_the_parent_npi(tmp_path):
 def test_parent_missing_or_unresolvable(tmp_path, part_of):
     child = org_with(part_of=part_of)
     d = make_dir(tmp_path, [prac()], [role()], [child, ein_parent()])
-    entry = role_orgs_of(build(d, "2026-12-10", None))[0]
+    # The only partOf here is malformed, which the positive control would refuse.
+    t = pa.concat_tables(list(build_batches(d, "2026-12-10", None, allow_no_parent=True)))
+    entry = role_orgs_of(t)[0]
     assert entry["org_npi"] == ORG
     assert (entry["parent_npi"], entry["parent_name"]) == (None, None)
 
@@ -543,3 +545,105 @@ def test_part_of_counts(tmp_path):
     stats = {}
     list(build_batches(d, "2026-12-10", None, stats=stats))
     assert (stats["orgs_with_part_of"], stats["part_of_resolved"], stats["with_parent"]) == (2, 1, 1)
+
+
+def test_part_of_guard_refuses_a_broken_read(tmp_path):
+    """partOf present on organizations but no reference read from any: refused before roles are read."""
+    child = org_with(part_of={"ref": f"Organization/{PARENT_UUID}"})
+    d = make_dir(tmp_path, [prac()], [role()], [child, ein_parent()], name="brokenpartof")
+    stats = {}
+    with pytest.raises(SystemExit, match="partOf"):
+        list(build_batches(d, "2026-12-10", None, stats=stats))
+    assert (stats["orgs_with_part_of_key"], stats["orgs_with_part_of"]) == (1, 0)
+    assert list(build_batches(d, "2026-12-10", None, allow_no_parent=True))
+
+
+def test_part_of_guard_passes_with_no_part_of_at_all(tmp_path):
+    d = make_dir(tmp_path, [prac()], [role()], [org()], name="nopartof")
+    stats = {}
+    list(build_batches(d, "2026-12-10", None, stats=stats))
+    assert (stats["organizations"], stats["orgs_with_part_of_key"], stats["orgs_with_part_of"]) == (1, 0, 0)
+
+
+def test_check_part_of_refuses_unparsable_organizations():
+    base = {"organizations": 3, "org_json_invalid": 3, "orgs_with_part_of_key": 0, "orgs_with_part_of": 0}
+    with pytest.raises(SystemExit, match="parses as JSON"):
+        check_part_of(base)
+    check_part_of(base, allow_no_parent=True)
+    check_part_of({**base, "org_json_invalid": 1})
+
+
+def test_guard_parents_resolve_but_no_entry_carries_one(tmp_path):
+    """Organizations resolve parents, yet no role entry got one: a broken role join, refused."""
+    child = org_with(oid=f"Organization-{ORG2}", npi=ORG2,
+                     part_of={"reference": f"Organization/{PARENT_UUID}"})
+    d = make_dir(tmp_path, [prac()], [role_with(period={"start": "2012-05-01"})],
+                 [org(), child, ein_parent()], name="nojoin")
+    out = tmp_path / "out.parquet"
+    stats = {}
+    with pytest.raises(SystemExit, match="resolve a parent"):
+        write_digest(build_batches(d, "2026-12-10", None, stats=stats), out, 1, stats=stats)
+    assert not out.exists()
+    stats = {}
+    write_digest(build_batches(d, "2026-12-10", None, stats=stats), out, 1, stats=stats, allow_no_parent=True)
+    assert out.exists()
+
+
+def test_period_share_warning(tmp_path, capsys):
+    roles = [role_with(rid="PractitionerRole-a", period={"start": "2012-05-01"}),
+             role_with(rid="PractitionerRole-b"), role_with(rid="PractitionerRole-c")]
+    d = make_dir(tmp_path, [prac()], roles, [org()], name="share")
+    stats = {}
+    write_digest(build_batches(d, "2026-12-10", None, stats=stats), tmp_path / "o.parquet", 1, stats=stats)
+    assert "WARNING: only 33.3% of role entries have a period_start" in capsys.readouterr().out
+
+
+def _empty_dac(tmp_path):
+    dac = tmp_path / "dac.csv"
+    dac.write_text("NPI,State,ind_assgn,Telehlth,org_pac_id,Facility Name,num_org_mem,pri_spec,"
+                   "City/Town,ZIP Code,Telephone Number\n")
+    return dac
+
+
+def test_cli_period_start_override(tmp_path):
+    d = make_dir(tmp_path, [prac()], [role()], [org()], name="cli")
+    out = tmp_path / "cli.parquet"
+    args = ["--release", "2026-12-10", "--parquet-dir", str(d), "--dac", str(_empty_dac(tmp_path)),
+            "--out", str(out)]
+    with pytest.raises(SystemExit, match="period_start"):
+        digest_main(args)
+    assert not out.exists()
+    digest_main(args + ["--allow-no-period-start"])
+    assert out.exists()
+
+
+def test_cli_parent_override(tmp_path):
+    child = org_with(part_of={"ref": "x"})
+    d = make_dir(tmp_path, [prac()], [role_with(period={"start": "2012"})], [child], name="clip")
+    out = tmp_path / "clip.parquet"
+    args = ["--release", "2026-12-10", "--parquet-dir", str(d), "--dac", str(_empty_dac(tmp_path)),
+            "--out", str(out)]
+    with pytest.raises(SystemExit, match="partOf"):
+        digest_main(args)
+    digest_main(args + ["--allow-no-parent"])
+    assert out.exists()
+
+
+@pytest.mark.parametrize("organization,kept,no_ref", [
+    ({"display": "Example Clinic"}, True, 1),          # display only: an affiliation, unnamed
+    ({"identifier": {"value": ORG}}, True, 1),          # logical reference
+    (None, False, 0),                                   # explicit null: no organization
+])
+def test_organization_without_reference(tmp_path, organization, kept, no_ref):
+    r = role_with(org_ref=None, period={"start": "2012-05-01"})
+    r["organization"] = organization
+    d = make_dir(tmp_path, [prac()], [role_with(rid="PractitionerRole-0", period={"start": "2010"}), r],
+                 [org()], name="noref")
+    stats = {}
+    t = pa.concat_tables(list(build_batches(d, "2026-12-10", None, stats=stats)))
+    entries = role_orgs_of(t)
+    assert len(entries) == (2 if kept else 1)
+    assert stats["org_without_reference"] == no_ref
+    assert stats["network_only_roles_dropped"] == (0 if kept else 1)
+    if kept:
+        assert (entries[1]["org_npi"], entries[1]["org_name"], entries[1]["period_start"]) == (None, None, "2012-05-01")

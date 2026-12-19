@@ -45,8 +45,10 @@ export interface DigestRoleOrg {
   /**
    * The next three are in rows built since 2026-12-19, which is the 2026-12-10
    * release only; older releases were not rebuilt. A missing key is unknown,
-   * never "none". null is "the record states none" (no `period.start`, no
-   * `partOf`, or a `partOf` that names nothing in the same release).
+   * never "none". null is "none shown": the record states none (no
+   * `period.start`, no `partOf`, or a `partOf` that names nothing in the same
+   * release), or the parent was withheld by a removal request or its name was
+   * only a social security number. The two cases read the same on purpose.
    * `period_start` is `PractitionerRole.period.start` as an ISO date
    * (YYYY, YYYY-MM or YYYY-MM-DD). `parent_npi` and `parent_name` are the
    * organization the role's organization names in `Organization.partOf`.

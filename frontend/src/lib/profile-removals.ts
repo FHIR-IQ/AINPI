@@ -339,7 +339,8 @@ function withoutSsnInNppes(n: NppesDetail): NppesDetail {
 /** The history of changes is built from these rows, so it is clean too. */
 function withoutSsnInRow(r: DigestRow): DigestRow {
   const org = <T extends { org_name: string | null }>(o: T): T => ({ ...o, org_name: nameOrNull(o.org_name) });
-  // A missing parent_name stays missing: it is unknown, and null would say "none".
+  // A missing parent_name stays missing (unknown). A name that was nothing but a
+  // number becomes null, which reads as no parent, as a withheld one does.
   const role = (o: DigestRoleOrg): DigestRoleOrg => (o.parent_name ? { ...org(o), parent_name: nameOrNull(o.parent_name) } : org(o));
   return {
     ...r,
@@ -505,7 +506,10 @@ export function applyRemovals(sources: ProfileSources, removed: Set<string>, hid
   const screen = screenFor([...names].map(filedName));
   const { named } = screen;
   // An organization one release files under the person's name is the same one under any other name.
-  const orgs = hidden && new Set([...hidden, ...rows.flatMap((r) => r.role_orgs ?? []).flatMap((o) => (o.org_npi && named(o.org_name) ? [o.org_npi] : []))]);
+  const orgs = hidden && new Set([...hidden, ...rows.flatMap((r) => r.role_orgs ?? []).flatMap((o) => [
+    ...(o.org_npi && named(o.org_name) ? [o.org_npi] : []),
+    ...(o.parent_npi && named(o.parent_name) ? [o.parent_npi] : []),
+  ])]);
   const person = live ? scrubIndividual(live, orgs, screen) : null;
   return {
     cms: person ? person.cms : s.cms,
@@ -557,13 +561,17 @@ function scrubNppes(n: NppesDetail, { named, line }: Screen): NppesDetail {
 
 /**
  * An affiliation whose parent organization is hidden or carries a removed name
- * keeps the affiliation and loses both parent keys, so the parent reads as
- * unknown, never as "no parent".
+ * keeps the affiliation, with both parent keys set to null: the entry then
+ * reads as if the record had named no parent, the same as an unlisted one, so
+ * nothing shows that something was removed. An entry without the keys (a
+ * release built before they existed) is left as it is.
  */
 function withoutHiddenParent(o: DigestRoleOrg, hidden: Set<string>, named: Screen['named']): DigestRoleOrg {
   if (!((o.parent_npi && hidden.has(o.parent_npi)) || named(o.parent_name))) return o;
-  const { parent_npi: _n, parent_name: _m, ...rest } = o;
-  return rest;
+  const out: DigestRoleOrg = { ...o };
+  if ('parent_npi' in out) out.parent_npi = null;
+  if ('parent_name' in out) out.parent_name = null;
+  return out;
 }
 
 /** Both lists name organizations. null is "withheld or not read", never "none". Addresses lose the lines that are a name. */
