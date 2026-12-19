@@ -9,12 +9,20 @@
  *
  * COST CONTRACT: every tool below is an HTTP fetch of an ALREADY-PUBLIC
  * surface (CDN-served static JSON, or the existing public /api/npd/search
- * route). This server adds zero new BigQuery paths; anything expensive is
- * exactly as reachable with or without MCP. Static findings/states files
- * are fetched over HTTPS (not fs) because outputFileTracingExcludes strips
- * public/api/v1/** from lambda bundles: runtime fs reads would fail.
+ * route, which charges its own units to the caller's key). This server adds
+ * zero new BigQuery paths; anything expensive is exactly as reachable with or
+ * without MCP. Static findings/states files are fetched over HTTPS (not fs)
+ * because outputFileTracingExcludes strips public/api/v1/** from lambda
+ * bundles: runtime fs reads would fail. Three tools reach services outside
+ * AINPI and charge their own units on top of the request's (ROUTE_COST):
+ * check_exclusions (live NPPES, only for a SAM hit; 1 unit per NPI),
+ * check_payer_directory_listing (four payer FHIR directories; 10 units) and
+ * get_endpoint_capabilities (one indexed endpoint's /metadata and SMART
+ * configuration, keyed callers only; 10 units). None of them is free to
+ * call at an arbitrary address: see src/lib/endpoint-capabilities.ts.
  *
- * Tool names match the schemas published in /api/v1/manifest.json.
+ * The tools from lookup_npi on take their I/O here and their rules from
+ * src/lib/mcp-provider-tools.ts.
  *
  * Connect (Claude Code):
  *   claude mcp add --transport http ainpi https://ainpi.dev/api/mcp
@@ -22,7 +30,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { NextRequest } from 'next/server';
 import { createMcpHandler } from 'mcp-handler';
-import { bump, enforceRateLimit, type Caller, type LimitResult } from '@/lib/rate-limit';
+import { bump, enforceForCaller, enforceRateLimit, type Caller, type LimitResult } from '@/lib/rate-limit';
 import { prisma } from '@/lib/prisma';
 import {
   checkReportRate,
@@ -35,12 +43,32 @@ import { ISSUE_VOCABULARY, MAX_BODY_BYTES, problem } from '@/lib/interaction-rep
 import { z } from 'zod';
 import { FINDINGS, allSlugs } from '@/data/findings';
 import { allStateCodes } from '@/data/states';
-import { lookupOrganization } from '@/lib/org-lookup';
+import { lookupOrganization, normalizeUrl } from '@/lib/org-lookup';
 import { loadOrgIndex } from '@/lib/org-index';
 import { runRoster } from '@/lib/roster-run';
 import { getOrgSuppressedNpis, getSuppressedNpis } from '@/lib/suppression';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import { PROVIDER_NOT_FOUND_MESSAGE } from '@/lib/provider-not-found';
+import { lookupExclusions } from '@/lib/exclusions-index';
+import { fetchNppes } from '@/lib/roster-sources';
+import { PAYER_BASES, queryPayer } from '@/lib/payer-directories';
+import { DIGEST_RELEASES } from '@/lib/provider-digest';
+import { capabilityCache, urlRefusal } from '@/lib/endpoint-capabilities';
+import {
+  INDEPENDENT_RESEARCH,
+  capabilitiesNotChecked,
+  checkExclusions,
+  checkPayerListings,
+  json,
+  mapCapabilities,
+  mapClinicalEndpoints,
+  mapPractitionerSearch,
+  mapRecordIssues,
+  npiInSearch,
+  parseNpiBatch,
+  practitionerSearchUrl,
+  type ToolResult,
+} from '@/lib/mcp-provider-tools';
 
 const BASE = 'https://ainpi.dev';
 
@@ -74,6 +102,43 @@ async function fetchJsonAsCaller(url: string): Promise<unknown> {
   if (!res.ok) throw new Error(`${url} returned ${res.status}`);
   return res.json();
 }
+
+type ProfileRead = { profile: ProviderProfile } | { profile: null };
+
+/**
+ * The profile /provider/<npi> shows, read through /api/npd/search as the
+ * caller (1 unit on the caller's key). A removed NPI is screened here, before
+ * any outbound call, and reads exactly as an NPI no source holds. A failed or
+ * refused read throws: it is a tool error, never "not found".
+ */
+async function profileForTool(npi: string): Promise<ProfileRead> {
+  if ((await getSuppressedNpis()).has(npi)) return { profile: null };
+  const res = await fetchAsCaller(`${BASE}/api/npd/search?npi=${npi}`);
+  if (res.status === 400) throw new Error(`${npi} is not a valid NPI (10 digits with a correct check digit).`);
+  if (!res.ok) throw new Error(`NPI lookup failed: ${BASE}/api/npd/search returned ${res.status}`);
+  const body = (await res.json()) as { data?: ProviderProfile | null };
+  return { profile: body.data ?? null };
+}
+
+function profileNotFound(npi: string): ToolResult {
+  return json({ npi, found: false, message: PROVIDER_NOT_FOUND_MESSAGE, disclaimer: INDEPENDENT_RESEARCH });
+}
+
+/**
+ * Charge a tool's own units to the caller, on top of the request's mcp:lookup.
+ * Returns a tool error when the quota refuses, else null.
+ */
+async function chargeTool(shape: string, units: number): Promise<ToolResult | null> {
+  const ctx = requestCaller.getStore();
+  if (!ctx) return json({ error: 'Caller context unavailable. Retry.' }, true);
+  const charge = await enforceForCaller(ctx.caller, { shape, units });
+  if (charge.ok) return null;
+  const status = charge.response?.status ?? 429;
+  const body = (await charge.response?.json().catch(() => null)) as { error?: string } | null;
+  return json({ httpStatus: status, error: body?.error ?? 'Quota exceeded.' }, true);
+}
+
+const NPI_ARG = z.string().regex(/^\d{10}$/).describe('10-digit NPI');
 
 /** Small, derived only from profile.history: when the record first appeared and how it changed. */
 function historySummary(history: ProviderProfile['history']) {
@@ -171,7 +236,10 @@ type Annotations = {
  * report_interaction, which stores one sandbox row keyed on reportId (a repeat
  * returns the same receipt, so it is idempotent and never destructive).
  * openWorldHint is true only where a call reaches a service outside AINPI:
- * verify_roster queries the live NPPES registry. A tool registered without an
+ * verify_roster and check_exclusions query the live NPPES registry,
+ * check_payer_directory_listing four payer directories, and
+ * get_endpoint_capabilities the endpoint itself. lookup_npi and the tools
+ * built on its profile read through AINPI's own search route. A tool registered without an
  * entry here fails at startup, so a new tool cannot ship unannotated.
  */
 export const TOOL_ANNOTATIONS: Record<string, Annotations> = {
@@ -191,6 +259,12 @@ export const TOOL_ANNOTATIONS: Record<string, Annotations> = {
     openWorldHint: false,
   },
   get_interaction_report: { title: 'Read your interaction report receipt', readOnlyHint: true, openWorldHint: false },
+  search_practitioners: { title: 'Search individual providers', readOnlyHint: true, openWorldHint: false },
+  check_exclusions: { title: 'Look up NPIs in the federal exclusion lists', readOnlyHint: true, openWorldHint: true },
+  find_clinical_endpoints: { title: 'List FHIR endpoints and Direct addresses for an NPI', readOnlyHint: true, openWorldHint: false },
+  get_endpoint_capabilities: { title: 'Read a FHIR endpoint\'s capabilities', readOnlyHint: true, openWorldHint: true },
+  get_record_issues: { title: 'List what needs attention on an NPI\'s record', readOnlyHint: true, openWorldHint: false },
+  check_payer_directory_listing: { title: 'Search payer provider directories for an NPI', readOnlyHint: true, openWorldHint: true },
 };
 
 type Annotatable = { update(u: { annotations?: Annotations }): void };
@@ -353,15 +427,9 @@ export function buildMcpHandler(basePath: string) {
         'Wraps the public /api/npd/search route.',
       { npi: z.string().regex(/^\d{10}$/).describe('10-digit NPI') },
       async ({ npi }) => {
-        const notFound = () => text(JSON.stringify({ npi, found: false, message: PROVIDER_NOT_FOUND_MESSAGE }, null, 1));
         // Same message /api/npd/search returns for an NPI not in the sources.
-        if ((await getSuppressedNpis()).has(npi)) return notFound();
-        const res = await fetchAsCaller(`${BASE}/api/npd/search?npi=${npi}`);
-        if (res.status === 400) throw new Error(`${npi} is not a valid NPI (10 digits with a correct check digit).`);
-        if (!res.ok) throw new Error(`NPI lookup failed: ${BASE}/api/npd/search returned ${res.status}`);
-        const body = (await res.json()) as { data?: ProviderProfile | null };
-        const profile = body.data;
-        if (!profile) return notFound();
+        const { profile } = await profileForTool(npi);
+        if (!profile) return text(JSON.stringify({ npi, found: false, message: PROVIDER_NOT_FOUND_MESSAGE }, null, 1));
         return text(
           JSON.stringify(
             {
@@ -510,6 +578,179 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
+    server.tool(
+      'search_practitioners',
+      'Find individual providers (people, not organizations) by name, specialty, credential, gender ' +
+        'and place, the same search as ainpi.dev/npd. Every search needs a state or a ZIP code. ' +
+        'Returns up to 50 hits, each with NPI, name, specialty, city, state and a profile URL; pass an ' +
+        'NPI to lookup_npi for the full record. Each source is found, none or not_checked with its ' +
+        'date: the AINPI index built from the CMS National Provider Directory bulk file, the live CMS ' +
+        'FHIR API, and the two exclusion lists used to label hits. A search that cannot run returns ' +
+        'the reason and a code (needs_place, needs_more, unknown_zip, ...). Wraps the public ' +
+        '/api/npd/search route. ' + INDEPENDENT_RESEARCH,
+      {
+        q: z.string().max(200).optional().describe('Free text: a name, optionally with a specialty or place, e.g. "Smith cardiology Pittsburgh PA"'),
+        family: z.string().max(100).optional().describe('Last name'),
+        given: z.string().max(100).optional().describe('First name'),
+        specialty: z.string().max(100).optional().describe('Specialty name or NUCC taxonomy code'),
+        credential: z.string().max(20).optional().describe('Credential, e.g. "MD", "NP"'),
+        gender: z.enum(['female', 'male']).optional(),
+        city: z.string().max(100).optional(),
+        state: z.string().length(2).optional().describe('Two-letter state code'),
+        zip: z.string().regex(/^\d{5}$/).optional().describe('5-digit ZIP code'),
+        near_zip: z.string().regex(/^\d{5}$/).optional().describe('Search around this ZIP code'),
+        miles: z.number().int().min(1).max(100).optional().describe('Distance from near_zip'),
+        new_patients: z.boolean().optional().describe('Only providers whose record says they accept new patients'),
+        limit: z.number().int().min(1).max(50).optional(),
+      },
+      async (args) => {
+        const npi = npiInSearch(args);
+        if (npi) {
+          return json({ searched: false, code: 'npi_in_search', message: `For an NPI (${npi}) use lookup_npi, which returns the full record.` }, true);
+        }
+        const res = await fetchAsCaller(practitionerSearchUrl(args));
+        if (res.status === 400) {
+          const body = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+          return json({ searched: false, code: body?.code ?? 'refused', message: body?.error ?? 'The search could not run.' }, true);
+        }
+        if (res.status === 503) throw new Error('Provider search is unavailable: neither the index nor the live CMS API could be read. Retry later; this is not an empty result.');
+        if (!res.ok) throw new Error(`Provider search failed: ${BASE}/api/npd/search returned ${res.status}`);
+        const body = (await res.json()) as { type?: string };
+        if (body.type !== 'provider_search') {
+          return json({ searched: false, code: 'npi_in_search', message: 'The query was read as an NPI. Use lookup_npi for an NPI.' }, true);
+        }
+        return json(mapPractitionerSearch(body, { now: Date.now(), indexRelease: DIGEST_RELEASES[DIGEST_RELEASES.length - 1] ?? null }));
+      },
+    );
+
+    server.tool(
+      'check_exclusions',
+      'Look up up to 25 NPIs in AINPI\'s copies of the OIG LEIE and the SAM.gov exclusions extract. ' +
+        'For each NPI and list: found (with the listed date, and for SAM the name on the list and whether ' +
+        'it matches NPPES), none, or not_checked with a reason. Each list carries the date of our copy; ' +
+        'a copy more than 45 days old, or undated, does not count when it holds no match. Matching is by ' +
+        'NPI only and most list entries carry no NPI, so the answer includes links to search both lists ' +
+        'by name. A SAM match is needs_review unless its name matches the live NPPES record, read only for ' +
+        'NPIs with a SAM match. Costs 1 unit per NPI. ' + INDEPENDENT_RESEARCH,
+      { npis: z.array(z.string()).min(1).max(25).describe('10-digit NPIs, individuals or organizations') },
+      async ({ npis }) => {
+        const parsed = parseNpiBatch(npis);
+        if (!parsed.ok) return json({ error: parsed.error }, true);
+        const refused = await chargeTool('mcp:exclusions', parsed.valid.length + parsed.invalid.length);
+        if (refused) return refused;
+        const out = await checkExclusions(
+          npis,
+          {
+            getSuppressed: getSuppressedNpis,
+            lookup: lookupExclusions,
+            fetchNppes: (list) => fetchNppes(list, Date.now() + 8_000),
+          },
+          Date.now(),
+        );
+        return 'error' in out ? json(out, true) : json(out);
+      },
+    );
+
+    server.tool(
+      'find_clinical_endpoints',
+      'List the FHIR endpoints and Direct secure messaging addresses AINPI attributes to an NPI, from the ' +
+        'same profile lookup_npi reads. Each FHIR endpoint has a tier: deterministic (a source names this ' +
+        'provider or its organization for the URL) or inferred (the URL comes through a list naming many ' +
+        'providers). Direct addresses are messaging addresses, not FHIR endpoints. Each of the two is found, ' +
+        'none or not_checked with a reason and a date. Pass a FHIR URL from here to get_endpoint_capabilities. ' +
+        INDEPENDENT_RESEARCH,
+      { npi: NPI_ARG },
+      async ({ npi }) => {
+        const { profile } = await profileForTool(npi);
+        if (!profile) return profileNotFound(npi);
+        return json(mapClinicalEndpoints(profile));
+      },
+    );
+
+    server.tool(
+      'get_record_issues',
+      'List what needs attention on an NPI\'s public record: the rows of the lookup_npi record check where ' +
+        'the sources disagree (problem), need a person to look (review), or could not be read (not_checked), ' +
+        'each with its sources and dates and where the record is corrected (NPPES, PECOS, CMS, the state ' +
+        'board). Rows where the sources agree are left out. status is found when any problem or review row ' +
+        'is present, not_checked when only unread rows are, none when nothing needs attention. ' +
+        INDEPENDENT_RESEARCH,
+      { npi: NPI_ARG },
+      async ({ npi }) => {
+        const { profile } = await profileForTool(npi);
+        if (!profile) return profileNotFound(npi);
+        return json(mapRecordIssues(profile));
+      },
+    );
+
+    server.tool(
+      'get_endpoint_capabilities',
+      'Read what a FHIR endpoint says about itself: FHIR version, software name and version, security ' +
+        'services from its CapabilityStatement (<base>/metadata), and its SMART capabilities ' +
+        '(<base>/.well-known/smart-configuration). Only for a URL in AINPI\'s endpoint index (the CMS ' +
+        'endpoint crosswalk, the EHR vendor files, or the endpoints of the NPI you pass); any other address ' +
+        'is refused without being contacted. A reading is kept for 6 hours. Without an AINPI API key you get ' +
+        'the kept reading only, or not_checked with reason not_probed; with a key a missing reading is taken ' +
+        'live (10 units, 5 second limit). Each part is found, none (the endpoint does not publish it) or ' +
+        'not_checked with a reason. ' + INDEPENDENT_RESEARCH,
+      {
+        url: z.string().max(2048).describe('FHIR base URL, e.g. from find_clinical_endpoints or lookup_organization'),
+        npi: NPI_ARG.optional().describe('Optional NPI whose profile lists this URL'),
+      },
+      async ({ url, npi }) => {
+        const base = normalizeUrl(url) ?? '';
+        const refusedForm = urlRefusal(base);
+        if (refusedForm) {
+          return json(capabilitiesNotChecked(base, 'refused_address', `This address is not read (${refusedForm}). Only https FHIR base URLs from AINPI's endpoint index are read.`));
+        }
+        let known = false;
+        let indexRead = true;
+        try {
+          known = (await loadOrgIndex()).index.knownUrls.has(base);
+        } catch {
+          indexRead = false;
+        }
+        if (!known && npi) {
+          const { profile } = await profileForTool(npi);
+          known = Boolean(profile?.endpoints.some((e) => normalizeUrl(e.url) === base));
+        }
+        if (!known) {
+          return indexRead
+            ? json(capabilitiesNotChecked(base, 'not_in_index', 'This URL is not in AINPI\'s endpoint index, so it is not read. Pass the NPI whose profile lists it, or use a URL from find_clinical_endpoints or lookup_organization.'))
+            : json(capabilitiesNotChecked(base, 'index_unavailable', 'AINPI\'s endpoint index could not be read just now, so the URL could not be confirmed and was not read. Retry later.'));
+        }
+        const kept = capabilityCache.get(base);
+        if (kept) return json(mapCapabilities(kept, 'cached'));
+        if (!requestCaller.getStore()?.caller.keyId) {
+          return json(capabilitiesNotChecked(base, 'not_probed', 'AINPI holds no reading of this endpoint from the last 6 hours. A live read needs an AINPI API key (a 14-day trial is free at https://ainpi.dev/trial).'));
+        }
+        const refused = await chargeTool('mcp:endpoint-probe', 10);
+        if (refused) return refused;
+        return json(mapCapabilities(await capabilityCache.probe(base), 'live'));
+      },
+    );
+
+    server.tool(
+      'check_payer_directory_listing',
+      'Search four payers\' public FHIR provider directories (CMS-9115-F) live for an individual NPI: ' +
+        'Humana, UnitedHealthcare (Optum FLEX) and Molina by NPI, Cigna by the NPPES name then filtered on ' +
+        'the NPI. Each payer is reported separately as listed, not_listed or not_checked with a reason and ' +
+        'the date it was read; a payer error or timeout is not_checked, never not_listed. A listing says a ' +
+        'directory holds a record with this NPI, nothing about plans, networks or locations. Organization ' +
+        'NPIs are not searched. Costs 10 units for an individual. ' + INDEPENDENT_RESEARCH,
+      { npi: NPI_ARG },
+      async ({ npi }) => {
+        // The profile gate screens removed and unknown NPIs before any payer is called.
+        const { profile } = await profileForTool(npi);
+        if (!profile) return profileNotFound(npi);
+        if (profile.kind === 'individual') {
+          const refused = await chargeTool('mcp:payer-directory', 10);
+          if (refused) return refused;
+        }
+        return json(await checkPayerListings(profile, { query: queryPayer, bases: PAYER_BASES }, Date.now()));
+      },
+    );
+
     applyToolAnnotations(server);
   },
   {
@@ -537,11 +778,15 @@ export function buildMcpHandler(basePath: string) {
  *
  * Agents retry aggressively and without backoff when a call fails, so an
  * unprotected MCP endpoint is a worse exposure than a browser-facing route: no
- * human notices it looping. Every tool here reads CDN-served static files
- * (JSON, or CSVs cached in module scope, as `check_npi_cohort` and
- * `lookup_organization` do) except `lookup_npi`, which wraps the capped
- * /api/npd/search route, so the charge reflects the worst case rather than
- * the average. `lookup_organization` therefore needs no shape of its own.
+ * human notices it looping. Most tools read CDN-served static files (JSON,
+ * or CSVs cached in module scope, as `check_npi_cohort` and
+ * `lookup_organization` do). The tools that wrap the capped /api/npd/search
+ * route (`lookup_npi`, `search_practitioners`, `find_clinical_endpoints`,
+ * `get_record_issues`, and the profile read of the payer and endpoint
+ * tools) forward the caller's key, so that route charges its own units to
+ * the same caller. The tools that reach outside AINPI charge theirs through
+ * enforceForCaller inside the tool (`chargeTool`): check_exclusions per NPI,
+ * check_payer_directory_listing and a live get_endpoint_capabilities read.
  */
 export const RESOURCE_METADATA_URL = 'https://ainpi.dev/.well-known/oauth-protected-resource/api/account/mcp';
 

@@ -79,4 +79,11 @@ describe('MCP tool annotations', () => {
     const tools = await listTools();
     expect(tools.find((t) => t.name === 'verify_roster')?.annotations?.openWorldHint).toBe(true);
   });
+
+  it('marks the tools that call payers, NPPES or an endpoint as reaching outside AINPI', async () => {
+    const tools = await listTools();
+    const open = (n: string) => tools.find((t) => t.name === n)?.annotations?.openWorldHint;
+    for (const n of ['check_exclusions', 'check_payer_directory_listing', 'get_endpoint_capabilities']) expect(open(n), n).toBe(true);
+    for (const n of ['search_practitioners', 'find_clinical_endpoints', 'get_record_issues']) expect(open(n), n).toBe(false);
+  });
 });
