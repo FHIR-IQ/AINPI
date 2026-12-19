@@ -200,6 +200,16 @@ def test_floors_raise_naming_source():
     check_floors({"hospitals": 50}, {"hospitals": 50})
 
 
+def test_real_floors_refuse_a_short_ppef_or_crosswalk():
+    """The shipped FLOORS, not a test copy: a short PPEF or crosswalk stops the build."""
+    from analysis.build_provider_enrichment import FLOORS
+    full = dict(FLOORS)
+    check_floors(full, FLOORS)
+    for key in ("ppef", "taxonomy_crosswalk"):
+        with pytest.raises(RuntimeError, match=key):
+            check_floors({**full, key: FLOORS[key] - 1}, FLOORS)
+
+
 def test_latin1_fallback_whole_file(tmp_path):
     p = tmp_path / "f.csv"
     p.write_bytes(b"a,b\n1,x\n2,caf\xe9\n")
@@ -289,14 +299,16 @@ def test_upload_order(tmp_path):
     from analysis.build_provider_enrichment import upload_build
     build = "20261218T0000Z"
     manifest = {"build": build, "counts": {"rucc": 3}}
-    write_build(tmp_path, build, {}, {}, {}, manifest)
+    write_build(tmp_path, build, {}, {}, {}, manifest, {"207Q00000X": [["08", "Physician/Family Practice"]]})
     client = _FakeClient()
     upload_build(tmp_path, build, client, "bkt")
     keys = client.puts
     assert keys[-1] == "enrichment/current.json"
     assert keys[-2] == f"enrichment/{build}/manifest.json"
     assert all(k.startswith(f"enrichment/{build}/") for k in keys[:-1])
-    assert len(keys) == NPI_BUCKETS + 2 + 1 + 1
+    # The crosswalk goes up with the data files, before the manifest that names it.
+    assert f"enrichment/{build}/taxonomy-medicare.json.gz" in keys[:-2]
+    assert len(keys) == NPI_BUCKETS + 3 + 1 + 1
 
 
 def test_upload_keeps_newest_three(tmp_path):
@@ -467,6 +479,17 @@ def _enrollment_files(raw, w, or_cols=None, deact_rows=None, opt_updated="12/03/
              "Revalidation Due Date": "", "Adjusted Due Date": "",
              "Individual Total Reassign To": "1", "Receiving Benefits Reassignment": ""}]),
         "no_digital_contact": w("no_digital_contact.csv", [{"NPI": "1234567893", " Provider Name": "SECRET"}]),
+        "ppef": w("ppef.csv", [
+            {"NPI": "1234567893", "MULTIPLE_NPI_FLAG": "N", "PECOS_ASCT_CNTL_ID": "1", "ENRLMT_ID": "I1",
+             "PROVIDER_TYPE_CD": "14-08", "PROVIDER_TYPE_DESC": "PRACTITIONER - FAMILY PRACTICE",
+             "STATE_CD": "PA", "FIRST_NAME": "SECRET", "MDL_NAME": "", "LAST_NAME": "SECRETNAME", "ORG_NAME": ""},
+            {"NPI": "1234567893", "MULTIPLE_NPI_FLAG": "N", "PECOS_ASCT_CNTL_ID": "1", "ENRLMT_ID": "I2",
+             "PROVIDER_TYPE_CD": "14-08", "PROVIDER_TYPE_DESC": "PRACTITIONER - FAMILY PRACTICE",
+             "STATE_CD": "NJ", "FIRST_NAME": "SECRET", "MDL_NAME": "", "LAST_NAME": "SECRETNAME", "ORG_NAME": ""}]),
+        "taxonomy_crosswalk": w("taxonomy_crosswalk.csv", [
+            {"MEDICARE SPECIALTY CODE": "08", "MEDICARE PROVIDER/SUPPLIER TYPE DESCRIPTION": "Physician/Family Practice",
+             "PROVIDER TAXONOMY CODE": "207Q00000X ",
+             "PROVIDER TAXONOMY DESCRIPTION:  TYPE, CLASSIFICATION, SPECIALIZATION": "x"}]),
         "deactivated": _xlsx_zip(raw / "deactivated.zip", deact_rows or DEACT_ROWS),
     }
 
@@ -519,6 +542,7 @@ def _fake_sources(tmp_path, monkeypatch, hpsa_date="11/02/2026", aff_col=AFF_COL
     for k in b.ENROLLMENT_TITLES:
         resolved[k] = {"url": f"https://example.invalid/{k}.csv", "as_of": "2026-12-10"}
     resolved["deactivated"] = {"url": "https://example.invalid/deactivated.zip", "as_of": "2026-12-14"}
+    resolved["taxonomy_crosswalk"] = {"url": "https://example.invalid/taxonomy_crosswalk.csv", "as_of": "2026-08-01"}
     monkeypatch.setattr(b, "resolve_sources", lambda: resolved)
     monkeypatch.setattr(b, "_curl", lambda url, dest, ua: by_name[pathlib.Path(dest).name])
     monkeypatch.setattr(b, "CROSSWALK", cross)
@@ -549,6 +573,10 @@ def test_run_build_end_to_end_offline(tmp_path, monkeypatch):
     assert rec["rv"] == [{"due": "TBD", "state": "PA", "type": "Non-DME Part B"}]
     assert rec["dx"] == "2026-12-01"
     assert rec["aff"] == ["010001"] and "mc" in rec
+    assert rec["pt"] == [0]  # two enrollments, one type
+    assert manifest["ppef_types"] == [["14-08", "PRACTITIONER - FAMILY PRACTICE"]]
+    xw = json.loads(gzip.decompress((base / "taxonomy-medicare.json.gz").read_bytes()))
+    assert xw == {"207Q00000X": [["08", "Physician/Family Practice"]]}
     oo = json.loads(gzip.decompress(
         (base / "npi" / f"{2000000002 % NPI_BUCKETS}.json.gz").read_bytes()))["2000000002"]
     assert oo["oo"] == {"start": "2026-01-01", "end": "2028-01-01", "order_refer": True}
@@ -558,9 +586,11 @@ def test_run_build_end_to_end_offline(tmp_path, monkeypatch):
 
     srcs = manifest["sources"]
     for key in ("order_referring", "fiss_attending", "opt_out", "revalidation",
-                "deactivated", "no_digital_contact"):
+                "deactivated", "no_digital_contact", "ppef", "taxonomy_crosswalk"):
         assert set(srcs[key]) == {"as_of", "rows", "url"}, key
-        assert srcs[key]["rows"] == 1
+        assert srcs[key]["rows"] == (2 if key == "ppef" else 1)
+    assert srcs["taxonomy_crosswalk"]["as_of"] == "2026-08-01"
+    assert manifest["parsed"]["npis_with_pt"] == 1 and manifest["parsed"]["crosswalk_taxonomies"] == 1
     # Opt-out and the deactivation report are dated from inside the file.
     assert srcs["opt_out"]["as_of"] == "2026-12-03"
     assert srcs["deactivated"]["as_of"] == "2026-12-14"
@@ -809,6 +839,8 @@ def test_date_in_file_name():
     assert date_in_file_name("https://x/FISS_AR_20261210.csv") == "2026-12-10"
     assert date_in_file_name(
         "https://x/Q3_2026_Providers%20without%20Endpoints%20-30Sep2026%2003-01-16.csv") == "2026-09-30"
+    assert date_in_file_name("https://x/PPEF_Enrollment_Extract_2026.09.29.csv") == "2026-09-29"
+    assert date_in_file_name("https://x/Medicare_Provider_and_Supplier_Taxonomy_Crosswalk_August_2026.csv") is None
     assert date_in_file_name("https://x/revalidation_base.csv") is None
     assert date_in_file_name("https://x/Opt_Out_List_October2026_v2.csv") is None
 
@@ -835,8 +867,18 @@ def test_resolve_enrollment_picks_newest_and_skips_decoys():
         _ds("Public Reporting of Missing Digital Contact Information : 2026-09-01",
             "https://x/Q3_2026_Providers%20without%20Endpoints%20-30Sep2026%2003-01-16.csv",
             [{"startDate": "2026-07-01", "endDate": "2026-09-30"}]),
+        # Older dated copies of PPEF stay in the catalog; the newest title wins.
+        _ds("Medicare Fee-For-Service Public Provider Enrollment : 2026-07-01",
+            "https://x/PPEF_Enrollment_Extract_2026.07.17.csv"),
+        _ds("Medicare Fee-For-Service Public Provider Enrollment : 2026-10-01",
+            "https://x/PPEF_Enrollment_Extract_2026.09.29.csv"),
+        _ds("Medicare Fee-For-Service Public Provider Enrollment : 2026-01-02",
+            "https://x/PPEF_Enrollment_Extract_2026.04.01.csv"),
+        _ds("Medicare Fee-For-Service  Public Provider Enrollment : 2026-12-01", "https://x/decoy.csv"),
     ]
     out = resolve_enrollment(ds)
+    # The file's own date, not the catalog title's.
+    assert out["ppef"] == {"url": "https://x/PPEF_Enrollment_Extract_2026.09.29.csv", "as_of": "2026-09-29"}
     assert out["order_referring"] == {"url": "https://x/OrderReferring_20261210.csv", "as_of": "2026-12-10"}
     assert out["fiss_attending"]["as_of"] == "2026-12-10"
     assert out["opt_out"]["as_of"] == "2026-10-02"  # replaced by Last Updated once read
@@ -847,12 +889,22 @@ def test_resolve_enrollment_picks_newest_and_skips_decoys():
 def test_resolve_enrollment_digital_contact_falls_back_to_period_end():
     from analysis.build_provider_enrichment import ENROLLMENT_TITLES, resolve_enrollment
     ds = [_ds(f"{base} : 2026-12-01", f"https://x/{k}.csv") for k, base in ENROLLMENT_TITLES.items()
-          if k != "no_digital_contact"]
+          if k not in ("no_digital_contact", "ppef")]
+    ds.append(_ds(f"{ENROLLMENT_TITLES['ppef']} : 2026-10-01", "https://x/PPEF_Enrollment_Extract_2026.09.29.csv"))
     ds.append(_ds("Public Reporting of Missing Digital Contact Information : 2026-09-01",
                   "https://x/q3.csv", [{"startDate": "2026-07-01", "endDate": "2026-09-30"}]))
     out = resolve_enrollment(ds)
     assert out["no_digital_contact"]["as_of"] == "2026-09-30"
     assert out["order_referring"]["as_of"] == "2026-12-01"  # no date in the name: the title's
+
+
+def test_resolve_enrollment_refuses_an_undated_ppef_file():
+    """The PPEF title's date can be months from the data date, so it is never used as one."""
+    import pytest
+    from analysis.build_provider_enrichment import ENROLLMENT_TITLES, resolve_enrollment
+    ds = [_ds(f"{base} : 2026-12-01", f"https://x/{k}.csv") for k, base in ENROLLMENT_TITLES.items()]
+    with pytest.raises(RuntimeError, match="ppef: no date in the file name"):
+        resolve_enrollment(ds)
 
 
 def test_pick_deactivated_newest_by_date_and_v2():
@@ -875,3 +927,73 @@ def test_opt_out_ignores_a_future_last_updated():
              "Eligible to Order and Refer": "Y", "Last Updated": d} for d in ("12/03/2026", "12/03/2062")]
     _, newest = parse_opt_out(rows, today="2026-12-18")
     assert newest == "2026-12-03"
+
+
+def test_ppef_types_deduped_sorted_shared_and_no_names():
+    from analysis.build_provider_enrichment import parse_ppef
+
+    def row(npi, code, desc):
+        return {"NPI": npi, "PROVIDER_TYPE_CD": code, "PROVIDER_TYPE_DESC": desc,
+                "FIRST_NAME": "SECRET", "LAST_NAME": "SECRETNAME", "ORG_NAME": "SECRET ORG"}
+    out, types = parse_ppef([
+        row("1234567893", "33-06", "ORDER AND REFERRING ONLY - CARDIOLOGY"),
+        row("1234567893", "14-06", "PRACTITIONER  - CARDIOVASCULAR DISEASE (CARDIOLOGY)"),
+        row("1234567893", "14-06", "PRACTITIONER - CARDIOVASCULAR DISEASE (CARDIOLOGY)"),
+        row("1999936853", "14-06", "PRACTITIONER - CARDIOVASCULAR DISEASE (CARDIOLOGY)"),
+        row("123", "14-06", "x"), row("2000000002", "", "x"),
+    ])
+    assert types == [["33-06", "ORDER AND REFERRING ONLY - CARDIOLOGY"],
+                     ["14-06", "PRACTITIONER - CARDIOVASCULAR DISEASE (CARDIOLOGY)"]]
+    # Indexes into the table, sorted by code.
+    assert out == {"1234567893": [1, 0], "1999936853": [1]}
+    assert "SECRET" not in json.dumps([out, types])
+
+
+def test_ppef_latin1_file(tmp_path):
+    from analysis.build_provider_enrichment import REQUIRED_COLUMNS, parse_ppef, stream_csv
+    p = _csv(tmp_path, "ppef.csv",
+             "NPI,PROVIDER_TYPE_CD,PROVIDER_TYPE_DESC,LAST_NAME\n1234567893,12-70,PART B SUPPLIER - CLINIC/GROUP PRACTICE,PE\u00d1A\n",
+             encoding="latin-1")
+    assert parse_ppef(stream_csv("ppef", p, REQUIRED_COLUMNS["ppef"])) == (
+        {"1234567893": [0]}, [["12-70", "PART B SUPPLIER - CLINIC/GROUP PRACTICE"]])
+
+
+def test_taxonomy_crosswalk_footnotes_spaces_blank_and_multi():
+    from analysis.build_provider_enrichment import parse_taxonomy_crosswalk
+
+    def row(code, desc, tax):
+        return {"MEDICARE SPECIALTY CODE": code, "MEDICARE PROVIDER/SUPPLIER TYPE DESCRIPTION": desc,
+                "PROVIDER TAXONOMY CODE": tax}
+    out = parse_taxonomy_crosswalk([
+        row("11", "Physician/Internal Medicine", "207RC0000X"),
+        row("06", "Physician/Cardiovascular Disease (Cardiology)", "207RC0000X"),
+        row("87[3]", "All Other Suppliers", "332B00000X"),
+        row("61", "Voluntary Health or Charitable Agency[1]", "251V00000X"),
+        row("E2", "Licensed Professional Counselor", "101YP2500X "),
+        row("E2", "Licensed Professional Counselor ", "101yp2500x"),
+        row("73", "Mass Immunizer Roster Biller[2]", ""),
+    ])
+    assert out == {
+        "207RC0000X": [["06", "Physician/Cardiovascular Disease (Cardiology)"], ["11", "Physician/Internal Medicine"]],
+        "332B00000X": [["87", "All Other Suppliers"]],
+        "251V00000X": [["61", "Voluntary Health or Charitable Agency"]],
+        "101YP2500X": [["E2", "Licensed Professional Counselor"]],
+    }
+
+
+def test_run_build_crosswalk_missing_column_raises_before_writing(tmp_path, monkeypatch):
+    b = _fake_sources(tmp_path, monkeypatch)
+    import csv
+    with (tmp_path / "raw" / "taxonomy_crosswalk.csv").open("w", newline="") as fh:
+        csv.writer(fh).writerows([["Medicare Specialty Code", "PROVIDER TAXONOMY CODE"], ["08", "207Q00000X"]])
+    with pytest.raises(RuntimeError, match="taxonomy_crosswalk: missing column"):
+        b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
+    assert not (tmp_path / "out").exists()
+
+
+def test_run_build_ppef_parsed_floor_raises_before_writing(tmp_path, monkeypatch):
+    b = _fake_sources(tmp_path, monkeypatch)
+    monkeypatch.setattr(b, "PARSED_FLOORS", {**b.PARSED_FLOORS, "npis_with_pt": 5})
+    with pytest.raises(RuntimeError, match="npis_with_pt"):
+        b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
+    assert not (tmp_path / "out").exists()

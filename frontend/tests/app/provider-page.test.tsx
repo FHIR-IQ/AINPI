@@ -64,7 +64,8 @@ function cmsInd(opts: { newpt?: string; unnamed?: number } = {}): CmsRecord {
   const roles: Res[] = [
     { resourceType: 'PractitionerRole', active: true, organization: { reference: `Organization/${ORG}`, display: 'Example Clinic' }, ...(opts.newpt ? { extension: [newPt(opts.newpt)] } : {}) },
   ];
-  for (let i = 0; i < (opts.unnamed ?? 0); i++) roles.push({ resourceType: 'PractitionerRole', active: true });
+  // A role that names no organization (a network membership) is not an affiliation; one giving only an NPI is counted.
+  for (let i = 0; i < (opts.unnamed ?? 0); i++) roles.push({ resourceType: 'PractitionerRole', active: true }, { resourceType: 'PractitionerRole', active: true, organization: { identifier: { value: '2000000044' } } });
   return {
     checked: true, found: true, fetched_at: NOW, kind: 'individual',
     resource: {
@@ -254,7 +255,9 @@ describe('individual profile', () => {
     const idx = order.map((o) => hs.findIndex((h) => h.startsWith(o)));
     expect(idx.every((i) => i >= 0)).toBe(true);
     expect([...idx].sort((a, b) => a - b)).toEqual(idx);
-    expect(screen.getByText('Example Clinic').parentElement?.textContent).toContain('CMS directory role');
+    // The endpoints section names each affiliated organization too, so the affiliation is read in its own section.
+    const affiliations = within(container.querySelector('#affiliations-title')!.closest('section')!);
+    expect(affiliations.getByText('Example Clinic').parentElement?.textContent).toContain('CMS directory role');
     expect(screen.getByText('Medicare Group LLC').parentElement?.textContent).toContain('Medicare clinician file');
     // header facts
     expect(container.textContent).toContain('Family Medicine');
@@ -268,11 +271,12 @@ describe('individual profile', () => {
     expect(screen.getByText('Print')).toBeTruthy();
   });
 
-  it('roles that name no organization are one count line, never blank rows', async () => {
+  it('roles that give only an organization NPI are one count line; roles naming no organization are not counted', async () => {
     render(<ProviderRecordView profile={await liveInd()} />);
     const sec = screen.getByRole('heading', { name: 'Practices and affiliations' }).closest('section')!;
     expect(sec.querySelectorAll('li').length).toBe(2); // Example Clinic + Medicare Group LLC
-    expect(sec.textContent).toContain('2 roles in the CMS record name no organization');
+    // Two of the four organization-less roles carry an NPI; the other two name nothing.
+    expect(sec.textContent).toContain("2 roles in the CMS record give an organization's NPI and no name");
   });
 
   it('shows a verdict as a labelled badge; not checked differs from none found and ok', async () => {
@@ -494,7 +498,10 @@ describe('organization profile', () => {
     expect(note.textContent).not.toContain('License numbers');
     expect(within(note).getByRole('link').textContent).toBe('Open this NPI on the CMS site');
     expect(within(note).getByRole('link').getAttribute('href')).toBe(`https://directory.cms.gov/organization/${ORG}`);
-    expect(container.textContent?.match(/Accepting new patients|License|Medicare|Telehealth/)).toBeNull();
+    // The gap note names the Medicare files CMS's billing affiliations differ from; no section shows a Medicare fact.
+    const outsideNote = container.cloneNode(true) as HTMLElement;
+    outsideNote.querySelector('#parity-title')?.closest('section')?.remove();
+    expect(outsideNote.textContent?.match(/Accepting new patients|License|Medicare|Telehealth/)).toBeNull();
     expect(screen.queryByText('Request removal of this page')).toBeNull();
     expect(section(container, 'Record check').querySelectorAll('ul > li')).toHaveLength(5);
     const header = container.querySelector('header')!.textContent!;
@@ -659,7 +666,7 @@ describe('names read the same as in search', () => {
     });
     const { container } = render(<ProviderRecordView profile={p} />);
     expect(container.querySelector('h1')!.textContent).toBe("Jane O'Example, MD");
-    expect(screen.getAllByText('Example Clinic of Testville LLC')).toHaveLength(1);
+    expect(within(container.querySelector('#affiliations-title')!.closest('section')!).getAllByText('Example Clinic of Testville LLC')).toHaveLength(1);
     const history = container.querySelector('#history-title')!.closest('section')!.textContent!;
     expect(history).toContain('added Example Clinic of Testville LLC');
     expect(history).not.toMatch(/FORMER|EXAMPLE/);
@@ -816,6 +823,8 @@ describe('fix round 1: affiliation counts', () => {
       { active: true, organization: { reference: `Organization/${ORG}`, display: 'Example Clinic' } },
       { active: true },
       { active: true },
+      { active: true, organization: { identifier: { value: '2000000044' } } },
+      { active: true, organization: { display: '' } },
       { active: true, organization: { reference: 'Organization/2000000010' } },
       { active: true, organization: { reference: 'Organization/2000000010' } },
       { active: true, organization: { reference: 'Organization/2000000028' } },
@@ -827,7 +836,8 @@ describe('fix round 1: affiliation counts', () => {
     });
     const { container } = render(<ProviderRecordView profile={p} />);
     const t = container.textContent!;
-    expect(t).toContain('2 roles in the CMS record name no organization');
+    // Three roles name no organization and are not counted; one gives an NPI only.
+    expect(t).toContain("1 role in the CMS record gives an organization's NPI and no name");
     expect(t).toContain('2 practices in the CMS record could not be read just now.');
     expect(t).not.toContain('2000000036');
   });
@@ -846,6 +856,6 @@ describe('fix round 1: affiliation counts', () => {
     const p = await build({ fetchCms: async () => c, fetchNppes: async () => nppesInd() });
     const { container } = render(<ProviderRecordView profile={p} />);
     expect(container.textContent).toContain('1 practice in the CMS record could not be read just now.');
-    expect(container.textContent).not.toContain('name no organization');
+    expect(container.textContent).not.toContain('and no name');
   });
 });

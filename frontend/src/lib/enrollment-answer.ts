@@ -86,7 +86,7 @@ export interface EnrollmentFileAnswer extends EnrollmentFileState {
   summary: string;
 }
 
-const REASON = { missing: 'file_not_in_build', old: 'copy_too_old', undated: 'copy_undated' } as const;
+const REASON = { missing: 'file_not_in_build', old: 'copy_too_old', undated: 'copy_undated', unread: 'source_unavailable' } as const;
 
 function factOf(key: EnrollmentSourceKey, f: FileFact<unknown>): EnrollmentFact | null {
   if (f.state === 'not_checked') return null;

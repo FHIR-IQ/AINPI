@@ -20,7 +20,8 @@ import ProfileDownloads from './ProfileDownloads';
 import ProfileSectionNav, { type NavSection } from './ProfileSectionNav';
 import ContextSections, { contextNav } from './ContextSections';
 import { DIGITAL_CONTACT_FIX, DIGITAL_CONTACT_LABEL, dayDate, digitalContact, enrichmentView, enrollmentOf } from '@/lib/enrichment-view';
-import type { EnrollmentSourceKey, FileFact } from '@/lib/provider-enrichment';
+import type { CrosswalkAnswer, EnrollmentFactKey, FileFact } from '@/lib/provider-enrichment';
+import { NOT_IN_BUILD } from '@/lib/provider-details';
 import FactChips from './FactChips';
 import FieldChecklist from './FieldChecklist';
 import AskAnAgent from './AskAnAgent';
@@ -42,6 +43,7 @@ function fileCopyDate(f: FileFact<unknown>): string {
   if (f.state !== 'not_checked') return `Copy from ${dayDate(f.as_of)}`;
   if (f.reason === 'old' && f.as_of) return `Copy from ${dayDate(f.as_of)}, too old to rely on`;
   if (f.reason === 'undated') return 'Our copy has no usable date';
+  if (f.reason === 'missing') return NOT_IN_BUILD;
   return 'Could not be read';
 }
 
@@ -95,20 +97,30 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
   // The enrollment files, each with the date of our copy; only when the enrichment store is set up.
   if (profile.enrichment.configured) {
     const en = enrollmentOf(profile);
-    const files: [EnrollmentSourceKey, string, string][] = [
+    const files: [EnrollmentFactKey, string, string][] = [
       ...(individual
         ? ([
             ['order_referring', 'CMS Order and Referring', 'Whether Medicare lists this NPI as eligible to order or refer, and for what.'],
             ['fiss_attending', 'CMS FISS Attending and Rendering', 'Whether this NPI is on the list of attending and rendering providers for hospital and other institutional claims.'],
             ['opt_out', 'CMS Opt Out Affidavits', 'Whether this NPI opted out of Medicare, with the dates.'],
-          ] as [EnrollmentSourceKey, string, string][])
+          ] as [EnrollmentFactKey, string, string][])
         : []),
       ['revalidation', 'CMS Revalidation Due Date List', 'Medicare enrollments and their revalidation due dates.'],
       ['deactivated', 'NPPES Deactivated NPI Report', 'The deactivation date, when NPPES returns no record for this NPI.'],
       ['no_digital_contact', 'CMS Public Reporting of Missing Digital Contact Information', 'Whether CMS lists this NPI as having no digital contact information in NPPES.'],
+      ['ppef', 'CMS Medicare Fee-For-Service Public Provider Enrollment', 'The Medicare provider type of each enrollment, as the file lists it.'],
     ];
     for (const [key, name, provides] of files) {
-      out.push({ name, provides: `${provides} Matched by NPI only.`, asOf: en ? fileCopyDate(en[key]) : 'Could not be read' });
+      const f = en?.[key];
+      out.push({ name, provides: `${provides} Matched by NPI only.`, asOf: f ? fileCopyDate(f) : 'Could not be read' });
+    }
+    if (individual) {
+      const x: CrosswalkAnswer | undefined = profile.enrichment.checked ? profile.enrichment.crosswalk : undefined;
+      out.push({
+        name: 'CMS Medicare Provider and Supplier Taxonomy Crosswalk',
+        provides: 'The Medicare specialty codes CMS maps each taxonomy code to. Applied to this provider\'s taxonomy codes by AINPI, so the codes are derived, not read from this provider\'s record.',
+        asOf: !x ? 'Could not be read' : x.state === 'checked' ? `Copy from ${dayDate(x.as_of)}` : x.reason === 'old' && x.as_of ? `Copy from ${dayDate(x.as_of)}, too old to rely on` : x.reason === 'undated' ? 'Our copy has no usable date' : x.reason === 'missing' ? NOT_IN_BUILD : 'Could not be read',
+      });
     }
   }
   out.push({

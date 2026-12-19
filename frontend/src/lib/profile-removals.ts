@@ -474,6 +474,18 @@ export interface ProfileSources {
  * affiliation is kept at all.
  */
 export function applyRemovals(sources: ProfileSources, removed: Set<string>, hidden: Set<string> | null): ProfileSources {
+  return screenSources(sources, removed, hidden).sources;
+}
+
+/**
+ * The same, with the name screen it built, for names a profile takes from
+ * elsewhere (the endpoint index): `named(v)` is true for a removed name.
+ */
+export function screenSources(
+  sources: ProfileSources,
+  removed: Set<string>,
+  hidden: Set<string> | null,
+): { sources: ProfileSources; named: (v: unknown) => boolean } {
   const s: ProfileSources = {
     cms: sources.cms.checked && sources.cms.found ? withoutSsnInRecord(withoutTaxIds(sources.cms)) : sources.cms,
     nppes: withoutSsnInNppes(sources.nppes),
@@ -484,7 +496,10 @@ export function applyRemovals(sources: ProfileSources, removed: Set<string>, hid
 
   if (live?.kind === 'organization') {
     const out = scrubOrganization(live, removed, hidden ?? removed);
-    return { cms: out.cms, nppes: scrubNppes(s.nppes, out.screen), digest: withRows(s.digest, scrubRows(rows, hidden, out.screen)) };
+    return {
+      sources: { cms: out.cms, nppes: scrubNppes(s.nppes, out.screen), digest: withRows(s.digest, scrubRows(rows, hidden, out.screen)) },
+      named: out.screen.named,
+    };
   }
 
   // The one removed can be listed again without an NPI, so the name is screened too, from wherever it is known.
@@ -517,9 +532,12 @@ export function applyRemovals(sources: ProfileSources, removed: Set<string>, hid
   ])]);
   const person = live ? scrubIndividual(live, orgs, screen) : null;
   return {
-    cms: person ? person.cms : s.cms,
-    nppes: scrubNppes(s.nppes, screen),
-    digest: withRows(s.digest, scrubRows(rows, person ? person.npis : orgs, screen)),
+    sources: {
+      cms: person ? person.cms : s.cms,
+      nppes: scrubNppes(s.nppes, screen),
+      digest: withRows(s.digest, scrubRows(rows, person ? person.npis : orgs, screen)),
+    },
+    named,
   };
 }
 

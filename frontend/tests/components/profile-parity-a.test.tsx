@@ -110,7 +110,8 @@ describe('organizations in the newest file that the live record leaves out', () 
   const live = () => cmsPerson({ roles: [role(ORG)], organizations: [CLINIC] });
   const LABEL = 'In the 2026-12-10 CMS file, not in today\'s live record';
   const orgs = (...role_orgs: ReturnType<typeof archived>[]) => digest(digestRow({ release_date: '2026-11-03', role_orgs: [archived('2000000036', 'OLDER CLINIC')] }), digestRow({ role_orgs }));
-  const items = (c: HTMLElement) => [...c.querySelector('#affiliations-title')!.closest('section')!.querySelectorAll('li')].map((l) => l.textContent!);
+  // The current list only: the first list in the section. Earlier releases have their own list below it.
+  const items = (c: HTMLElement) => [...c.querySelector('#affiliations-title')!.closest('section')!.querySelector('ul')!.querySelectorAll(':scope > li')].map((l) => l.textContent!);
 
   it('are added below the live ones, labelled, and once each', async () => {
     const c = show(await buildProfile(live(), orgs(archived(ORG, 'SHOWN CLINIC LLC'), archived(null, 'Shown Clinic'), archived(ORG_B, 'FILE CLINIC'), archived(ORG_B, 'FILE CLINIC'), archived('2000000028', 'GONE CLINIC', false))));
@@ -124,6 +125,8 @@ describe('organizations in the newest file that the live record leaves out', () 
     expect(li[2]).toContain(LABEL);
     expect(li[2]).toContain('marked inactive');
     expect(li.join()).not.toContain('Older Clinic');
+    // It is listed apart, as an earlier release's.
+    expect(c.querySelector('#affiliations-title')!.closest('section')!.textContent).toContain("Older Clinic NPI 2000000036Listed in CMS's file of 2026-11-03");
   });
 
   it('alone, the page does not say that no practice is named', async () => {

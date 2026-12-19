@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import type { ProviderProfile } from '@/lib/provider-profile';
-import { npiPath, safeHttpsUrl, type PlaceFact, type ProfileView } from '@/lib/provider-view';
+import { npiPath, PREVIOUS_MAX, safeHttpsUrl, type PlaceFact, type ProfileView } from '@/lib/provider-view';
 import { placeText } from '@/lib/provider-details';
 import { readableName } from '@/lib/readable-name';
 import { ENDPOINT_SOURCE_WORDS } from '@/lib/record-check';
@@ -76,6 +76,7 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
                     </span>
                   )}
                   {i.detail && <span className="block text-gray-600">{i.detail}</span>}
+                  {i.parent && <span className="block text-xs text-gray-600">{capitalFirst(i.parent)}</span>}
                 </li>
               );
             })}
@@ -93,13 +94,88 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
             : 'CMS record could not be read just now.'}
         </p>
       )}
-      {a.unnamed_roles > 0 && (
+      {a.no_org_roles > 0 && a.archived_release && (
         <p className="text-xs text-gray-600 mt-2">
-          {a.unnamed_roles} {a.unnamed_roles === 1 ? 'role in the CMS record names' : 'roles in the CMS record name'} no
-          organization, so {a.unnamed_roles === 1 ? 'it is' : 'they are'} not shown as an affiliation.
+          {a.no_org_roles} {a.no_org_roles === 1 ? 'role' : 'roles'} in the {a.archived_release} release{' '}
+          {a.no_org_roles === 1 ? 'names' : 'name'} no organization that release resolves.
         </p>
       )}
+      {a.unnamed_roles > 0 && (
+        <p className="text-xs text-gray-600 mt-2">
+          {a.unnamed_roles} {a.unnamed_roles === 1 ? 'role in the CMS record gives' : 'roles in the CMS record give'} an
+          organization&apos;s NPI and no name, so {a.unnamed_roles === 1 ? 'it is' : 'they are'} not shown as an affiliation.
+        </p>
+      )}
+      <PreviousAffiliationsList list={view.previous_affiliations} variant={variant} />
     </Section>
+  );
+}
+
+const capitalFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Organizations the archived releases name and the current record does not. Not CMS's former affiliations. */
+function PreviousAffiliationsList({ list, variant }: { list: ProfileView['previous_affiliations']; variant: Variant }) {
+  if (!list) return null;
+  const head = <h3 className="text-sm font-semibold text-gray-900 mt-4">Previously listed affiliations</h3>;
+  if (!list.checked) {
+    return (
+      <>
+        {head}
+        <p className="text-sm text-gray-700">
+          Could not be checked just now, because the archived releases or the current roles were not read in full.
+        </p>
+      </>
+    );
+  }
+  const [first, last] = [list.releases[0], list.releases[list.releases.length - 1]];
+  const shown = firstOf(list.items, variant, PREVIOUS_MAX);
+  const span = !first ? null : first === last ? `the ${first} release` : `the releases from ${first} to ${last}`;
+  return (
+    <>
+      {head}
+      <p className="text-xs text-gray-600 mb-1">
+        Organizations that earlier releases of CMS&apos;s file name for this provider and the current record does not,
+        from AINPI&apos;s archive of that file{span ? ` (${span})` : ''}. This is not CMS&apos;s list of former
+        affiliations, and the dates are those of CMS&apos;s files, not of the work. An organization can drop out because
+        CMS rewrote its file rather than because the provider left.
+      </p>
+      {list.items.length > 0 ? (
+        <>
+          <ul className="divide-y divide-gray-200">
+            {shown.map((o) => {
+              const href = o.npi ? npiPath('/provider/', o.npi) : null;
+              const when = o.first_release === o.last_release
+                ? `listed in CMS's file of ${o.first_release}`
+                : `listed in CMS's files from ${o.first_release} to ${o.last_release}`;
+              return (
+                <li key={`${o.npi ?? ''}-${o.name ?? ''}`} className="py-2 text-sm text-gray-800">
+                  <span className="font-semibold text-gray-900">{o.name ?? 'Name not given in the file'}</span>
+                  {href && (
+                    <span className="text-xs text-gray-600">
+                      {' '}
+                      NPI{' '}
+                      <Link href={href} prefetch={false} className="font-mono underline">
+                        {o.npi}
+                      </Link>
+                    </span>
+                  )}
+                  <span className="block text-gray-600">
+                    {capitalFirst(when)}
+                    {o.since ? `; role start date ${o.since}` : ''}
+                  </span>
+                  {o.parent && <span className="block text-xs text-gray-600">{capitalFirst(o.parent)}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <More total={list.total} shown={shown.length} />
+        </>
+      ) : (
+        <p className="text-sm text-gray-700">
+          {span ? 'Every organization the archived releases name is in the current record.' : "No earlier release of CMS's file is in AINPI's archive for this provider."}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -129,6 +205,13 @@ export function LocationsSection({ view, variant }: { view: ProfileView; variant
                 {l.phone && <span className="text-gray-600"> · {[l.phone, ...l.other_phones].join(', ')}</span>}
                 {l.fax && <span className="text-gray-600"> · fax {l.fax}</span>}
                 <span className="text-xs text-gray-600">{placeStatus(l)}</span>
+                {l.role_since.length > 0 && (
+                  <span className="block text-xs text-gray-600">
+                    {l.role_since.length === 1
+                      ? `Listed by a role since ${l.role_since[0]}, the role's start date in the CMS record`
+                      : `Listed by roles since ${l.role_since.join(' and ')}, the roles' start dates in the CMS record`}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -241,7 +324,93 @@ export function EndpointsSection({ profile }: { profile: ProviderProfile }) {
           </ul>
         </>
       )}
+      <AffiliationEndpointsList list={profile.affiliation_endpoints} />
       {ndc && <p className="text-sm text-gray-800 mt-4">{ndc.line}</p>}
     </Section>
+  );
+}
+
+function EndpointLine({ e }: { e: { url: string; source: string; tier: string } }) {
+  const href = safeHttpsUrl(e.url);
+  return (
+    <li className="text-sm text-gray-800">
+      <span className="font-mono break-all">
+        {href ? (
+          <a href={href} className="underline" target="_blank" rel="noopener noreferrer">
+            {e.url}
+          </a>
+        ) : (
+          e.url
+        )}
+      </span>
+      <span className="text-xs text-gray-600">
+        {' '}
+        · {e.tier === 'deterministic' ? 'Direct link' : 'Inferred link'} · {ENDPOINT_SOURCE_WORDS[e.source] ?? e.source}
+      </span>
+    </li>
+  );
+}
+
+/** A person's: per organization of an active role, how many FHIR endpoints the index lists and the first few. */
+function AffiliationEndpointsList({ list }: { list: ProviderProfile['affiliation_endpoints'] }) {
+  if (!list) return null;
+  if (!list.checked) {
+    return (
+      <>
+        <h3 className="text-sm font-semibold text-gray-900 mt-4">FHIR endpoints of each affiliated organization</h3>
+        <p className="text-sm text-gray-700">
+          {list.reason === 'no_roles' ? 'No role list was read for this provider.' : 'Could not be checked just now.'}
+        </p>
+      </>
+    );
+  }
+  if (!list.items.length) return null;
+  return (
+    <>
+      <h3 className="text-sm font-semibold text-gray-900 mt-4">FHIR endpoints of each affiliated organization</h3>
+      <p className="text-xs text-gray-600 mb-1">
+        From AINPI&apos;s endpoint index: the endpoints the CMS file
+        {list.index_release ? ` of ${list.index_release}` : ''} ties to each organization, and the lists EHR vendors
+        publish. A vendor address listed for more than 10 NPIs is an inferred link.
+        {list.complete ? '' : ' Some roles could not be matched to an organization, so this list may be short.'}
+      </p>
+      <ul className="divide-y divide-gray-200">
+        {list.items.map((o) => {
+          const href = npiPath('/provider/', o.org_npi);
+          return (
+            <li key={o.org_npi} className="py-2 text-sm text-gray-800">
+              <span className="font-semibold text-gray-900">{o.name ? readableName(o.name, 'organization') : 'Organization'}</span>
+              {o.name && o.name_from === 'endpoint_index' && (
+                <span className="text-xs text-gray-600">
+                  {' '}
+                  (name from the endpoint index; the CMS record names none, and a vendor list can name a sibling department)
+                </span>
+              )}
+              {href && (
+                <span className="text-xs text-gray-600">
+                  {' '}
+                  NPI{' '}
+                  <Link href={href} prefetch={false} className="font-mono underline">
+                    {o.org_npi}
+                  </Link>
+                </span>
+              )}
+              <span className="block text-xs text-gray-600">
+                {o.total === 0
+                  ? 'None in the index. The CMS file ties few endpoints to an organization, so this is weak evidence that it has none.'
+                  : `${o.total} in the index${o.total > o.items.length ? `, the first ${o.items.length} shown` : ''}.`}
+              </span>
+              {o.items.length > 0 && (
+                <ul className="mt-1 space-y-1">
+                  {o.items.map((e) => (
+                    <EndpointLine key={e.url} e={e} />
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
