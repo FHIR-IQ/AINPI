@@ -156,7 +156,7 @@ describe('fieldChecklist', () => {
 
   it('affiliation: withheld is not checked; an active one is counted, not named; none with every list read is missing', async () => {
     const { p, v } = await person();
-    const item = { name: 'Example Clinic', source: 'CMS directory role' as const, npi: null, detail: null, inactive: false, file_note: null };
+    const item = { name: 'Example Clinic', source: 'CMS directory role' as const, npi: null, detail: null, inactive: false, file_note: null, parent: null };
     expect(field(fieldChecklist(p, { ...v, affiliations: { ...v.affiliations, withheld: true, items: [item] } }), 'affiliation').state).toBe('not_checked');
     const on = field(fieldChecklist(p, { ...v, affiliations: { ...v.affiliations, items: [item] } }), 'affiliation');
     expect(on.value).toBe('1 organization, per the CMS directory');

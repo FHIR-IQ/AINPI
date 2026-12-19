@@ -144,8 +144,8 @@ const NOT_PUBLIC = 'not in the public data this page reads.';
  */
 export const PARITY_GAPS: Record<'individual' | 'organization', string[]> = {
   individual: [
-    'Former affiliations with their dates: the public data this page reads gives no dates for them and does not name them all.',
-    'Managing organization of an affiliation: the public record gives only an internal id for it.',
+    "Former affiliations and their end dates: CMS's public records give no end date and do not list the former affiliations CMS's page shows; this page lists the releases of CMS's file that named each one.",
+    'Managing organization of an affiliation: shown when the public record names a parent organization.',
     'Medicare specialty codes: the Medicare file this page reads gives the name and no code.',
     'Full name of a credential: shown only when the public record gives it.',
     `Board certifications: ${NOT_PUBLIC}`,
@@ -157,7 +157,7 @@ export const PARITY_GAPS: Record<'individual' | 'organization', string[]> = {
   ],
   organization: [
     'Authorized official: left out, because a removal request could not be matched to it.',
-    `Billing affiliations: ${NOT_PUBLIC}`,
+    "Billing affiliations: CMS's page builds them from its own records; the Medicare enrollment and reassignment files this page could read list different organizations and people, so they are not shown here.",
     `Last verified date and attestation status: ${NOT_PUBLIC}`,
     `Names of data networks: ${NOT_PUBLIC}`,
     `Supplier type and its code: ${NOT_PUBLIC}`,

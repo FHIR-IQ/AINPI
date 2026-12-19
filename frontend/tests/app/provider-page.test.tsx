@@ -254,7 +254,9 @@ describe('individual profile', () => {
     const idx = order.map((o) => hs.findIndex((h) => h.startsWith(o)));
     expect(idx.every((i) => i >= 0)).toBe(true);
     expect([...idx].sort((a, b) => a - b)).toEqual(idx);
-    expect(screen.getByText('Example Clinic').parentElement?.textContent).toContain('CMS directory role');
+    // The endpoints section names each affiliated organization too, so the affiliation is read in its own section.
+    const affiliations = within(container.querySelector('#affiliations-title')!.closest('section')!);
+    expect(affiliations.getByText('Example Clinic').parentElement?.textContent).toContain('CMS directory role');
     expect(screen.getByText('Medicare Group LLC').parentElement?.textContent).toContain('Medicare clinician file');
     // header facts
     expect(container.textContent).toContain('Family Medicine');
@@ -494,7 +496,10 @@ describe('organization profile', () => {
     expect(note.textContent).not.toContain('License numbers');
     expect(within(note).getByRole('link').textContent).toBe('Open this NPI on the CMS site');
     expect(within(note).getByRole('link').getAttribute('href')).toBe(`https://directory.cms.gov/organization/${ORG}`);
-    expect(container.textContent?.match(/Accepting new patients|License|Medicare|Telehealth/)).toBeNull();
+    // The gap note names the Medicare files CMS's billing affiliations differ from; no section shows a Medicare fact.
+    const outsideNote = container.cloneNode(true) as HTMLElement;
+    outsideNote.querySelector('#parity-title')?.closest('section')?.remove();
+    expect(outsideNote.textContent?.match(/Accepting new patients|License|Medicare|Telehealth/)).toBeNull();
     expect(screen.queryByText('Request removal of this page')).toBeNull();
     expect(section(container, 'Record check').querySelectorAll('ul > li')).toHaveLength(5);
     const header = container.querySelector('header')!.textContent!;
@@ -659,7 +664,7 @@ describe('names read the same as in search', () => {
     });
     const { container } = render(<ProviderRecordView profile={p} />);
     expect(container.querySelector('h1')!.textContent).toBe("Jane O'Example, MD");
-    expect(screen.getAllByText('Example Clinic of Testville LLC')).toHaveLength(1);
+    expect(within(container.querySelector('#affiliations-title')!.closest('section')!).getAllByText('Example Clinic of Testville LLC')).toHaveLength(1);
     const history = container.querySelector('#history-title')!.closest('section')!.textContent!;
     expect(history).toContain('added Example Clinic of Testville LLC');
     expect(history).not.toMatch(/FORMER|EXAMPLE/);

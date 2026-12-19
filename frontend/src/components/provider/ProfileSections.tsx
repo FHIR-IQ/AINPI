@@ -76,6 +76,7 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
                     </span>
                   )}
                   {i.detail && <span className="block text-gray-600">{i.detail}</span>}
+                  {i.parent && <span className="block text-xs text-gray-600">{capitalFirst(i.parent)}</span>}
                 </li>
               );
             })}
@@ -99,7 +100,75 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
           organization, so {a.unnamed_roles === 1 ? 'it is' : 'they are'} not shown as an affiliation.
         </p>
       )}
+      <PreviousAffiliationsList list={view.previous_affiliations} />
     </Section>
+  );
+}
+
+const capitalFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Organizations the archived releases name and the current record does not. Not CMS's former affiliations. */
+function PreviousAffiliationsList({ list }: { list: ProfileView['previous_affiliations'] }) {
+  if (!list) return null;
+  const head = <h3 className="text-sm font-semibold text-gray-900 mt-4">Previously listed affiliations</h3>;
+  if (!list.checked) {
+    return (
+      <>
+        {head}
+        <p className="text-sm text-gray-700">
+          Could not be checked just now, because the archived releases or the current roles were not read in full.
+        </p>
+      </>
+    );
+  }
+  const [first, last] = [list.releases[0], list.releases[list.releases.length - 1]];
+  const span = !first ? null : first === last ? `the ${first} release` : `the releases from ${first} to ${last}`;
+  return (
+    <>
+      {head}
+      <p className="text-xs text-gray-600 mb-1">
+        Organizations that earlier releases of CMS&apos;s file name for this provider and the current record does not,
+        from AINPI&apos;s archive of that file{span ? ` (${span})` : ''}. This is not CMS&apos;s list of former
+        affiliations, and the dates are those of CMS&apos;s files, not of the work. An organization can drop out because
+        CMS rewrote its file rather than because the provider left.
+      </p>
+      {list.items.length > 0 ? (
+        <>
+          <ul className="divide-y divide-gray-200">
+            {list.items.map((o) => {
+              const href = o.npi ? npiPath('/provider/', o.npi) : null;
+              const when = o.first_release === o.last_release
+                ? `listed in CMS's file of ${o.first_release}`
+                : `listed in CMS's files from ${o.first_release} to ${o.last_release}`;
+              return (
+                <li key={`${o.npi ?? ''}-${o.name ?? ''}`} className="py-2 text-sm text-gray-800">
+                  <span className="font-semibold text-gray-900">{o.name ?? 'Name not given in the file'}</span>
+                  {href && (
+                    <span className="text-xs text-gray-600">
+                      {' '}
+                      NPI{' '}
+                      <Link href={href} prefetch={false} className="font-mono underline">
+                        {o.npi}
+                      </Link>
+                    </span>
+                  )}
+                  <span className="block text-gray-600">
+                    {capitalFirst(when)}
+                    {o.since ? `; role start date ${o.since}` : ''}
+                  </span>
+                  {o.parent && <span className="block text-xs text-gray-600">{capitalFirst(o.parent)}</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <More total={list.total} shown={list.items.length} />
+        </>
+      ) : (
+        <p className="text-sm text-gray-700">
+          {span ? 'Every organization the archived releases name is in the current record.' : 'No archived release holds a role list for this provider.'}
+        </p>
+      )}
+    </>
   );
 }
 

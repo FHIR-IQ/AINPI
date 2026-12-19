@@ -5,7 +5,7 @@
  * way a value becomes an href.
  */
 import type { ProviderProfile } from '@/lib/provider-profile';
-import type { DigestRow } from '@/lib/provider-digest';
+import type { DigestRoleOrg, DigestRow } from '@/lib/provider-digest';
 import { orgKeys, refIds } from '@/lib/profile-removals';
 import { resourceNpis } from '@/lib/cms-fhir';
 import { isValidNpi } from '@/lib/suppression';
@@ -77,7 +77,29 @@ export interface AffiliationFact {
   inactive: boolean;
   /** Set for an organization the newest CMS file names and the live record does not. */
   file_note: string | null;
+  /** "part of X (NPI n), per CMS's file of <release>", when the newest release that names it gives a parent. */
+  parent: string | null;
 }
+
+/** An organization a person's earlier releases list and the current record does not. */
+export interface PreviousAffiliation {
+  name: string | null;
+  npi: string | null;
+  first_release: string;
+  last_release: string;
+  /** The role's start date, when the last release that listed it carries one. */
+  since: string | null;
+  parent: string | null;
+}
+export const PREVIOUS_MAX = 20;
+/**
+ * Organizations named in an earlier release of CMS's file and not in what the
+ * page shows as current. This is not CMS's own list of former affiliations.
+ * Not checked when the archive or the current roles were not read in full.
+ */
+export type PreviousAffiliations =
+  | { checked: false }
+  | { checked: true; items: PreviousAffiliation[]; total: number; releases: string[] };
 export interface ProfileView {
   header: {
     name: string;
@@ -114,6 +136,8 @@ export interface ProfileView {
     specialty_code: string | null;
     specialty_source: string | null;
   };
+  /** A person's; null for an organization. */
+  previous_affiliations: PreviousAffiliations | null;
   affiliations: {
     items: AffiliationFact[];
     unnamed_roles: number;
@@ -263,6 +287,70 @@ function roleDetail(role: Res): string | null {
   const specialties = [...cmsTaxonomy({}, [role])].map(([code, t]) => specialtyText({ code, text: t.text, notes: [] }));
   const parts = [role.active === true && 'Active', start && `since ${start}`, end && `until ${end}`, ...specialties, phone && `phone ${phone}`, fax && `fax ${fax}`];
   return parts.filter(Boolean).join('; ') || null;
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const orgKey = (npi: string | null | undefined, name: string | null | undefined): string | null =>
+  npi && /^\d{10}$/.test(npi) ? `npi:${npi}` : name ? `name:${name.toLowerCase().replace(/[^a-z0-9]+/g, '')}` : null;
+
+/** The parent a digest entry names, as the page prints it; null when it names none or does not say. */
+function parentText(o: DigestRoleOrg, release: string): string | null {
+  const name = typeof o.parent_name === 'string' ? str(o.parent_name) : null;
+  if (!name) return null;
+  const npi = typeof o.parent_npi === 'string' && /^\d{10}$/.test(o.parent_npi) ? o.parent_npi : null;
+  return `part of ${readableName(name, 'organization')}${npi ? ` (NPI ${npi})` : ''}, per CMS's file of ${release}`;
+}
+const startOf = (o: DigestRoleOrg): string | null =>
+  typeof o.period_start === 'string' && ISO_DAY.test(o.period_start.slice(0, 10)) ? o.period_start.slice(0, 10) : null;
+
+/** Each organization's newest digest entry with a parent: organization key to its text. */
+function parentsByOrg(rows: DigestRow[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const r of [...rows].reverse()) {
+    for (const o of r.role_orgs ?? []) {
+      const key = orgKey(o.org_npi, o.org_name);
+      const text = key && !out.has(key) ? parentText(o, r.release_date) : null;
+      if (key && text) out.set(key, text);
+    }
+  }
+  return out;
+}
+
+/**
+ * Organizations listed in the archived releases and not among `current`.
+ * `rows` are oldest first and have been through the removal list.
+ */
+function previousAffiliations(rows: DigestRow[], current: Set<string>): Extract<PreviousAffiliations, { checked: true }> {
+  const seen = new Map<string, PreviousAffiliation>();
+  const releases: string[] = [];
+  for (const r of rows) {
+    if (!r.role_orgs) continue; // withheld or malformed on this row: it says nothing
+    releases.push(r.release_date);
+    for (const o of r.role_orgs) {
+      const key = orgKey(o.org_npi, o.org_name);
+      const nameKey = orgKey(null, o.org_name);
+      if (!key || current.has(key) || (nameKey && current.has(nameKey))) continue;
+      const name = o.org_name ? readableName(o.org_name, 'organization') : null;
+      const npi = o.org_npi && /^\d{10}$/.test(o.org_npi) ? o.org_npi : null;
+      const prev = seen.get(key);
+      if (!prev) {
+        seen.set(key, { name, npi, first_release: r.release_date, last_release: r.release_date, since: startOf(o), parent: parentText(o, r.release_date) });
+        continue;
+      }
+      if (r.release_date > prev.last_release) {
+        prev.last_release = r.release_date;
+        prev.since = startOf(o);
+        prev.parent = parentText(o, r.release_date);
+      } else if (r.release_date === prev.last_release) {
+        prev.since ??= startOf(o);
+        prev.parent ??= parentText(o, r.release_date);
+      }
+      prev.name = name ?? prev.name;
+      prev.npi ??= npi;
+    }
+  }
+  const all = [...seen.values()].sort((a, b) => b.last_release.localeCompare(a.last_release) || (a.name ?? '').localeCompare(b.name ?? ''));
+  return { checked: true, items: all.slice(0, PREVIOUS_MAX), total: all.length, releases: [...new Set(releases)].sort() };
 }
 
 export function buildProfileView(profile: ProviderProfile): ProfileView {
@@ -463,6 +551,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
         detail: roleDetail(role),
         inactive: role.active === false,
         file_note: null,
+        parent: null,
       });
     }
   } else if (individual && archive?.role_orgs) {
@@ -475,7 +564,10 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
         // references, so two roles at one organization count once; an entry without it counts alone. A row built
         // before then cannot tell an organization the release does not resolve from a network membership.
         else unreadOrgs.add(typeof r.unnamed_org === 'number' ? `unnamed:${r.unnamed_org}` : `noref:${i}`);
-      } else items.push({ name: readableName(r.org_name, 'organization'), source: 'CMS directory role', npi: r.org_npi, detail: null, inactive: r.active === false, file_note: null });
+      } else {
+        const since = startOf(r);
+        items.push({ name: readableName(r.org_name, 'organization'), source: 'CMS directory role', npi: r.org_npi, detail: since ? `since ${since}` : null, inactive: r.active === false, file_note: null, parent: null });
+      }
     }
   }
   if (person && latest?.role_orgs) {
@@ -491,7 +583,8 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       if (!r.org_name || (r.org_npi && known.has(r.org_npi)) || known.has(key(r.org_name))) continue;
       if (r.org_npi) known.add(r.org_npi);
       known.add(key(r.org_name));
-      items.push({ name: readableName(r.org_name, 'organization'), source: 'CMS directory role', npi: r.org_npi, detail: null, inactive: r.active === false, file_note: note });
+      const since = startOf(r);
+      items.push({ name: readableName(r.org_name, 'organization'), source: 'CMS directory role', npi: r.org_npi, detail: since ? `since ${since}` : null, inactive: r.active === false, file_note: note, parent: null });
     }
   }
   const groups = latest?.medicare_groups ?? [];
@@ -505,7 +598,30 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       detail: [where, g.specialty && readableName(g.specialty, 'place')].filter(Boolean).join('; ') || null,
       inactive: false,
       file_note: null,
+      parent: null,
     });
+  }
+  // A role's organization with a parent in the archive says so, from the newest release that names one.
+  const digestRows = profile.digest.checked ? profile.digest.rows : [];
+  const parents = parentsByOrg(digestRows);
+  for (const i of items) {
+    if (i.source !== 'CMS directory role') continue;
+    i.parent = (i.npi && parents.get(`npi:${i.npi}`)) || parents.get(orgKey(null, i.name) ?? '') || null;
+  }
+  let previous: PreviousAffiliations | null = null;
+  if (individual) {
+    // Only against a current list read in full, or an organization still listed would read as a former one.
+    const currentWhole = person ? person.roles_read === 'whole' && unreadOrgs.size === 0 : !!archive?.role_orgs;
+    if (!profile.digest.checked || profile.affiliations_withheld || !currentWhole) previous = { checked: false };
+    else {
+      const current = new Set<string>();
+      for (const i of items) {
+        if (i.source !== 'CMS directory role') continue;
+        for (const k of [orgKey(i.npi, null), orgKey(null, i.name)]) if (k) current.add(k);
+      }
+      // An archived profile's current list is its newest release; it is not "previous".
+      previous = previousAffiliations(archive ? digestRows.filter((r) => r.release_date !== archive.release_date) : digestRows, current);
+    }
   }
 
   // ---- other record facts ----
@@ -556,6 +672,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   });
 
   return {
+    previous_affiliations: previous,
     header: {
       name,
       cms_listed_name: cmsListed,

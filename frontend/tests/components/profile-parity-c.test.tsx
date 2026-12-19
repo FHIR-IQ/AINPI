@@ -4,7 +4,7 @@ import ProviderRecordView from '@/components/provider/ProviderRecordView';
 import { buildProfileView } from '@/lib/provider-view';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import {
-  NOW, ORG, ORG_B, archived, buildProfile, cmsOrg, cmsPerson, digest, digestRow, npiId, place, refs, removal, role, screenDown,
+  NOW, ORG, ORG_B, REMOVED, archived, buildProfile, cmsOrg, cmsPerson, digest, digestRow, npiId, place, refs, removal, role, screenDown,
 } from '../profile-fixtures';
 
 // The 2026-12-19 parity work: network-only roles, endpoints per affiliation, role dates,
@@ -128,5 +128,129 @@ describe('an organization: every number on the live record', () => {
     expect(row.items).toContain('4125552000123 (as written, more digits than a phone number, perhaps with an extension run on) (CMS directory)');
     const sheet = sectionText(show(p, 'sheet'), 'details-title');
     expect(sheet).toContain('4125552000123 (as written');
+  });
+});
+
+// ---- C and E: previously listed affiliations; role start dates and parents from the digest ----
+
+describe('a person: previously listed affiliations', () => {
+  const CLINIC = { resourceType: 'Organization', id: ORG, name: 'EXAMPLE CLINIC', identifier: [npiId(ORG)] };
+  const live = (over = {}) => cmsPerson({ roles: [role(ORG)], organizations: [CLINIC], ...over });
+  const rows = (...r: [string, ReturnType<typeof archived>[]][]) => digest(...r.map(([release_date, role_orgs]) => digestRow({ release_date, role_orgs })));
+  const OLD = '2000000036';
+
+  it('lists organizations of earlier releases that the current record does not name, with the release span', async () => {
+    const p = await buildProfile(live(), rows(
+      ['2026-05-08', [archived(ORG, 'EXAMPLE CLINIC'), archived(OLD, 'OLD PRACTICE'), archived(null, 'NAME ONLY GROUP'), archived(null, null)]],
+      ['2026-08-20', [archived(OLD, 'OLD PRACTICE LLC'), archived(null, null)]],
+      ['2026-12-10', [archived(ORG, 'EXAMPLE CLINIC'), archived(null, null)]],
+    ));
+    const prev = buildProfileView(p).previous_affiliations;
+    if (!prev || !prev.checked) throw new Error('unchecked');
+    expect(prev.items).toEqual([
+      { name: 'Old Practice LLC', npi: OLD, first_release: '2026-05-08', last_release: '2026-08-20', since: null, parent: null },
+      { name: 'Name Only Group', npi: null, first_release: '2026-05-08', last_release: '2026-05-08', since: null, parent: null },
+    ]);
+    expect(prev.releases).toEqual(['2026-05-08', '2026-08-20', '2026-12-10']);
+    const text = sectionText(show(p), 'affiliations-title');
+    expect(text).toContain("Listed in CMS's files from 2026-05-08 to 2026-08-20");
+    expect(text).toContain("Listed in CMS's file of 2026-05-08");
+    expect(text).toContain("This is not CMS's list of former affiliations");
+    expect(text).not.toMatch(/former affiliations of/i);
+  });
+
+  it('leaves out organizations removed on request, by NPI and by name', async () => {
+    const p = await buildProfile(live(), { ...removal(REMOVED), ...rows(
+      ['2026-05-08', [archived(REMOVED, 'ROE SAM'), archived(null, 'Sam Roe MD'), archived(OLD, 'OLD PRACTICE')]],
+      ['2026-12-10', [archived(ORG, 'EXAMPLE CLINIC')]],
+    ) });
+    const prev = buildProfileView(p).previous_affiliations;
+    if (!prev || !prev.checked) throw new Error('unchecked');
+    expect(prev.items.map((o) => o.npi)).toEqual([OLD]);
+    expect(sectionText(show(p, 'sheet'), 'affiliations-title')).not.toMatch(/roe/i);
+  });
+
+  it('is not checked when the archive, the removal list or the current roles were not read in full', async () => {
+    const hist = rows(['2026-05-08', [archived(OLD, 'OLD PRACTICE')]]);
+    for (const p of [
+      await buildProfile(live(), { lookupDigest: async () => ({ checked: false }) }),
+      await buildProfile(live(), { ...hist, ...screenDown }),
+      await buildProfile(live({ roles_read: 'part' }), hist),
+    ]) {
+      expect(buildProfileView(p).previous_affiliations).toEqual({ checked: false });
+    }
+    expect(sectionText(show(await buildProfile(live({ roles_read: 'part' }), hist)), 'affiliations-title')).toContain('Could not be checked just now');
+  });
+
+  it('shows 20 and says how many more', async () => {
+    const many = Array.from({ length: 23 }, (_, i) => archived(null, `PRACTICE ${String(i).padStart(2, '0')}`));
+    const p = await buildProfile(live(), rows(['2026-05-08', many], ['2026-12-10', [archived(ORG, 'EXAMPLE CLINIC')]]));
+    const prev = buildProfileView(p).previous_affiliations;
+    if (!prev || !prev.checked) throw new Error('unchecked');
+    expect(prev.items).toHaveLength(20);
+    expect(prev.total).toBe(23);
+    expect(sectionText(show(p), 'affiliations-title')).toContain('and 3 more');
+  });
+
+  it('for an archived profile, the newest release is the current list, not a previous one', async () => {
+    const p = await buildProfile(CMS_DOWN, rows(
+      ['2026-08-20', [archived(OLD, 'OLD PRACTICE'), archived(ORG, 'EXAMPLE CLINIC')]],
+      ['2026-12-10', [archived(ORG, 'EXAMPLE CLINIC')]],
+    ));
+    const prev = buildProfileView(p).previous_affiliations;
+    if (!prev || !prev.checked) throw new Error('unchecked');
+    expect(prev.items.map((o) => o.npi)).toEqual([OLD]);
+    expect(prev.releases).toEqual(['2026-08-20']);
+  });
+
+  it('is null for an organization', async () => {
+    expect(buildProfileView(await buildProfile(cmsOrg())).previous_affiliations).toBeNull();
+  });
+});
+
+describe('the digest fields of the 2026-12-10 rebuild: role start date and parent', () => {
+  const OLD = '2000000036';
+  const PARENT = '2000000044';
+  const withFields = (org: string | null, name: string | null, over: Record<string, unknown>) => ({ ...archived(org, name), ...over });
+
+  it('shows the start date and parent when the newest listing carries them, and nothing when it does not', async () => {
+    const p = await buildProfile(cmsPerson({ roles: [role(ORG)], organizations: [{ resourceType: 'Organization', id: ORG, name: 'EXAMPLE CLINIC', identifier: [npiId(ORG)] }] }), digest(
+      digestRow({ release_date: '2026-05-08', role_orgs: [archived(OLD, 'OLD PRACTICE'), archived(ORG_B, 'OTHER PRACTICE')] }),
+      digestRow({ release_date: '2026-11-03', role_orgs: [withFields(OLD, 'OLD PRACTICE', { period_start: '2015-04-01', parent_npi: null, parent_name: 'OLD HOLDINGS' })] }),
+      digestRow({ release_date: '2026-12-10', role_orgs: [withFields(ORG, 'EXAMPLE CLINIC', { period_start: '2012-05-01', parent_npi: PARENT, parent_name: 'EXAMPLE HEALTH SYSTEM' })] }),
+    ));
+    const v = buildProfileView(p);
+    expect(v.affiliations.items[0].parent).toBe(`part of Example Health System (NPI ${PARENT}), per CMS's file of 2026-12-10`);
+    const prev = v.previous_affiliations;
+    if (!prev || !prev.checked) throw new Error('unchecked');
+    const byNpi = Object.fromEntries(prev.items.map((o) => [o.npi, o]));
+    expect(byNpi[OLD]).toMatchObject({ since: '2015-04-01', parent: "part of Old Holdings, per CMS's file of 2026-11-03", last_release: '2026-11-03' });
+    // A release without the keys says nothing about them.
+    expect(byNpi[ORG_B]).toMatchObject({ since: null, parent: null });
+    const text = sectionText(show(p), 'affiliations-title');
+    expect(text).toContain(`Part of Example Health System (NPI ${PARENT}), per CMS's file of 2026-12-10`);
+    expect(text).toContain("Listed in CMS's files from 2026-05-08 to 2026-11-03; role start date 2015-04-01");
+  });
+
+  it('an archived profile prints the role start date and parent of its own release', async () => {
+    const p = await buildProfile(CMS_DOWN, digest(digestRow({ role_orgs: [withFields(ORG, 'EXAMPLE CLINIC', { period_start: '2012-05-01T00:00:00Z', parent_npi: PARENT, parent_name: 'EXAMPLE HEALTH SYSTEM' }), archived(ORG_B, 'OTHER PRACTICE')] })));
+    const [a, b] = buildProfileView(p).affiliations.items;
+    expect(a).toMatchObject({ detail: 'since 2012-05-01', parent: `part of Example Health System (NPI ${PARENT}), per CMS's file of 2026-12-10` });
+    expect(b).toMatchObject({ detail: null, parent: null });
+  });
+
+  it('a parent removed on request goes, by NPI or by name, and the role stays', async () => {
+    // The name is known from an older release that files the removed NPI under it.
+    const rowWith = (parent_npi: string | null, parent_name: string) => digest(
+      digestRow({ release_date: '2026-05-08', role_orgs: [archived(REMOVED, 'ROE SAM')] }),
+      digestRow({ role_orgs: [withFields(ORG, 'EXAMPLE CLINIC', { parent_npi, parent_name })] }),
+    );
+    for (const d of [rowWith(REMOVED, 'SOME HOLDINGS'), rowWith(null, 'ROE SAM')]) {
+      const p = await buildProfile(CMS_DOWN, { ...removal(REMOVED), ...d });
+      const [a] = buildProfileView(p).affiliations.items;
+      expect(a.name).toBe('Example Clinic');
+      expect(a.parent).toBeNull();
+      expect(JSON.stringify(p)).not.toMatch(/SOME HOLDINGS|ROE SAM/);
+    }
   });
 });
