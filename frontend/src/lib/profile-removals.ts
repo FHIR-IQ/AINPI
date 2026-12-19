@@ -8,7 +8,7 @@
  */
 import { resourceNpis, UNREAD_LIST, type CmsIndividual, type CmsOrganization, type CmsPerson, type CmsRecord } from '@/lib/cms-fhir';
 import type { NppesAddress, NppesDetail, NppesName } from '@/lib/nppes-crosscheck';
-import type { DigestLookup, DigestRow } from '@/lib/provider-digest';
+import type { DigestLookup, DigestRoleOrg, DigestRow } from '@/lib/provider-digest';
 import { npisIn } from '@/lib/suppression';
 import { hasDashedSsn, withoutSsn } from '@/lib/ssn';
 
@@ -339,10 +339,18 @@ function withoutSsnInNppes(n: NppesDetail): NppesDetail {
 /** The history of changes is built from these rows, so it is clean too. */
 function withoutSsnInRow(r: DigestRow): DigestRow {
   const org = <T extends { org_name: string | null }>(o: T): T => ({ ...o, org_name: nameOrNull(o.org_name) });
+  // A missing parent_name stays missing (unknown). A name that was nothing but a
+  // number becomes null, which reads as no parent, as a withheld one does.
+  const role = (o: DigestRoleOrg): DigestRoleOrg => {
+    const out = o.parent_name ? { ...org(o), parent_name: nameOrNull(o.parent_name) } : org(o);
+    // A display name cleaned away leaves the entry as if the reference had named nothing.
+    if (out.org_name_from && !out.org_name) delete out.org_name_from;
+    return out;
+  };
   return {
     ...r,
     names: r.names?.map((n) => ({ ...n, family: nameOrNull(n.family), given: n.given.map(withoutSsn).filter(Boolean) })).filter((n) => n.family || n.given.length) ?? null,
-    role_orgs: r.role_orgs?.map(org) ?? null,
+    role_orgs: r.role_orgs?.map(role) ?? null,
     medicare_groups: r.medicare_groups?.map(org) ?? null,
   };
 }
@@ -495,12 +503,18 @@ export function applyRemovals(sources: ProfileSources, removed: Set<string>, hid
       ...[...(live?.locations ?? []), ...(live?.endpoints ?? [])].map((r) => r.managingOrganization),
     ];
     hiddenDisplays(links, hidden, ids).forEach(add);
-    for (const o of rows.flatMap((r) => r.role_orgs ?? [])) if (o.org_npi && hidden.has(o.org_npi)) add(o.org_name);
+    for (const o of rows.flatMap((r) => r.role_orgs ?? [])) {
+      if (o.org_npi && hidden.has(o.org_npi)) add(o.org_name);
+      if (o.parent_npi && hidden.has(o.parent_npi)) add(o.parent_name);
+    }
   }
   const screen = screenFor([...names].map(filedName));
   const { named } = screen;
   // An organization one release files under the person's name is the same one under any other name.
-  const orgs = hidden && new Set([...hidden, ...rows.flatMap((r) => r.role_orgs ?? []).flatMap((o) => (o.org_npi && named(o.org_name) ? [o.org_npi] : []))]);
+  const orgs = hidden && new Set([...hidden, ...rows.flatMap((r) => r.role_orgs ?? []).flatMap((o) => [
+    ...(o.org_npi && named(o.org_name) ? [o.org_npi] : []),
+    ...(o.parent_npi && named(o.parent_name) ? [o.parent_npi] : []),
+  ])]);
   const person = live ? scrubIndividual(live, orgs, screen) : null;
   return {
     cms: person ? person.cms : s.cms,
@@ -550,12 +564,27 @@ function scrubNppes(n: NppesDetail, { named, line }: Screen): NppesDetail {
   return out;
 }
 
+/**
+ * An affiliation whose parent organization is hidden or carries a removed name
+ * keeps the affiliation, with both parent keys set to null: the entry then
+ * reads as if the record had named no parent, the same as an unlisted one, so
+ * nothing shows that something was removed. An entry without the keys (a
+ * release built before they existed) is left as it is.
+ */
+function withoutHiddenParent(o: DigestRoleOrg, hidden: Set<string>, named: Screen['named']): DigestRoleOrg {
+  if (!((o.parent_npi && hidden.has(o.parent_npi)) || named(o.parent_name))) return o;
+  const out: DigestRoleOrg = { ...o };
+  if ('parent_npi' in out) out.parent_npi = null;
+  if ('parent_name' in out) out.parent_name = null;
+  return out;
+}
+
 /** Both lists name organizations. null is "withheld or not read", never "none". Addresses lose the lines that are a name. */
 function scrubRows(rows: DigestRow[], hidden: Set<string> | null, { named, line }: Screen): DigestRow[] {
   return rows.map((r) => ({
     ...r,
     addresses: r.addresses?.map((a) => ({ ...a, line: a.line.map(line).filter((l): l is string => l !== null) })) ?? null,
-    role_orgs: (hidden && r.role_orgs?.filter((o) => !(o.org_npi && hidden.has(o.org_npi)) && !named(o.org_name))) ?? null,
+    role_orgs: (hidden && r.role_orgs?.filter((o) => !(o.org_npi && hidden.has(o.org_npi)) && !named(o.org_name)).map((o) => withoutHiddenParent(o, hidden, named))) ?? null,
     medicare_groups: (hidden && r.medicare_groups?.filter((g) => !named(g.org_name))) ?? null,
   }));
 }

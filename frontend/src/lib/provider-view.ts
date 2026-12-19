@@ -448,9 +448,14 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     }
   } else if (individual && archive?.role_orgs) {
     rolesRead = true;
-    for (const r of archive.role_orgs) {
+    for (const [i, r] of archive.role_orgs.entries()) {
       if (!r.org_name) {
         if (r.org_npi) unreadOrgs.add(r.org_npi);
+        // A rebuilt row (it carries period_start) holds only roles that name an organization,
+        // so an entry with neither field names one the file does not publish under a name.
+        // unnamed_org numbers the distinct references, so two roles at one organization count once;
+        // an entry without it (an organization element with no reference and no display) counts alone.
+        else if ('period_start' in r) unreadOrgs.add(typeof r.unnamed_org === 'number' ? `unnamed:${r.unnamed_org}` : `noref:${i}`);
         else unnamed += 1;
       } else items.push({ name: readableName(r.org_name, 'organization'), source: 'CMS directory role', npi: r.org_npi, detail: null, inactive: r.active === false, file_note: null });
     }

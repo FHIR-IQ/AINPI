@@ -74,7 +74,8 @@ jobs:
 
       - name: Build digest
         run: |
-          python analysis/provider_digest.py --release "$RELEASE"
+          # duckdb spills here past its 6 GB memory limit, rather than into a .tmp next to the data.
+          python analysis/provider_digest.py --release "$RELEASE" --temp-dir "$RUNNER_TEMP/duckdb"
           df -h /
 
       - name: Load partition and rebuild search index
