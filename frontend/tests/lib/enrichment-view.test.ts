@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { enrichmentView, monthYear } from '@/lib/enrichment-view';
 import { buildProfileView } from '@/lib/provider-view';
-import type { EnrichmentLookup, Area, Hospital } from '@/lib/provider-enrichment';
+import { enrollmentFacts, type EnrichmentLookup, type Area, type Hospital } from '@/lib/provider-enrichment';
 import { buildProfile, cmsPerson, cmsOrg, nppes, nppesOrg } from '../profile-fixtures';
 
 const here = { line: '1 Test St', city: 'Testville', state: 'PA', postal_code: '19000', phone: null, fax: null };
@@ -15,7 +15,7 @@ const hosp = (o: Partial<Hospital> = {}): Hospital => ({ known: true, ccn: '3900
 const area = (o: Partial<Area> = {}): Area => ({ zip: '19000', fips: '42101', county: 'Test County', state: 'PA', share: 100, rucc: 1, rucc_text: 'Metro, 1 million or more', hpsa: { primary_care: 'whole', mental_health: 'part', dental: 'none' }, ...o });
 type Checked = Extract<EnrichmentLookup, { checked: true }>;
 const lookup = (o: Partial<Checked> = {}): EnrichmentLookup => ({
-  configured: true, checked: true, build: 'b', sources: ALL, hospitals: [], medicare: null, hospital_facts: [], areas: { '19000': area() }, ...o,
+  configured: true, checked: true, build: 'b', sources: ALL, hospitals: [], medicare: null, hospital_facts: [], areas: { '19000': area() }, enrollment: enrollmentFacts(undefined, {}, 0), ...o,
 });
 
 async function ind(enr: EnrichmentLookup) {

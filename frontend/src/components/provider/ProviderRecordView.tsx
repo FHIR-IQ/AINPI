@@ -19,7 +19,8 @@ import CommonQuestions from './CommonQuestions';
 import ProfileDownloads from './ProfileDownloads';
 import ProfileSectionNav, { type NavSection } from './ProfileSectionNav';
 import ContextSections, { contextNav } from './ContextSections';
-import { enrichmentView } from '@/lib/enrichment-view';
+import { DIGITAL_CONTACT_FIX, dayDate, digitalContact, enrichmentView, enrollmentOf } from '@/lib/enrichment-view';
+import type { EnrollmentSourceKey, FileFact } from '@/lib/provider-enrichment';
 import { AffiliationsSection, DetailsSection, EndpointsSection, LocationsSection } from './ProfileSections';
 
 const PRINT_BTN =
@@ -31,6 +32,14 @@ function copyDate(ex: ProviderProfile['exclusions'], list: 'leie' | 'sam'): stri
   const { as_of, current } = ex.sources[list];
   if (!as_of) return 'Our copy has no date';
   return `Copy from ${as_of}${current ? '' : ', too old to count as a check'}`;
+}
+
+/** The date of our copy of one enrollment file, and whether it is relied on. */
+function fileCopyDate(f: FileFact<unknown>): string {
+  if (f.state !== 'not_checked') return `Copy from ${dayDate(f.as_of)}`;
+  if (f.reason === 'old' && f.as_of) return `Copy from ${dayDate(f.as_of)}, too old to rely on`;
+  if (f.reason === 'undated') return 'Our copy has no usable date';
+  return 'Could not be read';
 }
 
 export function sourcesFor(profile: ProviderProfile): DataSource[] {
@@ -80,6 +89,25 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
       asOf: !profile.digest.checked ? 'Could not be read' : newest ? `Joined to CMS release ${newest}` : 'No row for this NPI',
     });
   }
+  // The enrollment files, each with the date of our copy; only when the enrichment store is set up.
+  if (profile.enrichment.configured) {
+    const en = enrollmentOf(profile);
+    const files: [EnrollmentSourceKey, string, string][] = [
+      ...(individual
+        ? ([
+            ['order_referring', 'CMS Order and Referring', 'Whether Medicare lists this NPI as eligible to order or refer, and for what.'],
+            ['fiss_attending', 'CMS FISS Attending and Rendering', 'Whether this NPI is on the list of attending and rendering providers for hospital and other institutional claims.'],
+            ['opt_out', 'CMS Opt Out Affidavits', 'Whether this NPI opted out of Medicare, with the dates.'],
+          ] as [EnrollmentSourceKey, string, string][])
+        : []),
+      ['revalidation', 'CMS Revalidation Due Date List', 'Medicare enrollments and their revalidation due dates.'],
+      ['deactivated', 'NPPES Deactivated NPI Report', 'The deactivation date, when NPPES returns no record for this NPI.'],
+      ['no_digital_contact', 'CMS Public Reporting of Missing Digital Contact Information', 'Whether CMS lists this NPI as having no digital contact information in NPPES.'],
+    ];
+    for (const [key, name, provides] of files) {
+      out.push({ name, provides: `${provides} Matched by NPI only.`, asOf: en ? fileCopyDate(en[key]) : 'Could not be read' });
+    }
+  }
   out.push({
     name: 'Archived CMS releases',
     provides: 'The release history on this page.',
@@ -107,6 +135,8 @@ export default function ProviderRecordView({
   const hasParity = profile.parity_gaps.length > 0;
 
   const ctx = enrichmentView(profile, view);
+  const ndc = digitalContact(profile);
+  const extraFixes = ndc ? [{ title: DIGITAL_CONTACT_FIX, text: ndc.line, fix: 'nppes' as const }] : [];
 
   // Each entry is built from the condition that renders its section below.
   const nav: NavSection[] = [];
@@ -171,7 +201,7 @@ export default function ProviderRecordView({
         <div>
           <ProfileHeader profile={profile} view={view} actions={<ProfileDownloads profile={profile} sheetHref={npiPath('/provider/', profile.npi)} />} />
           <ProfileSummary profile={profile} view={view} />
-          <FixCard check={profile.record_check} />
+          <FixCard check={profile.record_check} extra={extraFixes.map((x) => x.title)} />
           <RecordCheckTable check={profile.record_check} actions={printOnly} />
           <PartialNotice profile={profile} />
           <div className="lg:hidden print:hidden">
@@ -193,7 +223,7 @@ export default function ProviderRecordView({
           )}
           <ContextSections view={ctx} individual={individual} />
           <HistoryList history={profile.history} historyReadable={profile.digest.checked} medicareNote={individual} />
-          <FixList check={profile.record_check} />
+          <FixList check={profile.record_check} extra={extraFixes} />
           <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />
           <DataSources sources={sourcesFor(profile)} />
           <CommonQuestions profile={profile} view={view} />

@@ -5,6 +5,7 @@ import { npiPath, safeHttpsUrl, type PlaceFact, type ProfileView } from '@/lib/p
 import { placeText } from '@/lib/provider-details';
 import { readableName } from '@/lib/readable-name';
 import { ENDPOINT_SOURCE_WORDS } from '@/lib/record-check';
+import { digitalContact } from '@/lib/enrichment-view';
 
 export function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -187,6 +188,7 @@ export function DetailsSection({ view, variant }: { view: ProfileView; variant: 
 export function EndpointsSection({ profile }: { profile: ProviderProfile }) {
   const reach = profile.record_check.rows.find((r) => r.fact === 'reachable');
   const { endpoints, direct_addresses: direct } = profile;
+  const ndc = digitalContact(profile);
   // With an address to show, the row's own sentence says what was and was not found beside it.
   const none = direct.length
     ? reach?.summary
@@ -239,6 +241,7 @@ export function EndpointsSection({ profile }: { profile: ProviderProfile }) {
           </ul>
         </>
       )}
+      {ndc && <p className="text-sm text-gray-800 mt-4">{ndc.line}</p>}
     </Section>
   );
 }

@@ -73,6 +73,12 @@ export interface RecordCheckInput {
   direct?: 'listed' | 'inactive';
   /** The CMS record names electronic addresses that were not read. They can be of either kind. */
   addresses_unread?: boolean;
+  /**
+   * The NPPES Deactivated NPI Report lists this NPI. Set only when the report
+   * was read and is inside its age limit; `date` is the deactivation date the
+   * report gives and `as_of` the report's own date.
+   */
+  deactivated?: { date: string; as_of: string } | null;
   now: string;
 }
 
@@ -81,6 +87,18 @@ export interface RecordCheckInput {
 const SRC = { cms: 'the CMS directory', nppes: 'NPPES', medicare: 'the Medicare clinician file', exclusions: 'the exclusion lists', reach: 'the endpoint lookup' };
 
 const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** `2026-12-01` to `December 1, 2026`; anything else unchanged. */
+const longDay = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m && MONTH_NAMES[Number(m[2]) - 1] ? `${MONTH_NAMES[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : iso;
+};
+/** `2026-12-14` to `December 2026`. */
+const monthOf = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(iso);
+  return m && MONTH_NAMES[Number(m[2]) - 1] ? `${MONTH_NAMES[Number(m[2]) - 1]} ${m[1]}` : iso;
+};
 
 const WORDS = {
   unreadable: (list: string[]) => `${cap(list.join(' and '))} could not be read, so this was not checked.`,
@@ -94,6 +112,8 @@ const WORDS = {
     gone: 'This NPI is not in NPPES, or it has been deactivated.',
     goneDetail: 'The NPPES registry returns nothing for a deactivated NPI, so the two cannot be told apart here.',
     inactive: 'NPPES lists this NPI as deactivated.',
+    deactivatedReport: (date: string, asOf: string) => `NPPES deactivated this NPI on ${longDay(date)} (NPPES Deactivated NPI Report, ${monthOf(asOf)}).`,
+    deactivatedDetail: 'The NPPES registry returns nothing for a deactivated NPI; the date comes from the NPPES monthly report of deactivated NPIs.',
     cmsUnread: 'The CMS directory could not be read, so its listing was not compared.',
     noStatus: 'NPPES returned a record with no status.',
     notInCms: 'This NPI is in NPPES but not in the CMS directory.',
@@ -197,6 +217,8 @@ type CmsFound = Extract<CmsRecord, { found: true }>;
 /** The individual record, or null: these facts are only asked of people. */
 const cmsPerson = (c: CmsRecord): CmsIndividual | null => (c.checked && c.found && c.kind === 'individual' ? c : null);
 const cmsFound = (c: CmsRecord): CmsFound | null => (c.checked && c.found ? c : null);
+
+const NPPES_FILES_URL = 'https://download.cms.gov/nppes/NPI_Files.html';
 
 function cmsSource(c: CmsRecord): SourceRef {
   return { name: 'CMS National Provider Directory', as_of: day(c.fetched_at), url: null };
@@ -318,6 +340,13 @@ function identityRow(i: RecordCheckInput): CheckRow {
   if (nppes.checked && nppes.found && nppes.status !== null && nppes.status.toUpperCase() !== 'A') {
     return row('identity', 'problem', WORDS.identity.inactive, sources, ['nppes'],
       cms.checked ? null : WORDS.identity.cmsUnread);
+  }
+  // NPPES answers nothing for a deactivated NPI; a current deactivation report that lists it says why.
+  if (nppes.checked && !nppes.found && i.deactivated) {
+    const report: SourceRef = { name: 'NPPES Deactivated NPI Report', as_of: i.deactivated.as_of, url: NPPES_FILES_URL };
+    return row('identity', 'problem', WORDS.identity.deactivatedReport(i.deactivated.date, i.deactivated.as_of),
+      [...sources, report], ['nppes'],
+      [WORDS.identity.deactivatedDetail, cms.checked ? null : WORDS.identity.cmsUnread].filter(Boolean).join(' '));
   }
   const n = needs(cms, nppes);
   if (n.missing.length) {
