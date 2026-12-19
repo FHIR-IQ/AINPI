@@ -782,7 +782,7 @@ export function buildMcpHandler(basePath: string) {
   },
   {
     // name stays 'ainpi': clients key saved connections on it.
-    serverInfo: { name: 'ainpi', title: 'AINPI', version: '1.0.0' },
+    serverInfo: { name: 'ainpi', version: '1.0.0' },
     instructions:
       'AINPI: independent measurements of the CMS National Provider Directory. Not affiliated with or ' +
       'endorsed by CMS. Every answer names its source and that source\'s date, and reads found, none ' +
