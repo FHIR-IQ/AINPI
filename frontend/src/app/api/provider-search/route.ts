@@ -27,6 +27,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getBigQueryClient } from '@/lib/bigquery';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { getSuppressedNpis } from '@/lib/suppression';
+import {
+  buildFullName,
+  fetchWithTimeout,
+  normalizeFhirPractitioner,
+  queryPayer,
+  type NormalizedAddress,
+  type NormalizedPractitioner,
+  type PayerQuery,
+} from '@/lib/payer-directories';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -96,60 +105,7 @@ const SOURCES: SourceMeta[] = [
   },
 ];
 
-// Payer FHIR base URLs.
-const PAYER_BASES: Record<string, string> = {
-  humana: 'https://fhir.humana.com/api',
-  uhc: 'https://flex.optum.com/fhirpublic/R4',
-  molina: 'https://api.interop.molinahealthcare.com/providerdirectory',
-  cigna: 'https://fhir.cigna.com/ProviderDirectory/v1',
-};
-
 const NPI_RE = /^\d{10}$/;
-
-// --- Normalized output types --------------------------------------------
-
-interface NormalizedAddress {
-  use?: string;
-  type?: string;
-  line?: string[];
-  city?: string;
-  state?: string;
-  postalCode?: string;
-  country?: string;
-  telecom?: { system: string; value: string }[];
-}
-
-interface NormalizedPractitioner {
-  /** 10-digit NPI when known. */
-  npi: string | null;
-  /** Source-specific FHIR resource id (or NPPES enumeration). */
-  sourceId: string | null;
-  name: {
-    family: string | null;
-    given: string | null;
-    prefix: string | null;
-    suffix: string | null;
-    full: string;
-  };
-  /** "M" / "F" / "U": sourced from FHIR `gender` or NPPES `basic.sex`. */
-  gender: string | null;
-  /** True/false on FHIR `active`; null if source doesn't expose it. */
-  active: boolean | null;
-  /** Credentials suffix (e.g. "MD, FACOG"): NPPES `basic.credential`. */
-  credential: string | null;
-  /** Taxonomies / specialties. */
-  specialties: { code: string; display: string; system?: string; primary?: boolean; license?: string; state?: string }[];
-  /** Practice + mailing addresses. */
-  addresses: NormalizedAddress[];
-  /** Languages spoken. */
-  languages: string[];
-  /** Qualifications (board certifications, licenses, etc.). */
-  qualifications: { code?: string; display?: string; issuer?: string; period?: string }[];
-  /** ISO 8601 timestamp when source last refreshed this record. */
-  lastUpdated: string | null;
-  /** Identifier systems carried (e.g. "us-npi", "us-ssn"): trust signal. */
-  identifierSystems: string[];
-}
 
 interface SourceResult {
   sourceId: string;
@@ -161,129 +117,6 @@ interface SourceResult {
   matchCount: number;
   practitioners: NormalizedPractitioner[];
   errorMessage?: string;
-}
-
-// --- Helpers ------------------------------------------------------------
-
-function buildFullName(p: Partial<NormalizedPractitioner['name']>): string {
-  return [p.prefix, p.given, p.family, p.suffix].filter(Boolean).join(' ');
-}
-
-async function fetchWithTimeout(url: string, ms: number): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  try {
-    return await fetch(url, {
-      method: 'GET',
-      signal: controller.signal,
-      headers: {
-        Accept: 'application/fhir+json, application/json',
-        'User-Agent': 'AINPI-ProviderSearch/1.0 (+https://ainpi.dev)',
-      },
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function pickIdentifier(idents: any[] | undefined, system: string): string | null {
-  if (!Array.isArray(idents)) return null;
-  // Special case: NPI. Match either the legacy us-npi URL, the May 2026
-  // NamingSystem/npi URL, or any identifier with type.coding[].code = 'NPI'.
-  const wantsNpi = system.toLowerCase() === 'us-npi';
-  for (const id of idents) {
-    const sys = (id?.system || '').toLowerCase();
-    const val = id?.value;
-    if (typeof val !== 'string' || !val) continue;
-    if (sys.includes(system.toLowerCase())) return val;
-    if (wantsNpi) {
-      if (sys.includes('namingsystem/npi')) return val;
-      const typeCoding = Array.isArray(id?.type?.coding) ? id.type.coding : [];
-      if (typeCoding.some((c: any) => (c?.code || '').toUpperCase() === 'NPI')) return val;
-    }
-  }
-  return null;
-}
-
-// --- FHIR Practitioner → normalized -------------------------------------
-
-function normalizeFhirPractitioner(resource: any): NormalizedPractitioner {
-  const idents = Array.isArray(resource?.identifier) ? resource.identifier : [];
-  const npi = pickIdentifier(idents, 'us-npi');
-
-  const names = Array.isArray(resource?.name) ? resource.name : [];
-  const officialName = names.find((n: any) => n?.use === 'official') || names[0] || {};
-  const givenArr = Array.isArray(officialName?.given) ? officialName.given : [];
-  const family = typeof officialName?.family === 'string' ? officialName.family : null;
-  const given = givenArr.length
-    ? givenArr.filter((g: unknown) => typeof g === 'string').join(' ')
-    : null;
-  const prefix = Array.isArray(officialName?.prefix) ? officialName.prefix.join(' ') : null;
-  const suffix = Array.isArray(officialName?.suffix) ? officialName.suffix.join(' ') : null;
-
-  // Addresses
-  const addrs = Array.isArray(resource?.address) ? resource.address : [];
-  const addresses: NormalizedAddress[] = addrs.map((a: any) => ({
-    use: typeof a?.use === 'string' ? a.use : undefined,
-    type: typeof a?.type === 'string' ? a.type : undefined,
-    line: Array.isArray(a?.line) ? a.line.filter((s: unknown) => typeof s === 'string') : undefined,
-    city: typeof a?.city === 'string' ? a.city : undefined,
-    state: typeof a?.state === 'string' ? a.state : undefined,
-    postalCode: typeof a?.postalCode === 'string' ? a.postalCode : undefined,
-    country: typeof a?.country === 'string' ? a.country : undefined,
-  }));
-
-  // Telecom: promote to address-level when applicable
-  const telecom = Array.isArray(resource?.telecom) ? resource.telecom : [];
-  if (telecom.length && addresses.length) {
-    addresses[0].telecom = telecom
-      .map((t: any) => ({
-        system: typeof t?.system === 'string' ? t.system : 'unknown',
-        value: typeof t?.value === 'string' ? t.value : '',
-      }))
-      .filter((t: any) => t.value);
-  }
-
-  // Qualifications
-  const quals = Array.isArray(resource?.qualification) ? resource.qualification : [];
-  const qualifications = quals.map((q: any) => {
-    const codeText = q?.code?.text;
-    const codeCoding = Array.isArray(q?.code?.coding) ? q.code.coding[0] : null;
-    return {
-      code: codeCoding?.code,
-      display: codeText || codeCoding?.display,
-      issuer: q?.issuer?.display || q?.issuer?.reference,
-      period: q?.period?.start
-        ? `${q.period.start}${q.period.end ? ` → ${q.period.end}` : ''}`
-        : undefined,
-    };
-  });
-
-  // Languages
-  const comm = Array.isArray(resource?.communication) ? resource.communication : [];
-  const languages = comm
-    .map((c: any) => c?.coding?.[0]?.display || c?.text || c?.coding?.[0]?.code)
-    .filter((s: unknown): s is string => typeof s === 'string');
-
-  // FHIR Practitioner doesn't carry specialties directly: those live in
-  // PractitionerRole. We surface specialty info inferred from qualifications.
-
-  return {
-    npi,
-    sourceId: typeof resource?.id === 'string' ? resource.id : null,
-    name: { family, given, prefix, suffix, full: buildFullName({ family, given, prefix, suffix }) },
-    gender: typeof resource?.gender === 'string' ? resource.gender : null,
-    active: typeof resource?.active === 'boolean' ? resource.active : null,
-    credential: null,
-    specialties: [],
-    addresses,
-    languages,
-    qualifications,
-    lastUpdated: typeof resource?.meta?.lastUpdated === 'string' ? resource.meta.lastUpdated : null,
-    identifierSystems: idents
-      .map((i: any) => (typeof i?.system === 'string' ? i.system : ''))
-      .filter(Boolean),
-  };
 }
 
 // --- NPPES → normalized -------------------------------------------------
@@ -417,66 +250,6 @@ async function queryNdh(
   }
 }
 
-async function queryPayer(
-  payerId: string,
-  query: NormalizedQuery,
-): Promise<{ practitioners: NormalizedPractitioner[]; status: SourceResult['status']; errorMessage?: string }> {
-  const base = PAYER_BASES[payerId];
-  if (!base) {
-    return { practitioners: [], status: 'error', errorMessage: 'unknown payer' };
-  }
-
-  let url: string;
-  if (query.type === 'npi') {
-    if (payerId === 'cigna') {
-      return {
-        practitioners: [],
-        status: 'skipped',
-        errorMessage: 'Cigna does not support NPI search: switch to name search',
-      };
-    }
-    const npiIdentifier = `http://hl7.org/fhir/sid/us-npi|${query.npi}`;
-    url = `${base}/Practitioner?identifier=${encodeURIComponent(npiIdentifier)}`;
-  } else {
-    const params = new URLSearchParams();
-    if (query.family) params.set('family', query.family);
-    if (query.given) params.set('given', query.given);
-    params.set('_count', '10');
-    url = `${base}/Practitioner?${params.toString()}`;
-  }
-
-  const res = await fetchWithTimeout(url, 10000);
-  if (!res.ok) {
-    if (res.status === 404) return { practitioners: [], status: 'not_found' };
-    return { practitioners: [], status: 'error', errorMessage: `HTTP ${res.status}` };
-  }
-  const text = await res.text();
-  let body: any;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    return { practitioners: [], status: 'error', errorMessage: 'malformed JSON' };
-  }
-  if (body?.resourceType !== 'Bundle') {
-    return { practitioners: [], status: 'error', errorMessage: `unexpected resourceType: ${body?.resourceType ?? 'none'}` };
-  }
-  const entries: any[] = Array.isArray(body.entry) ? body.entry : [];
-  let practitioners = entries
-    .map((e: any) => e?.resource)
-    .filter((r: any) => r?.resourceType === 'Practitioner')
-    .map(normalizeFhirPractitioner);
-
-  // For Cigna name-search: post-filter by NPI when the user gave one.
-  if (query.type === 'name' && query.requireNpi) {
-    practitioners = practitioners.filter((p) => p.npi === query.requireNpi);
-  }
-
-  return {
-    practitioners: practitioners.slice(0, 5),
-    status: practitioners.length > 0 ? 'matched' : 'not_found',
-  };
-}
-
 async function querySource(meta: SourceMeta, query: NormalizedQuery): Promise<SourceResult> {
   const start = Date.now();
   let result: { practitioners: NormalizedPractitioner[]; status: SourceResult['status']; errorMessage?: string };
@@ -514,13 +287,7 @@ async function querySource(meta: SourceMeta, query: NormalizedQuery): Promise<So
 
 // --- Request handlers ---------------------------------------------------
 
-interface NormalizedQuery {
-  type: 'npi' | 'name';
-  npi?: string;
-  family?: string;
-  given?: string;
-  requireNpi?: string;
-}
+type NormalizedQuery = PayerQuery;
 
 export async function POST(req: NextRequest) {
   // Charged above a plain NPI lookup: this route runs a BigQuery query and
