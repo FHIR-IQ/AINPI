@@ -38,7 +38,7 @@ This program connects them into one public, reproducible record. It has five par
   - BigQuery is used only for the warehouse release, with `bq_job_config()` caps.
   - The Databricks warehouse is never woken without asking.
 - **Every measure follows the existing rules.**
-  - It is pre-registered (H56 onward) before it is computed.
+  - It is pre-registered (H57 onward; H56 is the payer seed) before it is computed.
   - It has a positive control: a measure that can be zero proves it looked.
   - It obeys the three-states rule: a measure that cannot be computed for a release is "not measured", never zero.
 - **Removal list.** Per-NPI output goes through `suppression.py`. The ledger names fields and counts, never NPIs.
@@ -52,11 +52,7 @@ The measures cover these releases:
 - 2026-05-08, 2026-08-20 and 2026-10-07 (published today);
 - 2026-11-03 and 2026-12-10 (archive only).
 
-Locally, the 11-03 and 12-10 parquet folders read as empty. Most likely iCloud evicted them, and the disk is 92% full. The first step restores them at $0:
-- `brctl download` where the files are only evicted;
-- otherwise a read from the open share on R2, which has no egress fee.
-
-The restore runs one release at a time, with row counts checked per table and not taken from the exit code.
+Every local parquet file is an iCloud placeholder and 2026-12-10 was never saved locally, so the rules do not read local files. They read the archive's Delta tables on R2 directly: duckdb `delta_scan` with the read-only R2 key, filtered on `release_date`, reading only the columns a rule needs. This was measured on 2026-12-18. All five releases read, with per-release counts equal to the published baselines and about 2 s per count. It costs nothing (R2 has no egress fee, and no warehouse is woken) and uses no local disk. Local parquet stays a supported source for anyone running the rules on their own export.
 
 Port the existing measures to `ndh_quality` rules so one code path computes every release:
 
@@ -70,15 +66,15 @@ Port the existing measures to `ndh_quality` rules so one code path computes ever
 
 New measures, registered before computing. Each must pass a check first:
 
-- **Record agreement with NPPES (H56).** Per fact, the share of records where the directory and NPPES agree, using the monthly NPPES file already loaded (`nppes_monthly.py`, November 2026):
+- **Record agreement with NPPES (H57).** Per fact, the share of records where the directory and NPPES agree, using the monthly NPPES file already loaded (`nppes_monthly.py`, November 2026):
   - name;
   - practice state;
   - primary taxonomy in any slot;
   - active status.
 
   This is the provider profile's record check, aggregated.
-- **Staleness (H57).** A candidate only. Check first whether `meta.lastUpdated` reflects real edits or is stamped at export. If it is stamped at export, there is no staleness measure from these files, and the page says so.
-- **Unresolved references (H58).** Organization, location and endpoint references that point at nothing, per release. This extends `role-references-resolve`.
+- **Staleness (H58).** A candidate only. Check first whether `meta.lastUpdated` reflects real edits or is stamped at export. If it is stamped at export, there is no staleness measure from these files, and the page says so.
+- **Unresolved references (H59).** Organization, location and endpoint references that point at nothing, per release. This extends `role-references-resolve`.
 
 ### 2. Defect ledger
 
@@ -128,7 +124,7 @@ The probes use curl, as H46 does, with the method published. Any bulk-file downl
 
 ## Order
 
-1. Restore the local parquet, port the measures to rules, and backfill all five releases.
+1. Add the R2 Delta source, port the measures to rules, and backfill all five releases.
 2. Ledger schema and seed entries.
 3. Per-measure table on `/archive`.
 4. Federal Register watch and the report draft script.
