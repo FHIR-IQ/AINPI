@@ -54,3 +54,30 @@ def test_previous_dir_feeds_control(release_dir, tmp_path_factory):
     assert len(rows) >= 5
     assert all(r["control_previous"] is not None for r in rows)
     assert run_release(d)[0]["control_previous"] is None
+
+
+def test_reset_runs_after_each_failing_rule():
+    from ndh_quality.registry import run_rules
+
+    class Boom:
+        rule_id, rule_version, severity, measure_name = "boom", 1, "monitor", None
+        hypotheses, threshold, relation = [], None, "implements"
+
+        @classmethod
+        def measure(cls, engine, settings, previous):
+            raise RuntimeError("connection lost")
+
+    class Fine(Boom):
+        rule_id = "fine"
+        calls = []
+
+        @classmethod
+        def measure(cls, engine, settings, previous):
+            cls.calls.append(len(resets))
+            return {"rule_id": "fine", "status": "recorded"}
+
+    resets = []
+    rows = run_rules(None, {}, rules=[Boom, Fine], reset=lambda: resets.append(1))
+    assert [r["status"] for r in rows] == ["error", "recorded"]
+    assert resets == [1]
+    assert Fine.calls == [1]  # the reset happened before the next rule ran

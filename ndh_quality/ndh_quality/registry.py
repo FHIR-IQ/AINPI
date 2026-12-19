@@ -50,13 +50,16 @@ def _error_row(rule: type[NdhRule], exc: Exception, note: str = "", redact=None)
 
 
 def run_rules(engine, settings, previous_settings=None, previous_controls=None,
-              rules=None, redact=None) -> list[dict]:
+              rules=None, redact=None, reset=None) -> list[dict]:
     """Run rules on one release.
 
     previous_settings: settings for the earlier release; each rule's control is
     re-measured there. previous_controls: {rule_id: control_count or None}
     already measured for the earlier release; a rule listed there is not
     re-run on it. redact: applied to every error message before it is stored.
+    reset: called after any rule raises, before the next rule runs, so a
+    connection left unusable by one failure (an interrupted read, an
+    out-of-memory abort) does not turn every later rule into an error.
     """
     rows = []
     for rule in rules or all_rules():
@@ -68,6 +71,8 @@ def run_rules(engine, settings, previous_settings=None, previous_controls=None,
                 previous = int(rule._row(engine, previous_settings)["control_count"] or 0)
             except Exception as exc:
                 note = f" (previous release not measured: {_msg(exc, redact)})"
+                if reset is not None:
+                    reset()
         try:
             row = rule.measure(engine, settings, previous)
             if note:
@@ -75,6 +80,8 @@ def run_rules(engine, settings, previous_settings=None, previous_controls=None,
             rows.append(row)
         except Exception as exc:
             rows.append(_error_row(rule, exc, note, redact))
+            if reset is not None:
+                reset()
     return rows
 
 

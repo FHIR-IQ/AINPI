@@ -75,7 +75,7 @@ def main(argv=None) -> int:
     import sqlalchemy
     from ndh_quality import r2
 
-    archive = r2.R2Archive(extra_setup=r2.spill_setup())
+    archive = r2.R2Archive(extra_setup=r2.spill_setup() + r2.network_setup())
     releases = args.release or archive.releases()
     counts = archive.require(releases)
     out = {"check": "H58", "question": "Does meta.lastUpdated vary inside a release, or is it "

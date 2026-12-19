@@ -1,6 +1,6 @@
 # ndh-quality
 
-Five data-quality rules over parquet exports of the CMS National Directory of Healthcare (NDH) bulk files. Released under CC0 1.0.
+Twelve data-quality rules over the CMS National Directory of Healthcare (NDH) bulk files, read from parquet exports or from the AINPI Delta archive. Released under CC0 1.0.
 
 ## Install and run
 
@@ -20,6 +20,13 @@ python -m venv .venv && .venv/bin/pip install -e .
 | `endpoint-types-present` | pipeline | Control. Both `hl7-fhir-rest` and `direct-project` endpoint types appear in the export. |
 | `fhir-rest-endpoint-share` | monitor | Share of Endpoint resources that are `hl7-fhir-rest`, the subset an integrator can GET (H28). |
 | `endpoint-org-linkage` | monitor | Share of `hl7-fhir-rest` endpoints whose managing organization is present in the Organization file (H50). |
+| `ssn-exposures` | monitor | Practitioner records holding a dashed SSN-shaped value in `qualification[].identifier[].value` or in a name, with international phone numbers excluded (H27). Counts only; matched values are never selected. Control: records that carry a `qualification` array. |
+| `practitioner-phone-reachability` | monitor | Share of active practitioners with a phone on the Practitioner record, an active PractitionerRole, or a Location that role references (H43). |
+| `organization-coded-type` | monitor | Share of Organization records whose first `type` carries a coded value, against text-only and untyped records. |
+| `role-specialty-agreement` | monitor | Share of Practitioner-to-PractitionerRole specialty pairs where the role's code is among the practitioner's qualification taxonomy codes (H13). Control: role codes shaped like NUCC taxonomy codes, so a release coded in Medicare specialty codes reads `control_failed`. |
+| `payer-directory-endpoints` | monitor | `hl7-fhir-rest` endpoints whose address is a payer provider-directory address, by host, path, contract ID or payer name (H49). Needs the release's InsurancePlan file for contract IDs; without it the rule measures only when no address carries a contract-shaped token, and is an `error` otherwise. |
+| `payer-directory-path-signal` | monitor | The same endpoints counted by URL path keyword alone, the narrower count an earlier update published. |
+| `unresolved-references` | expect | For eight reference fields (PractitionerRole organization, location, endpoint; OrganizationAffiliation organization, participatingOrganization, location, endpoint; Endpoint managingOrganization) the share of present references that resolve to a record of the expected type in the same release (H59). Presence and resolution are reported separately per field. Expectation: at least 99%. |
 
 Every row also carries a control: a count that must be nonzero, and must not fall below half of the previous release's count when `--previous-dir` is given. A rule whose control fails reports `control_failed` instead of a result, because an empty or truncated field would otherwise read as a plausible number.
 
@@ -39,7 +46,7 @@ Every row also carries a control: a count that must be nonzero, and must not fal
 
 ## Input
 
-The rules read `<release_dir>/<resource>.parquet` and nothing else. They use only these flattened columns:
+The rules read one table per resource, either `<release_dir>/<resource>.parquet` or a Delta table (see (d) below). The first five rules use only these flattened columns; the later rules also read the stored `resource` JSON column:
 
 | File | Columns |
 | --- | --- |
@@ -79,6 +86,10 @@ Then run `ndh-quality run --release-dir releases/2026-10-07`. The partition pred
 ### (c) Only the latest release exists at CMS
 
 CMS serves only the current export; earlier releases are removed when a new one lands. To compare releases with `--previous-dir`, you need a copy of the earlier release, either your own archive or the OpenSharing archive above.
+
+### (d) The AINPI Delta archive on object storage
+
+`ndh_quality.r2.R2Archive` reads the archive's Delta tables directly with duckdb's `delta` and `httpfs` extensions, one release at a time through the `release_date` partition. It takes the endpoint and a read-only key from four environment variables (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_RO_ACCESS_KEY_ID`, `R2_RO_SECRET_ACCESS_KEY`) and never prints them; error text is redacted before it is shown. Tables are found by listing Delta logs and matched to resources by their column signature, not by path. A resource that matches no table or more than one, or a release with zero rows in a resource, stops the run before any rule reads. This path is for the archive's operator; outside users read the archive through OpenSharing as in (b).
 
 ## Notes
 

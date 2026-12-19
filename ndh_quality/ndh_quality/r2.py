@@ -124,6 +124,16 @@ def setup_sql(env: Mapping[str, str] | None = None) -> list[str]:
     ]
 
 
+def network_setup(timeout_s: int = 120, retries: int = 8, wait_ms: int = 2000) -> list[str]:
+    """Longer HTTP timeout and more retries for long scans on a slow link.
+
+    duckdb's defaults (30 s, 3 retries) failed a 2,000 s practitioner scan on
+    2026-12-18 with a single HTTP GET error, which made the whole rule an error.
+    """
+    return [f"SET http_timeout = {int(timeout_s)}", f"SET http_retries = {int(retries)}",
+            f"SET http_retry_wait_ms = {int(wait_ms)}"]
+
+
 def spill_setup(temp_dir: str | None = None) -> list[str]:
     """Let large joins spill to local disk instead of failing on memory."""
     import tempfile
@@ -168,6 +178,10 @@ class R2Archive:
 
     def redact(self, text: str) -> str:
         return redact(text, self._env)
+
+    def reset(self) -> None:
+        """Drop the connection; the next use opens a fresh, reconfigured one."""
+        self.engine.dispose()
 
     def _discover(self) -> dict[str, str]:
         bucket = _quote(self._env["R2_BUCKET"])

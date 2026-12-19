@@ -123,3 +123,9 @@ def test_require_raises_on_zero_rows():
 def test_require_returns_counts():
     a = _FakeArchive({("endpoint", "2026-12-10"): 5})
     assert a.require(["2026-12-10"], ["endpoint"]) == {"2026-12-10": {"endpoint": 5}}
+
+
+def test_network_setup_statements():
+    from ndh_quality.r2 import network_setup
+    assert network_setup() == ["SET http_timeout = 120", "SET http_retries = 8",
+                               "SET http_retry_wait_ms = 2000"]

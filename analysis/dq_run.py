@@ -294,7 +294,7 @@ def main_r2(args, plan_files: dict) -> int:
     from ndh_quality.registry import all_rules, run_rules  # noqa: E402
 
     try:
-        archive = r2.R2Archive(extra_setup=r2.spill_setup())
+        archive = r2.R2Archive(extra_setup=r2.spill_setup() + r2.network_setup())
         archive_releases = archive.releases()
         plan = r2_plan(args.release, archive_releases, args.no_previous)
         needed = sorted({x for rel, prev in plan for x in (rel, prev) if x})
@@ -326,7 +326,7 @@ def main_r2(args, plan_files: dict) -> int:
             prev_settings = {"sources": archive.sources(prev), **payer_settings(prev, plan_files)}
         t0 = time.time()
         rows = run_rules(archive.engine, settings, prev_settings, prev_controls,
-                         rules=rules, redact=archive.redact)
+                         rules=rules, redact=archive.redact, reset=archive.reset)
         fp = r2_fingerprint(counts[rel], resources)
         for r in rows:
             r.update({"release_date": rel, "input_fingerprint": fp, "engine": engine,
@@ -336,6 +336,8 @@ def main_r2(args, plan_files: dict) -> int:
                 known[(rel, r["rule_id"], r["rule_version"])] = r.get("control_count")
             print(f"  {rel} {r['rule_id']:<32} {r['status']:<15} "
                   f"{r['numerator']}/{r['denominator']} agrees={r['measure_agrees']}", flush=True)
+            if r["status"] == "error":
+                print(f"    {r['detail']}", flush=True)
         print(f"dq_run: {rel} done in {time.time() - t0:.0f}s", flush=True)
         new_rows += rows
     return write_results(new_rows, ", ".join(rel for rel, _ in plan))
