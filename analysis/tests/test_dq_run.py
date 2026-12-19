@@ -272,3 +272,64 @@ def test_cli_refuses_missing_resource_file(tmp_path, monkeypatch, capsys):
     assert code == 1
     assert "practitioner_role.parquet" in capsys.readouterr().err
     assert not (tmp_path / "dq-results.json").exists()
+
+
+# ---- --source r2 (pure parts; no network) ------------------------------------
+
+ARCHIVE = ["2026-05-08", "2026-08-20", "2026-10-07", "2026-11-03", "2026-12-10"]
+
+
+def test_r2_plan_orders_and_pairs_previous():
+    assert D.r2_plan(["2026-12-10", "2026-05-08"], ARCHIVE, False) == [
+        ("2026-05-08", None), ("2026-12-10", "2026-11-03")]
+
+
+def test_r2_plan_no_previous():
+    assert D.r2_plan(["2026-10-07"], ARCHIVE, True) == [("2026-10-07", None)]
+
+
+def test_r2_plan_refuses_release_not_in_archive():
+    with pytest.raises(ValueError, match="2026-04-09"):
+        D.r2_plan(["2026-04-09"], ARCHIVE, False)
+
+
+def test_r2_fingerprint_has_counts_and_no_paths():
+    fp = D.r2_fingerprint({"endpoint": 5, "location": 7}, ["endpoint", "location", "practitioner"])
+    assert fp == {"source": "r2-delta", "endpoint": {"rows": 5}, "location": {"rows": 7},
+                  "practitioner": {"rows": None}}
+    assert "s3://" not in json.dumps(fp)
+
+
+def test_payer_settings_three_states():
+    read = lambda p: {"H1234": "o1"}  # noqa: E731
+    assert D.payer_settings("2026-10-07", {"2026-10-07": "x.zst"}, read) == {
+        "payer_contracts": {"H1234": "o1"}, "payer_plans_present": True}
+    assert D.payer_settings("2026-05-08", {}, read) == {
+        "payer_contracts": {}, "payer_plans_present": False}
+    assert D.payer_settings("2026-12-10", {}, read) == {}
+
+
+def test_parse_plan_files():
+    assert D.parse_plan_files(["2026-10-07=/a/b.zst"]) == {"2026-10-07": "/a/b.zst"}
+    with pytest.raises(ValueError):
+        D.parse_plan_files(["2026-10-07"])
+
+
+def test_previous_controls_skip_superseded_and_errors():
+    rows = [row("2026-10-07", "a", control_count=5),
+            row("2026-10-07", "b", control_count=None, status="error"),
+            row("2026-10-07", "c", control_count=9, superseded_by="1@x")]
+    assert D.previous_controls_from(rows) == {("2026-10-07", "a", 1): 5}
+
+
+@pytest.mark.parametrize("slug,version", [
+    ("ssn-exposures", 1), ("practitioner-phone-reachability", 1), ("organization-coded-type", 1),
+    ("role-specialty-agreement", 2), ("payer-directory-endpoints", 1)])
+def test_ported_measures_are_paired(slug, version):
+    m = {"measures": [{"slug": slug, "series": [
+        {"release": "2026-10-07", "numerator": 3, "denominator": 9, "value": 1 / 3,
+         "definition_version": version}]}]}
+    r = row("2026-10-07", measure=slug, numerator=3, denominator=9)
+    assert D.pair_measure(r, m)["measure_agrees"] == "true"
+    m["measures"][0]["series"][0]["definition_version"] = version + 1
+    assert D.pair_measure(r, m)["measure_agrees"] == "definition_mismatch"

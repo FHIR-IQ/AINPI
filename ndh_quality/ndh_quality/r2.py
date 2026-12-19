@@ -124,19 +124,28 @@ def setup_sql(env: Mapping[str, str] | None = None) -> list[str]:
     ]
 
 
+def spill_setup(temp_dir: str | None = None) -> list[str]:
+    """Let large joins spill to local disk instead of failing on memory."""
+    import tempfile
+
+    d = temp_dir or os.path.join(tempfile.gettempdir(), "ndh_quality_spill")
+    return [f"SET temp_directory = '{_quote(d)}'", "SET preserve_insertion_order = false"]
+
+
 class R2Archive:
     """The archive's six resource tables, located by column signature.
 
     Opens its own engine (`engine`), configured for R2 on every connection.
+    extra_setup: further statements run on each connection (e.g. spill_setup()).
     """
 
-    def __init__(self, env: Mapping[str, str] | None = None):
+    def __init__(self, env: Mapping[str, str] | None = None, extra_setup: Iterable[str] = ()):
         import sqlalchemy
         from sqlalchemy import event
         from sqlalchemy.pool import StaticPool
 
         self._env = dict(os.environ if env is None else env)
-        statements = setup_sql(self._env)
+        statements = setup_sql(self._env) + list(extra_setup)
         self.engine = sqlalchemy.create_engine("duckdb:///:memory:", poolclass=StaticPool)
 
         @event.listens_for(self.engine, "connect")

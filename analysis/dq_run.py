@@ -11,6 +11,18 @@ overwritten, the same pattern as `restated` in measures.json.
 Run (owner-run, after export_parquet.py; needs duckdb via ndh_quality/.venv):
     ndh_quality/.venv/bin/python analysis/dq_run.py --release 2026-10-07
 
+Or read the release archive on Cloudflare R2 directly (no local files, no
+warehouse, $0: R2 has no egress fee). Load only the read-only R2 variables:
+    eval "$(grep -E '^R2_(ACCOUNT_ID|RO_[A-Z_]+|BUCKET)=' .env.production | sed 's/^/export /')"
+    ndh_quality/.venv/bin/python analysis/dq_run.py --source r2 --release 2026-12-10 \
+        --insurance-plan 2026-12-10=<path>/05-InsurancePlan.ndjson.zst
+With --source r2 the releases come from the archive itself, each release's
+previous one is the archive's earlier release, and every requested and
+previous release must read nonzero rows for every resource before anything
+runs. payer-directory-endpoints needs the release's InsurancePlan file for its
+contract-ID signal (--insurance-plan); without it the row is an error, never a
+count missing that signal. 2026-05-08 had no InsurancePlan file.
+
 Exit codes: 0 clean, 1 if a `pipeline` row for a requested release is not
 `pass`, or an input is a macOS iCloud placeholder. Results are written before
 the pipeline exit, so a failure is published, not withheld.
@@ -53,7 +65,17 @@ RUNNER_RESOURCES = ("endpoint", "organization", "practitioner", "practitioner_ro
 PAIRED_MEASURE_DEFINITION = {
     "endpoint-org-linkage": 1,
     "npi-validation-failures": 1,
+    "ssn-exposures": 1,
+    "practitioner-phone-reachability": 1,
+    "organization-coded-type": 1,
+    "role-specialty-agreement": 2,
+    "payer-directory-endpoints": 1,
 }
+
+# Releases whose export carried no InsurancePlan file at all (six files, before
+# the 2026-08-20 layout added HealthcareService and InsurancePlan). For these
+# the contract-ID signal is empty by construction, not unmeasured.
+RELEASES_WITHOUT_INSURANCE_PLAN = frozenset({"2026-05-08"})
 
 
 def utc_now() -> str:
@@ -154,6 +176,58 @@ def pair_measure(row: dict, measures: dict) -> dict:
     return out
 
 
+def r2_fingerprint(counts: dict, resources) -> dict:
+    """Input fingerprint for an archive read: row counts per resource, no paths."""
+    fp = {"source": "r2-delta"}
+    for r in resources:
+        fp[r] = {"rows": counts.get(r)}
+    return fp
+
+
+def payer_settings(release: str, plan_files: dict, read_contracts=None) -> dict:
+    """settings for payer-directory-endpoints: contracts known, known empty, or unknown."""
+    if release in plan_files:
+        if read_contracts is None:
+            sys.path.insert(0, str(ROOT / "ndh_quality"))
+            from ndh_quality.payer_directory import contracts_from_ndjson as read_contracts
+        return {"payer_contracts": read_contracts(plan_files[release]), "payer_plans_present": True}
+    if release in RELEASES_WITHOUT_INSURANCE_PLAN:
+        return {"payer_contracts": {}, "payer_plans_present": False}
+    return {}
+
+
+def parse_plan_files(values) -> dict:
+    out = {}
+    for v in values or []:
+        rel, sep, path = v.partition("=")
+        if not sep or not path:
+            raise ValueError(f"--insurance-plan wants RELEASE=PATH, got {v!r}")
+        out[rel] = path
+    return out
+
+
+def r2_plan(releases, archive_releases, no_previous: bool) -> list[tuple]:
+    """(release, previous release or None) per requested release, oldest first."""
+    unknown = [r for r in releases if r not in archive_releases]
+    if unknown:
+        raise ValueError("not in the archive: " + ", ".join(sorted(unknown)))
+    plan = []
+    for rel in sorted(set(releases)):
+        earlier = [r for r in archive_releases if r < rel]
+        plan.append((rel, None if no_previous or not earlier else earlier[-1]))
+    return plan
+
+
+def previous_controls_from(rows) -> dict:
+    """{(release, rule_id, rule_version): control_count} from live (not superseded) rows."""
+    out = {}
+    for r in rows:
+        if r.get("superseded_by") or r.get("status") == "error":
+            continue
+        out[(r["release_date"], r["rule_id"], r["rule_version"])] = r.get("control_count")
+    return out
+
+
 def previous_release(release: str, root=None) -> str | None:
     root = pathlib.Path(root or PARQUET_ROOT)
     earlier = [r for r in RUN_RELEASES if r < release and (root / r).is_dir()]
@@ -198,13 +272,95 @@ def _git_sha() -> str | None:
         return None
 
 
+def write_results(new_rows: list[dict], label: str) -> int:
+    existing = json.loads(RESULTS.read_text()) if RESULTS.exists() else {"rows": []}
+    out = merge_results(existing, new_rows)
+    RESULTS.write_text(json.dumps(out, indent=2, sort_keys=False) + "\n")
+    print(f"dq_run: wrote {len(new_rows)} rows for {label} to {RESULTS}")
+    failed = [r for r in new_rows if r["severity"] == "pipeline" and r["status"] != "pass"]
+    for r in failed:
+        print(f"dq_run: pipeline rule {r['rule_id']} {r['release_date']}: {r['status']}",
+              file=sys.stderr)
+    return 1 if failed else 0
+
+
+def main_r2(args, plan_files: dict) -> int:
+    """Run every rule on archive releases read from R2. Nothing is written on a refusal."""
+    import time
+
+    import duckdb  # noqa: E402
+    sys.path.insert(0, str(ROOT / "ndh_quality"))
+    from ndh_quality import r2  # noqa: E402
+    from ndh_quality.registry import all_rules, run_rules  # noqa: E402
+
+    try:
+        archive = r2.R2Archive(extra_setup=r2.spill_setup())
+        archive_releases = archive.releases()
+        plan = r2_plan(args.release, archive_releases, args.no_previous)
+        needed = sorted({x for rel, prev in plan for x in (rel, prev) if x})
+        counts = archive.require(needed)
+    except (r2.ArchiveError, ValueError) as exc:
+        print(f"dq_run: refusing to run, nothing written. {exc}", file=sys.stderr)
+        return 1
+
+    rules = all_rules()
+    resources = sorted({res for r in rules for res in r.resources})
+    measures = json.loads(MEASURES.read_text()) if MEASURES.exists() else {"measures": []}
+    existing = json.loads(RESULTS.read_text()) if RESULTS.exists() else {"rows": []}
+    known = previous_controls_from(existing.get("rows", []))
+    engine, sha, run_at = f"duckdb {duckdb.__version__}", _git_sha(), utc_now()
+
+    new_rows: list[dict] = []
+    for rel, prev in plan:
+        try:
+            payer = payer_settings(rel, plan_files)
+        except (OSError, ValueError) as exc:
+            print(f"dq_run: {exc}", file=sys.stderr)
+            return 1
+        settings = {"sources": archive.sources(rel), **payer}
+        prev_settings = None
+        prev_controls = None
+        if prev:
+            prev_controls = {r.rule_id: known[(prev, r.rule_id, r.rule_version)]
+                             for r in rules if (prev, r.rule_id, r.rule_version) in known}
+            prev_settings = {"sources": archive.sources(prev), **payer_settings(prev, plan_files)}
+        t0 = time.time()
+        rows = run_rules(archive.engine, settings, prev_settings, prev_controls,
+                         rules=rules, redact=archive.redact)
+        fp = r2_fingerprint(counts[rel], resources)
+        for r in rows:
+            r.update({"release_date": rel, "input_fingerprint": fp, "engine": engine,
+                      "git_sha": sha, "run_at": run_at, "superseded_by": None})
+            r.update(pair_measure(r, measures))
+            if r["status"] != "error":
+                known[(rel, r["rule_id"], r["rule_version"])] = r.get("control_count")
+            print(f"  {rel} {r['rule_id']:<32} {r['status']:<15} "
+                  f"{r['numerator']}/{r['denominator']} agrees={r['measure_agrees']}", flush=True)
+        print(f"dq_run: {rel} done in {time.time() - t0:.0f}s", flush=True)
+        new_rows += rows
+    return write_results(new_rows, ", ".join(rel for rel, _ in plan))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--release", action="append", required=True, metavar="YYYY-MM-DD")
     ap.add_argument("--no-previous", action="store_true",
                     help="do not use an earlier release; control_previous is null and the "
                          "field control applies the non-zero test only")
+    ap.add_argument("--source", choices=("parquet", "r2"), default="parquet",
+                    help="parquet: local export directories (default). r2: the release "
+                         "archive's Delta tables on Cloudflare R2, read-only key from env")
+    ap.add_argument("--insurance-plan", action="append", default=[], metavar="RELEASE=PATH",
+                    help="the release's InsurancePlan NDJSON(.zst), for the contract-ID "
+                         "signal of payer-directory-endpoints")
     args = ap.parse_args(argv)
+    try:
+        plan_files = parse_plan_files(args.insurance_plan)
+    except ValueError as exc:
+        print(f"dq_run: {exc}", file=sys.stderr)
+        return 2
+    if args.source == "r2":
+        return main_r2(args, plan_files)
 
     plan = plan_releases(args.release, args.no_previous, PARQUET_ROOT)
     missing = missing_inputs(plan)
@@ -234,7 +390,7 @@ def main(argv=None) -> int:
     for rel, rdir, pdir in plan:
         try:
             fp = input_fingerprint(rdir, resources)
-            rows = run_release(rdir, pdir)
+            rows = run_release(rdir, pdir, payer_settings(rel, plan_files))
         except RuntimeError as exc:
             print(f"dq_run: {exc}", file=sys.stderr)
             return 1
@@ -244,16 +400,7 @@ def main(argv=None) -> int:
             r.update(pair_measure(r, measures))
             new_rows.append(r)
 
-    existing = json.loads(RESULTS.read_text()) if RESULTS.exists() else {"rows": []}
-    out = merge_results(existing, new_rows)
-    RESULTS.write_text(json.dumps(out, indent=2, sort_keys=False) + "\n")
-    print(f"dq_run: wrote {len(new_rows)} rows for {', '.join(args.release)} to {RESULTS}")
-
-    failed = [r for r in new_rows if r["severity"] == "pipeline" and r["status"] != "pass"]
-    for r in failed:
-        print(f"dq_run: pipeline rule {r['rule_id']} {r['release_date']}: {r['status']}",
-              file=sys.stderr)
-    return 1 if failed else 0
+    return write_results(new_rows, ", ".join(args.release))
 
 
 if __name__ == "__main__":

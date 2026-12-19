@@ -150,9 +150,16 @@ EPS = [
 ]
 
 
-def test_payer_directory_requires_plans(release_dir):
+def test_payer_directory_requires_plans_when_addresses_carry_contract_ids(release_dir):
     with pytest.raises(LookupError):
         measure(PayerDirectoryEndpoints, release_dir, {"endpoint": EPS})
+
+
+def test_payer_directory_measures_without_plans_when_no_contract_ids(release_dir):
+    eps = [e for e in EPS if "H1234" not in e["_address"]]
+    m = measure(PayerDirectoryEndpoints, release_dir, {"endpoint": eps})
+    assert m["numerator"] == 2
+    assert counts(m["detail"])["contract_basis"] == "no_contract_ids_in_addresses"
 
 
 def test_payer_directory_with_contracts(release_dir):

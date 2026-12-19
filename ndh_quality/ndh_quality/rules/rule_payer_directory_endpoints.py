@@ -9,8 +9,12 @@ settings["payer_contracts"]:
 
   a dict (contract ID -> owner id)  the release's plans were read;
   {} with no plans                  the release had no InsurancePlan file;
-  missing or None                   not known: the rule raises, and the row is
-                                    an error, never a count without that signal.
+  missing or None                   not known. If no address carries a
+                                    contract-ID-shaped token at all, the signal is
+                                    empty whatever the plans say, and the rule
+                                    measures with no contracts (detail says so).
+                                    Otherwise it raises: the row is an error, never
+                                    a count without that signal.
 
 The classifier's own control (check_controls: known directories classify, known
 non-directories do not) runs first and raises on failure.
@@ -45,11 +49,15 @@ class PayerDirectoryEndpoints(NdhRule):
     @classmethod
     def _row(cls, engine, settings) -> dict:
         contracts = (settings or {}).get("payer_contracts")
-        if contracts is None:
-            raise LookupError("InsurancePlan contract IDs for this release are not available; "
-                              "the host signal cannot be measured")
-        pd.check_controls(contracts, plans_present=bool((settings or {}).get("payer_plans_present")))
         addresses = _addresses(engine, settings)
+        cbasis = "insurance_plan" if contracts else "no_plans_in_release"
+        if contracts is None:
+            if any(pd.CONTRACT_ID_RE.search(a or "") for a in addresses):
+                raise LookupError("InsurancePlan contract IDs for this release are not available "
+                                  "and addresses carry contract-shaped IDs; the host signal "
+                                  "cannot be measured")
+            contracts, cbasis = {}, "no_contract_ids_in_addresses"
+        pd.check_controls(contracts, plans_present=bool((settings or {}).get("payer_plans_present")))
         hosts = pd.contract_hosts([a or "" for a in addresses], contracts)
         rows = [pd.classify(a or "", contracts, hosts) for a in addresses]
         s = pd.summarize(rows)
@@ -62,7 +70,8 @@ class PayerDirectoryEndpoints(NdhRule):
                        f"contract={basis['contract']} curated={basis['curated']} "
                        f"payer_name={basis['payer-name']} bulk={s['bulk_mpf_index']} "
                        f"api={s['fhir_api_base']} placeholder={s['placeholder_template']} "
-                       f"inherited_only={s['inherited_only']} contract_ids={len(contracts)}"),
+                       f"inherited_only={s['inherited_only']} contract_ids={len(contracts)} "
+                       f"contract_basis={cbasis}"),
         }
 
 
