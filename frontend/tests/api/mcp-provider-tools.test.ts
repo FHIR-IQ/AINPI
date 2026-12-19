@@ -152,9 +152,14 @@ describe('registration', () => {
     const res = await POST(req({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }));
     const text = await res.text();
     const line = text.split('\n').find((l) => l.startsWith('data: '));
-    const names = (JSON.parse(line!.slice(6)).result.tools as { name: string }[]).map((t) => t.name);
-    for (const n of ['search_practitioners', 'check_exclusions', 'find_clinical_endpoints', 'get_endpoint_capabilities', 'get_record_issues', 'check_payer_directory_listing']) {
-      expect(names).toContain(n);
+    const tools = JSON.parse(line!.slice(6)).result.tools as { name: string; description: string; annotations?: { title?: string } }[];
+    const names = tools.map((t) => t.name);
+    const six = ['search_practitioners', 'check_exclusions', 'find_clinical_endpoints', 'get_endpoint_capabilities', 'get_record_issues', 'check_payer_directory_listing'];
+    for (const n of six) expect(names).toContain(n);
+    // No description or title vouches for a provider, and each names AINPI's independence.
+    for (const t of tools.filter((x) => six.includes(x.name))) {
+      expect(`${t.description} ${t.annotations?.title ?? ''}`, t.name).not.toMatch(/\b(verified|clear|eligible|in network|in-network|covered)\b/i);
+      expect(t.description, t.name).toMatch(/Not produced, reviewed or endorsed by CMS, HHS/);
     }
   });
 });

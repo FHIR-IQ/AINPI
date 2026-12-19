@@ -23,6 +23,14 @@ import type { ExclusionHit, ExclusionLookup } from '@/lib/exclusions-index';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { NppesResult } from '@/lib/roster';
 import type { PayerQueryResult } from '@/lib/payer-directories';
+import type { SearchHit } from '@/lib/provider-search';
+import { buildProfile, cmsPerson, direct, fhirAt, npiId, refs, role, screenDown } from '../profile-fixtures';
+
+const hit = (over: Partial<SearchHit>): SearchHit => ({
+  npi: A, kind: 'individual', display_name: 'JANE ROE', specialty: null, city: null, state: null, new_patients: null,
+  badges: [], source: 'index', profile_url: '', active: null, credentials: [], approx_miles: null, matched_other_name: false,
+  ...over,
+});
 
 const A = '1234567893';
 const B = '1111111112';
@@ -143,13 +151,13 @@ describe('search_practitioners mapping', () => {
         type: 'provider_search',
         query: { family: 'ROE' },
         hits: [
-          { kind: 'individual', npi: A, display_name: 'JANE ROE', source: 'index', badges: [] },
-          { kind: 'organization', npi: B, display_name: 'ROE CLINIC', source: 'index' },
+          hit({ badges: ['excluded'] }),
+          hit({ kind: 'organization', npi: B, display_name: 'ROE CLINIC' }),
         ],
         sources: {
           index: 'checked',
           cms_live: 'not_checked',
-          exclusions: { leie: { status: 'not_used', as_of: '2026-12-01' }, sam: { status: 'old_copy', as_of: '2026-04-30' } },
+          exclusions: { leie: { status: 'checked', as_of: '2026-12-01' }, sam: { status: 'old_copy', as_of: '2026-04-30' } },
         },
       },
       { now: NOW, indexRelease: '2026-12-10' },
@@ -158,6 +166,8 @@ describe('search_practitioners mapping', () => {
     expect(out.sources[0]).toMatchObject({ status: 'found', as_of: '2026-12-10' });
     expect(out.sources[1]).toMatchObject({ status: 'not_checked', reason: 'source_unavailable', as_of: '2026-12-18' });
     expect(out.sources[3]).toMatchObject({ status: 'not_checked', reason: 'copy_too_old' });
+    expect(out.sources[2]).toMatchObject({ status: 'found', as_of: '2026-12-01' });
+    expect(out.hits[0].labels).toEqual(['excluded']);
     expect(out.disclaimer).toBe(INDEPENDENT_RESEARCH);
   });
 
@@ -217,6 +227,41 @@ describe('find_clinical_endpoints mapping', () => {
     expect(out.sources[1]).toMatchObject({ status: 'not_checked', reason: 'addresses_possibly_unread' });
     const noCms = mapClinicalEndpoints(profile({ cms: { checked: false } }));
     expect(noCms.sources[1]).toMatchObject({ status: 'not_checked', reason: 'cms_record_unavailable', as_of: null });
+  });
+});
+
+describe('mappers on profiles built by the real profile builder', () => {
+  const CLINIC = { resourceType: 'Organization', id: '2000000002', name: 'SHOWN CLINIC', identifier: [npiId('2000000002')] };
+  const withDirect = () =>
+    cmsPerson({ roles: [role('2000000002', { endpoint: refs('Endpoint', 'e1') })], organizations: [CLINIC], endpoints: [direct('e1', 'jane.example@direct.example')] });
+
+  it('no endpoint anywhere: FHIR none, Direct none', async () => {
+    const out = mapClinicalEndpoints(await buildProfile(cmsPerson()));
+    expect(out.sources.map((s) => s.status)).toEqual(['none', 'none']);
+  });
+
+  it('a Direct address and no FHIR endpoint: FHIR none, Direct found', async () => {
+    const out = mapClinicalEndpoints(await buildProfile(withDirect()));
+    expect(out.sources.map((s) => s.status)).toEqual(['none', 'found']);
+    expect(out.direct_addresses).toHaveLength(1);
+  });
+
+  it('a FHIR endpoint through the organization: found, with its tier', async () => {
+    const out = mapClinicalEndpoints(await buildProfile(withDirect(), fhirAt('https://fhir.example/r4')));
+    expect(out.sources[0].status).toBe('found');
+    expect(out.fhir_endpoints[0]).toMatchObject({ url: 'https://fhir.example/r4' });
+  });
+
+  it('the removal list unreadable: FHIR not_checked, never none', async () => {
+    const out = mapClinicalEndpoints(await buildProfile(withDirect(), screenDown));
+    expect(out.sources[0]).toMatchObject({ status: 'not_checked' });
+  });
+
+  it('record issues from a real record check carry where to fix each', async () => {
+    const out = mapRecordIssues(await buildProfile(cmsPerson()));
+    expect(['found', 'none', 'not_checked']).toContain(out.status);
+    for (const i of out.issues) expect(['problem', 'review', 'not_checked']).toContain(i.verdict);
+    expect(out.rows_compared).toBeGreaterThan(5);
   });
 });
 

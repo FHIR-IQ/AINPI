@@ -23,6 +23,7 @@ import { EXCLUSION_SEARCH, FIX_LINKS, type FixTarget } from '@/lib/fix-links';
 import type { PayerQuery, PayerQueryResult } from '@/lib/payer-directories';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { CheckRow } from '@/lib/record-check';
+import type { SearchHit } from '@/lib/provider-search';
 import { samNameMatches, type NppesResult } from '@/lib/roster';
 import { isValidNpi } from '@/lib/suppression';
 import { withDeadline } from '@/lib/deadline';
@@ -106,11 +107,12 @@ export function npiInSearch(a: PractitionerSearchArgs): string | null {
   return null;
 }
 
-interface SearchBody {
+/** The provider_search answer of /api/npd/search, typed from the route's own hit shape. */
+export interface SearchBody {
   type?: string;
   query?: unknown;
   total_results?: number;
-  hits?: Record<string, unknown>[];
+  hits?: SearchHit[];
   truncated?: { individual?: boolean };
   sources?: {
     cms_live?: 'checked' | 'not_checked' | 'not_used';
@@ -141,7 +143,7 @@ export function mapPractitionerSearch(body: SearchBody, ctx: { now: number; inde
     if (!s || s.status === 'not_checked') return { ...base, status: 'not_checked', reason: 'list_unavailable' };
     if (s.status === 'not_used') return { ...base, status: 'not_checked', reason: 'no_hits_to_label' };
     if (s.status === 'old_copy') return { ...base, status: 'not_checked', reason: 'copy_too_old' };
-    return { ...base, status: hits.some((h) => asStrings(h.badges).includes('excluded')) ? 'found' : 'none', reason: null };
+    return { ...base, status: hits.some((h) => h.badges.includes('excluded')) ? 'found' : 'none', reason: null };
   };
   return {
     query: body.query ?? null,
@@ -159,7 +161,7 @@ export function mapPractitionerSearch(body: SearchBody, ctx: { now: number; inde
       approx_miles: h.approx_miles ?? null,
       labels: h.badges ?? [],
       source: h.source,
-      profile_url: `${BASE}/provider/${String(h.npi)}`,
+      profile_url: `${BASE}/provider/${h.npi}`,
     })),
     sources: [
       searchSource(body.sources?.index, fromIndex, {
@@ -180,7 +182,6 @@ export function mapPractitionerSearch(body: SearchBody, ctx: { now: number; inde
   };
 }
 
-const asStrings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
 // ---------------------------------------------------------------------------
 // check_exclusions

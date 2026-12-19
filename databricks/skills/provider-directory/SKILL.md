@@ -26,6 +26,12 @@ master data for credentialing, directories and quality measurement).
 | One NPI: what does the directory say about it | MCP `lookup_npi` |
 | One organization NPI: which FHIR endpoints reach it | MCP `lookup_organization` (or the `org_endpoint` table) |
 | An organization by name | MCP `search_organizations` |
+| A person by name, specialty and place | MCP `search_practitioners` |
+| Up to 25 NPIs against the OIG and SAM exclusion lists, with each list's date | MCP `check_exclusions` |
+| One NPI: its FHIR endpoints and Direct addresses | MCP `find_clinical_endpoints` |
+| What a listed FHIR endpoint says about its version, software and SMART support | MCP `get_endpoint_capabilities` (a live read needs an AINPI API key) |
+| One NPI: where the public sources disagree, and where to correct each | MCP `get_record_issues` |
+| One NPI: whether four payers' public provider directories hold it | MCP `check_payer_directory_listing` |
 | A list of NPIs: NDH record, live NPPES status, OIG and SAM exclusions, endpoint reach | MCP `verify_roster` (needs an AINPI API key) |
 | Is an NPI in the high-risk cohort | MCP `check_npi_cohort` |
 | One state's audit slice | MCP `get_state_audit` |
