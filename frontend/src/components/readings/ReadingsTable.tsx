@@ -77,7 +77,9 @@ function CellBody({ rule, reading }: { rule: RuleInfo; reading: Reading }) {
       </span>
       {rule.display !== 'presence' && (
         <span className="block font-mono text-[11px] text-gray-500 [font-variant-numeric:tabular-nums]">
-          {formatCount(reading.numerator as number)} / {formatCount(reading.denominator as number)}
+          {rule.display === 'count'
+            ? `of ${formatCount(reading.denominator as number)}`
+            : `${formatCount(reading.numerator as number)} / ${formatCount(reading.denominator as number)}`}
         </span>
       )}
       {showStatus && (

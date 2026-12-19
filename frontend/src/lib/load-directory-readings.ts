@@ -13,11 +13,14 @@ import {
   type MeasuresLite,
 } from './directory-readings';
 
-const PUBLIC_API_ROOT = path.join(process.cwd(), 'public', 'api', 'v1');
+// Literal file names, not a directory plus a variable name, so the output file
+// tracer follows these two files and nothing else under public/api/v1.
+const DQ_RESULTS_PATH = path.join(process.cwd(), 'public', 'api', 'v1', 'dq-results.json');
+const MEASURES_PATH = path.join(process.cwd(), 'public', 'api', 'v1', 'measures.json');
 
-function readJson<T>(name: string): T | null {
+function readJson<T>(file: string): T | null {
   try {
-    return JSON.parse(fs.readFileSync(path.join(PUBLIC_API_ROOT, name), 'utf8')) as T;
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
   } catch {
     return null;
   }
@@ -25,7 +28,7 @@ function readJson<T>(name: string): T | null {
 
 /** Build-time read of dq-results.json (and measures.json for units and breaks). */
 export function loadDirectoryReadings(): DirectoryReadings | null {
-  const results = readJson<DqResults>('dq-results.json');
+  const results = readJson<DqResults>(DQ_RESULTS_PATH);
   if (!results || !Array.isArray(results.rows)) return null;
-  return buildDirectoryReadings(results, readJson<MeasuresLite>('measures.json'));
+  return buildDirectoryReadings(results, readJson<MeasuresLite>(MEASURES_PATH));
 }
