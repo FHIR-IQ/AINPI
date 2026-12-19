@@ -59,6 +59,11 @@ from datetime import datetime, timezone
 import subprocess
 import sys
 
+try:  # imported as a package (tests) or run as a script
+    from analysis.build_provider_enrichment import ENROLLMENT_TITLES, pick_dated_title
+except ModuleNotFoundError:
+    from build_provider_enrichment import ENROLLMENT_TITLES, pick_dated_title
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT_DIR = REPO_ROOT / "frontend" / "public" / "api" / "v1" / "findings"
 CACHE = REPO_ROOT / "analysis" / "data" / "pecos"
@@ -73,7 +78,8 @@ OPEN_CATALOG = "https://data.cms.gov/data.json"
 DAC_ID = "mj5m-pzi6"
 FACILITY_ID = "27ea-46a8"
 REASSIGNMENT_TITLE = "Revalidation Reassignment List"
-PPEF_TITLE = "Medicare Fee-For-Service  Public Provider Enrollment"
+# One source for the title: the enrichment build resolves the same file.
+PPEF_TITLE = ENROLLMENT_TITLES["ppef"]
 
 METHODOLOGY_VERSION = "0.7.3-draft"
 
@@ -139,11 +145,13 @@ def resolve_url(kind, key):
                 return data["downloadURL"], meta.get("modified")
         raise RuntimeError(f"no CSV distribution for {key!r}")
     catalog = json.loads(_get(OPEN_CATALOG))
-    for ds in catalog.get("dataset", []):
-        if ds.get("title") == key:
-            for dist in ds.get("distribution", []):
-                if dist.get("format") == "CSV" and dist.get("downloadURL"):
-                    return dist["downloadURL"], ds.get("modified")
+    by_title = {ds.get("title"): ds for ds in catalog.get("dataset", [])}
+    # data.json lists each release under "<title> : <YYYY-MM-DD>"; the newest exact base wins.
+    title = key if key in by_title else pick_dated_title([t for t in by_title if t], key)
+    ds = by_title[title]
+    for dist in ds.get("distribution", []):
+        if dist.get("format") == "CSV" and dist.get("downloadURL"):
+            return dist["downloadURL"], ds.get("modified")
     raise RuntimeError(f"no CSV distribution for {key!r}")
 
 

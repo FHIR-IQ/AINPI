@@ -73,8 +73,9 @@ export const ENROLLMENT_MAX_AGE_DAYS: Record<EnrollmentFactKey, number> = {
   revalidation: 60,
   deactivated: 60,
   no_digital_contact: 150,
-  // Quarterly: CMS dates each PPEF file about 90 days after the last. 120 allows a late quarter plus our weekly build.
-  ppef: 120,
+  // Quarterly. Measured file dates 2026-04-01, 2026-07-17 and 2026-09-29: a gap of 107 days, then 74. 130 covers
+  // the longest gap seen plus CMS's publish lag (a file is listed some days after its date) and up to 7 days of build lag.
+  ppef: 130,
 };
 /** Days after its date that CMS's taxonomy crosswalk is relied on: CMS revises it about once a year. */
 export const CROSSWALK_MAX_AGE_DAYS = 400;

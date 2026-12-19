@@ -53,14 +53,15 @@ describe('crosswalkAnswer', () => {
 });
 
 describe('PPEF in the enrollment facts', () => {
-  it('found, none, old after 120 days, and missing from a build that predates it', () => {
+  it('found, none, old after 130 days, and missing from a build that predates it', () => {
     expect(enrollmentFacts({ pt: PT }, { ppef: S('2026-09-29') }, T).ppef).toEqual({
       state: 'found', as_of: '2026-09-29',
       value: [{ code: '14-08', desc: 'PRACTITIONER - FAMILY PRACTICE' }, { code: '33-08', desc: 'ORDER AND REFERRING ONLY - FAMILY PRACTICE' }],
     });
     expect(enrollmentFacts({}, { ppef: S('2026-09-29') }, T).ppef).toEqual({ state: 'none', as_of: '2026-09-29' });
-    expect(ENROLLMENT_MAX_AGE_DAYS.ppef).toBe(120);
-    expect(enrollmentFacts({ pt: PT }, { ppef: S('2026-08-16') }, T).ppef).toMatchObject({ state: 'not_checked', reason: 'old' });
+    expect(ENROLLMENT_MAX_AGE_DAYS.ppef).toBe(130);
+    expect(enrollmentFacts({ pt: PT }, { ppef: S('2026-08-07') }, T).ppef).toMatchObject({ state: 'found' }); // 130 days
+    expect(enrollmentFacts({ pt: PT }, { ppef: S('2026-08-06') }, T).ppef).toMatchObject({ state: 'not_checked', reason: 'old' });
     expect(enrollmentFacts({ pt: PT }, {}, T).ppef).toEqual({ state: 'not_checked', reason: 'missing', as_of: null });
   });
   it('is not one of the six files roster verification and the MCP tool answer for', () => {
@@ -165,7 +166,7 @@ describe('Medicare codes in Details on the record', () => {
     expect(rowOf(unasked.details, 'Medicare specialty code')).toMatchObject({ items: [], empty: 'Could not be read just now' });
     const old = buildProfileView(await person(lookup({ rec: { pt: PT }, ppef: '2026-08-01' })));
     expect(rowOf(old.details, 'Medicare enrolled type')).toMatchObject({
-      items: [], empty: "Not checked: AINPI's copy of CMS's enrollment file is dated 2026-08-01, and a copy more than 120 days old is not relied on",
+      items: [], empty: "Not checked: AINPI's copy of CMS's enrollment file is dated 2026-08-01, and a copy more than 130 days old is not relied on",
     });
     // A build without the files, a lookup without a crosswalk answer, and a failed read: never "not listed".
     for (const e of [lookup({ rec: { pt: PT }, ppef: null }), { configured: true, checked: false } as EnrichmentLookup]) {

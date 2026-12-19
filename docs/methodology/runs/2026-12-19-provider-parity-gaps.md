@@ -16,7 +16,7 @@ Follows `2026-12-15-provider-lookup-parity.md`, which listed what CMS's provider
 - "Medicare enrolled type" (a person): the provider type of each Medicare enrollment, as PPEF lists it: "14-08 PRACTITIONER - FAMILY PRACTICE, as CMS's enrollment file of 2026-09-29 lists it".
 - "Medicare provider type" (an organization): "12-70 PART B SUPPLIER - CLINIC/GROUP PRACTICE, per CMS's enrollment file of 2026-09-29".
 
-Each row has three states. Not in the file: "Not in CMS's enrollment file of <date>". A copy past its age limit: "Not checked: AINPI's copy of CMS's enrollment file is dated <date>, and a copy more than 120 days old is not relied on" (400 days for the crosswalk). A build without the file, or a failed read: "Could not be read just now".
+Each row has three states. Not in the file: "Not in CMS's enrollment file of <date>". A copy past its age limit: "Not checked: AINPI's copy of CMS's enrollment file is dated <date>, and a copy more than 130 days old is not relied on" (400 days for the crosswalk). A build without the file, or a failed read: "Could not be read just now".
 
 **Previously listed affiliations** (a person). The organizations that earlier releases of CMS's file name and the current record does not, from the archived digest rows the profile already reads, so no new query: "Listed in CMS's files from 2026-05-08 to 2026-08-20". The section says this is not CMS's list of former affiliations and that the dates are those of CMS's files, not of the work. It shows 20 and then "and N more". It reads "Could not be checked just now" unless the archive and every current role were read. Roles that name no organization are skipped: since 2026-12-10 most of them are insurance-network memberships. Removals apply by NPI and by name.
 
@@ -40,13 +40,17 @@ Each row has three states. Not in the file: "Not in CMS's enrollment file of <da
 - Not valid UTF-8; read as latin-1 under the repo's rule.
 - Codes are not all `14-`: 2,425,742 rows carry a `14-` practitioner code, 170,292 a `33-` "ORDER AND REFERRING ONLY" code, and others `12-`, `30-`, `00-` and `53-`. Of the 321 pairs, 102 are `14-`, 95 `33-`, 79 `30-`, 24 `12-`, 18 `00-` and 3 `53-`. Individuals carry `33-` codes too, so the page prints the code as the file writes it.
 - The catalog keeps older dated titles (2026-07-01, file 2026-07-17; 2026-01-02, file 2026-04-01). The newest exact title wins; the file name's date is the data date, never the title's.
-- Age limit 120 days. Between the 2026-04-01 and 2026-07-17 files the gap was 107 days, so with publish and build lag a late quarter can read as not checked for some days. That is the intended failure: not checked, never "not listed".
+- Age limit 130 days. Between the 2026-04-01 and 2026-07-17 files the gap was 107 days, and between 2026-07-17 and 2026-09-29 it was 74. 130 covers the longest gap plus CMS's publish lag and up to 7 days of build lag. A quarter later than that reads as not checked, never "not listed".
 
 **Taxonomy crosswalk** (title "Medicare Provider and Supplier Taxonomy Crosswalk : 2026-08-01", file `..._August_2026.csv`):
 
 - 566 data rows, 459 taxonomy codes, 126 Medicare specialty codes; 85 taxonomy codes map to more than one specialty code (207RC0000X to 06 and 11; 208D00000X to 01 and 99). Counting before trimming gives 86, because `101YP2500X ` carries a trailing space.
 - Footnote markers sit inside codes and descriptions (`87[3]`, `96[5]`, `A0[7]`, `Mass Immunizer Roster Biller[2]`) and are removed. Four rows carry no taxonomy code (73, 88, 95, C9) and map nothing.
 - Floors: 509 rows, 413 taxonomy codes. Written whole: 27,545 bytes of JSON, 4,274 gzipped.
+
+**Roles that name no organization, live record.** The live CMS branch now follows the archived one: a role that names neither an organization nor its NPI is skipped and not counted. A role whose organization reference carries only an NPI (a valid check digit, no name) is still counted, and the line reads "N roles in the CMS record give an organization's NPI and no name".
+
+**PECOS catalog titles.** `analysis/ingest_pecos_affiliations.py` named PPEF with a double space and looked up "Revalidation Reassignment List" undated; neither matches a current data.json title, which are all dated. It now takes `PPEF_TITLE` from the enrichment builder's `ENROLLMENT_TITLES` and resolves both through the builder's `pick_dated_title`, the newest `<title> : YYYY-MM-DD`.
 
 ## Cost and latency
 
@@ -56,5 +60,3 @@ $0. No BigQuery query was added. A person's lookup with at least one taxonomy co
 
 - The live profile shows the three Medicare rows as "Could not be read just now" until a build carrying PPEF and the crosswalk is uploaded.
 - Roster verification and `check_medicare_enrollment` still answer for the same six files; PPEF is shown on the profile only.
-- The live CMS branch of affiliations still counts a role that names no organization as unnamed; only the archived branch was changed.
-- `analysis/ingest_pecos_affiliations.py` names PPEF with a double space ("Medicare Fee-For-Service  Public Provider Enrollment"), which matches no current catalog title.
