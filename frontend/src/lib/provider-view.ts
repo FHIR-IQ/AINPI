@@ -89,6 +89,8 @@ export interface ProfileView {
     archived: boolean;
     /** What the location shown is: an organization often lists no address of its own. */
     location_label: string;
+    /** The location shown is an address for mail only, not a place to go to. */
+    mail_only: boolean;
     /** Organizations only, e.g. "Healthcare Provider"; null when not stated. */
     organization_type: string | null;
     /** Where the organization type was read: the CMS directory (or its archived release). Null when `organization_type` is. */
@@ -324,6 +326,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   let locations: PlaceFact[] = [];
   let locations_source = '';
   let place_label = individual ? 'Practice location' : 'Address';
+  let mailOnly = false;
   const own: Res[] = live
     ? arr(live.resource.address).filter(isRes)
     : (archive?.addresses ?? []).map((a) => ({ use: a.use, type: a.type, line: a.line, city: a.city, state: a.state, postalCode: a.postal_code }));
@@ -399,6 +402,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       // An address for mail is not a place: no city, state or source is claimed for it.
       shownGeo = null;
       place_label = 'Address on the record';
+      mailOnly = true;
     }
   }
   const recordName = live ? 'CMS directory' : `CMS file, ${archive?.release_date}`;
@@ -541,6 +545,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       unread: !cms.checked || !nppes.checked || (!!person && person.locations_read !== 'whole') || (!!org && !org.locations.checked),
       archived,
       location_label: place_label,
+      mail_only: mailOnly,
       organization_type: org ? organizationType(org.resource) : null,
       organization_type_source: org && organizationType(org.resource) ? cmsSource : null,
       city: shownGeo?.city ?? null,

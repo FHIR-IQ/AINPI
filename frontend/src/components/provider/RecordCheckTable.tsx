@@ -2,6 +2,7 @@ import type { CheckRow, RecordCheck } from '@/lib/record-check';
 import { badgeFor, FACT_LABEL } from '@/lib/record-check-labels';
 import NoBreakDates from '@/components/NoBreakDates';
 import { safeHttpsUrl } from '@/lib/provider-view';
+import { checkRowId, sourceLabel } from '@/lib/profile-presentation';
 
 export { badgeFor, FACT_LABEL };
 
@@ -27,7 +28,7 @@ export default function RecordCheckTable({ check, actions }: { check: RecordChec
       </p>
       <ul className="divide-y divide-gray-200">
         {check.rows.map((r) => (
-          <li key={r.fact} className="py-3 grid gap-1 sm:grid-cols-[12rem_1fr] sm:gap-4">
+          <li key={r.fact} id={checkRowId(r.fact)} tabIndex={-1} className="py-3 grid gap-1 sm:grid-cols-[12rem_1fr] sm:gap-4 scroll-mt-20 focus:outline-none">
             <div className="text-sm font-semibold text-gray-900">{FACT_LABEL[r.fact]}</div>
             <div className="text-sm text-gray-800">
               <p>
@@ -51,27 +52,28 @@ export default function RecordCheckTable({ check, actions }: { check: RecordChec
                   ))}
                 </p>
               )}
-              {r.sources.length > 0 && (
-                <p className="text-xs text-gray-500 mt-1">
-                  Sources:{' '}
-                  {r.sources.map((s, i) => {
-                    const href = safeHttpsUrl(s.url);
-                    const label = `${s.name}, ${s.as_of ? `as of ${s.as_of}` : s.joined_to ? `joined to CMS release ${s.joined_to}` : 'date not available'}`;
-                    return (
-                      <span key={`${s.name}-${i}`}>
-                        {i > 0 ? '; ' : ''}
-                        {href ? (
-                          <a href={href} className="underline" target="_blank" rel="noopener noreferrer">
+              {/* Every row names its sources and their own dates, open on the page and on the print sheet. */}
+              <p className="text-xs text-gray-600 mt-1">
+                <span className="font-semibold text-gray-700">{r.sources.length === 1 ? 'Source' : 'Sources'}:</span>{' '}
+                {r.sources.length === 0
+                  ? 'None named for this row.'
+                  : r.sources.map((s, i) => {
+                      const href = safeHttpsUrl(s.url);
+                      const label = sourceLabel(s);
+                      return (
+                        <span key={`${s.name}-${i}`}>
+                          {i > 0 ? '; ' : ''}
+                          {href ? (
+                            <a href={href} className="underline" target="_blank" rel="noopener noreferrer">
+                              <NoBreakDates text={label} />
+                            </a>
+                          ) : (
                             <NoBreakDates text={label} />
-                          </a>
-                        ) : (
-                          <NoBreakDates text={label} />
-                        )}
-                      </span>
-                    );
-                  })}
-                </p>
-              )}
+                          )}
+                        </span>
+                      );
+                    })}
+              </p>
             </div>
           </li>
         ))}

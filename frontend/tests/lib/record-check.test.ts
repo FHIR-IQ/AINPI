@@ -757,3 +757,15 @@ describe('reach unchecked cause', () => {
     expect(row({ reach: { checked: false } }, 'reachable').summary).toMatch(/endpoint lookup could not be read/);
   });
 });
+
+describe('CMS source date', () => {
+  it('a failed CMS read names the source with no date, never the time of the attempt', () => {
+    const failed = buildRecordCheck(input({ cms: { checked: false, fetched_at: NOW, reason: 'timeout' } }));
+    const refs = failed.rows.flatMap((r) => r.sources).filter((s) => s.name === 'CMS National Provider Directory');
+    expect(refs.length).toBeGreaterThan(0);
+    for (const s of refs) expect(s.as_of).toBeNull();
+    const read = buildRecordCheck(input()).rows.flatMap((r) => r.sources).filter((s) => s.name === 'CMS National Provider Directory');
+    expect(read.length).toBeGreaterThan(0);
+    for (const s of read) expect(s.as_of).toBe('2026-12-15');
+  });
+});

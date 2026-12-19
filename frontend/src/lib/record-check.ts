@@ -226,7 +226,8 @@ const cmsFound = (c: CmsRecord): CmsFound | null => (c.checked && c.found ? c : 
 const NPPES_FILES_URL = 'https://download.cms.gov/nppes/NPI_Files.html';
 
 function cmsSource(c: CmsRecord): SourceRef {
-  return { name: 'CMS National Provider Directory', as_of: day(c.fetched_at), url: null };
+  // A read that failed has no date of its own: the time of the attempt is not the source's date.
+  return { name: 'CMS National Provider Directory', as_of: c.checked ? day(c.fetched_at) : null, url: null };
 }
 function nppesSource(n: NppesDetail): SourceRef {
   if (!n.checked) return { name: 'NPPES registry', as_of: null, url: n.page_url };
