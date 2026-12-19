@@ -57,10 +57,13 @@ def summarize_days(release: str, days: list[tuple]) -> dict:
     }
 
 
+RETRIES, WAIT_S = 5, 60
+
+
 def day_sql(src: str) -> str:
     return f"""
 with t as (select json_extract_string(resource, '$.meta.lastUpdated') lu from {src})
-select substr(lu, 1, 10) day, count(*) n, count(distinct lu) dv, min(lu) mn, max(lu) mx
+select substr(lu, 1, 10) lu_day, count(*) n, count(distinct lu) dv, min(lu) mn, max(lu) mx
 from t group by 1
 """
 
@@ -86,12 +89,19 @@ def main(argv=None) -> int:
         out["releases"][rel] = {}
         for res in r2.RESOURCES:
             t0 = time.time()
-            try:
-                with archive.engine.connect() as c:
-                    days = [tuple(r) for r in c.execute(
-                        sqlalchemy.text(day_sql(archive.source(res, rel)))).fetchall()]
-            except Exception as exc:  # noqa: BLE001 - redacted and re-raised
-                raise SystemExit(archive.redact(f"{res} {rel}: {type(exc).__name__}: {exc}"))
+            for attempt in range(1, RETRIES + 1):
+                try:
+                    with archive.engine.connect() as c:
+                        days = [tuple(r) for r in c.execute(
+                            sqlalchemy.text(day_sql(archive.source(res, rel)))).fetchall()]
+                    break
+                except Exception as exc:  # noqa: BLE001 - redacted and re-raised
+                    msg = archive.redact(f"{res} {rel}: {type(exc).__name__}: {exc}")
+                    archive.reset()
+                    if attempt == RETRIES or not r2.is_network_error(msg):
+                        raise SystemExit(msg)
+                    print(f"{res} {rel}: network error, retry {attempt} in {WAIT_S}s", flush=True)
+                    time.sleep(WAIT_S)
             s = summarize_days(rel, days)
             if s["rows"] != counts[rel][res]:
                 raise SystemExit(f"{res} {rel}: read {s['rows']} rows, archive count is "

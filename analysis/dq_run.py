@@ -284,6 +284,21 @@ def write_results(new_rows: list[dict], label: str) -> int:
     return 1 if failed else 0
 
 
+NETWORK_RETRIES, NETWORK_WAIT_S = 5, 60
+
+
+def network_failures(rows: list[dict], is_network_error) -> set[str]:
+    """Rule ids whose row is an error that reads as a failed network read. Pure."""
+    return {r["rule_id"] for r in rows if r.get("status") == "error"
+            and is_network_error(r.get("detail"))}
+
+
+def replace_rows(rows: list[dict], again: list[dict]) -> list[dict]:
+    """rows with each rule's row swapped for its row in again, order kept. Pure."""
+    by_id = {r["rule_id"]: r for r in again}
+    return [by_id.get(r["rule_id"], r) for r in rows]
+
+
 def main_r2(args, plan_files: dict) -> int:
     """Run every rule on archive releases read from R2. Nothing is written on a refusal."""
     import time
@@ -303,8 +318,12 @@ def main_r2(args, plan_files: dict) -> int:
         print(f"dq_run: refusing to run, nothing written. {exc}", file=sys.stderr)
         return 1
 
-    rules = all_rules()
-    resources = sorted({res for r in rules for res in r.resources})
+    rules = [r for r in all_rules() if not args.rule or r.rule_id in args.rule]
+    unknown = set(args.rule or ()) - {r.rule_id for r in all_rules()}
+    if unknown:
+        print(f"dq_run: unknown rule(s): {', '.join(sorted(unknown))}", file=sys.stderr)
+        return 1
+    resources = sorted({res for r in all_rules() for res in r.resources})
     measures = json.loads(MEASURES.read_text()) if MEASURES.exists() else {"measures": []}
     existing = json.loads(RESULTS.read_text()) if RESULTS.exists() else {"rows": []}
     known = previous_controls_from(existing.get("rows", []))
@@ -327,6 +346,18 @@ def main_r2(args, plan_files: dict) -> int:
         t0 = time.time()
         rows = run_rules(archive.engine, settings, prev_settings, prev_controls,
                          rules=rules, redact=archive.redact, reset=archive.reset)
+        for attempt in range(1, NETWORK_RETRIES + 1):
+            failed = network_failures(rows, r2.is_network_error)
+            if not failed:
+                break
+            print(f"dq_run: {rel}: {len(failed)} rule(s) failed on the network, "
+                  f"retry {attempt} in {NETWORK_WAIT_S}s", flush=True)
+            time.sleep(NETWORK_WAIT_S)
+            archive.reset()
+            again = run_rules(archive.engine, settings, prev_settings, prev_controls,
+                              rules=[r for r in rules if r.rule_id in failed],
+                              redact=archive.redact, reset=archive.reset)
+            rows = replace_rows(rows, again)
         fp = r2_fingerprint(counts[rel], resources)
         for r in rows:
             r.update({"release_date": rel, "input_fingerprint": fp, "engine": engine,
@@ -349,6 +380,9 @@ def main(argv=None) -> int:
     ap.add_argument("--no-previous", action="store_true",
                     help="do not use an earlier release; control_previous is null and the "
                          "field control applies the non-zero test only")
+    ap.add_argument("--rule", action="append", default=None, metavar="RULE_ID",
+                    help="with --source r2, run only these rules (repeatable); rows for "
+                         "other rules are left as they are")
     ap.add_argument("--source", choices=("parquet", "r2"), default="parquet",
                     help="parquet: local export directories (default). r2: the release "
                          "archive's Delta tables on Cloudflare R2, read-only key from env")
@@ -363,6 +397,9 @@ def main(argv=None) -> int:
         return 2
     if args.source == "r2":
         return main_r2(args, plan_files)
+    if args.rule:
+        print("dq_run: --rule is supported with --source r2 only", file=sys.stderr)
+        return 2
 
     plan = plan_releases(args.release, args.no_previous, PARQUET_ROOT)
     missing = missing_inputs(plan)

@@ -129,3 +129,11 @@ def test_network_setup_statements():
     from ndh_quality.r2 import network_setup
     assert network_setup() == ["SET http_timeout = 120", "SET http_retries = 8",
                                "SET http_retry_wait_ms = 2000"]
+
+
+def test_is_network_error():
+    from ndh_quality.r2 import is_network_error
+    assert is_network_error("IO Error: Could not resolve hostname error for HTTP GET")
+    assert is_network_error("DeltaKernel ObjectStoreError (8): Error performing GET")
+    assert not is_network_error("BinderException: column _npi not found")
+    assert not is_network_error(None)

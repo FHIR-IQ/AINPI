@@ -333,3 +333,17 @@ def test_ported_measures_are_paired(slug, version):
     assert D.pair_measure(r, m)["measure_agrees"] == "true"
     m["measures"][0]["series"][0]["definition_version"] = version + 1
     assert D.pair_measure(r, m)["measure_agrees"] == "definition_mismatch"
+
+
+def test_network_failures_and_replace_rows():
+    def is_network_error(text):
+        return "resolve hostname" in (text or "")
+    rows = [{"rule_id": "a", "status": "recorded", "detail": ""},
+            {"rule_id": "b", "status": "error",
+             "detail": "OperationalError: IO Error: Could not resolve hostname error for HTTP GET"},
+            {"rule_id": "c", "status": "error", "detail": "BinderException: column x not found"}]
+    assert D.network_failures(rows, is_network_error) == {"b"}
+    again = [{"rule_id": "b", "status": "recorded", "detail": "ok"}]
+    out = D.replace_rows(rows, again)
+    assert [r["rule_id"] for r in out] == ["a", "b", "c"]
+    assert out[1]["status"] == "recorded" and out[2]["status"] == "error"

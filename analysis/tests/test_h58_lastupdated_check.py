@@ -19,3 +19,11 @@ def test_summarize_export_stamp():
 def test_summarize_no_values():
     s = H.summarize_days("2026-10-07", [(None, 3, 0, None, None)])
     assert s["with_last_updated"] == 0 and s["modal_day"] is None and s["modal_day_share"] is None
+
+
+def test_day_sql_parses():
+    duckdb = __import__("pytest").importorskip("duckdb")
+    c = duckdb.connect()
+    c.execute("create table t as select '{\"meta\":{\"lastUpdated\":\"2026-12-01T00:00:00Z\"}}'::json resource")
+    rows = c.execute(H.day_sql("t")).fetchall()
+    assert rows == [("2026-12-01", 1, 1, "2026-12-01T00:00:00Z", "2026-12-01T00:00:00Z")]

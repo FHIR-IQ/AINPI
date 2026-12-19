@@ -124,6 +124,17 @@ def setup_sql(env: Mapping[str, str] | None = None) -> list[str]:
     ]
 
 
+NETWORK_MARKERS = ("could not resolve hostname", "http get error", "objectstoreerror",
+                   "error performing get", "connection reset", "timed out", "timeout",
+                   "http error")
+
+
+def is_network_error(text: str | None) -> bool:
+    """True when an error message reads as a failed network read, which is worth retrying."""
+    t = (text or "").lower()
+    return any(m in t for m in NETWORK_MARKERS)
+
+
 def network_setup(timeout_s: int = 120, retries: int = 8, wait_ms: int = 2000) -> list[str]:
     """Longer HTTP timeout and more retries for long scans on a slow link.
 
