@@ -286,17 +286,109 @@ def local_parquet(release: str, table: str) -> pathlib.Path:
     return PARQUET_DIR / release / f"{table}.parquet"
 
 
+# CMS's 2026-05-08 export carried social security numbers as the whole value
+# of Practitioner.qualification[].identifier[].value: 36 records (H27). The
+# archive must not republish them, so a JSON "value" that is exactly
+# ###-##-#### is replaced on the way in, and redact_ssn() removes any already
+# loaded. Nothing longer is touched: license numbers such as 2012-01-1234 and
+# international fax numbers such as 011-##-####-##-#### (5 more records H27
+# counted, measured 2026-12-19) are kept. One pattern for the load and the
+# UPDATE; Java and Python read it the same.
+SSN_VALUE_PATTERN = r'("value":\s*")\d{3}-\d{2}-\d{4}(")'
+SSN_MATCH_PATTERN = r'"value":\s*"\d{3}-\d{2}-\d{4}"'
+SSN_MARKER = "[removed by AINPI]"
+SSN_TABLES = ("practitioner", "organization")
+
+
+def ssn_redacted(column: str = "resource") -> str:
+    """SQL expression for `column` with every SSN-form value replaced."""
+    return f"regexp_replace({column}, r'{SSN_VALUE_PATTERN}', '$1{SSN_MARKER}$2')"
+
+
 def select_from_parquet(release: str, table: str) -> str:
     """SELECT for one release, adding release_date only if the file lacks it.
 
     The six NDH exports carry no release column and get it from the literal.
     The derived tables carry it already, and appending a second one fails with
-    DELTA_DUPLICATE_COLUMNS_FOUND.
+    DELTA_DUPLICATE_COLUMNS_FOUND. For the tables that can carry SSN-form
+    values the columns are listed in file order, since INSERT is positional,
+    and `resource` goes through ssn_redacted().
     """
     src = f"parquet.`{volume_path(release, table)}`"
-    if "release_date" in _parquet_columns(local_parquet(release, table)):
-        return f"SELECT * FROM {src}"
-    return f"SELECT *, '{release}' AS release_date FROM {src}"
+    columns = _parquet_columns(local_parquet(release, table))
+    add_release = "" if "release_date" in columns else f", '{release}' AS release_date"
+    if table in SSN_TABLES and "resource" in columns:
+        exprs = [f"{ssn_redacted()} AS resource" if c == "resource" else f"`{c}`"
+                 for c in columns]
+        return f"SELECT {', '.join(exprs)}{add_release} FROM {src}"
+    return f"SELECT *{add_release} FROM {src}"
+
+
+def _scalar(r: dict):
+    if r.get("status", {}).get("state") != "SUCCEEDED":
+        return None
+    return (r.get("result", {}).get("data_array") or [[None]])[0][0]
+
+
+# A synthetic value the warehouse must read exactly as the Python tests do. If
+# Spark parsed the raw literal differently, the UPDATE would touch nothing and a
+# recount with the same pattern would also read 0, so this is checked first.
+SSN_CONTROL_IN = '{"value": "000-12-3456"}'
+SSN_CONTROL_OUT = '{"value": "' + SSN_MARKER + '"}'
+
+
+def ssn_control_sql() -> str:
+    lit = SSN_CONTROL_IN.replace("'", "")
+    return (f"SELECT '{lit}' RLIKE r'{SSN_MATCH_PATTERN}' "
+            f"AND {ssn_redacted(repr(lit))} = '{SSN_CONTROL_OUT}'")
+
+
+def redact_ssn(catalog: str, release: str | None = None,
+               expect_rows: int | None = None) -> bool:
+    """Replace SSN-form values already in the loaded tables, then purge them.
+
+    UPDATE on a table with deletion vectors only marks the old rows deleted;
+    the old parquet files still hold the values, so REORG ... APPLY (PURGE)
+    rewrites them. The replaced files stay on storage until VACUUM, and stay
+    readable to a recipient at older versions through history sharing; neither
+    is done here.
+    """
+    if str(_scalar(sql(ssn_control_sql()))).lower() != "true":
+        print("  SSN pattern control failed on the warehouse: nothing changed")
+        return False
+    ok = True
+    where = f" AND release_date = '{release}'" if release else ""
+    part = f" WHERE release_date = '{release}'" if release else ""
+    for table in SSN_TABLES:
+        fq = f"{catalog}.{SCHEMA}.{table}"
+        before = _scalar(sql(f"SELECT count(*) FROM {fq} WHERE resource RLIKE r'{SSN_MATCH_PATTERN}'{where}"))
+        print(f"  {fq}: {before} rows match before")
+        if before is None:
+            ok = False
+            continue
+        if int(before) == 0:
+            continue
+        if table == "practitioner" and expect_rows is not None and int(before) != expect_rows:
+            print(f"  {fq}: expected {expect_rows} rows, found {before}; nothing changed")
+            ok = False
+            continue
+        r = sql(f"UPDATE {fq} SET resource = {ssn_redacted()} "
+                f"WHERE resource RLIKE r'{SSN_MATCH_PATTERN}'{where}")
+        if r.get("status", {}).get("state") != "SUCCEEDED":
+            print(f"  {fq}: UPDATE failed {json.dumps(r.get('status'))[:300]}")
+            ok = False
+            continue
+        r = sql(f"REORG TABLE {fq}{part} APPLY (PURGE)")
+        if r.get("status", {}).get("state") != "SUCCEEDED":
+            print(f"  {fq}: REORG failed {json.dumps(r.get('status'))[:300]}")
+            ok = False
+            continue
+        left = _scalar(sql(f"SELECT count(*) FROM {fq} WHERE resource RLIKE r'{SSN_MATCH_PATTERN}'"))
+        marked = _scalar(sql(f"SELECT count(*) FROM {fq} WHERE contains(resource, '{SSN_MARKER}'){where}"))
+        print(f"  {fq}: {left} rows still match, {marked} rows carry the marker")
+        if str(left) != "0" or marked is None or int(marked) < int(before):
+            ok = False
+    return ok
 
 
 def volume_path(release: str, table: str) -> str:
@@ -666,12 +758,20 @@ def main() -> None:
                     help="write the ontology's column comments on workspace and "
                          "on the shared R2 copy, then read them as a recipient "
                          "(needs AINPI_SHARE_PROFILE)")
+    ap.add_argument("--redact-ssn", action="store_true",
+                    help="replace SSN-form values already loaded, on workspace "
+                         "and on the shared R2 copy (--release limits it), then "
+                         "REORG PURGE. History sharing and VACUUM stay manual.")
+    ap.add_argument("--expect-rows", type=int,
+                    help="with --redact-ssn: the practitioner match count an "
+                         "independent read found; stop if the warehouse differs")
     ap.add_argument("--table", choices=ALL_TABLES,
                     help="limit --upload/--load/--share to one table. Without it "
                          "every table is touched, and --load with no --release "
                          "runs CREATE OR REPLACE on all of them.")
     a = ap.parse_args()
-    if not (a.upload or a.load or a.share or a.status or a.column_comments):
+    if not (a.upload or a.load or a.share or a.status or a.column_comments
+            or a.redact_ssn):
         ap.print_help()
         return
     tables = [a.table] if a.table else None
@@ -686,6 +786,12 @@ def main() -> None:
         load_tables = [t for t in ALL_TABLES if t not in SERIES_TABLES]
         for t in SERIES_TABLES:
             print(f"{t} skipped: whole-series table, run with --table {t} and no --release")
+    if a.redact_ssn:
+        ok = redact_ssn(CATALOG, a.release, a.expect_rows)
+        with with_rw_location():
+            ok = redact_ssn(SHARED_CATALOG, a.release, a.expect_rows) and ok
+        if not ok:
+            sys.exit(1)
     if a.upload:
         do_upload(a.release, load_tables)
     if a.load:

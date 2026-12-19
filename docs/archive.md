@@ -16,13 +16,27 @@ explains what is in it and how to get it.
 | Releases | 2026-05-08, 2026-08-20, 2026-10-07, 2026-11-03, 2026-12-10 |
 | Rows | 147,649,880 across the six resource tables (counted 2026-12-19) |
 | Tables | Practitioner, PractitionerRole, Organization, OrganizationAffiliation, Location, Endpoint |
-| Shape | The untouched FHIR resource JSON, plus flattened columns |
+| Shape | The FHIR resource JSON as CMS published it, plus flattened columns, with one change (below) |
 | Partitioned by | `release_date` |
 
-Every row keeps the original resource, so nothing is lost to our parsing. The
+Every row keeps the resource as CMS published it, apart from the one change
+below, so nothing is lost to our parsing. The
 flattened columns sit alongside it so ordinary questions do not require JSON
 parsing. Every release runs through the same extraction code, which matters more
 than it sounds: comparing two releases should not mean comparing two parsers.
+
+**One change from CMS's file.** In CMS's 2026-05-08 release, 36 Practitioner
+records carried a social security number as the whole value of a qualification
+identifier, the field that normally holds a license number
+([H27](/findings/pii-exposure-ndh)). On 2026-12-19 AINPI replaced each of those
+values with `[removed by AINPI]` and deleted the table's data files that held
+them, so the shared table cannot return them at any version. Nothing else in
+those records changed. No later release's records carry one.
+
+H27 and [/readings](/readings/2026-05-08) count 41 for that release, read before
+this change. The other 5 records hold international fax numbers that contain the
+same digit pattern, and they stay as CMS published them. Run against the archive
+now, the same rule reads 5. The loader applies the same rule to any future load.
 
 ## What it is for
 
