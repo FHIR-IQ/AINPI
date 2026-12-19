@@ -554,6 +554,9 @@ def parse_deactivated(rows) -> tuple[dict[str, str], str | None, int]:
             continue
         n += 1
         npi = cells[cols[0]] if len(cells) > cols[0] else None
+        # A numeric cell can come back as 1234567893.0; str() of that is not an NPI.
+        if isinstance(npi, float) and npi.is_integer():
+            npi = int(npi)
         npi = _s(str(npi)) if npi is not None else ""
         when = iso_date(cells[cols[1]]) if len(cells) > cols[1] else None
         if _NPI.match(npi) and when:

@@ -761,12 +761,20 @@ def test_deactivated_title_date_and_rows():
             ("NPI", "NPPES Deactivation Date"),
             ("1234567893", "12/01/2026"),
             (2000000002, datetime(2026, 11, 3)),
+            (2000000010.0, "10/02/2026"),
             ("bad", "12/01/2026"),
             ()]
     out, as_of, n = parse_deactivated(rows)
-    assert out == {"1234567893": "2026-12-01", "2000000002": "2026-11-03"}
+    assert out == {"1234567893": "2026-12-01", "2000000002": "2026-11-03", "2000000010": "2026-10-02"}
     assert as_of == "2026-12-14"
-    assert n == 4
+    assert n == 5
+
+
+def test_deactivated_float_npi_cell():
+    from analysis.build_provider_enrichment import parse_deactivated
+    rows = [("NPI", "NPPES Deactivation Date"), (1234567893.0, "12/01/2026"), (1234567893.5, "12/01/2026")]
+    out, _, n = parse_deactivated(rows)
+    assert out == {"1234567893": "2026-12-01"} and n == 2
 
 
 def test_deactivated_without_header_raises():
