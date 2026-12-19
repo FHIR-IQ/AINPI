@@ -118,7 +118,7 @@ describe('enabled', () => {
   });
 
   it('an address spelling that cannot be sent is a 400 before any lookup, confirmed address or not', async () => {
-    for (const email of ['a+x!@example.org', 'a+{x}@example.org', 'a@example', 'a@exa_mple.org', '"a"@example.org']) {
+    for (const email of ['a+x!@example.org', 'a+{x}@example.org', 'a+..@example.org', 'a@example', 'a@exa_mple.org', '"a"@example.org', 'a@-example.org']) {
       const res = await subscribe(post({ email, npis: A }));
       expect(res.status).toBe(400);
     }

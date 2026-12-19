@@ -65,6 +65,16 @@ export const MAX_NPI_TEXT = 2000;
  * told the two apart. Anything else is a 400 for every address.
  */
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+
+/** EMAIL_RE plus the structure rules mail services enforce: local part of at most 64 with no empty dot-separated part, labels not starting or ending with a hyphen. */
+export function sendableEmail(email: string): boolean {
+  if (!EMAIL_RE.test(email)) return false;
+  const at = email.lastIndexOf('@');
+  const local = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  if (local.length > 64 || local.split('.').some((p) => p === '')) return false;
+  return domain.split('.').every((l) => l.length <= 63 && !l.startsWith('-') && !l.endsWith('-'));
+}
 /** Same rule as the trial form: a value that looks like a link is refused. */
 const LINKISH = /:\/\/|www\.|<|>/i;
 
@@ -111,7 +121,7 @@ export function parseWatchRequest(body: unknown): WatchParse {
     return { ok: false, error: 'Please enter an email address and NPIs only, without links.' };
   }
   if (!email) return { ok: false, error: 'Please enter your email address.' };
-  if (email.length > MAX_EMAIL || !EMAIL_RE.test(email)) {
+  if (email.length > MAX_EMAIL || !sendableEmail(email)) {
     return { ok: false, error: 'Please enter a valid email address.' };
   }
   if (npiText.length > MAX_NPI_TEXT) {

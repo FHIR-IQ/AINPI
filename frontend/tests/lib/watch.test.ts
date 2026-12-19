@@ -63,7 +63,10 @@ describe('parseNpiList / parseWatchRequest', () => {
     for (const ok of ['a@example.org', 'a.b+tag@sub.example.co', 'A_B%c-d@ex-ample.org']) {
       expect(parseWatchRequest({ email: ok, npis: A }).ok).toBe(true);
     }
-    for (const bad of ['a+x!@example.org', "a'b@example.org", 'a@example', 'a@exa_mple.org', 'a@example.c', 'a@-.org.']) {
+    for (const bad of [
+      'a+x!@example.org', "a'b@example.org", 'a@example', 'a@exa_mple.org', 'a@example.c', 'a@-.org.',
+      'a+..@example.org', 'a+.@example.org', '.a@example.org', `${'a'.repeat(65)}@example.org`, 'a@-example.org', 'a@example-.org',
+    ]) {
       expect(parseWatchRequest({ email: bad, npis: A }).ok).toBe(false);
     }
   });
