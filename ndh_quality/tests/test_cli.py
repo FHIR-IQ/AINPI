@@ -18,7 +18,7 @@ def _tables(direct=True):
 
 def test_all_rules_sorted():
     ids = [r.rule_id for r in all_rules()]
-    assert len(ids) == 5 and ids == sorted(ids)
+    assert len(ids) == 12 and ids == sorted(ids)
 
 
 def test_cli_exit_codes(release_dir, capsys):
@@ -36,7 +36,7 @@ def test_cli_json(release_dir, capsys):
     d = release_dir(_tables())
     cli.main(["run", "--release-dir", str(d), "--json"])
     rows = json.loads(capsys.readouterr().out)
-    assert len(rows) == 5
+    assert len(rows) == 12
 
 
 def test_rule_error_is_reported(release_dir):
@@ -50,6 +50,7 @@ def test_rule_error_is_reported(release_dir):
 
 def test_previous_dir_feeds_control(release_dir, tmp_path_factory):
     d = release_dir(_tables())
-    rows = run_release(d, previous_dir=d)
+    rows = [r for r in run_release(d, previous_dir=d) if r["status"] != "error"]
+    assert len(rows) >= 5
     assert all(r["control_previous"] is not None for r in rows)
     assert run_release(d)[0]["control_previous"] is None

@@ -1,0 +1,217 @@
+"""Fixture tests for the rules ported from AINPI's H27, H43, H13, H49 and snapshot code, and H59."""
+import json
+
+import pytest
+
+from ndh_quality.base import open_engine
+from ndh_quality.rules.rule_organization_coded_type import OrganizationCodedType
+from ndh_quality.rules.rule_payer_directory_endpoints import (PayerDirectoryEndpoints,
+                                                             PayerDirectoryPathSignal)
+from ndh_quality.rules.rule_practitioner_phone_reachability import PractitionerPhoneReachability
+from ndh_quality.rules.rule_role_specialty_agreement import RoleSpecialtyAgreement
+from ndh_quality.rules.rule_ssn_exposures import SsnExposures
+from ndh_quality.rules.rule_unresolved_references import UnresolvedReferences
+
+J = json.dumps  # spaced separators, as the archive stores resources
+NUCC = "http://nucc.org/provider-taxonomy"
+NDH_VS = "http://hl7.org/fhir/us/ndh/ValueSet/HealthcareIndividualTaxonomyVS"
+
+
+def measure(rule, release_dir, tables, extra=None):
+    d = release_dir(tables)
+    return rule.measure(open_engine(), {"release_dir": str(d), **(extra or {})})
+
+
+def counts(detail):
+    return dict(kv.split("=", 1) for kv in detail.split() if "=" in kv)
+
+
+# ---- ssn-exposures (H27) -------------------------------------------------------
+
+def pract(**kw):
+    r = {"resourceType": "Practitioner", "qualification": [{"code": {"text": "x"}}]}
+    r.update(kw)
+    return {"resource": J(r)}
+
+
+def test_ssn_locations_and_phone_false_positive(release_dir):
+    rows = [
+        pract(identifier=[{"value": "123-45-6789"}]),                       # qualification slot
+        pract(name=[{"given": ["JO", "123-45-6789"], "family": "X"}]),      # given name
+        pract(name=[{"family": "123-45-6789"}]),                            # family name
+        pract(telecom=[{"value": "+39-123-45-6789"}], identifier=[{"value": "39-123-45-6789"}]),  # phone
+        pract(),
+    ]
+    m = measure(SsnExposures, release_dir, {"practitioner": rows})
+    c = counts(m["detail"])
+    assert (m["numerator"], m["denominator"]) == (3, 5)
+    assert c["in_qualification"] == "1" and c["in_given_name"] == "1" and c["in_family_name"] == "1"
+    assert c["intl_phone_false_positives"] == "1" and c["flagged"] == "4"
+    assert m["status"] == "recorded"
+
+
+def test_ssn_zero_is_reported_only_with_control(release_dir):
+    m = measure(SsnExposures, release_dir, {"practitioner": [pract(), pract()]})
+    assert m["numerator"] == 0 and m["control_passed"] and m["control_count"] == 2
+    no_qual = [{"resource": J({"resourceType": "Practitioner"})}]
+    m = measure(SsnExposures, release_dir, {"practitioner": no_qual})
+    assert m["status"] == "control_failed"
+
+
+# ---- organization-coded-type ---------------------------------------------------
+
+def org(t):
+    return {"resource": J({"resourceType": "Organization", **({"type": t} if t is not None else {})})}
+
+
+def test_coded_type(release_dir):
+    rows = [org([{"coding": [{"code": "prov"}]}]), org([{"coding": [{"code": "pay"}]}]),
+            org([{"text": "ein"}]), org(None)]
+    m = measure(OrganizationCodedType, release_dir, {"organization": rows})
+    assert (m["numerator"], m["denominator"]) == (2, 4)
+    c = counts(m["detail"])
+    assert c["text_only"] == "1" and c["no_type"] == "1" and c["pay"] == "1"
+
+
+def test_coded_type_control_fails_when_path_reads_nothing(release_dir):
+    m = measure(OrganizationCodedType, release_dir, {"organization": [org([{"text": "ein"}])]})
+    assert m["status"] == "control_failed"
+
+
+# ---- practitioner-phone-reachability (H43) ---------------------------------------
+
+def tel(*systems):
+    return [{"system": s, "value": "5555550100"} for s in systems]
+
+
+def test_phone_three_paths(release_dir):
+    prs = [
+        {"_id": "p1", "_active": True, "resource": J({"telecom": tel("phone")})},   # direct
+        {"_id": "p2", "_active": True, "resource": J({"telecom": tel("fax")})},     # via role
+        {"_id": "p3", "_active": True, "resource": J({})},                          # via location
+        {"_id": "p4", "_active": True, "resource": J({"telecom": tel("fax")})},     # none
+        {"_id": "p5", "_active": False, "resource": J({"telecom": tel("phone")})},  # inactive
+    ]
+    roles = [
+        {"_practitioner_id": "Practitioner/p2", "_active": True, "_location_ids": None,
+         "resource": J({"telecom": tel("phone")})},
+        {"_practitioner_id": "Practitioner/p3", "_active": True, "_location_ids": "Location/l1|",
+         "resource": J({})},
+        {"_practitioner_id": "Practitioner/p4", "_active": False, "_location_ids": "Location/l1",
+         "resource": J({"telecom": tel("phone")})},  # inactive role does not count
+    ]
+    locs = [{"_id": "l1", "resource": J({"telecom": tel("phone")})}]
+    m = measure(PractitionerPhoneReachability, release_dir,
+                {"practitioner": prs, "practitioner_role": roles, "location": locs})
+    assert (m["numerator"], m["denominator"]) == (3, 4)
+    c = counts(m["detail"])
+    assert c["direct_phone"] == "1" and c["via_role"] == "1" and c["via_location"] == "1"
+    assert c["no_phone"] == "1" and m["control_count"] == 3
+
+
+# ---- role-specialty-agreement (H13 definition 2) ---------------------------------
+
+def qual(code, system=NUCC):
+    return {"code": {"coding": [{"system": system, "code": code}]}}
+
+
+def test_specialty_agreement_every_entry(release_dir):
+    prs = [
+        {"_id": "p1", "_npi": "1", "resource": J({"qualification": [qual("207R00000X"), qual("MD", "other")]})},
+        {"_id": "p2", "_npi": "2", "resource": J({"qualification": [qual("208D00000X", NDH_VS)]})},
+        {"_id": "p3", "_npi": None, "resource": J({"qualification": [qual("207R00000X")]})},  # no NPI
+    ]
+    roles = [
+        {"_practitioner_id": "Practitioner/p1", "_specialty_codes": "207R00000X|208D00000X"},
+        {"_practitioner_id": "Practitioner/p2", "_specialty_codes": "208D00000X"},
+        {"_practitioner_id": "Practitioner/p3", "_specialty_codes": "207R00000X"},
+        {"_practitioner_id": "Practitioner/p1", "_specialty_codes": None},
+    ]
+    m = measure(RoleSpecialtyAgreement, release_dir, {"practitioner": prs, "practitioner_role": roles})
+    assert (m["numerator"], m["denominator"]) == (2, 3)
+    assert m["control_count"] == 3 and m["status"] == "recorded"
+
+
+def test_specialty_medicare_coded_release_fails_control(release_dir):
+    prs = [{"_id": "p1", "_npi": "1", "resource": J({"qualification": [qual("207R00000X")]})}]
+    roles = [{"_practitioner_id": "Practitioner/p1", "_specialty_codes": "14-50"}]
+    m = measure(RoleSpecialtyAgreement, release_dir, {"practitioner": prs, "practitioner_role": roles})
+    assert m["status"] == "control_failed" and m["numerator"] == 0
+
+
+# ---- payer-directory-endpoints (H49) ---------------------------------------------
+
+EPS = [
+    {"_connection_type": "hl7-fhir-rest", "_address": "https://x.example/providerdirectory/r4"},  # path
+    {"_connection_type": "hl7-fhir-rest", "_address": "https://eapics.ibx.com/provider/v1/fhir"},  # curated
+    {"_connection_type": "hl7-fhir-rest", "_address": "https://mpf.example.org/H1234/index.json"},  # contract
+    {"_connection_type": "hl7-fhir-rest", "_address": "https://ehr.example.org/fhir/r4"},
+    {"_connection_type": "direct-project", "_address": "a@direct.example.org"},
+]
+
+
+def test_payer_directory_requires_plans(release_dir):
+    with pytest.raises(LookupError):
+        measure(PayerDirectoryEndpoints, release_dir, {"endpoint": EPS})
+
+
+def test_payer_directory_with_contracts(release_dir):
+    m = measure(PayerDirectoryEndpoints, release_dir, {"endpoint": EPS},
+                {"payer_contracts": {"H1234": "o1"}, "payer_plans_present": True})
+    assert (m["numerator"], m["denominator"]) == (3, 4)
+    c = counts(m["detail"])
+    assert c["path_only"] == "1" and c["host_only"] == "2" and c["contract"] == "1"
+
+
+def test_payer_directory_without_plans_in_release(release_dir):
+    m = measure(PayerDirectoryEndpoints, release_dir, {"endpoint": EPS},
+                {"payer_contracts": {}, "payer_plans_present": False})
+    assert m["numerator"] == 2
+
+
+def test_payer_path_signal(release_dir):
+    m = measure(PayerDirectoryPathSignal, release_dir, {"endpoint": EPS})
+    assert (m["numerator"], m["denominator"]) == (1, 4)
+
+
+# ---- unresolved-references (H59) -------------------------------------------------
+
+def test_unresolved_references_presence_and_resolution(release_dir):
+    tables = {
+        "organization": [{"_id": "o1"}, {"_id": "o2"}],
+        "location": [{"_id": "l1"}],
+        "endpoint": [{"_id": "e1", "_managing_org_id": "Organization/o1"},
+                     {"_id": "e2", "_managing_org_id": "Organization/gone"},
+                     {"_id": "e3", "_managing_org_id": None}],
+        "practitioner_role": [
+            {"_org_id": "Organization/o1", "_location_ids": "Location/l1|Location/l9",
+             "resource": J({"endpoint": [{"reference": "Endpoint/e1"}]})},
+            {"_org_id": None, "_location_ids": None, "resource": J({})},
+        ],
+        "organization_affiliation": [
+            {"_org_id": "Organization/o1", "_participating_org_id": "Organization/o2",
+             "resource": J({"location": [{"reference": "Location/l1"}],
+                            "endpoint": [{"reference": "Endpoint/e9"}]})},
+        ],
+    }
+    m = measure(UnresolvedReferences, release_dir, tables)
+    # present: role org 1, role loc 2, role ep 1, aff org 1, aff part 1, aff loc 1, aff ep 1, ep mgr 2 = 10
+    # unresolved: role loc l9, aff ep e9, ep mgr gone = 3
+    assert (m["denominator"], m["numerator"]) == (10, 7)
+    assert "role.location=2/1/1" in m["detail"]
+    assert "endpoint.managingOrganization=2/1/2" in m["detail"]
+    assert "affiliation.endpoint=1/1/1" in m["detail"]
+    assert m["status"] == "fail" and m["control_count"] == 1
+
+
+def test_unresolved_references_wrong_type_does_not_resolve(release_dir):
+    tables = {
+        "organization": [{"_id": "x1"}], "location": [{"_id": "l1"}],
+        "endpoint": [{"_id": "e1", "_managing_org_id": "Location/l1"}],
+        "practitioner_role": [{"_org_id": "Organization/x1", "_location_ids": None, "resource": J({})}],
+        "organization_affiliation": [{"_org_id": "Organization/x1", "_participating_org_id": None,
+                                      "resource": J({})}],
+    }
+    m = measure(UnresolvedReferences, release_dir, tables)
+    # Location/l1 exists, but a managing organization must be an Organization.
+    assert "endpoint.managingOrganization=1/1/1" in m["detail"]

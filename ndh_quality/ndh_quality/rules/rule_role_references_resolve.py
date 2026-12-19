@@ -1,5 +1,5 @@
 """PractitionerRole references resolve inside the export (H6-H8, role side). CC0 1.0."""
-from ndh_quality.base import NdhRule, parquet_source
+from ndh_quality.base import NdhRule, source
 
 
 class RoleReferencesResolve(NdhRule):
@@ -15,12 +15,11 @@ class RoleReferencesResolve(NdhRule):
 
     @classmethod
     def measure_sql(cls, settings) -> str:
-        d = settings["release_dir"]
         return f"""
 with r as (select cast(_practitioner_id as varchar) pid, cast(_org_id as varchar) oid
-           from {parquet_source(d, 'practitioner_role')}),
-     p as (select distinct 'Practitioner/' || _id ref from {parquet_source(d, 'practitioner')}),
-     o as (select distinct 'Organization/' || _id ref from {parquet_source(d, 'organization')}),
+           from {source(settings, 'practitioner_role')}),
+     p as (select distinct 'Practitioner/' || _id ref from {source(settings, 'practitioner')}),
+     o as (select distinct 'Organization/' || _id ref from {source(settings, 'organization')}),
      j as (select r.pid, r.oid, p.ref pref, o.ref oref
            from r left join p on r.pid = p.ref left join o on r.oid = o.ref),
      c as (select count(pid) prefs,

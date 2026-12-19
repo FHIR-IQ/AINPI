@@ -8,10 +8,19 @@ from ndh_quality.rules.rule_endpoint_org_linkage import EndpointOrgLinkage
 from ndh_quality.rules.rule_endpoint_types_present import EndpointTypesPresent
 from ndh_quality.rules.rule_fhir_rest_endpoint_share import FhirRestEndpointShare
 from ndh_quality.rules.rule_npi_check_digit import NpiCheckDigit
+from ndh_quality.rules.rule_organization_coded_type import OrganizationCodedType
+from ndh_quality.rules.rule_payer_directory_endpoints import (PayerDirectoryEndpoints,
+                                                             PayerDirectoryPathSignal)
+from ndh_quality.rules.rule_practitioner_phone_reachability import PractitionerPhoneReachability
 from ndh_quality.rules.rule_role_references_resolve import RoleReferencesResolve
+from ndh_quality.rules.rule_role_specialty_agreement import RoleSpecialtyAgreement
+from ndh_quality.rules.rule_ssn_exposures import SsnExposures
+from ndh_quality.rules.rule_unresolved_references import UnresolvedReferences
 
 _RULES = [EndpointOrgLinkage, EndpointTypesPresent, FhirRestEndpointShare,
-          NpiCheckDigit, RoleReferencesResolve]
+          NpiCheckDigit, RoleReferencesResolve, OrganizationCodedType,
+          PayerDirectoryEndpoints, PayerDirectoryPathSignal, PractitionerPhoneReachability,
+          RoleSpecialtyAgreement, SsnExposures, UnresolvedReferences]
 
 
 def all_rules() -> list[type[NdhRule]]:
@@ -23,42 +32,62 @@ def _inputs(release_dir) -> list[Path]:
     return [p for p in (Path(release_dir) / f"{n}.parquet" for n in names) if p.exists()]
 
 
-def _msg(exc: Exception) -> str:
+def _msg(exc: Exception, redact=None) -> str:
     first = (str(exc).splitlines() or [""])[0][:200]
-    return f"{type(exc).__name__}: {first}"
+    out = f"{type(exc).__name__}: {first}"
+    return redact(out) if redact else out
 
 
-def _error_row(rule: type[NdhRule], exc: Exception, note: str = "") -> dict:
+def _error_row(rule: type[NdhRule], exc: Exception, note: str = "", redact=None) -> dict:
     return {
         "rule_id": rule.rule_id, "rule_version": rule.rule_version,
         "hypotheses": list(rule.hypotheses), "relation": rule.relation,
         "measure": rule.measure_name, "severity": rule.severity,
         "threshold": rule.threshold, "numerator": None, "denominator": None,
         "value": None, "control_count": None, "control_previous": None,
-        "control_passed": False, "status": "error", "detail": _msg(exc) + note,
+        "control_passed": False, "status": "error", "detail": _msg(exc, redact) + note,
     }
 
 
-def run_release(release_dir, previous_dir=None) -> list[dict]:
+def run_rules(engine, settings, previous_settings=None, previous_controls=None,
+              rules=None, redact=None) -> list[dict]:
+    """Run rules on one release.
+
+    previous_settings: settings for the earlier release; each rule's control is
+    re-measured there. previous_controls: {rule_id: control_count or None}
+    already measured for the earlier release; a rule listed there is not
+    re-run on it. redact: applied to every error message before it is stored.
+    """
+    rows = []
+    for rule in rules or all_rules():
+        previous, note = None, ""
+        if previous_controls is not None and rule.rule_id in previous_controls:
+            previous = previous_controls[rule.rule_id]
+        elif previous_settings is not None:
+            try:
+                previous = int(rule._row(engine, previous_settings)["control_count"] or 0)
+            except Exception as exc:
+                note = f" (previous release not measured: {_msg(exc, redact)})"
+        try:
+            row = rule.measure(engine, settings, previous)
+            if note:
+                row["detail"] = f"{row['detail'] or ''}{note}".strip()
+            rows.append(row)
+        except Exception as exc:
+            rows.append(_error_row(rule, exc, note, redact))
+    return rows
+
+
+def run_release(release_dir, previous_dir=None, extra=None) -> list[dict]:
+    """Run every rule on a parquet release directory.
+
+    extra: settings merged into both releases' settings, e.g. payer_contracts.
+    """
     release_dir = Path(release_dir)
     assert_not_dataless(_inputs(release_dir))
     if previous_dir is not None:
         previous_dir = Path(previous_dir)
         assert_not_dataless(_inputs(previous_dir))
-    engine = open_engine()
-    rows = []
-    for rule in all_rules():
-        previous, note = None, ""
-        if previous_dir is not None:
-            try:
-                previous = int(rule._row(engine, {"release_dir": str(previous_dir)})["control_count"] or 0)
-            except Exception as exc:
-                note = f" (previous release not measured: {_msg(exc)})"
-        try:
-            row = rule.measure(engine, {"release_dir": str(release_dir)}, previous)
-            if note:
-                row["detail"] = f"{row['detail'] or ''}{note}".strip()
-            rows.append(row)
-        except Exception as exc:
-            rows.append(_error_row(rule, exc, note))
-    return rows
+    extra = dict(extra or {})
+    prev = {"release_dir": str(previous_dir), **extra} if previous_dir is not None else None
+    return run_rules(open_engine(), {"release_dir": str(release_dir), **extra}, prev)

@@ -15,9 +15,22 @@ def main(argv=None) -> int:
     r.add_argument("--release-dir", required=True)
     r.add_argument("--previous-dir", default=None)
     r.add_argument("--json", action="store_true", help="print rows as a JSON list")
+    plans = r.add_mutually_exclusive_group()
+    plans.add_argument("--insurance-plan", default=None, metavar="FILE",
+                       help="the release's InsurancePlan NDJSON (.ndjson or .ndjson.zst), for the "
+                            "contract-ID signal of payer-directory-endpoints")
+    plans.add_argument("--no-insurance-plan", action="store_true",
+                       help="the release has no InsurancePlan file; the contract-ID signal is empty")
     args = p.parse_args(argv)
 
-    rows = run_release(args.release_dir, args.previous_dir)
+    extra = {}
+    if args.insurance_plan:
+        from ndh_quality.payer_directory import contracts_from_ndjson
+        extra = {"payer_contracts": contracts_from_ndjson(args.insurance_plan),
+                 "payer_plans_present": True}
+    elif args.no_insurance_plan:
+        extra = {"payer_contracts": {}, "payer_plans_present": False}
+    rows = run_release(args.release_dir, args.previous_dir, extra)
     if args.json:
         print(json.dumps(rows, indent=2, default=str))
     else:
