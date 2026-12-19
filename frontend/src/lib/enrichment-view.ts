@@ -283,7 +283,9 @@ function revalidationValue(f: FileFact<RevalidationEntry[]>): { value: string; i
   const open = f.value.filter((e) => e.due === 'TBD').sort(byName);
   const items = dated.slice(0, REVALIDATION_SHOWN).map((e) => {
     const where = e.state ? `the ${e.state} enrollment${e.type ? ` (${e.type})` : ''}` : enrollmentName(e);
-    return `Due ${dayDate(e.due)} for ${where}.`;
+    // The list carries due dates back to 2023; a date before the list's own is said to be one.
+    const past = e.due < f.as_of ? ', a date already past when CMS published the list' : '';
+    return `Due ${dayDate(e.due)} for ${where}${past}.`;
   });
   if (dated.length > REVALIDATION_SHOWN) items.push(`And ${dated.length - REVALIDATION_SHOWN} more with a due date.`);
   if (open.length) {

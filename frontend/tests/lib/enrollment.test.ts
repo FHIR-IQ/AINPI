@@ -198,6 +198,12 @@ describe('Medicare enrollment section', () => {
     expect(or.value).toContain('eligible to order or refer none of the five kinds it lists');
   });
 
+  it('a due date before the list date is said to be past', async () => {
+    const rv = [{ due: '2024-07-31', state: 'PA', type: 'Part A' }];
+    const row = (await viewOf(await person(lookup({ rv })))).enrollment.rows![3];
+    expect(row.items![0]).toBe('Due July 31, 2024 for the PA enrollment (Part A), a date already past when CMS published the list.');
+  });
+
   it('revalidation shows ten dated enrollments, then a count', async () => {
     const rv = Array.from({ length: 13 }, (_, i) => ({ due: `2027-01-${String(i + 10).padStart(2, '0')}`, state: 'PA', type: `T${i}` }));
     const row = (await viewOf(await person(lookup({ rv })))).enrollment.rows![3];
