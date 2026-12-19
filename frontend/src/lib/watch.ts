@@ -58,7 +58,13 @@ export type WatchCap = 'addresses' | 'npis' | 'emails';
 
 export const MAX_EMAIL = 254;
 export const MAX_NPI_TEXT = 2000;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * Sendable spellings only, checked before any lookup. A wider rule let a
+ * spelling the mail service refuses reach the address lookup: a new address
+ * then answered "could not send" while a confirmed one answered "ok", which
+ * told the two apart. Anything else is a 400 for every address.
+ */
+const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 /** Same rule as the trial form: a value that looks like a link is refused. */
 const LINKISH = /:\/\/|www\.|<|>/i;
 
@@ -501,7 +507,7 @@ export function confirmationEmail(
       `  ${confirmUrl(token, site)}`,
       ``,
       `We check ${watchedSourcesText(sources)}.`,
-      `We check up to ${NPIS_PER_RUN} watched NPIs a day, those checked longest ago first.`,
+      `We check up to ${NPIS_PER_RUN.toLocaleString('en-US')} watched NPIs a day, those checked longest ago first.`,
       `You get at most one email a day, only when something changed. It is free.`,
       `Every alert has a link to stop the emails and delete your address.`,
       ``,

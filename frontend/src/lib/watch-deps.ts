@@ -26,7 +26,6 @@ import { createShardReader, scrubDigest } from '@/lib/watch-sources';
 import { loadLastRun, prismaWatchDb } from '@/lib/watch-store';
 
 const TWO_DAYS_MS = 172_800_000;
-const ALERT_TTL_MS = 35 * 86_400_000;
 
 /** New addresses a UTC day, across everyone. */
 export const WATCH_DAILY_CEILING = (): number => {
@@ -108,6 +107,9 @@ export async function subscribeDeps(secret: string): Promise<SubscribeDeps | nul
       await capAlert('signups', ceiling);
       return false;
     },
+    async refundNew() {
+      await bump(newKey(), -1, TWO_DAYS_MS);
+    },
     capAlert: watchCapAlert,
     secret,
     sources: await currentSources(),
@@ -139,8 +141,8 @@ export function checkDeps(secret: string): CheckDeps {
     releases: DIGEST_RELEASES,
     send: sendWatchEmail,
     capAlert: watchCapAlert,
-    async adminAlert(key, text) {
-      const n = await bump(`watch:alert:${key}`, 1, ALERT_TTL_MS);
+    async adminAlert(key, text, ttlMs) {
+      const n = await bump(`watch:alert:${key}`, 1, ttlMs);
       if (n === 1) await sendWatchAdminAlert(text).catch(() => {});
     },
     secret,

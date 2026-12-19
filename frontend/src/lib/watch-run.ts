@@ -141,8 +141,13 @@ export interface WatchDb {
    * a failed queue write rolls the snapshot back, so the change is found again.
    */
   saveCheck(npi: string, snapshot: WatchSnapshot, prevCheckedAt: Date | null, at: Date, queue: QueueRow[]): Promise<boolean>;
-  /** Confirmed subscriptions with queued changes, oldest change first. */
-  deliverable(limit: number): Promise<DeliverableRow[]>;
+  /**
+   * Confirmed subscriptions with a queued change for an NPI not in `held`,
+   * oldest such change first. A subscription whose queued lines are all held
+   * is left out, so it cannot fill the head of the queue. `pending` still
+   * carries every queued row; the caller filters the held ones.
+   */
+  deliverable(limit: number, held: string[]): Promise<DeliverableRow[]>;
   /** Takes the send claim if it is free or older than `expiredBefore`. */
   claimSend(id: string, at: Date, expiredBefore: Date): Promise<boolean>;
   /** Deletes the sent changes, stamps last_sent_at and frees the claim, keyed on the claim. */
@@ -198,6 +203,8 @@ export interface SubscribeDeps extends MailGates {
   peekEmail(): Promise<boolean>;
   /** Today's ceiling on new addresses; alerts the admin once when reached. */
   reserveNew(): Promise<boolean>;
+  /** Gives back the place under the new-address ceiling when no sign-up was stored or sent. */
+  refundNew(): Promise<void>;
   capAlert(cap: WatchCap): Promise<void>;
   /** WATCH_SECRET (or CRON_SECRET): signs the unsubscribe link. */
   secret: string;
@@ -262,10 +269,18 @@ export async function subscribeWatch(req: WatchRequest, deps: SubscribeDeps): Pr
   }
 
   if (!(await deps.reserveNew())) return 'paused';
-  // Already emailed today (an earlier sign-up that was deleted or unsubscribed): same answer, nothing sent.
-  if (!(await deps.mailOnce(emailNorm))) return 'ok';
+  const giveBackNew = () => deps.refundNew().catch(() => {});
+  // Already emailed today: an earlier sign-up that was deleted or unsubscribed,
+  // or a second post for the same new address racing this one (both passed the
+  // lookup above; the first to take mailOnce sends, the other lands here). Same
+  // answer, nothing sent, and this request's place under the ceiling given back.
+  if (!(await deps.mailOnce(emailNorm))) {
+    await giveBackNew();
+    return 'ok';
+  }
   if (!(await deps.reserveEmail())) {
     await deps.refundMail(emailNorm).catch(() => {});
+    await giveBackNew();
     return 'paused';
   }
 
@@ -283,6 +298,7 @@ export async function subscribeWatch(req: WatchRequest, deps: SubscribeDeps): Pr
     });
   } catch (e) {
     await refund(deps, emailNorm);
+    await giveBackNew();
     // Two posts for one address at once: the other one won.
     if (typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'P2002') return 'ok';
     throw e;
@@ -291,6 +307,7 @@ export async function subscribeWatch(req: WatchRequest, deps: SubscribeDeps): Pr
   if (!sent) {
     await deps.db.deleteSubscription(id).catch(() => {});
     await refund(deps, emailNorm);
+    await giveBackNew();
     return 'send-failed';
   }
   return 'ok';
@@ -378,8 +395,13 @@ export interface CheckDeps extends MailGates {
   releases: readonly string[];
   send: Send;
   capAlert(cap: WatchCap): Promise<void>;
-  /** One admin alert per `key` (the caller puts a day or a release in it). Counts only in `text`. */
-  adminAlert(key: string, text: string): Promise<void>;
+  /**
+   * One admin alert per `key` for `ttlMs` (the caller puts a day or a release
+   * in the key). The bucket expires after `ttlMs` and the daily purge deletes
+   * it, so a key without a day in it needs a TTL longer than the condition can
+   * last. Counts only in `text`.
+   */
+  adminAlert(key: string, text: string, ttlMs: number): Promise<void>;
   secret: string;
   site?: string;
   now?: () => Date;
@@ -429,6 +451,9 @@ export interface CheckSummary {
 }
 
 const BATCH = 8;
+const DAY_ALERT_TTL_MS = 2 * 86_400_000;
+/** Longer than any gap between CMS releases, so one unloaded release alerts once. */
+const RELEASE_ALERT_TTL_MS = 400 * 86_400_000;
 
 type Target = { npi: string; snapshot: WatchSnapshot | null; checkedAt: Date | null };
 type DigestPart = WatchReading['digest'];
@@ -509,6 +534,7 @@ async function readDigests(
       `digest:${newest}`,
       `Watch alerts: release ${newest} of the CMS directory digest returned no row for ${absent} of ${compared.length} watched NPIs read in this run. ` +
         'Removals were not reported and will be read again. Check that the release is loaded into provider_npi_digest.',
+      RELEASE_ALERT_TTL_MS,
     ).catch(() => {});
   }
   return out;
@@ -531,13 +557,15 @@ export async function runWatchCheck(deps: CheckDeps): Promise<CheckSummary> {
     notReached: 0, sent: 0, deferred: 0, sendFailed: 0, alreadyClaimed: 0, emailCapReached: false,
   };
 
-  // Removal list first: with it unreadable, nothing is looked up or sent.
-  const supp = await deps.suppression();
-  if (supp.dbRows === null) return { ...s, skipped: 'removal list unreadable' };
-
+  // Expiry first: it reads no source and must happen on every run, even one
+  // that stops below because the removal list cannot be read.
   const c = await deps.db.cleanup(new Date(now.getTime() - UNCONFIRMED_TTL_DAYS * 86_400_000));
   s.expired = c.expired;
   s.orphanSnapshots = c.orphans;
+
+  // Then the removal list: with it unreadable, nothing is looked up or sent.
+  const supp = await deps.suppression();
+  if (supp.dbRows === null) return { ...s, skipped: 'removal list unreadable' };
 
   const watched = await deps.db.watchedNpis();
   const drop = watched.filter((n) => supp.orgSet.has(n));
@@ -583,12 +611,23 @@ export async function runWatchCheck(deps: CheckDeps): Promise<CheckSummary> {
         `sources:d:${utcDay(now)}`,
         `Watch alerts: the run checked ${s.checked} NPIs and read none of them in: ${s.unreadSources.join(', ')}. ` +
           'Those sources were not compared. Check the exclusions index dates, the enrichment build on R2 and NPPES.',
+        DAY_ALERT_TTL_MS,
       ).catch(() => {});
     }
+  } else if (targets.length > 0) {
+    // NPIs were due and none was checked: record the empty run, so the page
+    // names no source as read, and tell the admin once a day.
+    await deps.db.recordRun(now, 0, s.read).catch(() => {});
+    await deps.adminAlert(
+      `nocheck:d:${utcDay(now)}`,
+      `Watch alerts: ${targets.length} watched NPIs were due and none was checked (failed ${s.failed}, not reached ${s.notReached}). ` +
+        'Nothing was compared. Check the cron logs.',
+      DAY_ALERT_TTL_MS,
+    ).catch(() => {});
   }
 
   // ---- deliver -------------------------------------------------------------
-  const subs = await deps.db.deliverable(MAX_EMAILS_PER_DAY);
+  const subs = await deps.db.deliverable(MAX_EMAILS_PER_DAY, [...held]);
   for (const sub of subs) {
     if (clock() >= allUntil) break;
     // Lines of a held NPI stay queued, unsent, until its request is decided.

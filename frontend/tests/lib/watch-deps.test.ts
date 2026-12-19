@@ -59,10 +59,14 @@ describe('watch-deps wiring', () => {
     await s!.peekNew();
     await s!.peekEmail();
     await s!.reserveNew();
+    await s!.refundNew();
     const ids = [...m.bump.mock.calls.map((c) => String(c[0])), ...m.peekBucket.mock.calls.map((c) => String(c[0]))];
     expect(ids.length).toBeGreaterThan(5);
     for (const id of ids) expect(id).not.toMatch(/someone|private|example|@/);
     expect(ids.some((id) => /^watch:mailto:[0-9a-f]{24}:d:\d{4}-\d{2}-\d{2}$/.test(id))).toBe(true);
+    // reserveNew and refundNew move the same counter by one each way.
+    const news = m.bump.mock.calls.filter((c) => String(c[0]).startsWith('watch:new:d:'));
+    expect(news.map((c) => c[1])).toEqual([1, -1]);
   });
 
   it('peeks read without consuming: false at the ceiling, true below it or when the counter cannot be read', async () => {

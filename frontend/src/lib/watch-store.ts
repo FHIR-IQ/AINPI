@@ -1,6 +1,6 @@
 /**
  * The Prisma side of watch alerts: implements WatchDb (src/lib/watch-run.ts)
- * over the four tables created by prisma/sql/watch.sql. Never db:push them.
+ * over the five tables created by prisma/sql/watch.sql. Never db:push them.
  *
  * Typed structurally, so this file compiles before `prisma generate` has seen
  * the models. Every conditional write (confirm, snapshot, send claim) is one
@@ -188,13 +188,14 @@ export function prismaWatchDb(): WatchDb {
 
     watchesOf: (npi) => db().watchNpi.findMany({ where: { npi }, select: { id: true, addedAt: true } }),
 
-    async deliverable(limit) {
+    async deliverable(limit, held) {
       const order = await db().$queryRaw<{ id: string }[]>`
         SELECT s.id
         FROM watch_subscriptions s
         JOIN watch_npis w ON w.subscription_id = s.id
         JOIN watch_pending p ON p.watch_id = w.id
         WHERE s.confirmed_at IS NOT NULL
+          AND NOT (p.npi = ANY(${held}::text[]))
         GROUP BY s.id
         ORDER BY MIN(p.detected_at), s.id
         LIMIT ${limit}`;

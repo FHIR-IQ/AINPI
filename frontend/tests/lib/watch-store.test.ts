@@ -37,4 +37,14 @@ describe('watch-store against a stub Prisma (the real SQL is not run here)', () 
     expect(empties).toMatch(/confirmed_at IS NOT NULL/);
     expect(empties).toMatch(/NOT EXISTS \(SELECT 1 FROM watch_npis/);
   });
+
+  it('deliverable leaves out queued lines of held NPIs in the query itself', async () => {
+    const calls: { sql: string; values: unknown[] }[] = [];
+    Object.assign(m.prisma, {
+      $queryRaw: vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => { calls.push({ sql: strings.join('?'), values }); return []; }),
+    });
+    expect(await prismaWatchDb().deliverable(300, [A])).toEqual([]);
+    expect(calls[0].sql).toMatch(/NOT \(p\.npi = ANY\(\?::text\[\]\)\)/);
+    expect(calls[0].values).toEqual([[A], 300]);
+  });
 });

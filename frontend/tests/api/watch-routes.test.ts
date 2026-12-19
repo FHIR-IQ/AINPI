@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   runWatchCheck: vi.fn(),
   subscribeDeps: vi.fn(),
   confirmDeps: vi.fn(),
+  cleanup: vi.fn(),
 }));
 
 vi.mock('@/lib/prisma', () => ({ prisma: {} }));
@@ -26,7 +27,7 @@ vi.mock('@/lib/watch-deps', () => ({
   checkDeps: () => ({}),
   currentSources: async () => [],
 }));
-vi.mock('@/lib/watch-store', () => ({ prismaWatchDb: () => ({}) }));
+vi.mock('@/lib/watch-store', () => ({ prismaWatchDb: () => ({ cleanup: m.cleanup }) }));
 
 import { POST as subscribe } from '@/app/api/v1/watch/subscribe/route';
 import { GET as confirm, POST as confirmPost } from '@/app/api/v1/watch/confirm/route';
@@ -52,6 +53,7 @@ beforeEach(() => {
   m.subscribeWatch.mockResolvedValue('ok');
   m.subscribeDeps.mockResolvedValue({});
   m.confirmDeps.mockResolvedValue({});
+  m.cleanup.mockResolvedValue({ expired: 2, orphans: 0 });
   process.env.CRON_SECRET = 'cron';
   delete process.env.WATCH_SECRET;
   delete process.env.WATCH_ENABLED;
@@ -78,8 +80,14 @@ describe('disabled (WATCH_ENABLED unset)', () => {
   it('the cron returns {skipped:"not enabled"} after auth', async () => {
     expect((await check(get('/api/v1/admin/watch-check'))).status).toBe(401);
     const res = await check(get('/api/v1/admin/watch-check', { authorization: 'Bearer cron' }));
-    expect(await res.json()).toEqual({ skipped: 'not enabled' });
+    // Unconfirmed sign-ups past 7 days are deleted even while watch is off.
+    expect(await res.json()).toEqual({ skipped: 'not enabled', expired: 2 });
+    expect(m.cleanup).toHaveBeenCalledTimes(1);
     expect(m.runWatchCheck).not.toHaveBeenCalled();
+    // Tables never created: nothing to expire, still a quiet answer.
+    m.cleanup.mockRejectedValueOnce(new Error('relation does not exist'));
+    const none = await check(get('/api/v1/admin/watch-check', { authorization: 'Bearer cron' }));
+    expect(await none.json()).toEqual({ skipped: 'not enabled', expired: null });
   });
   it('unsubscribe still works, so anyone who signed up can always leave', async () => {
     m.unsubscribeWatch.mockResolvedValue('done');
@@ -107,6 +115,16 @@ describe('enabled', () => {
     expect(res.status).toBe(429);
     expect(m.bump.mock.calls[0][0]).toMatch(/^watch:ip:203\.0\.113\.7:m:/);
     expect(m.subscribeWatch).not.toHaveBeenCalled();
+  });
+
+  it('an address spelling that cannot be sent is a 400 before any lookup, confirmed address or not', async () => {
+    for (const email of ['a+x!@example.org', 'a+{x}@example.org', 'a@example', 'a@exa_mple.org', '"a"@example.org']) {
+      const res = await subscribe(post({ email, npis: A }));
+      expect(res.status).toBe(400);
+    }
+    expect(m.subscribeDeps).not.toHaveBeenCalled();
+    expect(m.subscribeWatch).not.toHaveBeenCalled();
+    expect((await subscribe(post({ email: 'a+tag@example.org', npis: A }))).status).toBe(200);
   });
 
   it('16 KB cap: 413', async () => {

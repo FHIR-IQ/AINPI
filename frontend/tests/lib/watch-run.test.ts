@@ -120,13 +120,13 @@ class FakeDb implements WatchDb {
   runs: { at: Date; checked: number; read: ReadCounts }[] = [];
   async recordRun(at: Date, checked: number, read: ReadCounts) { this.runs.push({ at, checked, read }); }
   async lastRun() { return this.runs.at(-1) ?? null; }
-  async deliverable(limit: number): Promise<DeliverableRow[]> {
+  async deliverable(limit: number, held: string[]): Promise<DeliverableRow[]> {
     const out: DeliverableRow[] = [];
     for (const s of this.subs.values()) {
       if (!s.confirmedAt) continue;
       const ids = new Set(this.watches.filter((w) => w.subscriptionId === s.id).map((w) => w.id));
       const p = this.pending.filter((x) => ids.has(x.watchId));
-      if (p.length) out.push({ id: s.id, email: s.email, emailNorm: s.emailNorm, pending: p.map(({ id, npi, lines }) => ({ id, npi, lines })) });
+      if (p.some((x) => !held.includes(x.npi))) out.push({ id: s.id, email: s.email, emailNorm: s.emailNorm, pending: p.map(({ id, npi, lines }) => ({ id, npi, lines })) });
     }
     return out.slice(0, limit);
   }
@@ -161,6 +161,7 @@ function subscribeDeps(db: FakeDb, over: Partial<Parameters<typeof subscribeWatc
     peekNew: vi.fn(async () => true),
     peekEmail: vi.fn(async () => true),
     reserveNew: vi.fn(async () => true),
+    refundNew: vi.fn(async () => {}),
     capAlert: vi.fn(async () => {}),
     secret: SECRET,
     ...over,
@@ -305,6 +306,24 @@ describe('subscribeWatch', () => {
     expect(await subscribeWatch({ email: 'a@example.org', npis: [A] }, deps)).toBe('send-failed');
     expect(deps.refundMail).toHaveBeenCalledWith('a@example.org');
     expect(deps.refundEmail).toHaveBeenCalledTimes(1);
+    expect(deps.refundNew).toHaveBeenCalledTimes(1);
+  });
+
+  it('a new address that stores or sends nothing gives back its place under the new-address ceiling', async () => {
+    const db = new FakeDb();
+    // Already emailed today (or a racing post for the same address took mailOnce first).
+    const raced = subscribeDeps(db, { mailOnce: vi.fn(async () => false) });
+    expect(await subscribeWatch({ email: 'a@example.org', npis: [A] }, raced.deps)).toBe('ok');
+    expect(raced.deps.refundNew).toHaveBeenCalledTimes(1);
+    expect(db.subs.size).toBe(0);
+    // Email cap reached after the reservation.
+    const capped = subscribeDeps(db, { reserveEmail: vi.fn(async () => false) });
+    expect(await subscribeWatch({ email: 'b@example.org', npis: [A] }, capped.deps)).toBe('paused');
+    expect(capped.deps.refundNew).toHaveBeenCalledTimes(1);
+    // A successful sign-up keeps it.
+    const ok = subscribeDeps(db);
+    expect(await subscribeWatch({ email: 'c@example.org', npis: [A] }, ok.deps)).toBe('ok');
+    expect(ok.deps.refundNew).not.toHaveBeenCalled();
   });
 });
 
@@ -477,9 +496,14 @@ describe('runWatchCheck', () => {
     const db = new FakeDb();
     await confirmedSub(db, 'a@example.org', [A]);
     const exclusions = vi.fn(async () => leieClean);
+    const pend = subscribeDeps(db, { now: () => new Date('2026-12-01T00:00:00Z') });
+    await subscribeWatch({ email: 'stale@example.org', npis: [B] }, pend.deps);
     const r = await runWatchCheck(checkDeps(db, { suppression: async () => ({ set: new Set<string>(), orgSet: new Set<string>(), dbRows: null }), exclusions }).deps);
     expect(r.skipped).toBe('removal list unreadable');
     expect(exclusions).not.toHaveBeenCalled();
+    // Unconfirmed sign-ups past 7 days are still deleted on this run.
+    expect(r.expired).toBe(1);
+    expect(await db.findByEmailNorm('stale@example.org')).toBeNull();
   });
 
   it('drops watches, queued changes and snapshots of an NPI whose removal is in full force, before any lookup', async () => {
@@ -601,7 +625,9 @@ describe('runWatchCheck', () => {
     expect(r).toMatchObject({ digestReads: 2, digestHeld: 2, queued: 0, sent: 0 });
     expect(r.read.directory).toBe(0);
     expect(notLoaded.sent).toHaveLength(0);
-    expect(notLoaded.deps.adminAlert).toHaveBeenCalledWith('digest:2026-12-10', expect.stringMatching(/no row for 2 of 2 watched NPIs/));
+    expect(notLoaded.deps.adminAlert).toHaveBeenCalledWith('digest:2026-12-10', expect.stringMatching(/no row for 2 of 2 watched NPIs/), expect.any(Number));
+    // Keyed on the release, kept longer than any release cycle: the daily purge cannot make it repeat.
+    expect(vi.mocked(notLoaded.deps.adminAlert).mock.calls[0][2]).toBeGreaterThanOrEqual(365 * 86_400_000);
     // Not recorded: the next run reads the release again.
     expect(db.snaps.get(A)!.snapshot.digest).toEqual({ release: '2026-11-03' });
     const next = checkDeps(db, { now: () => new Date('2026-12-19T06:37:00Z') });
@@ -623,7 +649,7 @@ describe('runWatchCheck', () => {
     const s = await runWatchCheck(r.deps);
     // One listed NPI, absent: present*2 <= compared, so it is held (a lone removal waits for company).
     expect(s.digestHeld).toBe(1);
-    expect(r.deps.adminAlert).toHaveBeenCalledWith('digest:2026-12-10', expect.stringMatching(/no row for 1 of 1 watched NPIs/));
+    expect(r.deps.adminAlert).toHaveBeenCalledWith('digest:2026-12-10', expect.stringMatching(/no row for 1 of 1 watched NPIs/), expect.any(Number));
     // B, never listed, is recorded at the new release and not read again.
     expect(db.snaps.get(B)!.snapshot.digest).toMatchObject({ release: '2026-12-10' });
     expect(db.snaps.get(A)!.snapshot.digest).toEqual({ release: '2026-11-03' });
@@ -719,7 +745,7 @@ describe('runWatchCheck', () => {
     });
     const r = await runWatchCheck(deps);
     expect(r.unreadSources).toEqual(['or', 'ar', 'oo', 'rv', 'dx']);
-    expect(deps.adminAlert).toHaveBeenCalledWith('sources:d:2026-12-18', expect.stringMatching(/checked 1 NPIs and read none of them in: or, ar, oo, rv, dx/));
+    expect(deps.adminAlert).toHaveBeenCalledWith('sources:d:2026-12-18', expect.stringMatching(/checked 1 NPIs and read none of them in: or, ar, oo, rv, dx/), 2 * 86_400_000);
     expect(db.runs).toHaveLength(1);
     // A run that checked nothing records nothing and does not alert.
     const empty = new FakeDb();
@@ -738,6 +764,38 @@ describe('runWatchCheck', () => {
     expect(await runWatchCheck(failing.deps)).toMatchObject({ sendFailed: 1 });
     expect(refundMail).toHaveBeenCalledWith('a@example.org');
     expect(failing.deps.refundEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('a run with NPIs due and none checked records an empty run and alerts the admin once a day', async () => {
+    const db = new FakeDb();
+    await confirmedSub(db, 'a@example.org', [A, B]);
+    const { deps } = checkDeps(db, { exclusions: async () => { throw new Error('down'); } });
+    vi.spyOn(db, 'saveCheck').mockRejectedValue(new Error('db down'));
+    const r = await runWatchCheck(deps);
+    expect(r).toMatchObject({ checked: 0, failed: 2 });
+    expect(db.runs).toHaveLength(1);
+    expect(db.runs[0]).toMatchObject({ checked: 0 });
+    expect(deps.adminAlert).toHaveBeenCalledWith('nocheck:d:2026-12-18', expect.stringMatching(/2 watched NPIs were due and none was checked \(failed 2, not reached 0\)/), 2 * 86_400_000);
+  });
+
+  it('a subscription whose queued lines are all held is not offered for delivery, so it cannot block the queue', async () => {
+    const db = new FakeDb();
+    const heldSub = await confirmedSub(db, 'held@example.org', [B]);
+    await confirmedSub(db, 'other@example.org', [A]);
+    await runWatchCheck(checkDeps(db, { now: () => new Date('2026-12-02T06:37:00Z') }).deps);
+    await runWatchCheck(checkDeps(db, { exclusions: async () => leieHit, send: async () => false, now: () => new Date('2026-12-03T06:37:00Z') }).deps);
+    expect(db.pending.map((p) => p.npi).sort()).toEqual([A, B].sort());
+    const deliverable = vi.spyOn(db, 'deliverable');
+    const claim = vi.spyOn(db, 'claimSend');
+    const r = checkDeps(db, {
+      suppression: async () => ({ set: new Set([B]), orgSet: new Set<string>(), dbRows: 1 }),
+      exclusions: async () => leieHit,
+      now: () => new Date('2026-12-04T06:37:00Z'),
+    });
+    expect(await runWatchCheck(r.deps)).toMatchObject({ sent: 1 });
+    expect(deliverable.mock.calls[0][1]).toEqual([B]);
+    expect(claim.mock.calls.map((c) => c[0])).not.toContain(heldSub.id);
+    expect(r.sent.map((e) => e.to)).toEqual(['other@example.org']);
   });
 
   it('expires unconfirmed sign-ups older than 7 days', async () => {

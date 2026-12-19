@@ -98,6 +98,7 @@ export async function GET(req: NextRequest) {
   // Daily housekeeping for every flow that counts in rate_limit_buckets
   // (search, removals, trials, watch): expired counters are deleted.
   const purgedBuckets = await purgeExpiredBuckets();
+  if (purgedBuckets === null) result.errors.push('purge-buckets');
 
   return NextResponse.json(
     {

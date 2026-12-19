@@ -59,6 +59,14 @@ describe('parseNpiList / parseWatchRequest', () => {
     expect(parseNpiList(many).ok).toBe(false);
     expect(parseNpiList(many.split(' ').slice(0, 25).join(' ')).ok).toBe(true);
   });
+  it('accepts only sendable spellings, so no lookup can tell a confirmed address from a new one', () => {
+    for (const ok of ['a@example.org', 'a.b+tag@sub.example.co', 'A_B%c-d@ex-ample.org']) {
+      expect(parseWatchRequest({ email: ok, npis: A }).ok).toBe(true);
+    }
+    for (const bad of ['a+x!@example.org', "a'b@example.org", 'a@example', 'a@exa_mple.org', 'a@example.c', 'a@-.org.']) {
+      expect(parseWatchRequest({ email: bad, npis: A }).ok).toBe(false);
+    }
+  });
   it('validates the email and refuses links', () => {
     expect(parseWatchRequest({ email: 'a@example.org', npis: A })).toEqual({ ok: true, value: { email: 'a@example.org', npis: [A] } });
     expect(parseWatchRequest({ email: 'not-an-address', npis: A }).ok).toBe(false);
@@ -318,6 +326,7 @@ describe('emails', () => {
     expect(e.text).toMatch(/not produced or\s+endorsed by CMS/);
     expect(e.text).toMatch(/press the Confirm button/);
     expect(e.text).toMatch(/FISS Attending and Rendering file/);
+    expect(e.text).toContain('up to 1,000 watched NPIs a day');
     expect(e.text).not.toMatch(/—|every 2 days/);
   });
   it('confirmation names only the sources the last run read', () => {
