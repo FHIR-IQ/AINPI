@@ -256,6 +256,16 @@ function optOutSpan(v: { start: string | null; end: string | null }): string {
   return v.end ? `from ${dayDate(v.start)} to ${dayDate(v.end)}` : `from ${dayDate(v.start)}`;
 }
 
+/**
+ * Where an opt-out stands on the list's own date: the list keeps ended
+ * opt-outs (1,030 NPIs on 2026-12-03) and ones that start later (211).
+ */
+export function optOutTiming(v: { start: string | null; end: string | null }, listDate: string): 'in_force' | 'ended' | 'not_started' {
+  if (v.end && v.end < listDate) return 'ended';
+  if (v.start && v.start > listDate) return 'not_started';
+  return 'in_force';
+}
+
 function optOutValue(f: Enrollment['opt_out']): string {
   const unread = enrollmentUnread('opt_out', f);
   if (unread) return unread;
@@ -263,7 +273,13 @@ function optOutValue(f: Enrollment['opt_out']): string {
   if (f.state !== 'found') return '';
   const span = optOutSpan(f.value);
   const may = f.value.order_refer === null ? 'not stated' : f.value.order_refer ? 'yes' : 'no';
-  return `Opted out of Medicare${span ? ` ${span}` : ''}; may still order and refer: ${may} (Medicare's opt-out list dated ${dayDate(f.as_of)}).`;
+  const timing = optOutTiming(f.value, f.as_of);
+  const note = timing === 'ended'
+    ? ', an opt-out that had ended when CMS published the list'
+    : timing === 'not_started'
+      ? ', an opt-out that had not started when CMS published the list'
+      : '';
+  return `Opted out of Medicare${span ? ` ${span}` : ''}${note}; may still order and refer: ${may} (Medicare's opt-out list dated ${dayDate(f.as_of)}).`;
 }
 
 const REVALIDATION_SHOWN = 10;
@@ -447,7 +463,7 @@ export function digitalContact(profile: ProviderProfile): { line: string; both: 
   return {
     both,
     line: both
-      ? `${line} This page shows a Direct address or FHIR endpoint for it from the CMS directory; the report is CMS's reading of NPPES, not of the CMS directory, so the NPPES record can still lack one.`
+      ? `${line} This page shows a Direct address or FHIR endpoint for this NPI from other sources; the report is CMS's reading of NPPES alone, so the NPPES record can still lack one.`
       : line,
   };
 }

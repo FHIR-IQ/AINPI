@@ -444,29 +444,44 @@ def parse_npi_set(rows, column: str = "NPI") -> set[str]:
     return out
 
 
-def parse_opt_out(rows) -> tuple[dict[str, dict], str | None]:
-    """NPI to `{start, end, order_refer}`, and the newest `Last Updated` date.
+def parse_opt_out(rows, today: str | None = None) -> tuple[dict[str, dict], str | None]:
+    """NPI to `{start, end, order_refer}`, and the newest `Last Updated` date
+    on or before `today` (a mistyped future date must not date the file).
 
     Only these four columns are read; the street address never is. An NPI with
-    more than one affidavit keeps the one with the latest start, then the
-    latest end. `order_refer` is None when the column is neither Y nor N.
+    more than one affidavit keeps the one in force on the list's date (the
+    newest `Last Updated`), else the one with the latest start, then the
+    latest end: on 2026-12-18, 11 of 738 such NPIs had a renewal starting
+    after the affidavit in force. `order_refer` is None when the column is
+    neither Y nor N.
     """
-    out: dict[str, dict] = {}
+    every: dict[str, list[dict]] = {}
     newest: str | None = None
+    today = today or date.today().isoformat()
     for r in rows:
         npi = _s(r.get("NPI"))
         if not _NPI.match(npi):
             continue
         updated = iso_date(r.get("Last Updated"))
-        if updated and (newest is None or updated > newest):
+        if updated and updated <= today and (newest is None or updated > newest):
             newest = updated
         flag = _s(r.get("Eligible to Order and Refer")).upper()
-        entry = {"start": iso_date(r.get("Optout Effective Date")),
-                 "end": iso_date(r.get("Optout End Date")),
-                 "order_refer": True if flag == "Y" else False if flag == "N" else None}
-        cur = out.get(npi)
-        if cur is None or (entry["start"] or "", entry["end"] or "") > (cur["start"] or "", cur["end"] or ""):
-            out[npi] = entry
+        every.setdefault(npi, []).append(
+            {"start": iso_date(r.get("Optout Effective Date")),
+             "end": iso_date(r.get("Optout End Date")),
+             "order_refer": True if flag == "Y" else False if flag == "N" else None})
+
+    def latest(e: dict) -> tuple[str, str]:
+        return (e["start"] or "", e["end"] or "")
+
+    def in_force(e: dict) -> bool:
+        return (newest is not None and e["start"] is not None and e["start"] <= newest
+                and (e["end"] is None or e["end"] >= newest))
+
+    out: dict[str, dict] = {}
+    for npi, entries in every.items():
+        current = [e for e in entries if in_force(e)]
+        out[npi] = max(current or entries, key=latest)
     return out, newest
 
 

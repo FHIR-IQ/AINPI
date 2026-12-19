@@ -9,7 +9,7 @@
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { ProfileView } from '@/lib/provider-view';
 import type { CheckRow, Fact } from '@/lib/record-check';
-import { dayDate, enrichmentView, enrollmentOf, monthYear } from '@/lib/enrichment-view';
+import { dayDate, enrichmentView, enrollmentOf, monthYear, optOutTiming } from '@/lib/enrichment-view';
 import { FACT_LABEL } from '@/lib/record-check-labels';
 
 const sentence = (t: string): string => (/[.!?]$/.test(t) ? t : `${t}.`);
@@ -74,9 +74,9 @@ export function profileSummary(profile: ProviderProfile, view: ProfileView): str
   }
 
   if (profile.kind === 'individual') {
-    // The one enrollment fact the summary carries; only a current copy of the list counts.
+    // The one enrollment fact the summary carries: a current copy of the list, and an opt-out in force on its date.
     const oo = enrollmentOf(profile)?.opt_out;
-    if (oo?.state === 'found') {
+    if (oo?.state === 'found' && optOutTiming(oo.value, oo.as_of) === 'in_force') {
       const { start, end } = oo.value;
       const span = start ? (end ? ` from ${dayDate(start)} to ${dayDate(end)}` : ` from ${dayDate(start)}`) : end ? ` until ${dayDate(end)}` : '';
       const clause = `opted out of Medicare${span} per CMS's opt-out list (${monthYear(oo.as_of)})`;

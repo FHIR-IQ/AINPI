@@ -718,6 +718,19 @@ def test_opt_out_latest_affidavit_and_no_address():
     assert "SECRET" not in json.dumps(out)
 
 
+def test_opt_out_prefers_the_affidavit_in_force_on_the_list_date():
+    from analysis.build_provider_enrichment import parse_opt_out
+    def r(start, end, updated="12/03/2026"):
+        return {"NPI": "1234567893", "Optout Effective Date": start, "Optout End Date": end,
+                "Eligible to Order and Refer": "Y", "Last Updated": updated}
+    # In force on 2026-12-03, and a renewal that starts later: the one in force is kept.
+    out, _ = parse_opt_out([r("01/01/2025", "01/01/2027"), r("01/01/2027", "01/01/2029")])
+    assert out["1234567893"]["start"] == "2025-01-01"
+    # None in force: the latest start wins.
+    out, _ = parse_opt_out([r("01/01/2020", "01/01/2022"), r("01/01/2027", "01/01/2029")])
+    assert out["1234567893"]["start"] == "2027-01-01"
+
+
 def test_revalidation_tbd_dedupe_sort_and_bad_dates():
     from analysis.build_provider_enrichment import parse_revalidation
     def r(npi, due, state="PA", ptype="Non-DME Part B"):
@@ -846,3 +859,11 @@ def test_pick_deactivated_newest_by_date_and_v2():
                    "as_of": "2026-12-14"}
     with pytest.raises(RuntimeError, match="no report named"):
         pick_deactivated("<html></html>")
+
+
+def test_opt_out_ignores_a_future_last_updated():
+    from analysis.build_provider_enrichment import parse_opt_out
+    rows = [{"NPI": "1234567893", "Optout Effective Date": "01/01/2026", "Optout End Date": "01/01/2028",
+             "Eligible to Order and Refer": "Y", "Last Updated": d} for d in ("12/03/2026", "12/03/2062")]
+    _, newest = parse_opt_out(rows, today="2026-12-18")
+    assert newest == "2026-12-03"

@@ -198,6 +198,13 @@ describe('Medicare enrollment section', () => {
     expect(or.value).toContain('eligible to order or refer none of the five kinds it lists');
   });
 
+  it('an ended or not-yet-started opt-out says so', async () => {
+    const ended = (await viewOf(await person(lookup({ oo: { start: '2020-01-01', end: '2022-01-01', order_refer: false } })))).enrollment.rows![2];
+    expect(ended.value).toContain('from January 1, 2020 to January 1, 2022, an opt-out that had ended when CMS published the list; may still order and refer: no');
+    const later = (await viewOf(await person(lookup({ oo: { start: '2027-01-01', end: '2029-01-01', order_refer: true } })))).enrollment.rows![2];
+    expect(later.value).toContain('an opt-out that had not started when CMS published the list');
+  });
+
   it('a due date before the list date is said to be past', async () => {
     const rv = [{ due: '2024-07-31', state: 'PA', type: 'Part A' }];
     const row = (await viewOf(await person(lookup({ rv })))).enrollment.rows![3];
@@ -229,6 +236,12 @@ describe('summary: the opt-out clause', () => {
     const p = await person(lookup(REC, fresh({ opt_out: S('2026-12-03') })));
     const first = profileSummary(p, buildProfileView(p))[0];
     expect(first).toContain(", opted out of Medicare from January 1, 2026 to January 1, 2028 per CMS's opt-out list (December 2026).");
+  });
+  it('nothing for an opt-out that had ended or not started on the list date', async () => {
+    for (const oo of [{ start: '2020-01-01', end: '2022-01-01', order_refer: true }, { start: '2027-01-01', end: '2029-01-01', order_refer: true }]) {
+      const p = await person(lookup({ ...REC, oo }));
+      expect(profileSummary(p, buildProfileView(p)).join(' ')).not.toContain('opted out');
+    }
   });
   it('nothing when the list is old or does not list the NPI', async () => {
     for (const e of [lookup(REC, fresh({ opt_out: S('2026-09-01') })), lookup({ ...REC, oo: undefined })]) {
@@ -285,7 +298,14 @@ describe('digital contact', () => {
     const withDirect = { ...p, direct_addresses: [{ address: 'a@direct.example', organization: null, organization_npi: null, active: true }] } as typeof p;
     const d = digitalContact(withDirect)!;
     expect(d.both).toBe(true);
-    expect(d.line).toContain("the report is CMS's reading of NPPES, not of the CMS directory");
+    expect(d.line).toContain("the report is CMS's reading of NPPES alone");
+  });
+  it('both: an endpoint alone, from any source, is worded without naming the CMS directory', async () => {
+    const p = await person(lookup(REC));
+    const withEndpoint = { ...p, endpoints: [{ url: 'https://fhir.example/r4', tier: 'inferred', source: 'vendor_file' }] } as unknown as typeof p;
+    const d = digitalContact(withEndpoint)!;
+    expect(d.both).toBe(true);
+    expect(d.line).not.toContain('from the CMS directory');
   });
   it('none, old or unread: nothing', async () => {
     expect(digitalContact(await person(lookup({ ...REC, ndc: undefined })))).toBeNull();
