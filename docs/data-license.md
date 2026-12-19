@@ -71,11 +71,13 @@ ones and republishes them unchanged apart from format conversion, plus a
 The archive is federal public-domain data. It is free, and it is intended to
 stay free.
 
-**One thing to know before you diff two releases.** Practitioner and
-Organization ids embed an NPI and are stable across releases. Endpoint and
-Location ids are random UUIDs that CMS regenerates on every export, so joining
-those two on `_id` across releases reports 100% churn that did not happen. Join
-endpoint on its address instead. The table comments carry the same warning.
+**One thing to know before you diff two releases.** Practitioner ids embed an
+NPI, and most Organization ids do. Endpoint and Location ids are random UUIDs
+that CMS has regenerated before (zero overlap from 2026-05-08 to 2026-08-20), so
+joining those two on `_id` across releases can report churn that did not
+happen. Join endpoint on its address instead. From 2026-12-10, ids carry no
+type prefix (`Practitioner-<NPI>` became `<NPI>`), so strip the prefix before
+joining across that boundary. The table comments carry the same warning.
 
 ## No warranty
 

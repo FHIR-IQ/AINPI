@@ -10,7 +10,7 @@ const GITHUB_URL = `https://github.com/FHIR-IQ/AINPI/blob/main/${DOC_PATH}`;
 export const metadata: Metadata = {
   title: 'The release archive',
   description:
-    'CMS serves only the current version of the federal provider directory. We keep the earlier ones. 54 million rows across two releases, free, partitioned so you can diff them.',
+    'CMS serves only the current version of the federal provider directory. We keep earlier ones, free, partitioned by release so you can compare them.',
   openGraph: {
     title: 'The release archive | AINPI',
     description:
