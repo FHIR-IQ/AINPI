@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-15T21:46:48+00:00",
+  "generated_at": "2026-12-19T22:56:06+00:00",
   "generator": "analysis/measures.py",
   "time_axis": "ndh-release",
   "releases": [
@@ -410,7 +410,7 @@
         "H27"
       ],
       "time_axis": "ndh-release",
-      "definition_version": 1,
+      "definition_version": 2,
       "definitions": [
         {
           "version": 1,
@@ -418,6 +418,13 @@
           "denominator": "Practitioner resources scanned",
           "note": "Undashed nine-digit values are out of scope; they collide with EINs and account identifiers.",
           "definition_hash": "00ffae3f3bb5"
+        },
+        {
+          "version": 2,
+          "numerator": "Practitioner resources carrying the dashed SSN shape on its own (no digit, letter or dash beside it) in an identifier value, name.given or name.family; telecom is not read",
+          "denominator": "Practitioner resources scanned",
+          "note": "Undashed nine-digit values are out of scope; they collide with EINs and account identifiers. Definition 1 counted any value ending in the shape, telecom included, so it counted international fax numbers.",
+          "definition_hash": "549d5e67444e"
         }
       ],
       "ordinary_move": {
@@ -429,16 +436,31 @@
       "series": [
         {
           "release": "2026-05-08",
-          "value": 41,
-          "numerator": 41,
+          "value": 36,
+          "numerator": 36,
           "denominator": 7441211,
-          "definition_version": 1,
+          "definition_version": 2,
           "source": {
-            "file": "analysis/release-snapshots/published/pii-exposure-ndh@c34fe94.json",
+            "file": "analysis/release-snapshots/recomputed/pii-exposure-ndh@2026-05-08.json",
             "field": "numerator / denominator",
-            "commit": "c34fe94",
-            "vendored": true
+            "commit": null,
+            "vendored": false
           },
+          "zero_control": "asserted in source notes, not yet a structured field: 7,219,138 of 7,441,211 Practitioner resources still carry the qualification array",
+          "restatements": [
+            {
+              "as_published_value": 41,
+              "as_published_numerator": 41,
+              "as_published_denominator": 7441211,
+              "source": {
+                "file": "analysis/release-snapshots/published/pii-exposure-ndh@c34fe94.json",
+                "field": "numerator / denominator",
+                "commit": "c34fe94",
+                "vendored": true
+              },
+              "reason": "First published as 41 under definition 1, which counted 5 resources whose only match was an international fax number (011-12-3456-78-9012 shape); restated on 2026-12-19 under definition 2 from CMS's original file."
+            }
+          ],
           "comparable_to_previous": null
         },
         {
@@ -446,7 +468,7 @@
           "value": 0,
           "numerator": 0,
           "denominator": 7373232,
-          "definition_version": 1,
+          "definition_version": 2,
           "source": {
             "file": "analysis/release-snapshots/published/pii-exposure-ndh@6e74041.json",
             "field": "numerator / denominator",
@@ -462,7 +484,7 @@
           "value": 0,
           "numerator": 0,
           "denominator": 7481907,
-          "definition_version": 1,
+          "definition_version": 2,
           "source": {
             "file": "frontend/public/api/v1/findings/pii-exposure-ndh.json",
             "field": "numerator / denominator",

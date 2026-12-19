@@ -8,15 +8,24 @@ wrong places" (CMS).
 
 Scans every Practitioner and Organization resource for the dashed
 SSN format `\\d{3}-\\d{2}-\\d{4}` anywhere in the FHIR JSON, then
-classifies by JSON location:
+classifies each flagged resource by the field the value sits in
+(`ssn_location`, the same rule as ndh_quality's ssn-exposures version 2):
 
-  - SSN in `qualification[].identifier[].value`  — state-license slot
-    (most common; provider entered SSN where state license number
-    was supposed to go)
-  - SSN in `name[].given[]`                       — middle-name slot
-    (provider literally listed their SSN as a given name)
-  - SSN-pattern as substring of an international phone number
-    (e.g. Italy "39-XXX-XX-XXXX") — false positive, filtered out
+  - an identifier value (`identifier[].value` or
+    `qualification[].identifier[].value`, the state-license slot, where
+    most were found)
+  - `name[].given[]` or `name[].family` (typed as a name token)
+
+The shape counts only when it stands alone in the value: no digit, letter
+or dash on either side. Telecom values are never read.
+
+Correction (2026-12-19): until then a resource counted when any value in
+its JSON ended in the shape, telecom included, unless an international
+phone shape (dd-ddd-dd-dddd) appeared anywhere in it. That counted 5
+resources per release whose only match was an international fax number
+(011-12-3456-78-9012), and on 2026-04-09 it missed one license value with
+text after the number. Published 46 (2026-04-09) and 41 (2026-05-08); the
+field rule reads 42 and 36 on CMS's original files.
 
 Privacy:
   This script publishes COUNTS, JSON locations, NPIs (which are
@@ -54,6 +63,7 @@ allows. Counts only; the dates are never published.
 from __future__ import annotations
 import json
 import pathlib
+import re
 import subprocess
 from datetime import datetime, timezone
 from google.cloud import bigquery
@@ -92,6 +102,87 @@ def get_commit_sha() -> str:
     return "pending"
 
 
+# The shape standing alone in a value: no digit, letter or dash on either side,
+# so a longer number (an international fax 011-12-3456-78-9012), a license
+# code (MD000-12-3456) or a date-like run does not count. Pinned equal to
+# ndh_quality/ndh_quality/rules/rule_ssn_exposures.py ALONE by a test.
+SSN_ALONE = r"(^|[^0-9A-Za-z-])\d{3}-\d{2}-\d{4}([^0-9A-Za-z-]|$)"
+_SSN_ALONE = re.compile(SSN_ALONE)
+
+# Earlier releases, measured with ssn_location on CMS's original files on
+# 2026-12-19, and what was first published for them.
+EARLIER_RELEASES = (("2026-04-09", 42, 46), ("2026-05-08", 36, 41))
+CORRECTION_DATE = "2026-12-19"
+
+
+def _alone(v) -> bool:
+    return isinstance(v, str) and bool(_SSN_ALONE.search(v))
+
+
+def ssn_location(resource: dict) -> str | None:
+    """Where a resource carries a dashed SSN standing alone, or None.
+
+    "given" and "family" are name tokens; "identifier" is any identifier
+    value, the top-level identifier or a qualification's. A Organization's
+    name (a string) counts as "family". Telecom and every other field are
+    never read. Pure, so the rule is tested without BigQuery.
+    """
+    names = resource.get("name")
+    if isinstance(names, str):
+        names = [{"family": names}]
+    for n in names or []:
+        if isinstance(n, dict) and any(_alone(g) for g in n.get("given") or []):
+            return "given"
+    for n in names or []:
+        if isinstance(n, dict) and _alone(n.get("family")):
+            return "family"
+    values = [i.get("value") for i in resource.get("identifier") or [] if isinstance(i, dict)]
+    for q in resource.get("qualification") or []:
+        if isinstance(q, dict):
+            values += [i.get("value") for i in q.get("identifier") or [] if isinstance(i, dict)]
+    if any(_alone(v) for v in values):
+        return "identifier"
+    return None
+
+
+def earlier_counts() -> str:
+    """'42 (2026-04-09) and 36 (2026-05-08)'."""
+    return " and ".join(f"{n} ({rel})" for rel, n, _ in EARLIER_RELEASES)
+
+
+def correction_note() -> str:
+    """The dated correction, carried in every version of the notes."""
+    was = " and ".join(f"{old} ({rel})" for rel, _, old in EARLIER_RELEASES)
+    now = " and ".join(f"{n}" for _, n, _ in EARLIER_RELEASES)
+    return (
+        f"Correction, {CORRECTION_DATE}: the earlier counts were published "
+        f"as {was}. That rule counted any value in a resource ending in the "
+        f"SSN shape, so it counted 5 resources in each release whose only match "
+        f"was an international fax number, and on 2026-04-09 it missed one "
+        f"license value with text after the number. Counting only an identifier "
+        f"value or a name that holds the shape on its own, with phone and fax "
+        f"numbers not read, CMS's original files give {now}."
+    )
+
+
+def zero_headline(*, release: str, total: int, qual_present: int) -> str:
+    """The headline for a release with no exposures."""
+    first, second = EARLIER_RELEASES
+    return (
+        f"No Social Security Numbers remain in the {release} NDH bulk "
+        f"export. The dashed-SSN pattern matches zero of "
+        f"{total:,} Practitioner and zero Organization "
+        f"resources, against {first[1]} confirmed exposures in {first[0]} and "
+        f"{second[1]} in {second[0]} (corrected on {CORRECTION_DATE} from "
+        f"{first[2]} and {second[2]}; the notes explain). "
+        f"CMS has now removed them rather than partially "
+        f"scrubbing them. The scan still reads the qualification array: "
+        f"{qual_present:,} of those Practitioner resources still carry it, "
+        f"the array the exposures were found in, so the "
+        f"zero is an empty result and not an empty query."
+    )
+
+
 def build_notes(*, release: str, confirmed: int, states: int, in_given_name: int,
                 org_matches: int, qual_present: int, total: int) -> str:
     """Finding notes. Two branches, like the headline, because zero is a
@@ -105,21 +196,21 @@ def build_notes(*, release: str, confirmed: int, states: int, in_given_name: int
             f"`cms_npd.organization`), matching the dashed SSN format "
             f"\\\\d{{3}}-\\\\d{{2}}-\\\\d{{4}} in the full resource JSON. It finds "
             f"no confirmed exposures in either resource type. Earlier releases "
-            f"carried 46 (2026-04-09) and 41 (2026-05-08), most of them in "
+            f"carried {earlier_counts()}, most of them in "
             f"qualification.identifier.value, the state-license slot. The zero "
             f"is checked, not assumed: {qual_present:,} of {total:,} "
             f"Practitioner resources still carry the qualification array those "
             f"exposures were found in, so the scan is reading the right field. "
             f"Privacy posture is unchanged: AINPI publishes counts, JSON "
             f"locations, NPIs (professional IDs, not PII) and state breakdowns, "
-            f"never SSN values."
+            f"never SSN values. {correction_note()}"
         )
     return (
         f"Independently verifies the 2026-04-30 Washington Post finding by "
         f"scanning the {release} NDH bulk export (already loaded into "
         f"BigQuery as `cms_npd.practitioner`/`cms_npd.organization`) for "
-        f"the dashed SSN format \\\\d{{3}}-\\\\d{{2}}-\\\\d{{4}} in the full "
-        f"resource JSON. WaPo reported 'dozens'; the AINPI scan identifies "
+        f"the dashed SSN format \\\\d{{3}}-\\\\d{{2}}-\\\\d{{4}} standing alone "
+        f"in an identifier value or a name. WaPo reported 'dozens'; the AINPI scan identifies "
         f"{confirmed} confirmed exposures across {states} "
         f"states. CMS attributed the leak to 'incorrect entries of provider "
         f"or provider-representative-supplied information in the wrong "
@@ -132,7 +223,7 @@ def build_notes(*, release: str, confirmed: int, states: int, in_given_name: int
         f"in this finding's output, even though they remain in the public "
         f"NDH bulk file CMS distributed. State Medicaid PI teams that "
         f"want to validate or remediate should contact CMS NDH operations "
-        f"directly."
+        f"directly. {correction_note()}"
     )
 
 
@@ -149,33 +240,14 @@ def run() -> None:
     client = bigquery.Client(project=PROJECT)
 
     # Practitioner-side scan with location classification.
+    # Only resources carrying the shape anywhere are returned (about 50 in a
+    # release that had exposures); ssn_location classifies them in Python.
     pract_sql = f"""
-    WITH flagged AS (
-      SELECT
-        _id, _npi, _family_name, _given_name, _state,
-        TO_JSON_STRING(resource) AS json
-      FROM `{PROJECT}.{DATASET}.practitioner`
-      WHERE REGEXP_CONTAINS(TO_JSON_STRING(resource), r'\\b\\d{{3}}-\\d{{2}}-\\d{{4}}\\b')
-    ),
-    classified AS (
-      SELECT
-        _npi, _family_name, _given_name, _state,
-        REGEXP_CONTAINS(json, r'"value":"[^"]*\\d{{3}}-\\d{{2}}-\\d{{4}}"')
-          AS ssn_in_identifier_value,
-        REGEXP_CONTAINS(json, r'"given":\\[[^\\]]*\\d{{3}}-\\d{{2}}-\\d{{4}}')
-          AS ssn_in_given_name,
-        REGEXP_CONTAINS(json, r'"family":"[^"]*\\d{{3}}-\\d{{2}}-\\d{{4}}"')
-          AS ssn_in_family_name,
-        -- Italy / other intl phone patterns: 39-XXX-XX-XXXX, 49-XXX-XX-XXXX, etc.
-        REGEXP_CONTAINS(json, r'\\d{{2}}-\\d{{3}}-\\d{{2}}-\\d{{4}}')
-          AS likely_intl_phone_fp
-      FROM flagged
-    )
     SELECT
-      _npi, _family_name, _given_name, _state,
-      ssn_in_identifier_value, ssn_in_given_name, ssn_in_family_name,
-      likely_intl_phone_fp
-    FROM classified
+      _id, _npi, _family_name, _given_name, _state,
+      TO_JSON_STRING(resource) AS json
+    FROM `{PROJECT}.{DATASET}.practitioner`
+    WHERE REGEXP_CONTAINS(TO_JSON_STRING(resource), r'\\b\\d{{3}}-\\d{{2}}-\\d{{4}}\\b')
     """
     billed: dict[str, int] = {}
     pract_job = client.query(pract_sql, job_config=bq_job_config())
@@ -221,21 +293,21 @@ def run() -> None:
           f"(control_passed={birthdate_watch['control_passed']})")
 
     # Bucket and tally.
-    real_in_qualification = []  # SSN in qualification.identifier.value
+    real_in_qualification = []  # SSN in an identifier value (mostly qualification)
     real_in_given_name = []     # SSN in name.given (literal middle-name slot)
     real_in_family_name = []    # SSN in family
-    false_positive_phones = []
 
+    not_counted = []            # the shape only in telecom, a longer number, a code
     for r in pract_rows:
-        is_phone_fp = bool(r.likely_intl_phone_fp)
-        if r.ssn_in_given_name:
+        where = ssn_location(json.loads(r.json))
+        if where == "given":
             real_in_given_name.append(r)
-        elif r.ssn_in_family_name:
+        elif where == "family":
             real_in_family_name.append(r)
-        elif r.ssn_in_identifier_value and not is_phone_fp:
+        elif where == "identifier":
             real_in_qualification.append(r)
-        elif is_phone_fp:
-            false_positive_phones.append(r)
+        else:
+            not_counted.append(r)
 
     confirmed = real_in_qualification + real_in_given_name + real_in_family_name
 
@@ -246,10 +318,9 @@ def run() -> None:
       TO_JSON_STRING(resource) AS json
     FROM `{PROJECT}.{DATASET}.organization`
     WHERE REGEXP_CONTAINS(TO_JSON_STRING(resource), r'\\b\\d{{3}}-\\d{{2}}-\\d{{4}}\\b')
-      AND NOT REGEXP_CONTAINS(TO_JSON_STRING(resource), r'\\d{{2}}-\\d{{3}}-\\d{{2}}-\\d{{4}}')
     """
     org_job = client.query(org_sql, job_config=bq_job_config())
-    org_rows = list(org_job.result())
+    org_rows = [r for r in org_job.result() if ssn_location(json.loads(r.json))]
     billed["organization_ssn_scan"] = int(org_job.total_bytes_billed or 0)
     for k, v in billed.items():
         print(f"  bytes billed {k}: {v:,}")
@@ -292,28 +363,19 @@ def run() -> None:
     # and the control that proves the scan still works belongs in the headline
     # rather than buried in the notes.
     if not confirmed and not org_rows:
-        headline = (
-            f"No Social Security Numbers remain in the {RELEASE_DATE} NDH bulk "
-            f"export. The dashed-SSN pattern matches zero of "
-            f"{total_practitioners:,} Practitioner and zero Organization "
-            f"resources, against 46 confirmed exposures in 2026-04-09 and 41 in "
-            f"2026-05-08. CMS has now removed them rather than partially "
-            f"scrubbing them. The scan is unchanged and still reads the same "
-            f"fields: {qual_present:,} of those Practitioner resources still "
-            f"carry the qualification array the exposures were found in, so the "
-            f"zero is an empty result and not an empty query."
-        )
+        headline = zero_headline(release=RELEASE_DATE, total=total_practitioners,
+                                 qual_present=qual_present)
     else:
         headline = (
             f"{len(confirmed)} of {len(pract_rows):,} flagged Practitioner resources "
             f"in the {RELEASE_DATE} NDH bulk export contain a Social Security Number, "
             f"independently verifying the 2026-04-30 Washington Post finding. "
-            f"Of those, {len(real_in_qualification)} appear in the "
-            f"qualification[].identifier[].value slot (state-license credential), "
+            f"Of those, {len(real_in_qualification)} appear in an identifier value, "
+            f"mostly the qualification[].identifier[].value slot (state-license credential), "
             f"{len(real_in_given_name)} are embedded in the name[].given[] slot "
             f"(literally as a name token), and {len(real_in_family_name)} in name[].family. "
-            f"{len(false_positive_phones)} additional matches are international phone-format "
-            f"false positives (e.g. Italy 39-XXX-XX-XXXX), filtered out. "
+            f"{len(not_counted)} more carry the shape only in a phone or fax number, "
+            f"inside a longer number or next to letters, and are not counted. "
             f"{len(org_rows)} Organization resources also carry SSN-pattern strings."
         )
 
@@ -358,18 +420,23 @@ def run() -> None:
         "totals": {
             "flagged_pattern_match": len(pract_rows),
             "confirmed_ssn_exposures": len(confirmed),
+            # Key names kept from the published shape (contract). Since
+            # 2026-12-19 this counts any identifier value, not only the
+            # qualification slot, and intl_phone_false_positives counts every
+            # flagged resource the field rule does not count (same as not_counted).
             "in_qualification_identifier_value": len(real_in_qualification),
             "in_given_name": len(real_in_given_name),
             "in_family_name": len(real_in_family_name),
-            "intl_phone_false_positives": len(false_positive_phones),
+            "intl_phone_false_positives": len(not_counted),
+            "not_counted": len(not_counted),
             "organization_pattern_matches": len(org_rows),
         },
         "state_breakdown": state_breakdown,
         "birthdate_watch": birthdate_watch,
         "samples": samples,
         "limitations": [
-            "Detection regex is the dashed SSN format \\d{3}-\\d{2}-\\d{4}. Undashed 9-digit SSNs are NOT detected here because they collide with too many other 9-digit identifiers (EINs, account numbers, claim IDs). True coverage is therefore a lower bound — actual SSN exposure may be higher.",
-            "False positive guard: international phone-number formats (Italy '39-XXX-XX-XXXX', etc.) match the same regex. We classify any record whose JSON also contains the prefix-extended pattern \\d{2}-\\d{3}-\\d{2}-\\d{4} as a phone false positive and exclude it from the confirmed total.",
+            "Detection regex is the dashed SSN format \\d{3}-\\d{2}-\\d{4}. Undashed 9-digit SSNs are NOT detected here because they collide with too many other 9-digit identifiers (EINs, account numbers, claim IDs). True coverage is therefore a lower bound. Actual SSN exposure may be higher.",
+            "Field rule: a resource counts only when the shape stands alone (no digit, letter or dash on either side) in an identifier value, name.given or name.family. Telecom values are never read, so international phone and fax numbers containing the shape (011-12-3456-78-9012) do not count. " + correction_note(),
             "Privacy: the SSN values themselves are not published in this finding output, despite being in the underlying NDH bulk file CMS distributed publicly. The finding reports counts, JSON locations, NPIs (which are professional credentials, not PII per HIPAA), and state breakdowns only.",
             "Source attribution: original reporting is by the Washington Post (2026-04-30, paywalled). AINPI's value-add is an independent, reproducible scan of the same public file, with a precise location-and-count breakdown the WaPo article did not publish.",
             remediation_limitation(len(confirmed)),

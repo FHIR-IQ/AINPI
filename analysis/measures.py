@@ -71,6 +71,7 @@ SERIES_START_REASON = (
 FINDINGS = "frontend/public/api/v1/findings"
 SNAPSHOTS = "analysis/release-snapshots"
 PUBLISHED = "analysis/release-snapshots/published"
+RECOMPUTED = "analysis/release-snapshots/recomputed"
 
 
 class SourceUnavailable(Exception):
@@ -399,14 +400,34 @@ REGISTRY: tuple = (
         unit="count",
         source="NDH bulk export (H27)",
         hypotheses=("H27",),
-        definitions=(Definition(
-            1,
-            "Practitioner resources whose JSON matches the dashed SSN pattern after false-positive filtering",
-            "Practitioner resources scanned",
-            "Undashed nine-digit values are out of scope; they collide with EINs and account identifiers."),),
-        sources=(Source(f"{PUBLISHED}/pii-exposure-ndh@c34fe94.json", ssn_with_control, vendored_from="c34fe94"),
-                 Source(f"{PUBLISHED}/pii-exposure-ndh@6e74041.json", ssn_with_control, vendored_from="6e74041"),
-                 Source(f"{FINDINGS}/pii-exposure-ndh.json", ssn_with_control)),
+        definitions=(
+            Definition(
+                1,
+                "Practitioner resources whose JSON matches the dashed SSN pattern after false-positive filtering",
+                "Practitioner resources scanned",
+                "Undashed nine-digit values are out of scope; they collide with EINs and account identifiers."),
+            Definition(
+                2,
+                "Practitioner resources carrying the dashed SSN shape on its own (no digit, letter or dash "
+                "beside it) in an identifier value, name.given or name.family; telecom is not read",
+                "Practitioner resources scanned",
+                "Undashed nine-digit values are out of scope; they collide with EINs and account identifiers. "
+                "Definition 1 counted any value ending in the shape, telecom included, so it counted "
+                "international fax numbers."),
+        ),
+        sources=(Source(f"{RECOMPUTED}/pii-exposure-ndh@2026-05-08.json", ssn_with_control,
+                        definition_version=2),
+                 # Zero under definition 1 with nothing flagged at all; definition 2
+                 # counts a subset of what is flagged, so it is zero too.
+                 Source(f"{PUBLISHED}/pii-exposure-ndh@6e74041.json", ssn_with_control,
+                        definition_version=2, vendored_from="6e74041"),
+                 Source(f"{FINDINGS}/pii-exposure-ndh.json", ssn_with_control, definition_version=2),
+                 Source(f"{PUBLISHED}/pii-exposure-ndh@c34fe94.json", ssn_with_control,
+                        definition_version=1, vendored_from="c34fe94", restatement_of="2026-05-08",
+                        restatement_reason="First published as 41 under definition 1, which counted 5 "
+                                           "resources whose only match was an international fax number "
+                                           "(011-12-3456-78-9012 shape); restated on 2026-12-19 under "
+                                           "definition 2 from CMS's original file.")),
         ordinary_move={"kind": "relative", "max": 0.5,
                        "why": "A count this small moves in large proportions on any change."},
         reviews=(Review("2026-08-20",

@@ -9,7 +9,8 @@
     "in_given_name": 0,
     "in_family_name": 0,
     "intl_phone_false_positives": 0,
-    "organization_pattern_matches": 0
+    "organization_pattern_matches": 0,
+    "not_counted": 0
   },
   "state_breakdown": [],
   "birthdate_watch": {
@@ -28,8 +29,8 @@
   },
   "samples": [],
   "limitations": [
-    "Detection regex is the dashed SSN format \\d{3}-\\d{2}-\\d{4}. Undashed 9-digit SSNs are NOT detected here because they collide with too many other 9-digit identifiers (EINs, account numbers, claim IDs). True coverage is therefore a lower bound \u2014 actual SSN exposure may be higher.",
-    "False positive guard: international phone-number formats (Italy '39-XXX-XX-XXXX', etc.) match the same regex. We classify any record whose JSON also contains the prefix-extended pattern \\d{2}-\\d{3}-\\d{2}-\\d{4} as a phone false positive and exclude it from the confirmed total.",
+    "Detection regex is the dashed SSN format \\d{3}-\\d{2}-\\d{4}. Undashed 9-digit SSNs are NOT detected here because they collide with too many other 9-digit identifiers (EINs, account numbers, claim IDs). True coverage is therefore a lower bound. Actual SSN exposure may be higher.",
+    "Field rule: a resource counts only when the shape stands alone (no digit, letter or dash on either side) in an identifier value, name.given or name.family. Telecom values are never read, so international phone and fax numbers containing the shape (011-12-3456-78-9012) do not count. Correction, 2026-12-19: the earlier counts were published as 46 (2026-04-09) and 41 (2026-05-08). That rule counted any value in a resource ending in the SSN shape, so it counted 5 resources in each release whose only match was an international fax number, and on 2026-04-09 it missed one license value with text after the number. Counting only an identifier value or a name that holds the shape on its own, with phone and fax numbers not read, CMS's original files give 42 and 36.",
     "Privacy: the SSN values themselves are not published in this finding output, despite being in the underlying NDH bulk file CMS distributed publicly. The finding reports counts, JSON locations, NPIs (which are professional credentials, not PII per HIPAA), and state breakdowns only.",
     "Source attribution: original reporting is by the Washington Post (2026-04-30, paywalled). AINPI's value-add is an independent, reproducible scan of the same public file, with a precise location-and-count breakdown the WaPo article did not publish.",
     "Remediation belongs to CMS NDH operations. AINPI is a verification surface, not a notification mechanism. Any provider affected in an earlier release should be contacted by CMS or their state board, not by AINPI."

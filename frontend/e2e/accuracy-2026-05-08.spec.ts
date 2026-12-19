@@ -55,13 +55,13 @@ test.describe.skip('static /api/v1 contract — May 2026-05-08', () => {
     expect(body.headline).toContain('8,115');
   });
 
-  test('pii-exposure-ndh finding shows 41 confirmed against 7,441,211', async () => {
+  test('pii-exposure-ndh finding shows 36 confirmed against 7,441,211 (corrected 2026-12-19 from 41)', async () => {
     const ctx = await request.newContext();
     const res = await ctx.get(`${BASE}/api/v1/findings/pii-exposure-ndh.json`);
     expect(res.status()).toBe(200);
     const body = await res.json();
     expect(body.release_date).toBe('2026-05-08');
-    expect(body.numerator).toBe(41);
+    expect(body.numerator).toBe(36);
     expect(body.denominator).toBe(7_441_211);
     expect(body.headline).toContain('2026-05-08');
   });
@@ -213,10 +213,10 @@ test.describe.skip('pages — release date in chrome', () => {
     await expect(page.locator('text=130,127').first()).toBeVisible({ timeout: 30_000 });
   });
 
-  test('/findings/pii-exposure-ndh shows 41 confirmed', async ({ page }) => {
+  test('/findings/pii-exposure-ndh shows 36 confirmed (corrected 2026-12-19 from 41)', async ({ page }) => {
     await page.goto(`${BASE}/findings/pii-exposure-ndh`);
     await expect(page.locator('text=2026-05-08').first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('text=41').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('text=36').first()).toBeVisible({ timeout: 30_000 });
   });
 
   test('/findings/high-risk-cohort shows 8,115 critical', async ({ page }) => {

@@ -125,9 +125,9 @@ def test_h27_notes_zero_branch_does_not_claim_exposures():
 
 def test_h27_notes_hit_branch_keeps_breakdown():
     from analysis.h27_pii_exposure import build_notes
-    notes = build_notes(release="2026-05-08", confirmed=41, states=12, in_given_name=3,
+    notes = build_notes(release="2026-05-08", confirmed=36, states=13, in_given_name=3,
                         org_matches=0, qual_present=1, total=2)
-    assert "41 confirmed exposures across 12" in notes
+    assert "36 confirmed exposures across 13" in notes
 
 
 def test_h27_remediation_limitation_has_no_literal_count():
