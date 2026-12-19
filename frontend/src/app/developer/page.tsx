@@ -504,20 +504,32 @@ export default function DeveloperPage() {
               <code>claude mcp add --transport http ainpi https://ainpi.dev/api/mcp</code>
             </pre>
             <p className="text-xs text-gray-600">
-              Ten tools: <code className="font-mono">list_findings</code>,{' '}
+              Sixteen tools: <code className="font-mono">list_findings</code>,{' '}
               <code className="font-mono">get_finding</code>,{' '}
               <code className="font-mono">get_state_audit</code>,{' '}
               <code className="font-mono">check_npi_cohort</code>,{' '}
               <code className="font-mono">lookup_npi</code>,{' '}
               <code className="font-mono">lookup_organization</code>,{' '}
-              <code className="font-mono">search_organizations</code>, and two report-sandbox
-              tools, <code className="font-mono">report_interaction</code> and{' '}
-              <code className="font-mono">get_interaction_report</code>, and{' '}
-              <code className="font-mono">verify_roster</code>. The report tools need a key issued
-              to NPD MCP working group participants; <code className="font-mono">verify_roster</code>{' '}
+              <code className="font-mono">search_organizations</code>,{' '}
+              <code className="font-mono">verify_roster</code>, two report-sandbox tools,{' '}
+              <code className="font-mono">report_interaction</code> and{' '}
+              <code className="font-mono">get_interaction_report</code>, and six provider tools:{' '}
+              <code className="font-mono">search_practitioners</code> (people by name, specialty and
+              place), <code className="font-mono">check_exclusions</code> (up to 25 NPIs against our
+              copies of the OIG LEIE and SAM lists, each with its date),{' '}
+              <code className="font-mono">find_clinical_endpoints</code> (FHIR endpoints and Direct
+              addresses for an NPI), <code className="font-mono">get_endpoint_capabilities</code>{' '}
+              (FHIR version, software and SMART capabilities of an endpoint in our index),{' '}
+              <code className="font-mono">get_record_issues</code> (what needs attention on an
+              NPI&apos;s record and where to correct it) and{' '}
+              <code className="font-mono">check_payer_directory_listing</code> (four payers&apos;
+              public provider directories, each reported separately). The report tools need a key
+              issued to NPD MCP working group participants; <code className="font-mono">verify_roster</code>{' '}
               needs any AINPI key (<Link href="/trial" className="text-primary-600 hover:underline">a
-              14-day trial</Link> is free). Every response carries provenance (release date,
-              methodology version) and the signals-not-findings disclaimer where flags are involved.
+              14-day trial</Link> is free), and a live endpoint read needs one too. Every source in a
+              provider tool answer is found, none or not checked, with its own date; a failed read is
+              never reported as none. Answers are independent research from public sources, not
+              produced or endorsed by CMS, HHS or any payer.
             </p>
             <p className="text-xs text-gray-600 mt-2">
               <strong>Sign in from Claude, ChatGPT or another assistant.</strong> Add{' '}
