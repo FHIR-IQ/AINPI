@@ -297,6 +297,11 @@ export type EnrichmentReader = ((npi: string, zips: string[], taxonomies?: strin
 
 const ENROLLMENT_BUDGET_MS = 8_000;
 const SHARD_CONCURRENCY = 16;
+// A shard is not started with less than this left. A timed-out read keeps its
+// fetch running, and a timer can fire a millisecond before the budget's clock
+// reads zero, so a worker could start a 17th fetch beside the abandoned one
+// (seen in CI 2026-12-19). A read started this late cannot finish anyway.
+const MIN_SHARD_READ_MS = 25;
 
 const HOUR = 3_600_000;
 const TTL_ROOT = HOUR;
@@ -426,7 +431,7 @@ export function createEnrichmentReader(o: {
       for (let job = queue.shift(); job; job = queue.shift()) {
         const [shard, members] = job;
         // Past the budget a shard is not started; its NPIs stay null (not checked).
-        if (left() <= 0) { failedShards++; continue; }
+        if (left() < MIN_SHARD_READ_MS) { failedShards++; continue; }
         try {
           const key = `${r.base}/npi/${shard}.json.gz`;
           // Isolated: a plain read, held only by this call's `facts`; each shard is read once because NPIs are grouped.
