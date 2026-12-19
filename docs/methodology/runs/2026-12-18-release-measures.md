@@ -1,6 +1,6 @@
 # Release measures, step 1: every archived release, read from the archive, 2026-12-18
 
-This project computed the measures in `measures.json` with BigQuery, one release at a time, while each release sat in the warehouse. The series holds three releases: 2026-05-08, 2026-08-20 and 2026-10-07. This run computes them, plus one new measure, for all five releases the archive holds (2026-05-08, 2026-08-20, 2026-10-07, 2026-11-03, 2026-12-10). One code path does it: the CC0 rules in `ndh_quality/`, reading the archive's Delta tables directly. `dq_run.py` merges the results into `frontend/public/api/v1/dq-results.json`. Nothing here changes a published measure or a page.
+This project computed the measures in `measures.json` with BigQuery, one release at a time, while each release sat in the warehouse. The series holds three releases: 2026-05-08, 2026-08-20 and 2026-10-07. This run computes them, plus one new measure, for all five releases the archive holds (2026-05-08, 2026-08-20, 2026-10-07, 2026-11-03, 2026-12-10). One code path does it: the CC0 rules in `ndh_quality/`, reading the archive's Delta tables directly. `dq_run.py` merges the results into `frontend/public/api/v1/dq-results.json`. AINPI will publish this per-release measure as Directory Readings. Nothing here changes a published measure or a page.
 
 ## Method
 
