@@ -26,7 +26,9 @@ import {
   subscriptionIdOf,
   unsubscribeToken,
   unsubscribeTokenValid,
+  ENROLL_KEYS,
   type AlertItem,
+  type EnrollKey,
   type Email,
   type WatchCap,
   type WatchReading,
@@ -132,6 +134,8 @@ export interface MailGates {
   mailOnce(emailNorm: string): Promise<boolean>;
   /** One of MAX_EMAILS_PER_DAY a day; alerts the admin once when the cap is first passed. */
   reserveEmail(): Promise<boolean>;
+  /** Gives back today's email to this address after a send that did not go out, so a retry can send. */
+  refundMail(emailNorm: string): Promise<void>;
 }
 
 function npiList(v: unknown): string[] {
@@ -183,14 +187,19 @@ export async function subscribeWatch(req: WatchRequest, deps: SubscribeDeps): Pr
     // Replace the list only when the new link can be sent today, so the link
     // already in the inbox keeps working otherwise.
     if (!(await deps.mailOnce(emailNorm))) return 'ok';
-    if (!(await deps.reserveEmail())) return 'paused';
+    if (!(await deps.reserveEmail())) {
+      await deps.refundMail(emailNorm).catch(() => {});
+      return 'paused';
+    }
     const token = newConfirmToken();
     const replaced = await deps.db.replacePending(existing.id, {
       email: req.email, confirmTokenHash: hashToken(token), pendingNpis: npis, confirmSentAt: now,
     });
     if (!replaced) return 'ok';
     const sent = await deps.send(confirmationEmail(req.email, npis, token, deps.site)).catch(() => false);
-    return sent ? 'ok' : 'send-failed';
+    if (sent) return 'ok';
+    await deps.refundMail(emailNorm).catch(() => {});
+    return 'send-failed';
   }
 
   const { addresses } = await deps.db.counts();
@@ -199,8 +208,12 @@ export async function subscribeWatch(req: WatchRequest, deps: SubscribeDeps): Pr
     return 'full';
   }
   if (!(await deps.reserveNew())) return 'paused';
+  // Already emailed today (an earlier sign-up that was deleted or unsubscribed): same answer, nothing sent.
   if (!(await deps.mailOnce(emailNorm))) return 'ok';
-  if (!(await deps.reserveEmail())) return 'paused';
+  if (!(await deps.reserveEmail())) {
+    await deps.refundMail(emailNorm).catch(() => {});
+    return 'paused';
+  }
 
   const id = randomUUID();
   const token = newConfirmToken();
@@ -222,6 +235,7 @@ export async function subscribeWatch(req: WatchRequest, deps: SubscribeDeps): Pr
   const sent = await deps.send(confirmationEmail(req.email, npis, token, deps.site)).catch(() => false);
   if (!sent) {
     await deps.db.deleteSubscription(id).catch(() => {});
+    await deps.refundMail(emailNorm).catch(() => {});
     return 'send-failed';
   }
   return 'ok';
@@ -325,6 +339,12 @@ export interface CheckSummary {
   lostRace: number;
   failed: number;
   digestReads: number;
+  /**
+   * Positive control: NPIs for which each source was actually read and current
+   * this run. A run that checked N NPIs with a source at 0 compared nothing
+   * for it, which is not the same as "no change".
+   */
+  read: { leie: number; sam: number; nppes: number; digest: number; enroll: Record<EnrollKey, number> };
   notReached: number;
   sent: number;
   deferred: number;
@@ -343,7 +363,7 @@ async function checkOne(
   now: Date,
   digestBudget: { left: number },
   newest: string | null,
-): Promise<{ kind: 'first' | 'same' | 'changed' | 'lost'; queued: number; digestRead: boolean }> {
+): Promise<{ kind: 'first' | 'same' | 'changed' | 'lost'; queued: number; digestRead: boolean; reading: WatchReading }> {
   const prev = t.snapshot;
   const [excl, shard] = await Promise.all([
     deps.exclusions(t.npi).catch((): ExclusionLookup => ({ checked: false })),
@@ -371,9 +391,9 @@ async function checkOne(
   const lines = diffSnapshots(prev, reading);
   const merged = mergeSnapshot(prev, reading);
   const won = await deps.db.saveSnapshot(t.npi, merged, t.checkedAt, now);
-  if (!won) return { kind: 'lost', queued: 0, digestRead };
-  if (!prev) return { kind: 'first', queued: 0, digestRead };
-  if (lines.length === 0) return { kind: 'same', queued: 0, digestRead };
+  if (!won) return { kind: 'lost', queued: 0, digestRead, reading };
+  if (!prev) return { kind: 'first', queued: 0, digestRead, reading };
+  if (lines.length === 0) return { kind: 'same', queued: 0, digestRead, reading };
 
   // Only watches that existed when the previous snapshot was taken: a newer
   // watch has no baseline of its own for this change.
@@ -382,7 +402,7 @@ async function checkOne(
   if (watches.length) {
     await deps.db.queue(watches.map((w) => ({ watchId: w.id, npi: t.npi, lines, detectedAt: now })));
   }
-  return { kind: 'changed', queued: watches.length, digestRead };
+  return { kind: 'changed', queued: watches.length, digestRead, reading };
 }
 
 export async function runWatchCheck(deps: CheckDeps): Promise<CheckSummary> {
@@ -394,7 +414,9 @@ export async function runWatchCheck(deps: CheckDeps): Promise<CheckSummary> {
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const s: CheckSummary = {
     expired: 0, orphanSnapshots: 0, suppressedDropped: 0, checked: 0, firstSnapshots: 0, changedNpis: 0,
-    queued: 0, lostRace: 0, failed: 0, digestReads: 0, notReached: 0, sent: 0, deferred: 0, sendFailed: 0,
+    queued: 0, lostRace: 0, failed: 0, digestReads: 0,
+    read: { leie: 0, sam: 0, nppes: 0, digest: 0, enroll: { or: 0, ar: 0, oo: 0, rv: 0, dx: 0 } },
+    notReached: 0, sent: 0, deferred: 0, sendFailed: 0,
     alreadyClaimed: 0, emailCapReached: false,
   };
 
@@ -427,6 +449,11 @@ export async function runWatchCheck(deps: CheckDeps): Promise<CheckSummary> {
       if (!r) { s.failed++; continue; }
       s.checked++;
       if (r.digestRead) s.digestReads++;
+      if (r.reading.leie) s.read.leie++;
+      if (r.reading.sam) s.read.sam++;
+      if (r.reading.nppes) s.read.nppes++;
+      if (r.reading.digest?.previous) s.read.digest++;
+      for (const k of ENROLL_KEYS) if (r.reading.enroll?.[k]) s.read.enroll[k]++;
       if (r.kind === 'first') s.firstSnapshots++;
       else if (r.kind === 'lost') s.lostRace++;
       else if (r.kind === 'changed') { s.changedNpis++; s.queued += r.queued; }

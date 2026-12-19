@@ -23,6 +23,9 @@ import { gunzipSync } from 'zlib';
 import type { ExclusionHit, ExclusionLookup } from '@/lib/exclusions-index';
 import type { DigestLookup, DigestRow } from '@/lib/provider-digest';
 import { buildHistory } from '@/lib/provider-history';
+import { applyRemovals } from '@/lib/profile-removals';
+import type { CmsRecord } from '@/lib/cms-fhir';
+import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import { NPI_BUCKETS } from '@/lib/npi-buckets';
 import { signS3Get } from '@/lib/r2-sign';
 import type { NppesResult } from '@/lib/roster';
@@ -205,6 +208,22 @@ export function digestDue(prev: WatchSnapshot | null, newest: string | null): bo
 /** The baseline digest reading: the newest release, nothing compared. */
 export function digestBaseline(newest: string): NonNullable<WatchReading['digest']> {
   return { release: newest, previous: null, was_present: null, present: null, changes: [] };
+}
+
+/**
+ * The digest rows as the profile shows them: the same applyRemovals pass
+ * (social security numbers dropped from names, organizations hidden by a
+ * removal request and the names they were filed under taken out of
+ * affiliations, Medicare groups and address lines; with the confirmed list
+ * unread, `hidden` is null and no affiliation is kept). An emailed line
+ * cannot be recalled, so it never says more than the profile would.
+ */
+export function scrubDigest(lookup: DigestLookup, removed: Set<string>, hidden: Set<string> | null): DigestLookup {
+  if (!lookup.checked) return lookup;
+  const at = new Date(0).toISOString();
+  const cms = { checked: false, fetched_at: at, reason: 'network' } as CmsRecord;
+  const nppes = { checked: false, fetched_at: at, page_url: '' } as NppesDetail;
+  return applyRemovals({ cms, nppes, digest: lookup }, removed, hidden).digest;
 }
 
 /**

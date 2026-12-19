@@ -19,6 +19,7 @@ import {
 import {
   digestDue,
   digestReading,
+  scrubDigest,
   enrollReading,
   exclusionsReading,
   nppesReading,
@@ -224,6 +225,19 @@ describe('digest', () => {
     expect(digestDue({ v: 1 }, '2026-12-10')).toBe(false);
     expect(digestDue({ v: 1, digest: { release: '2026-11-03' } }, '2026-12-10')).toBe(true);
     expect(digestDue({ v: 1, digest: { release: '2026-12-10' } }, '2026-12-10')).toBe(false);
+  });
+  it('digest rows are scrubbed as the profile scrubs them before any line is written', () => {
+    const HIDDEN_ORG = '1234567810';
+    const r = { ...row('2026-12-10', []), role_orgs: [
+      { org_npi: HIDDEN_ORG, org_name: 'HIDDEN PRACTICE' },
+      { org_npi: '1234567828', org_name: 'OPEN PRACTICE' },
+    ] } as unknown as DigestRow;
+    const out = scrubDigest({ checked: true, rows: [r] }, new Set([HIDDEN_ORG]), new Set([HIDDEN_ORG]));
+    expect(out.checked && out.rows[0].role_orgs?.map((o) => o.org_name)).toEqual(['OPEN PRACTICE']);
+    // Confirmed list unread: no affiliation kept at all.
+    const unread = scrubDigest({ checked: true, rows: [r] }, new Set(), null);
+    expect(unread.checked && unread.rows[0].role_orgs).toBeNull();
+    expect(scrubDigest({ checked: false }, new Set(), null)).toEqual({ checked: false });
   });
   it('a refused or failed query records nothing', () => {
     expect(digestReading('2026-11-03', '2026-12-10', { checked: false, refused: true }, releases)).toBeUndefined();

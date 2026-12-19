@@ -50,7 +50,7 @@ class FakeDb implements WatchDb {
   async activate(id: string, hash: string, npis: string[], at: Date) {
     const s = this.subs.get(id);
     if (!s || s.confirmedAt || s.confirmTokenHash !== hash) return false;
-    s.confirmedAt = at; s.confirmTokenHash = null; s.pendingNpis = [];
+    s.confirmedAt = at; s.pendingNpis = [];
     for (const npi of npis) {
       if (!this.watches.some((w) => w.subscriptionId === id && w.npi === npi)) {
         this.watches.push({ id: randomUUID(), subscriptionId: id, npi, addedAt: at });
@@ -140,6 +140,7 @@ function subscribeDeps(db: FakeDb, over: Partial<Parameters<typeof subscribeWatc
     suppressed: new Set<string>(),
     mailOnce: vi.fn(async (n: string) => (mailed.has(n) ? false : (mailed.add(n), true))),
     reserveEmail: vi.fn(async () => true),
+    refundMail: vi.fn(async (n: string) => { mailed.delete(n); }),
     reserveNew: vi.fn(async () => true),
     capAlert: vi.fn(async () => {}),
     secret: SECRET,
@@ -219,11 +220,16 @@ describe('subscribeWatch', () => {
     expect(full.deps.capAlert).toHaveBeenCalledWith('addresses');
   });
 
-  it('a failed send keeps nothing', async () => {
+  it('a failed send keeps nothing and gives back the day\'s email, so a retry sends', async () => {
     const db = new FakeDb();
-    const { deps } = subscribeDeps(db, { send: async () => false });
+    const { deps, mailed } = subscribeDeps(db, { send: async () => false });
     expect(await subscribeWatch({ email: 'a@example.org', npis: [A] }, deps)).toBe('send-failed');
     expect(db.subs.size).toBe(0);
+    const retry = subscribeDeps(db, { mailOnce: deps.mailOnce, refundMail: deps.refundMail });
+    expect(await subscribeWatch({ email: 'a@example.org', npis: [A] }, retry.deps)).toBe('ok');
+    expect(retry.sent).toHaveLength(1);
+    expect(db.subs.size).toBe(1);
+    expect(mailed.has('a@example.org')).toBe(true);
   });
 
   it('the email cap pauses the confirmation', async () => {
@@ -243,7 +249,9 @@ describe('confirmWatch (double opt-in)', () => {
     const cd = { db, suppressed: new Set([B]), capAlert: vi.fn(async () => {}) };
     expect(await confirmWatch(t, cd)).toBe('confirmed');
     expect(db.watches.map((w) => w.npi)).toEqual([A]); // B was removed between sign-up and confirm
-    expect(await confirmWatch(t, cd)).toBe('invalid'); // token cleared
+    // A second click (or a mail scanner's first) reads "already confirmed", never "not valid".
+    expect(await confirmWatch(t, cd)).toBe('already');
+    expect(db.watches).toHaveLength(1);
     expect(await confirmWatch('', cd)).toBe('invalid');
   });
 
@@ -322,6 +330,7 @@ function checkDeps(db: FakeDb, over: Partial<CheckDeps> = {}) {
     secret: SECRET,
     mailOnce: async (n) => (mailed.has(n) ? false : (mailed.add(n), true)),
     reserveEmail: async () => true,
+    refundMail: async (n) => { mailed.delete(n); },
     now: () => new Date('2026-12-18T06:37:00Z'),
     ...over,
   };
@@ -350,6 +359,19 @@ describe('runWatchCheck', () => {
     // Unchanged next day: nothing sent.
     const third = checkDeps(db, { exclusions: async () => leieHit, now: () => new Date('2026-12-19T06:37:00Z') });
     expect(await runWatchCheck(third.deps)).toMatchObject({ changedNpis: 0, sent: 0 });
+  });
+
+  it('reports, per source, how many NPIs it was actually read for (positive control)', async () => {
+    const db = new FakeDb();
+    await confirmedSub(db, 'a@example.org', [A, B]);
+    const r = await runWatchCheck(checkDeps(db, {
+      nppes: async (npis) => new Map(npis.map((n): [string, NppesResult] => [n, n === A ? { checked: true, found: false } : { checked: false }])),
+      shard: async () => ({ checked: true, sources: { order_referring: { as_of: '2026-12-15' } }, record: null }),
+    }).deps);
+    expect(r.checked).toBe(2);
+    expect(r.read).toEqual({ leie: 2, sam: 2, nppes: 1, digest: 0, enroll: { or: 2, ar: 0, oo: 0, rv: 0, dx: 0 } });
+    const down = await runWatchCheck(checkDeps(db, { exclusions: async () => ({ checked: false }) }).deps);
+    expect(down.read.leie).toBe(0);
   });
 
   it('a source not read is not compared and does not overwrite the stored value', async () => {

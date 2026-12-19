@@ -16,7 +16,7 @@ import {
   type WatchCap,
 } from '@/lib/watch';
 import type { CheckDeps, ConfirmDeps, MailGates, SubscribeDeps } from '@/lib/watch-run';
-import { createShardReader } from '@/lib/watch-sources';
+import { createShardReader, scrubDigest } from '@/lib/watch-sources';
 import { prismaWatchDb } from '@/lib/watch-store';
 
 const TWO_DAYS_MS = 172_800_000;
@@ -47,6 +47,9 @@ export function mailGates(): MailGates {
     async mailOnce(emailNorm) {
       const n = await bump(`watch:mailto:${emailNorm}:d:${utcDay()}`, 1, TWO_DAYS_MS);
       return n === 1;
+    },
+    async refundMail(emailNorm) {
+      await bump(`watch:mailto:${emailNorm}:d:${utcDay()}`, -1, TWO_DAYS_MS);
     },
     async reserveEmail() {
       const n = await bump(`watch:mail:d:${utcDay()}`, 1, TWO_DAYS_MS);
@@ -94,7 +97,13 @@ export function checkDeps(secret: string): CheckDeps {
     exclusions: lookupExclusions,
     shard,
     nppes: fetchNppes,
-    digest: lookupDigest,
+    // Scrubbed exactly as the profile scrubs it, with the removal lists as they are now.
+    digest: async (npi) => {
+      const d = await lookupDigest(npi);
+      if (!d.checked) return d;
+      const { set, orgSet, dbRows } = await getSuppressionState();
+      return scrubDigest(d, set, dbRows === null ? null : orgSet);
+    },
     releases: DIGEST_RELEASES,
     send: sendWatchEmail,
     capAlert: watchCapAlert,

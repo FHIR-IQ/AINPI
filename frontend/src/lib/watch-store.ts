@@ -83,7 +83,8 @@ export function prismaWatchDb(): WatchDb {
       return db().$transaction(async (tx) => {
         const { count } = await tx.watchSubscription.updateMany({
           where: { id, confirmTokenHash, confirmedAt: null },
-          data: { confirmedAt: at, confirmTokenHash: null, pendingNpis: [] },
+          // The token hash stays, so a second click (or a link scanner's first) reads "already confirmed".
+          data: { confirmedAt: at, pendingNpis: [] },
         });
         if (count === 0) return false;
         if (npis.length) {

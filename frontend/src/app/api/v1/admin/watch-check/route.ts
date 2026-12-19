@@ -33,7 +33,10 @@ export async function GET(req: NextRequest) {
   const secret = watchSecret();
   if (!secret) return NextResponse.json({ skipped: 'no secret' });
   try {
-    return NextResponse.json(await runWatchCheck(checkDeps(secret)));
+    const summary = await runWatchCheck(checkDeps(secret));
+    // Counts only. `read` is the positive control: a source at 0 was not compared at all.
+    console.log('[watch] check', JSON.stringify(summary));
+    return NextResponse.json(summary);
   } catch (err) {
     console.error('[watch] check failed:', err instanceof Error ? err.name : 'unknown');
     return NextResponse.json({ error: 'check failed' }, { status: 500 });
