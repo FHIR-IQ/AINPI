@@ -21,6 +21,9 @@ import ProfileSectionNav, { type NavSection } from './ProfileSectionNav';
 import ContextSections, { contextNav } from './ContextSections';
 import { DIGITAL_CONTACT_FIX, DIGITAL_CONTACT_LABEL, dayDate, digitalContact, enrichmentView, enrollmentOf } from '@/lib/enrichment-view';
 import type { EnrollmentSourceKey, FileFact } from '@/lib/provider-enrichment';
+import FactChips from './FactChips';
+import FieldChecklist from './FieldChecklist';
+import AskAnAgent from './AskAnAgent';
 import { AffiliationsSection, DetailsSection, EndpointsSection, LocationsSection } from './ProfileSections';
 
 const PRINT_BTN =
@@ -158,6 +161,7 @@ export default function ProviderRecordView({
   if (hasParity) nav.push({ id: 'parity-title', label: 'What this page does not show', group: 'About this page' });
   nav.push({ id: 'data-sources-title', label: 'Data sources', group: 'About this page' });
   nav.push({ id: 'questions-title', label: 'Common questions', group: 'About this page' });
+  nav.push({ id: 'agent-title', label: 'Ask an agent', group: 'About this page' });
 
   const printOnly = <PrintButton label="Print" className={PRINT_BTN} />;
 
@@ -176,6 +180,7 @@ export default function ProviderRecordView({
           <span className="hidden print:inline">({jsonHref ? `ainpi.dev${jsonHref}` : ''})</span>
         </p>
         <RecordCheckTable check={profile.record_check} actions={printOnly} />
+        <FieldChecklist profile={profile} view={view} />
         <PartialNotice profile={profile} />
         {individual && <AffiliationsSection view={view} variant="sheet" />}
         {!individual && <EndpointsSection profile={profile} />}
@@ -201,8 +206,10 @@ export default function ProviderRecordView({
         <div>
           <ProfileHeader profile={profile} view={view} actions={<ProfileDownloads profile={profile} sheetHref={npiPath('/provider/', profile.npi)} />} />
           <ProfileSummary profile={profile} view={view} />
+          <FactChips check={profile.record_check} />
           <FixCard check={profile.record_check} extra={extraFixes.map((x) => x.label)} />
           <RecordCheckTable check={profile.record_check} actions={printOnly} />
+          <FieldChecklist profile={profile} view={view} />
           <PartialNotice profile={profile} />
           <div className="lg:hidden print:hidden">
             <ProfileSectionNav sections={nav} layout="row" />
@@ -227,6 +234,7 @@ export default function ProviderRecordView({
           <ParityNote gaps={profile.parity_gaps} cmsPageUrl={profile.cms_page_url} />
           <DataSources sources={sourcesFor(profile)} />
           <CommonQuestions profile={profile} view={view} />
+          <AskAnAgent npi={profile.npi} kind={profile.kind} />
           {individual && <RemovalRequestLink npi={profile.npi} />}
         </div>
       </div>

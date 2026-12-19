@@ -7,7 +7,7 @@ import { buildProfile, cmsOrg, cmsPerson } from '../profile-fixtures';
 const GAPS = ['Authorized official: not shown'];
 const INDIVIDUAL_LABELS = [
   'Practices and affiliations', 'Locations', 'Details on the record', 'Electronic endpoints',
-  'What changed across releases', 'What to fix and where', 'What this page does not show', 'Data sources', 'Common questions',
+  'What changed across releases', 'What to fix and where', 'What this page does not show', 'Data sources', 'Common questions', 'Ask an agent',
 ];
 const ORG_LABELS = ['Electronic endpoints', 'People who work here', 'Locations', 'Details on the record', ...INDIVIDUAL_LABELS.slice(4)];
 

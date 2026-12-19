@@ -2,6 +2,7 @@ import { MEDICARE_GROUP_FIRST_RELEASE, type History, type HistoryChange, type Hi
 import { tidyZips } from '@/lib/provider-view';
 import { taxonomyTextWithCode } from '@/lib/provider-format';
 import NoBreakDates from '@/components/NoBreakDates';
+import { releaseTimeline } from '@/lib/profile-presentation';
 import { readableName, readableWithState } from '@/lib/readable-name';
 
 const FIELD: Record<HistoryField, string> = {
@@ -112,26 +113,23 @@ export default function HistoryList({
         </p>
       ) : (
         <>
-          <p className="text-sm text-gray-800 mb-3">
-            <NoBreakDates
-              text={`First seen in the ${history.first_seen} release. Releases compared: ${history.releases.join(', ')}.${
-                history.absent_from.length > 0 ? ` Not present in: ${history.absent_from.join(', ')}.` : ''
-              }`}
-            />
-          </p>
-          {history.entries.every((e) => e.changes.length === 0) ? (
-            <p className="text-sm text-gray-700 mb-3">No change was recorded between releases.</p>
-          ) : (
-            <ol className="space-y-4 mb-3">
-              {history.entries
-                .filter((e) => e.changes.length > 0)
-                .map((e) => (
-                  <li key={`${e.from_release}|${e.to_release}`}>
-                    <p className="text-sm font-semibold text-gray-900 font-mono">
-                      <NoBreakDates text={`${e.from_release} to ${e.to_release}`} />
-                    </p>
+          {/* The timeline: first seen, then one entry per release pair, named by date, with the fields that changed. */}
+          <ol className="mb-3 border-l border-gray-300 pl-4 space-y-4">
+            {releaseTimeline(history).map((line) => {
+              const entry = line.from_release
+                ? history.entries.find((e) => e.from_release === line.from_release && e.to_release === line.to_release)
+                : undefined;
+              return (
+                <li key={line.when}>
+                  <p className="text-sm font-semibold text-gray-900 font-mono">
+                    <NoBreakDates text={line.when} />
+                  </p>
+                  <p className="text-sm text-gray-800">
+                    <NoBreakDates text={line.text} />
+                  </p>
+                  {entry && entry.changes.length > 0 && (
                     <ul className="mt-1 space-y-1 text-sm text-gray-800">
-                      {byField(e.changes).map(([field, cs]) => {
+                      {byField(entry.changes).map(([field, cs]) => {
                         const note = rateNote(cs);
                         return (
                           <li key={field}>
@@ -141,9 +139,18 @@ export default function HistoryList({
                         );
                       })}
                     </ul>
-                  </li>
-                ))}
-            </ol>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          {history.entries.length === 0 && (
+            <p className="text-sm text-gray-700 mb-3">Only one archived release holds this NPI, so there is nothing to compare yet.</p>
+          )}
+          {history.absent_from.length > 0 && (
+            <p className="text-sm text-gray-700 mb-3">
+              <NoBreakDates text={`Archived releases that do not hold this NPI: ${history.absent_from.join(', ')}.`} />
+            </p>
           )}
         </>
       )}
