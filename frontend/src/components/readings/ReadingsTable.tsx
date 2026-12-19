@@ -33,14 +33,20 @@ export function RuleTitle({ rule }: { rule: RuleInfo }) {
   );
 }
 
+/** A sentence a row needs so its value reads right across columns. */
+const RULE_NOTES: Record<string, string> = {
+  'unresolved-references':
+    'The value is the lowest of the three referring types; the release page names which.',
+};
+
 export function ruleNote(rule: RuleInfo): string {
   const expectation = rule.isControl
     ? `Control on AINPI's own read of the file. Expected: ${rule.thresholdLabel ?? 'see rule'}.`
     : rule.thresholdLabel
       ? `Expected: ${rule.thresholdLabel}.`
       : 'No threshold. Recorded each release.';
-  const pre = rule.finding?.status === 'pre-registered' ? ' Finding pre-registered, not yet published.' : '';
-  return expectation + pre;
+  const extra = RULE_NOTES[rule.ruleId] ? ` ${RULE_NOTES[rule.ruleId]}` : '';
+  return expectation + extra;
 }
 
 export function RuleLabel({ rule }: { rule: RuleInfo }) {

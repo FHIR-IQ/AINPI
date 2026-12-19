@@ -15,10 +15,17 @@
  *    value, is not trusted. Its number is not printed and it is never used as
  *    the previous reading of a change.
  *  - A change is shown only against the immediately previous release, and only
- *    when the two readings are comparable: the same rule version, no recorded
- *    definition break for the measure the rule reports, and (for a rule whose
- *    value is its lowest-scoring part) the same part on both sides. Otherwise
- *    the change reads "not comparable" with the reason.
+ *    when the two readings are comparable: the same rule version; the same
+ *    lowest part on both sides, for a rule whose value is its lowest part
+ *    (`worst=` in the detail); and, for a rule that reports records it left out
+ *    of its denominator (`excluded_non_nucc`), exclusions on both sides or on
+ *    neither. Otherwise the change reads "not comparable" with the reason,
+ *    taken from the rows themselves.
+ *
+ * measures.json is read for units only. Its definition breaks belong to the
+ * published measure series, not to the rule: role-specialty-agreement ran
+ * definition 2 on every release, while the published 2026-05-08 point used
+ * definition 1.
  *
  * Pure functions take the payloads as arguments so the tests can use
  * fixtures; `loadDirectoryReadings()` in load-directory-readings.ts reads the
@@ -65,17 +72,9 @@ export interface DqResults {
   rows: DqRow[];
 }
 
-export interface MeasureBreak {
-  at: string;
-  from_version?: number;
-  to_version?: number;
-  reason?: string;
-  comparable_across_break: boolean;
-}
-
 /** The parts of measures.json this module reads. */
 export interface MeasuresLite {
-  measures: { slug: string; unit?: string; breaks?: MeasureBreak[] }[];
+  measures: { slug: string; unit?: string }[];
 }
 
 // ---------------------------------------------------------------------------
@@ -136,8 +135,6 @@ export interface DirectoryReadings {
   rules: RuleInfo[];
   /** cells[ruleId][release]: the live reading, or null when not measured. */
   cells: Record<string, Record<string, Reading | null>>;
-  /** Measure breaks keyed by measure slug, for comparability. */
-  breaks: Record<string, MeasureBreak[]>;
 }
 
 export type Change =
@@ -279,11 +276,7 @@ export function buildDirectoryReadings(
   );
 
   const units: Record<string, string | undefined> = {};
-  const breaks: Record<string, MeasureBreak[]> = {};
-  for (const m of measures?.measures ?? []) {
-    units[m.slug] = m.unit;
-    breaks[m.slug] = m.breaks ?? [];
-  }
+  for (const m of measures?.measures ?? []) units[m.slug] = m.unit;
 
   const releaseSet = new Set<string>();
   for (const r of live) if (isReleaseDate(r.release_date)) releaseSet.add(r.release_date);
@@ -342,7 +335,7 @@ export function buildDirectoryReadings(
     };
   });
 
-  return { generatedAt: results.generated_at, releases, rules, cells, breaks };
+  return { generatedAt: results.generated_at, releases, rules, cells };
 }
 
 /** The live reading for a rule and release, or null when not measured. */
@@ -354,32 +347,28 @@ export function getReading(
   return dr.cells[ruleId]?.[release] ?? null;
 }
 
-/** The `worst=<type>` token of a rule whose value is its lowest part. */
-function worstPart(detail: string | null): string | null {
-  const m = detail?.match(/(?:^|\s)worst=([^\s|]+)/);
+/** The value of one `key=value` token in a rule's detail string. */
+function detailToken(detail: string | null, key: string): string | null {
+  const m = detail?.match(new RegExp(`(?:^|\\s)${key}=([^\\s|]+)`));
   return m ? m[1] : null;
 }
 
 /** Why two readings of one rule cannot be differenced, or null if they can. */
-export function comparabilityBreak(
-  dr: DirectoryReadings,
-  prev: Reading,
-  cur: Reading,
-): string | null {
+export function comparabilityBreak(prev: Reading, cur: Reading): string | null {
   if (prev.ruleVersion !== cur.ruleVersion) {
     return `the rule changed from version ${prev.ruleVersion} to version ${cur.ruleVersion}`;
   }
-  const rule = dr.rules.find((r) => r.ruleId === cur.ruleId);
-  const measureBreaks = rule?.measure ? dr.breaks[rule.measure] ?? [] : [];
-  for (const b of measureBreaks) {
-    if (!b.comparable_across_break && b.at > prev.release && b.at <= cur.release) {
-      return `the measure this rule reports records a definition break at ${b.at}`;
-    }
-  }
-  const wp = worstPart(prev.detail);
-  const wc = worstPart(cur.detail);
+  const wp = detailToken(prev.detail, 'worst');
+  const wc = detailToken(cur.detail, 'worst');
   if (wp && wc && wp !== wc) {
-    return `the value is the lowest resource type, which was ${wp} and is now ${wc}`;
+    return `the value is the lowest referring type, which was ${wp} in ${prev.release} and is ${wc} in ${cur.release}`;
+  }
+  const xp = detailToken(prev.detail, 'excluded_non_nucc');
+  const xc = detailToken(cur.detail, 'excluded_non_nucc');
+  const ep = Number(xp);
+  const ec = Number(xc);
+  if (xp !== null && xc !== null && Number.isFinite(ep) && Number.isFinite(ec) && (ep > 0) !== (ec > 0)) {
+    return `the ${prev.release} reading left ${formatCount(ep)} pairs whose role code is not a NUCC code out of its denominator, and the ${cur.release} reading left out ${formatCount(ec)}`;
   }
   return null;
 }
@@ -399,7 +388,7 @@ export function changeFromPrevious(
   const prev = getReading(dr, ruleId, previous);
   if (!prev) return { kind: 'previous_not_measured', previous };
   if (!prev.trusted) return { kind: 'previous_not_trusted', previous };
-  const reason = comparabilityBreak(dr, prev, cur);
+  const reason = comparabilityBreak(prev, cur);
   if (reason) return { kind: 'not_comparable', previous, reason };
   return {
     kind: 'change',

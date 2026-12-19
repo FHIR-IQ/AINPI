@@ -16,7 +16,6 @@ import {
   commitHref,
   type DqResults,
   type DqRow,
-  type MeasuresLite,
 } from '@/lib/directory-readings';
 import { loadDirectoryReadings } from '@/lib/load-directory-readings';
 
@@ -137,26 +136,18 @@ describe('changeFromPrevious', () => {
     if (c.kind === 'not_comparable') expect(c.reason).toMatch(/version 1 to version 2/);
   });
 
-  it('withholds the change across a recorded definition break of the measure', () => {
-    const measures: MeasuresLite = {
-      measures: [
-        {
-          slug: 'role-specialty-agreement',
-          unit: 'ratio',
-          breaks: [{ at: '2026-08-20', comparable_across_break: false }],
-        },
-      ],
-    };
+  it('withholds the change when one side left records out of its denominator and the other did not', () => {
     const base = { rule_id: 'role-specialty-agreement', measure: 'role-specialty-agreement', rule_version: 2 };
     const dr = buildDirectoryReadings(
       results([
-        row({ ...base, release_date: '2026-05-08' }),
-        row({ ...base, release_date: '2026-08-20' }),
-        row({ ...base, release_date: '2026-10-07' }),
+        row({ ...base, release_date: '2026-05-08', detail: 'nucc_shaped_role_codes=2137157 excluded_non_nucc=3209233' }),
+        row({ ...base, release_date: '2026-08-20', detail: 'nucc_shaped_role_codes=5759162 excluded_non_nucc=0' }),
+        row({ ...base, release_date: '2026-10-07', detail: 'nucc_shaped_role_codes=3228638 excluded_non_nucc=0' }),
       ]),
-      measures,
     );
-    expect(changeFromPrevious(dr, 'role-specialty-agreement', '2026-08-20').kind).toBe('not_comparable');
+    const c = changeFromPrevious(dr, 'role-specialty-agreement', '2026-08-20');
+    expect(c.kind).toBe('not_comparable');
+    if (c.kind === 'not_comparable') expect(c.reason).toContain('3,209,233');
     expect(changeFromPrevious(dr, 'role-specialty-agreement', '2026-10-07').kind).toBe('change');
   });
 
@@ -247,19 +238,26 @@ describe('rule titles', () => {
 describe('the committed dq-results.json', () => {
   const dr = loadDirectoryReadings();
 
-  it('loads five releases and twelve rules with every cell measured', () => {
+  it('loads the archived releases in date order, every rule titled and measured', () => {
+    // Written to survive the next release: it checks what is known today is
+    // there, not that nothing else is.
     expect(dr).not.toBeNull();
-    expect(dr!.releases.map((r) => r.release)).toEqual([
-      '2026-05-08',
-      '2026-08-20',
-      '2026-10-07',
-      '2026-11-03',
-      '2026-12-10',
-    ]);
-    expect(dr!.rules).toHaveLength(12);
+    const releases = dr!.releases.map((r) => r.release);
+    expect(releases).toEqual([...releases].sort());
+    for (const r of ['2026-05-08', '2026-08-20', '2026-10-07', '2026-11-03', '2026-12-10']) {
+      expect(releases).toContain(r);
+    }
+    expect(dr!.rules.length).toBeGreaterThanOrEqual(12);
     for (const rule of dr!.rules) {
       expect(RULE_TITLES[rule.ruleId], rule.ruleId).toBeTruthy();
-      for (const r of dr!.releases) expect(getReading(dr!, rule.ruleId, r.release)).not.toBeNull();
+    }
+    // The twelve rules of the 2026-12-19 run were read on every release then.
+    const FIRST_RUN = Object.keys(RULE_TITLES);
+    expect(FIRST_RUN).toHaveLength(12);
+    for (const id of FIRST_RUN) {
+      for (const r of ['2026-05-08', '2026-08-20', '2026-10-07', '2026-11-03', '2026-12-10']) {
+        expect(getReading(dr!, id, r), `${id} ${r}`).not.toBeNull();
+      }
     }
   });
 
