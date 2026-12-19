@@ -53,14 +53,15 @@ export const metadata: Metadata = {
     'interoperability',
   ],
   authors: [{ name: 'AINPI' }],
+  // No canonical here: a child page inherits it, and '/' made every page
+  // declare the homepage as its canonical URL (found 2026-12-19). Pages that
+  // need one set it themselves.
   alternates: {
-    canonical: '/',
     types: { 'application/rss+xml': [{ url: '/feed.xml', title: 'AINPI findings and updates' }] },
   },
   openGraph: {
     type: 'website',
     siteName: 'AINPI',
-    url: 'https://ainpi.dev',
     title: 'AINPI: an open audit of the federal provider directory',
     description:
       '32.5M FHIR records, 39 pre-registered findings, every number traceable to a public federal source.',

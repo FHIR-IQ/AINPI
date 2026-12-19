@@ -10,6 +10,10 @@ export const dynamic = 'force-static';
 
 export const metadata: Metadata = {
   title: 'AINPI: provider data landscape',
+  alternates: {
+    canonical: '/',
+    types: { 'application/rss+xml': [{ url: '/feed.xml', title: 'AINPI findings and updates' }] },
+  },
   description:
     'Every state and specialty in the CMS National Provider Directory, scored on six dimensions: completeness, presence in NPPES, days since export, endpoint reachability, federal integrity, and specialty validity. Free and public, and the scoring maps to the REAL Health Providers Act.',
   openGraph: {
