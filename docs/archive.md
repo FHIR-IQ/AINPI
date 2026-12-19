@@ -33,11 +33,12 @@ values with `[removed by AINPI]` and deleted the table's data files that held
 them, so the shared table cannot return them at any version. Nothing else in
 those records changed. No later release's records carry one.
 
-H27 and [/readings](/readings/2026-05-08) count these 36 for that release. Both
-read each `[removed by AINPI]` value as one of the exposures in CMS's file, so the
-archive and CMS's original give the same count. H27 first published 41 for this
-release: its rule counted 5 more records whose only match is an international fax
-number with the same digit pattern. Corrected on 2026-12-19. Those fax numbers
+H27 counts these 36 for that release, measured on CMS's original file. The
+`ssn-exposures` rule behind [/readings](/readings/2026-05-08) reads each
+`[removed by AINPI]` value as one of the exposures in CMS's file, so the archive
+and CMS's original give the same count. H27 published 41 for this release: its
+rule also counted 5 records whose only match is an international fax number with
+the same digit pattern. Corrected on 2026-12-19. Those fax numbers
 stay as CMS published them. The loader applies the same removal to any future
 load.
 

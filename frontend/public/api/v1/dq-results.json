@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-19T17:22:48Z",
+  "generated_at": "2026-12-19T23:45:31Z",
   "rows": [
     {
       "rule_id": "endpoint-org-linkage",
@@ -603,8 +603,62 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
       "run_at": "2026-12-19T17:06:02Z",
-      "superseded_by": null,
+      "superseded_by": "2@2026-12-19T22:57:56Z",
       "measure_value": 41,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "ssn-exposures",
+      "rule_version": 2,
+      "hypotheses": [
+        "H27"
+      ],
+      "relation": "implements",
+      "measure": "ssn-exposures",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 36,
+      "denominator": 7441211,
+      "value": 4.837922214542767e-06,
+      "control_count": 7219138,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "flagged=14 in_identifier=36 in_given_name=0 in_family_name=0 removed_by_ainpi=36 not_counted=14 qualification_present=7219138",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 13
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "5e4b153b797725c27a82bba3cc7daf3d521b68083f180b8ac6c7f860ef2714cf"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "741b56c06b091ddfc7003aad84a4ab47a43eaa10",
+      "run_at": "2026-12-19T22:57:56Z",
+      "superseded_by": null,
+      "measure_value": 36,
       "measure_agrees": "true"
     },
     {
@@ -1503,6 +1557,114 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
       "run_at": "2026-12-19T17:11:08Z",
+      "superseded_by": "2@2026-12-19T23:45:31Z",
+      "measure_value": 0,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "ssn-exposures",
+      "rule_version": 2,
+      "hypotheses": [
+        "H27"
+      ],
+      "relation": "implements",
+      "measure": "ssn-exposures",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": null,
+      "denominator": null,
+      "value": null,
+      "control_count": null,
+      "control_previous": null,
+      "control_passed": false,
+      "status": "error",
+      "detail": "OperationalError: (_duckdb.IOException) IO Error: DeltaKernel ObjectStoreError (8): Error interacting with object store: Generic S3 error: Error performing GET https://<R2_ACCOUNT_ID>.r2.cloudflaresto",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 13
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "5e4b153b797725c27a82bba3cc7daf3d521b68083f180b8ac6c7f860ef2714cf"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "741b56c06b091ddfc7003aad84a4ab47a43eaa10",
+      "run_at": "2026-12-19T22:57:56Z",
+      "superseded_by": "2@2026-12-19T23:45:31Z",
+      "measure_value": 0,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "ssn-exposures",
+      "rule_version": 2,
+      "hypotheses": [
+        "H27"
+      ],
+      "relation": "implements",
+      "measure": "ssn-exposures",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 0,
+      "denominator": 7373232,
+      "value": 0.0,
+      "control_count": 7371126,
+      "control_previous": 7219138,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "flagged=0 in_identifier=0 in_given_name=0 in_family_name=0 removed_by_ainpi=0 not_counted=0 qualification_present=7371126",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 13
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "5e4b153b797725c27a82bba3cc7daf3d521b68083f180b8ac6c7f860ef2714cf"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "741b56c06b091ddfc7003aad84a4ab47a43eaa10",
+      "run_at": "2026-12-19T23:45:31Z",
       "superseded_by": null,
       "measure_value": 0,
       "measure_agrees": "true"
@@ -2406,6 +2568,60 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
       "run_at": "2026-12-19T17:17:48Z",
+      "superseded_by": "2@2026-12-19T22:57:56Z",
+      "measure_value": 0,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "ssn-exposures",
+      "rule_version": 2,
+      "hypotheses": [
+        "H27"
+      ],
+      "relation": "implements",
+      "measure": "ssn-exposures",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 0,
+      "denominator": 7481907,
+      "value": 0.0,
+      "control_count": 7451577,
+      "control_previous": 7371126,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "flagged=0 in_identifier=0 in_given_name=0 in_family_name=0 removed_by_ainpi=0 not_counted=0 qualification_present=7451577",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 13
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "5e4b153b797725c27a82bba3cc7daf3d521b68083f180b8ac6c7f860ef2714cf"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "741b56c06b091ddfc7003aad84a4ab47a43eaa10",
+      "run_at": "2026-12-19T22:57:56Z",
       "superseded_by": null,
       "measure_value": 0,
       "measure_agrees": "true"
@@ -3072,6 +3288,60 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
       "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": "2@2026-12-19T22:57:56Z",
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "ssn-exposures",
+      "rule_version": 2,
+      "hypotheses": [
+        "H27"
+      ],
+      "relation": "implements",
+      "measure": "ssn-exposures",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 0,
+      "denominator": 7538602,
+      "value": 0.0,
+      "control_count": 7520316,
+      "control_previous": 7451577,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "flagged=0 in_identifier=0 in_given_name=0 in_family_name=0 removed_by_ainpi=0 not_counted=0 qualification_present=7520316",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 13
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "5e4b153b797725c27a82bba3cc7daf3d521b68083f180b8ac6c7f860ef2714cf"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "741b56c06b091ddfc7003aad84a4ab47a43eaa10",
+      "run_at": "2026-12-19T22:57:56Z",
       "superseded_by": null,
       "measure_value": null,
       "measure_agrees": "no_point"
@@ -3738,6 +4008,60 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
       "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": "2@2026-12-19T22:57:56Z",
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "ssn-exposures",
+      "rule_version": 2,
+      "hypotheses": [
+        "H27"
+      ],
+      "relation": "implements",
+      "measure": "ssn-exposures",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 0,
+      "denominator": 7578182,
+      "value": 0.0,
+      "control_count": 7559964,
+      "control_previous": 7520316,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "flagged=0 in_identifier=0 in_given_name=0 in_family_name=0 removed_by_ainpi=0 not_counted=0 qualification_present=7559964",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 13
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "5e4b153b797725c27a82bba3cc7daf3d521b68083f180b8ac6c7f860ef2714cf"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "741b56c06b091ddfc7003aad84a4ab47a43eaa10",
+      "run_at": "2026-12-19T22:57:56Z",
       "superseded_by": null,
       "measure_value": null,
       "measure_agrees": "no_point"

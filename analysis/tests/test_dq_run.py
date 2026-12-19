@@ -448,7 +448,7 @@ def test_previous_controls_skip_superseded_and_errors():
 
 
 @pytest.mark.parametrize("slug,version", [
-    ("ssn-exposures", 1), ("practitioner-phone-reachability", 1), ("organization-coded-type", 1),
+    ("ssn-exposures", 2), ("practitioner-phone-reachability", 1), ("organization-coded-type", 1),
     ("role-specialty-agreement", 2), ("payer-directory-endpoints", 1)])
 def test_ported_measures_are_paired(slug, version):
     m = {"measures": [{"slug": slug, "series": [

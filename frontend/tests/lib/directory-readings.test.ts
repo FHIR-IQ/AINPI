@@ -368,7 +368,7 @@ describe('the committed dq-results.json', () => {
 
   it('prints counts for count rules and keeps controls last', () => {
     const ssn = dr!.rules.find((r) => r.ruleId === 'ssn-exposures')!;
-    expect(formatReadingValue(ssn, getReading(dr!, 'ssn-exposures', '2026-05-08')!)).toBe('41');
+    expect(formatReadingValue(ssn, getReading(dr!, 'ssn-exposures', '2026-05-08')!)).toBe('36');
     expect(dr!.rules[dr!.rules.length - 1].ruleId).toBe('endpoint-types-present');
   });
 });

@@ -155,7 +155,7 @@ def correction_note() -> str:
     was = " and ".join(f"{old} ({rel})" for rel, _, old in EARLIER_RELEASES)
     now = " and ".join(f"{n}" for _, n, _ in EARLIER_RELEASES)
     return (
-        f"Correction, {CORRECTION_DATE}: the earlier counts were first published "
+        f"Correction, {CORRECTION_DATE}: the earlier counts were published "
         f"as {was}. That rule counted any value in a resource ending in the "
         f"SSN shape, so it counted 5 resources in each release whose only match "
         f"was an international fax number, and on 2026-04-09 it missed one "
@@ -174,11 +174,11 @@ def zero_headline(*, release: str, total: int, qual_present: int) -> str:
         f"{total:,} Practitioner and zero Organization "
         f"resources, against {first[1]} confirmed exposures in {first[0]} and "
         f"{second[1]} in {second[0]} (corrected on {CORRECTION_DATE} from "
-        f"{first[2]} and {second[2]}, which counted international fax numbers). "
+        f"{first[2]} and {second[2]}; the notes explain). "
         f"CMS has now removed them rather than partially "
-        f"scrubbing them. The scan still reads the same "
-        f"fields: {qual_present:,} of those Practitioner resources still "
-        f"carry the qualification array the exposures were found in, so the "
+        f"scrubbing them. The scan still reads the qualification array: "
+        f"{qual_present:,} of those Practitioner resources still carry it, "
+        f"the array the exposures were found in, so the "
         f"zero is an empty result and not an empty query."
     )
 
@@ -435,7 +435,7 @@ def run() -> None:
         "birthdate_watch": birthdate_watch,
         "samples": samples,
         "limitations": [
-            "Detection regex is the dashed SSN format \\d{3}-\\d{2}-\\d{4}. Undashed 9-digit SSNs are NOT detected here because they collide with too many other 9-digit identifiers (EINs, account numbers, claim IDs). True coverage is therefore a lower bound — actual SSN exposure may be higher.",
+            "Detection regex is the dashed SSN format \\d{3}-\\d{2}-\\d{4}. Undashed 9-digit SSNs are NOT detected here because they collide with too many other 9-digit identifiers (EINs, account numbers, claim IDs). True coverage is therefore a lower bound. Actual SSN exposure may be higher.",
             "Field rule: a resource counts only when the shape stands alone (no digit, letter or dash on either side) in an identifier value, name.given or name.family. Telecom values are never read, so international phone and fax numbers containing the shape (011-12-3456-78-9012) do not count. " + correction_note(),
             "Privacy: the SSN values themselves are not published in this finding output, despite being in the underlying NDH bulk file CMS distributed publicly. The finding reports counts, JSON locations, NPIs (which are professional credentials, not PII per HIPAA), and state breakdowns only.",
             "Source attribution: original reporting is by the Washington Post (2026-04-30, paywalled). AINPI's value-add is an independent, reproducible scan of the same public file, with a precise location-and-count breakdown the WaPo article did not publish.",

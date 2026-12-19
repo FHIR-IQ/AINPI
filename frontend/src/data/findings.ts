@@ -1121,7 +1121,7 @@ export const FINDINGS: Finding[] = [
     hypotheses: ['H27'],
     title: 'Social Security Numbers exposed in the NDH bulk export',
     summary:
-      'Independently verifies the 2026-04-30 Washington Post finding that the 2026-05-08 CMS National Provider Directory bulk export contains provider Social Security Numbers, leaked through "incorrect entries of provider or provider-representative-supplied information in the wrong places" (CMS). AINPI scans the entire FHIR JSON of every Practitioner and Organization resource for the dashed SSN format and classifies hits by JSON location.',
+      'Independently verifies the 2026-04-30 Washington Post finding that the CMS National Provider Directory bulk export contains provider Social Security Numbers, leaked through "incorrect entries of provider or provider-representative-supplied information in the wrong places" (CMS). AINPI scans the entire FHIR JSON of every Practitioner and Organization resource for the dashed SSN format and classifies hits by JSON location.',
     nullHypothesis:
       'Zero Practitioner or Organization resources in the NDH bulk export contain a Social Security Number anywhere in their FHIR JSON.',
     denominator:
@@ -1134,12 +1134,12 @@ export const FINDINGS: Finding[] = [
       {
         audience: 'Regulators',
         takeaway:
-          'The NDH bulk export already shipped publicly with provider PII in two consecutive monthly releases. CMS attributed it to "incorrect entries... in the wrong places," consistent with our JSON-location breakdown: most SSNs are in qualification.identifier.value (state-license slot). The April 2026-04-09 release carried 42 confirmed exposures; the May 2026-05-08 release dropped to 36 (CMS partially scrubbed but did not eliminate). Corrected 2026-12-19: first published as 46 and 41, which counted 5 international fax numbers in each release. Validation logic at NDH submission time would have caught every one of them. Treat as a directory-quality signal alongside the deactivated-but-listed and duplicate-organization flags AINPI tracks.',
+          'The NDH bulk export already shipped publicly with provider PII in two consecutive monthly releases. CMS attributed it to "incorrect entries... in the wrong places," consistent with our JSON-location breakdown: most SSNs are in qualification.identifier.value (state-license slot). The April 2026-04-09 release carried 42 confirmed exposures; the May 2026-05-08 release dropped to 36 (CMS partially scrubbed but did not eliminate). Validation logic at NDH submission time would have caught every one of them. Treat as a directory-quality signal alongside the deactivated-but-listed and duplicate-organization flags AINPI tracks. Corrected 2026-12-19: published as 46 and 41, which counted 5 records per release whose only match was an international fax number and, in April, missed one license value with text after the number.',
       },
       {
         audience: 'Provider data teams',
         takeaway:
-          'If your provider data management platform pushes practitioner data to the NDH, audit the qualification identifier and name.given pipelines for SSN-pattern strings before serialization. The 36 AINPI flagged in May (down from 42 in April) are the tip of the iceberg: undashed 9-digit SSNs are not detected by this scan because they collide with too many other 9-digit identifiers (EINs, account IDs, claim IDs).',
+          'If your provider data management platform pushes practitioner data to the NDH, audit the qualification identifier and name.given pipelines for SSN-pattern strings before serialization. The 36 AINPI flagged in May (down from 42 in April) are a lower bound: undashed 9-digit SSNs are not detected by this scan because they collide with too many other 9-digit identifiers (EINs, account IDs, claim IDs).',
       },
       {
         audience: 'Researchers',
