@@ -16,6 +16,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import type { HistoryChange, HistoryField } from '@/lib/provider-history';
+import { ENROLLMENT_MAX_AGE_DAYS } from '@/lib/provider-enrichment';
 import { isValidNpi } from '@/lib/suppression';
 import { normalizeEmail } from '@/lib/trial';
 
@@ -207,11 +208,11 @@ export const ENROLL_KEYS: readonly EnrollKey[] = ['or', 'ar', 'oo', 'rv', 'dx'];
 
 /** Manifest source key behind each shard field, and the age past which its copy is not used. */
 export const ENROLL_SOURCES: Record<EnrollKey, { source: string; maxAgeDays: number; file: string }> = {
-  or: { source: 'order_referring', maxAgeDays: 30, file: "Medicare's Order and Referring file" },
-  ar: { source: 'fiss_attending', maxAgeDays: 30, file: "Medicare's FISS Attending and Rendering file" },
-  oo: { source: 'opt_out', maxAgeDays: 60, file: "Medicare's Opt Out Affidavits list" },
-  rv: { source: 'revalidation', maxAgeDays: 60, file: "Medicare's Revalidation Due Date List" },
-  dx: { source: 'deactivated', maxAgeDays: 60, file: 'the NPPES Deactivated NPI Report' },
+  or: { source: 'order_referring', maxAgeDays: ENROLLMENT_MAX_AGE_DAYS.order_referring, file: "Medicare's Order and Referring file" },
+  ar: { source: 'fiss_attending', maxAgeDays: ENROLLMENT_MAX_AGE_DAYS.fiss_attending, file: "Medicare's FISS Attending and Rendering file" },
+  oo: { source: 'opt_out', maxAgeDays: ENROLLMENT_MAX_AGE_DAYS.opt_out, file: "Medicare's Opt Out Affidavits list" },
+  rv: { source: 'revalidation', maxAgeDays: ENROLLMENT_MAX_AGE_DAYS.revalidation, file: "Medicare's Revalidation Due Date List" },
+  dx: { source: 'deactivated', maxAgeDays: ENROLLMENT_MAX_AGE_DAYS.deactivated, file: 'the NPPES Deactivated NPI Report' },
 };
 
 export interface ListValue {
