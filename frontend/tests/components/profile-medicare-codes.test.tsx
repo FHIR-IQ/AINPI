@@ -5,7 +5,7 @@ import ProviderRecordView from '@/components/provider/ProviderRecordView';
 import { buildProfileView } from '@/lib/provider-view';
 import { candidateTaxonomies, PARITY_GAPS } from '@/lib/provider-profile';
 import {
-  createEnrichmentReader, crosswalkAnswer, enrollmentFacts, CROSSWALK_MAX_AGE_DAYS, ENROLLMENT_MAX_AGE_DAYS,
+  createEnrichmentReader, crosswalkAnswer, enrollmentFacts, CROSSWALK_MAX_AGE_DAYS, CROSSWALK_READ_MS, ENROLLMENT_MAX_AGE_DAYS,
   type CrosswalkAnswer, type EnrichmentLookup, type EnrichmentSource,
 } from '@/lib/provider-enrichment';
 import { ENROLLMENT_FILES } from '@/lib/enrollment-answer';
@@ -15,10 +15,13 @@ import { buildProfile, cmsOrg, cmsPerson, nppes, nppesOrg, NOW } from '../profil
 const T = Date.parse(NOW);
 const S = (as_of: string): EnrichmentSource => ({ as_of, rows: 1, url: 'https://x.test/file.csv' });
 const XW = { '207RC0000X': [['06', 'Physician/Cardiovascular Disease (Cardiology)'], ['11', 'Physician/Internal Medicine']], '207Q00000X': [['08', 'Physician/Family Practice']] };
-const PT = [['14-08', 'PRACTITIONER - FAMILY PRACTICE'], ['33-08', 'ORDER AND REFERRING ONLY - FAMILY PRACTICE']];
+// The manifest's PPEF type table; a shard's `pt` holds indexes into it.
+const TYPES = [['14-08', 'PRACTITIONER - FAMILY PRACTICE'], ['33-08', 'ORDER AND REFERRING ONLY - FAMILY PRACTICE'], ['12-70', 'PART B SUPPLIER - CLINIC/GROUP PRACTICE']];
+const PT = [0, 1];
+const SP = (as_of: string): EnrichmentSource => ({ ...S(as_of), types: TYPES });
 
 function lookup(o: { rec?: Record<string, unknown>; ppef?: string | null; crosswalk?: CrosswalkAnswer }): EnrichmentLookup {
-  const sources = o.ppef === null ? {} : { ppef: S(o.ppef ?? '2026-09-29') };
+  const sources = o.ppef === null ? {} : { ppef: SP(o.ppef ?? '2026-09-29') };
   return {
     configured: true, checked: true, build: 'b', sources, hospitals: [], medicare: null, hospital_facts: [], areas: {},
     enrollment: enrollmentFacts(o.rec, sources, T),
@@ -53,16 +56,24 @@ describe('crosswalkAnswer', () => {
 });
 
 describe('PPEF in the enrollment facts', () => {
-  it('found, none, old after 130 days, and missing from a build that predates it', () => {
-    expect(enrollmentFacts({ pt: PT }, { ppef: S('2026-09-29') }, T).ppef).toEqual({
+  it('found, none, old after 160 days, and missing from a build that predates it', () => {
+    expect(enrollmentFacts({ pt: PT }, { ppef: SP('2026-09-29') }, T).ppef).toEqual({
       state: 'found', as_of: '2026-09-29',
       value: [{ code: '14-08', desc: 'PRACTITIONER - FAMILY PRACTICE' }, { code: '33-08', desc: 'ORDER AND REFERRING ONLY - FAMILY PRACTICE' }],
     });
-    expect(enrollmentFacts({}, { ppef: S('2026-09-29') }, T).ppef).toEqual({ state: 'none', as_of: '2026-09-29' });
-    expect(ENROLLMENT_MAX_AGE_DAYS.ppef).toBe(130);
-    expect(enrollmentFacts({ pt: PT }, { ppef: S('2026-08-07') }, T).ppef).toMatchObject({ state: 'found' }); // 130 days
-    expect(enrollmentFacts({ pt: PT }, { ppef: S('2026-08-06') }, T).ppef).toMatchObject({ state: 'not_checked', reason: 'old' });
+    expect(enrollmentFacts({}, { ppef: SP('2026-09-29') }, T).ppef).toEqual({ state: 'none', as_of: '2026-09-29' });
+    expect(ENROLLMENT_MAX_AGE_DAYS.ppef).toBe(160);
+    expect(enrollmentFacts({ pt: PT }, { ppef: SP('2026-07-08') }, T).ppef).toMatchObject({ state: 'found' }); // 160 days
+    expect(enrollmentFacts({ pt: PT }, { ppef: SP('2026-07-07') }, T).ppef).toMatchObject({ state: 'not_checked', reason: 'old' });
     expect(enrollmentFacts({ pt: PT }, {}, T).ppef).toEqual({ state: 'not_checked', reason: 'missing', as_of: null });
+  });
+  it('an index the type table cannot answer is not checked, never not listed', () => {
+    for (const types of [undefined, 'junk', [['14-08', 'X'], [5]], [['14-08', 'X']]]) {
+      const src = { ...S('2026-09-29'), types } as EnrichmentSource;
+      expect(enrollmentFacts({ pt: [0, 1] }, { ppef: src }, T).ppef).toEqual({ state: 'not_checked', reason: 'missing', as_of: '2026-09-29' });
+    }
+    // An NPI with no entry needs no table.
+    expect(enrollmentFacts({}, { ppef: S('2026-09-29') }, T).ppef).toEqual({ state: 'none', as_of: '2026-09-29' });
   });
   it('is not one of the six files roster verification and the MCP tool answer for', () => {
     expect(ENROLLMENT_FILES).not.toContain('ppef');
@@ -95,7 +106,7 @@ describe('the reader and the crosswalk file', () => {
   const now = () => T;
 
   it('reads it for the codes named, beside the shard', async () => {
-    const { fn, calls } = fake(files({ ppef: S('2026-09-29'), taxonomy_crosswalk: S('2026-08-01') }, gz(XW)));
+    const { fn, calls } = fake(files({ ppef: SP('2026-09-29'), taxonomy_crosswalk: S('2026-08-01') }, gz(XW)));
     const r = await createEnrichmentReader({ env: ENV, fetch: fn, now })(NPI, [], ['207Q00000X']);
     if (!r.configured || !r.checked) throw new Error('unchecked');
     expect(r.crosswalk).toMatchObject({ state: 'checked', by_taxonomy: { '207Q00000X': [{ code: '08', desc: 'Physician/Family Practice' }] } });
@@ -104,13 +115,27 @@ describe('the reader and the crosswalk file', () => {
   });
 
   it('a failed crosswalk read is not checked for the crosswalk alone', async () => {
-    const { fn } = fake(files({ ppef: S('2026-09-29'), taxonomy_crosswalk: S('2026-08-01') }, 500));
+    const { fn } = fake(files({ ppef: SP('2026-09-29'), taxonomy_crosswalk: S('2026-08-01') }, 500));
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const r = await createEnrichmentReader({ env: ENV, fetch: fn, now })(NPI, [], ['207Q00000X']);
     if (!r.configured || !r.checked) throw new Error('the rest of the lookup must stand');
     expect(r.crosswalk).toEqual({ state: 'not_checked', reason: 'unread', as_of: '2026-08-01' });
     expect(r.enrollment.ppef.state).toBe('found');
   });
+
+  it('a slow crosswalk read is not checked for the crosswalk alone, within its own limit', async () => {
+    const { fn: base } = fake(files({ ppef: SP('2026-09-29'), taxonomy_crosswalk: S('2026-08-01') }, gz(XW)));
+    const slow = (async (url: string | URL | Request) => {
+      if (String(url).includes('taxonomy-medicare')) await new Promise((r) => setTimeout(r, CROSSWALK_READ_MS + 300));
+      return base(url);
+    }) as typeof fetch;
+    const started = Date.now();
+    const r = await createEnrichmentReader({ env: ENV, fetch: slow, now })(NPI, [], ['207Q00000X']);
+    if (!r.configured || !r.checked) throw new Error('the rest of the lookup must stand');
+    expect(r.crosswalk).toEqual({ state: 'not_checked', reason: 'unread', as_of: '2026-08-01' });
+    expect(r.enrollment.ppef.state).toBe('found');
+    expect(Date.now() - started).toBeLessThan(CROSSWALK_READ_MS + 250);
+  }, 10_000);
 
   it('never fetches it when the manifest has no current copy, or no code is named', async () => {
     for (const [sources, codes, state] of [
@@ -143,10 +168,11 @@ describe('Medicare codes in Details on the record', () => {
     const v = buildProfileView(await person(lookup({ rec: { pt: PT }, crosswalk: checked(['207RC0000X']) })));
     const derived = rowOf(v.details, 'Medicare specialty code')!;
     expect(derived.items).toEqual([
-      "06 Physician/Cardiovascular Disease (Cardiology), derived from taxonomy 207RC0000X through CMS's crosswalk",
-      "11 Physician/Internal Medicine, derived from taxonomy 207RC0000X through CMS's crosswalk",
+      "06 Physician/Cardiovascular Disease (Cardiology), from CMS's taxonomy crosswalk for taxonomy 207RC0000X",
+      "11 Physician/Internal Medicine, from CMS's taxonomy crosswalk for taxonomy 207RC0000X",
     ]);
-    expect(derived.note).toBe("Derived by AINPI from the taxonomy codes, through CMS's crosswalk of 2026-08-01. CMS does not state these codes for this provider.");
+    expect(derived.note).toBe("Derived by AINPI from the taxonomy codes listed, through CMS's taxonomy crosswalk of 2026-08-01; not read from this provider's record. Each code is printed as the crosswalk gives it.");
+    expect(derived.items.join(' ')).not.toMatch(/\b14-0/); // the crosswalk carries no provider-type prefix
     expect(rowOf(v.details, 'Medicare enrolled type')!.items).toEqual([
       "14-08 PRACTITIONER - FAMILY PRACTICE, as CMS's enrollment file of 2026-09-29 lists it",
       "33-08 ORDER AND REFERRING ONLY - FAMILY PRACTICE, as CMS's enrollment file of 2026-09-29 lists it",
@@ -164,22 +190,24 @@ describe('Medicare codes in Details on the record', () => {
     // A listed code the lookup never asked about is not checked, never "maps none".
     const unasked = buildProfileView(await person(lookup({ rec: {}, crosswalk: checked([]) })));
     expect(rowOf(unasked.details, 'Medicare specialty code')).toMatchObject({ items: [], empty: 'Could not be read just now' });
-    const old = buildProfileView(await person(lookup({ rec: { pt: PT }, ppef: '2026-08-01' })));
+    const old = buildProfileView(await person(lookup({ rec: { pt: PT }, ppef: '2026-07-01' })));
     expect(rowOf(old.details, 'Medicare enrolled type')).toMatchObject({
-      items: [], empty: "Not checked: AINPI's copy of CMS's enrollment file is dated 2026-08-01, and a copy more than 130 days old is not relied on",
+      items: [], empty: "Not checked: AINPI's copy of CMS's enrollment file is dated 2026-07-01, and a copy more than 160 days old is not relied on",
     });
-    // A build without the files, a lookup without a crosswalk answer, and a failed read: never "not listed".
-    for (const e of [lookup({ rec: { pt: PT }, ppef: null }), { configured: true, checked: false } as EnrichmentLookup]) {
-      const v = buildProfileView(await person(e));
-      expect(rowOf(v.details, 'Medicare enrolled type')!.empty).toBe('Could not be read just now');
-      expect(rowOf(v.details, 'Medicare specialty code')!.empty).toBe('Could not be read just now');
-    }
+    // A build without the files says so; a lookup without a crosswalk answer and a failed read: never "not listed".
+    const NOT_IN_BUILD = "Not checked: AINPI's current build does not carry this file yet";
+    const missing = buildProfileView(await person(lookup({ rec: { pt: PT }, ppef: null, crosswalk: crosswalkAnswer({}, {}, ['207RC0000X'], T) })));
+    expect(rowOf(missing.details, 'Medicare enrolled type')!.empty).toBe(NOT_IN_BUILD);
+    expect(rowOf(missing.details, 'Medicare specialty code')!.empty).toBe(NOT_IN_BUILD);
+    const failed = buildProfileView(await person({ configured: true, checked: false } as EnrichmentLookup));
+    expect(rowOf(failed.details, 'Medicare enrolled type')!.empty).toBe('Could not be read just now');
+    expect(rowOf(failed.details, 'Medicare specialty code')!.empty).toBe('Could not be read just now');
   });
 
   it('an organization: the PPEF provider type, per the enrollment file', async () => {
     const p = await buildProfile(cmsOrg(), {
       fetchNppes: async () => nppesOrg(),
-      lookupEnrichment: async () => lookup({ rec: { pt: [['12-70', 'PART B SUPPLIER - CLINIC/GROUP PRACTICE']] } }),
+      lookupEnrichment: async () => lookup({ rec: { pt: [2] } }),
     });
     const v = buildProfileView(p);
     expect(rowOf(v.details, 'Medicare provider type')!.items).toEqual(["12-70 PART B SUPPLIER - CLINIC/GROUP PRACTICE, per CMS's enrollment file of 2026-09-29"]);

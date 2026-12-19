@@ -34,7 +34,7 @@ const REC = {
 describe('enrollmentFacts', () => {
   it('the limits are the spec values', () => {
     expect(ENROLLMENT_MAX_AGE_DAYS).toEqual({
-      order_referring: 30, fiss_attending: 30, opt_out: 75, revalidation: 60, deactivated: 60, no_digital_contact: 150, ppef: 130,
+      order_referring: 30, fiss_attending: 30, opt_out: 75, revalidation: 60, deactivated: 60, no_digital_contact: 150, ppef: 160,
     });
   });
 

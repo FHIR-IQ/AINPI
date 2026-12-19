@@ -233,6 +233,8 @@ const PPEF_NAME = "CMS's enrollment file";
 /** A build that predates PPEF carries no such file: not checked, never "not listed". */
 const MISSING: FileFact<MedicareType[]> = { state: 'not_checked', reason: 'missing', as_of: null };
 const typeText = (t: MedicareType): string => (t.desc ? `${t.code} ${t.desc}` : t.code);
+/** A build uploaded before a source was added carries no copy of it: not checked, and not a passing failure. */
+const NOT_IN_BUILD = "Not checked: AINPI's current build does not carry this file yet";
 
 /** What CMS's enrollment file (PPEF) lists as this NPI's Medicare types, or why it was not checked. */
 function enrolledTypeRow(label: string, f: FileFact<MedicareType[]> | undefined, verb: (asOf: string) => string): DetailRow {
@@ -243,12 +245,13 @@ function enrolledTypeRow(label: string, f: FileFact<MedicareType[]> | undefined,
   if (f.reason === 'old' && f.as_of) {
     return { ...base, items: [], empty: `Not checked: AINPI's copy of ${PPEF_NAME} is dated ${f.as_of}, and a copy more than ${ENROLLMENT_MAX_AGE_DAYS.ppef} days old is not relied on` };
   }
-  return { ...base, items: [], empty: NOT_READ };
+  return { ...base, items: [], empty: f.reason === 'missing' ? NOT_IN_BUILD : NOT_READ };
 }
 
 /**
- * The Medicare specialty codes CMS's taxonomy crosswalk maps the listed taxonomy codes to.
- * Derived by AINPI from the taxonomy code: never CMS's statement about this provider.
+ * The Medicare specialty codes CMS's taxonomy crosswalk maps the listed taxonomy codes to, each printed
+ * as the crosswalk's MEDICARE SPECIALTY CODE column gives it, with its description. The crosswalk has no
+ * provider-type column, so no prefix is added. Derived by AINPI, not read from this provider's record.
  */
 function derivedSpecialtyRow(f: RecordFacts): DetailRow {
   const e = f.profile.enrichment;
@@ -259,17 +262,19 @@ function derivedSpecialtyRow(f: RecordFacts): DetailRow {
     if (x.reason === 'old' && x.as_of) {
       return { ...base, items: [], empty: `Not checked: AINPI's copy of CMS's taxonomy crosswalk is dated ${x.as_of}, and a copy more than ${CROSSWALK_MAX_AGE_DAYS} days old is not relied on` };
     }
-    return { ...base, items: [], empty: NOT_READ };
+    return { ...base, items: [], empty: x.reason === 'missing' ? NOT_IN_BUILD : NOT_READ };
   }
   const codes = [...new Set(f.specialties.map((s) => s.code.toUpperCase()))];
   // A listed code the lookup did not ask about was not checked, which is not "maps none".
   const asked = codes.filter((tax) => Object.prototype.hasOwnProperty.call(x.by_taxonomy, tax));
-  const items = asked.flatMap((tax) => x.by_taxonomy[tax].map((t) => `${typeText(t)}, derived from taxonomy ${tax} through CMS's crosswalk`));
+  const items = asked.flatMap((tax) => x.by_taxonomy[tax].map((t) => `${typeText(t)}, from CMS's taxonomy crosswalk for taxonomy ${tax}`));
   return {
     ...base,
     items,
     empty: !codes.length ? 'No taxonomy code to look up' : asked.length < codes.length ? NOT_READ : "CMS's crosswalk maps none of the taxonomy codes listed",
-    note: items.length ? `Derived by AINPI from the taxonomy codes, through CMS's crosswalk of ${x.as_of}. CMS does not state these codes for this provider.` : null,
+    note: items.length
+      ? `Derived by AINPI from the taxonomy codes listed, through CMS's taxonomy crosswalk of ${x.as_of}; not read from this provider's record. Each code is printed as the crosswalk gives it.`
+      : null,
   };
 }
 

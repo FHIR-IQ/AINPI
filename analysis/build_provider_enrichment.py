@@ -457,27 +457,32 @@ def parse_npi_set(rows, column: str = "NPI") -> set[str]:
     return out
 
 
-def parse_ppef(rows) -> dict[str, list[list[str]]]:
-    """NPI to its Medicare provider types, `[[code, description], ...]`, as
-    PPEF lists them: one row per enrollment, so an NPI enrolled more than once
-    can carry several. Duplicates are removed and the pairs sorted by code.
-    Name columns are never read. Each pair is one shared list: there are about
-    321 of them across 2.6 million NPIs."""
-    pairs: dict[tuple[str, str], list[str]] = {}
-    out: dict[str, list[list[str]]] = {}
+def parse_ppef(rows) -> tuple[dict[str, list[int]], list[list[str]]]:
+    """NPI to its Medicare provider types as PPEF lists them, and the table of
+    those types. One row per enrollment, so an NPI enrolled more than once can
+    carry several. Each NPI holds indexes into `types` (`[[code, description],
+    ...]`, in the order first read), deduplicated and sorted by code, so the
+    shards carry a small number per type rather than the text: there are about
+    321 types across 2.6 million NPIs. Name columns are never read."""
+    index: dict[tuple[str, str], int] = {}
+    types: list[list[str]] = []
+    out: dict[str, list[int]] = {}
     for r in rows:
         npi = _s(r.get("NPI"))
         code = _s(r.get("PROVIDER_TYPE_CD"))
         if not _NPI.match(npi) or not code:
             continue
         desc = " ".join(_s(r.get("PROVIDER_TYPE_DESC")).split())
-        pair = pairs.setdefault((code, desc), [code, desc])
+        i = index.get((code, desc))
+        if i is None:
+            i = index[(code, desc)] = len(types)
+            types.append([code, desc])
         have = out.setdefault(npi, [])
-        if pair not in have:
-            have.append(pair)
+        if i not in have:
+            have.append(i)
             if len(have) > 1:
-                have.sort()
-    return out
+                have.sort(key=lambda k: types[k])
+    return out, types
 
 
 _FOOTNOTE = re.compile(r"\[\d+\]")
@@ -824,7 +829,8 @@ def resolve_enrollment(datasets: list[dict]) -> dict[str, dict]:
     `as_of` is the data date: the file name's date where it carries one
     (order and referring, attending and rendering, PPEF, missing digital
     contact, which falls back to the end of the catalog's period), else the catalog
-    title date (revalidation, whose file carries no date). Opt-out's is
+    title date (revalidation, whose file carries no date). A PPEF file with no
+    date in its name is refused. Opt-out's is
     replaced by the newest `Last Updated` in the file once it is read.
     """
     by_title = {d["title"]: d for d in datasets}
@@ -834,7 +840,13 @@ def resolve_enrollment(datasets: list[dict]) -> dict[str, dict]:
         ds = by_title[title]
         url = _csv_url(ds)
         title_date = _DATED.match(title)["date"]
-        if key in ("order_referring", "fiss_attending", "ppef"):
+        if key == "ppef":
+            # The title's date is the start of a period, not the data date (the 2026-01-02 title held
+            # the 2026-04-01 extract), so an undated PPEF file is refused, as an undated opt-out list is.
+            as_of = date_in_file_name(url)
+            if not as_of:
+                raise RuntimeError(f"ppef: no date in the file name of {url}")
+        elif key in ("order_referring", "fiss_attending"):
             as_of = date_in_file_name(url) or title_date
         elif key == "no_digital_contact":
             as_of = date_in_file_name(url) or _temporal_end(ds) or title_date
@@ -1001,6 +1013,8 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
         # The file's own data date; opt-out's and the deactivation report's come from inside the file.
         sources[key] = {"as_of": enroll["as_of"].get(key) or src[key]["as_of"], "rows": counts[key],
                         "url": src[key]["url"]}
+    # The shards' `pt` entries are indexes into this table.
+    sources["ppef"]["types"] = enroll["ppef_types"]
     sources["taxonomy_crosswalk"] = {**_src(src["taxonomy_crosswalk"]), "rows": counts["taxonomy_crosswalk"]}
     manifest = {"build": build, "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "sources": sources, "counts": counts, "parsed": sizes,
@@ -1065,11 +1079,11 @@ def load_enrollment(shards, paths: dict, counts: dict, sizes: dict) -> dict:
     del ndc
 
     rows = csv_rows("ppef")
-    pt = parse_ppef(rows)
+    pt, ppef_types = parse_ppef(rows)
     counts["ppef"], sizes["npis_with_pt"] = rows.n, len(pt)
     add_to_shards(shards, "pt", pt)
     del pt
-    return {"as_of": as_of, "revalidation_bad_due": bad}
+    return {"as_of": as_of, "revalidation_bad_due": bad, "ppef_types": ppef_types}
 
 
 def _src(s: dict) -> dict:

@@ -200,6 +200,16 @@ def test_floors_raise_naming_source():
     check_floors({"hospitals": 50}, {"hospitals": 50})
 
 
+def test_real_floors_refuse_a_short_ppef_or_crosswalk():
+    """The shipped FLOORS, not a test copy: a short PPEF or crosswalk stops the build."""
+    from analysis.build_provider_enrichment import FLOORS
+    full = dict(FLOORS)
+    check_floors(full, FLOORS)
+    for key in ("ppef", "taxonomy_crosswalk"):
+        with pytest.raises(RuntimeError, match=key):
+            check_floors({**full, key: FLOORS[key] - 1}, FLOORS)
+
+
 def test_latin1_fallback_whole_file(tmp_path):
     p = tmp_path / "f.csv"
     p.write_bytes(b"a,b\n1,x\n2,caf\xe9\n")
@@ -563,7 +573,8 @@ def test_run_build_end_to_end_offline(tmp_path, monkeypatch):
     assert rec["rv"] == [{"due": "TBD", "state": "PA", "type": "Non-DME Part B"}]
     assert rec["dx"] == "2026-12-01"
     assert rec["aff"] == ["010001"] and "mc" in rec
-    assert rec["pt"] == [["14-08", "PRACTITIONER - FAMILY PRACTICE"]]  # two enrollments, one type
+    assert rec["pt"] == [0]  # two enrollments, one type
+    assert manifest["sources"]["ppef"]["types"] == [["14-08", "PRACTITIONER - FAMILY PRACTICE"]]
     xw = json.loads(gzip.decompress((base / "taxonomy-medicare.json.gz").read_bytes()))
     assert xw == {"207Q00000X": [["08", "Physician/Family Practice"]]}
     oo = json.loads(gzip.decompress(
@@ -576,7 +587,7 @@ def test_run_build_end_to_end_offline(tmp_path, monkeypatch):
     srcs = manifest["sources"]
     for key in ("order_referring", "fiss_attending", "opt_out", "revalidation",
                 "deactivated", "no_digital_contact", "ppef", "taxonomy_crosswalk"):
-        assert set(srcs[key]) == {"as_of", "rows", "url"}, key
+        assert set(srcs[key]) == {"as_of", "rows", "url"} | ({"types"} if key == "ppef" else set()), key
         assert srcs[key]["rows"] == (2 if key == "ppef" else 1)
     assert srcs["taxonomy_crosswalk"]["as_of"] == "2026-08-01"
     assert manifest["parsed"]["npis_with_pt"] == 1 and manifest["parsed"]["crosswalk_taxonomies"] == 1
@@ -878,12 +889,22 @@ def test_resolve_enrollment_picks_newest_and_skips_decoys():
 def test_resolve_enrollment_digital_contact_falls_back_to_period_end():
     from analysis.build_provider_enrichment import ENROLLMENT_TITLES, resolve_enrollment
     ds = [_ds(f"{base} : 2026-12-01", f"https://x/{k}.csv") for k, base in ENROLLMENT_TITLES.items()
-          if k != "no_digital_contact"]
+          if k not in ("no_digital_contact", "ppef")]
+    ds.append(_ds(f"{ENROLLMENT_TITLES['ppef']} : 2026-10-01", "https://x/PPEF_Enrollment_Extract_2026.09.29.csv"))
     ds.append(_ds("Public Reporting of Missing Digital Contact Information : 2026-09-01",
                   "https://x/q3.csv", [{"startDate": "2026-07-01", "endDate": "2026-09-30"}]))
     out = resolve_enrollment(ds)
     assert out["no_digital_contact"]["as_of"] == "2026-09-30"
     assert out["order_referring"]["as_of"] == "2026-12-01"  # no date in the name: the title's
+
+
+def test_resolve_enrollment_refuses_an_undated_ppef_file():
+    """The PPEF title's date can be months from the data date, so it is never used as one."""
+    import pytest
+    from analysis.build_provider_enrichment import ENROLLMENT_TITLES, resolve_enrollment
+    ds = [_ds(f"{base} : 2026-12-01", f"https://x/{k}.csv") for k, base in ENROLLMENT_TITLES.items()]
+    with pytest.raises(RuntimeError, match="ppef: no date in the file name"):
+        resolve_enrollment(ds)
 
 
 def test_pick_deactivated_newest_by_date_and_v2():
@@ -914,20 +935,18 @@ def test_ppef_types_deduped_sorted_shared_and_no_names():
     def row(npi, code, desc):
         return {"NPI": npi, "PROVIDER_TYPE_CD": code, "PROVIDER_TYPE_DESC": desc,
                 "FIRST_NAME": "SECRET", "LAST_NAME": "SECRETNAME", "ORG_NAME": "SECRET ORG"}
-    out = parse_ppef([
+    out, types = parse_ppef([
         row("1234567893", "33-06", "ORDER AND REFERRING ONLY - CARDIOLOGY"),
         row("1234567893", "14-06", "PRACTITIONER  - CARDIOVASCULAR DISEASE (CARDIOLOGY)"),
         row("1234567893", "14-06", "PRACTITIONER - CARDIOVASCULAR DISEASE (CARDIOLOGY)"),
         row("1999936853", "14-06", "PRACTITIONER - CARDIOVASCULAR DISEASE (CARDIOLOGY)"),
         row("123", "14-06", "x"), row("2000000002", "", "x"),
     ])
-    assert out == {
-        "1234567893": [["14-06", "PRACTITIONER - CARDIOVASCULAR DISEASE (CARDIOLOGY)"],
-                       ["33-06", "ORDER AND REFERRING ONLY - CARDIOLOGY"]],
-        "1999936853": [["14-06", "PRACTITIONER - CARDIOVASCULAR DISEASE (CARDIOLOGY)"]],
-    }
-    assert out["1234567893"][0] is out["1999936853"][0]
-    assert "SECRET" not in json.dumps(out)
+    assert types == [["33-06", "ORDER AND REFERRING ONLY - CARDIOLOGY"],
+                     ["14-06", "PRACTITIONER - CARDIOVASCULAR DISEASE (CARDIOLOGY)"]]
+    # Indexes into the table, sorted by code.
+    assert out == {"1234567893": [1, 0], "1999936853": [1]}
+    assert "SECRET" not in json.dumps([out, types])
 
 
 def test_ppef_latin1_file(tmp_path):
@@ -935,8 +954,8 @@ def test_ppef_latin1_file(tmp_path):
     p = _csv(tmp_path, "ppef.csv",
              "NPI,PROVIDER_TYPE_CD,PROVIDER_TYPE_DESC,LAST_NAME\n1234567893,12-70,PART B SUPPLIER - CLINIC/GROUP PRACTICE,PE\u00d1A\n",
              encoding="latin-1")
-    assert parse_ppef(stream_csv("ppef", p, REQUIRED_COLUMNS["ppef"])) == {
-        "1234567893": [["12-70", "PART B SUPPLIER - CLINIC/GROUP PRACTICE"]]}
+    assert parse_ppef(stream_csv("ppef", p, REQUIRED_COLUMNS["ppef"])) == (
+        {"1234567893": [0]}, [["12-70", "PART B SUPPLIER - CLINIC/GROUP PRACTICE"]])
 
 
 def test_taxonomy_crosswalk_footnotes_spaces_blank_and_multi():

@@ -116,7 +116,7 @@ export function sourcesFor(profile: ProviderProfile): DataSource[] {
       const x: CrosswalkAnswer | undefined = profile.enrichment.checked ? profile.enrichment.crosswalk : undefined;
       out.push({
         name: 'CMS Medicare Provider and Supplier Taxonomy Crosswalk',
-        provides: 'The Medicare specialty codes CMS maps each taxonomy code to. Applied to this provider\'s taxonomy codes by AINPI; CMS does not state them for this provider.',
+        provides: 'The Medicare specialty codes CMS maps each taxonomy code to. Applied to this provider\'s taxonomy codes by AINPI, so the codes are derived, not read from this provider\'s record.',
         asOf: !x ? 'Could not be read' : x.state === 'checked' ? `Copy from ${dayDate(x.as_of)}` : x.reason === 'old' && x.as_of ? `Copy from ${dayDate(x.as_of)}, too old to rely on` : x.reason === 'undated' ? 'Our copy has no usable date' : 'Could not be read',
       });
     }

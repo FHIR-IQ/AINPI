@@ -47,7 +47,11 @@ export type EnrichmentSourceKey =
   | 'facility_affiliation' | 'hospital_general' | 'medicare_by_provider' | 'rucc' | 'hpsa' | 'zip_county' | 'hospital_ownership'
   | 'taxonomy_crosswalk'
   | EnrollmentFactKey;
-export interface EnrichmentSource { as_of: string; rows: number; url: string; year?: number }
+export interface EnrichmentSource {
+  as_of: string; rows: number; url: string; year?: number;
+  /** PPEF only: `[[code, description], ...]`; a shard's `pt` holds indexes into it. */
+  types?: unknown;
+}
 export interface Hospital { ccn: string; /** false: the CCN is not in Hospital General Information, so every other field is null. */ known: boolean; name: string | null; city: string | null; state: string | null; type: string | null; ownership: string | null; rating: string | null }
 export interface HospitalFacts extends Hospital {
   /** null when the build has no ownership entry for this hospital: unknown, not none. */
@@ -73,10 +77,14 @@ export const ENROLLMENT_MAX_AGE_DAYS: Record<EnrollmentFactKey, number> = {
   revalidation: 60,
   deactivated: 60,
   no_digital_contact: 150,
-  // Quarterly. Measured file dates 2026-04-01, 2026-07-17 and 2026-09-29: a gap of 107 days, then 74. 130 covers
-  // the longest gap seen plus CMS's publish lag (a file is listed some days after its date) and up to 7 days of build lag.
-  ppef: 130,
+  // Quarterly, measured: file dates 2026-04-01, 2026-07-17 and 2026-09-29 were 107 and 74 days apart, and the
+  // 2026-04-01 file was uploaded 40 days after its date (Last-Modified 2026-05-11). 107 + 40 + up to 7 days of
+  // build lag is 154, so 160.
+  ppef: 160,
 };
+/** How long one lookup waits for the crosswalk file before reading it as not checked; the whole lookup has 4 s. */
+export const CROSSWALK_READ_MS = 2_000;
+
 /** Days after its date that CMS's taxonomy crosswalk is relied on: CMS revises it about once a year. */
 export const CROSSWALK_MAX_AGE_DAYS = 400;
 
@@ -206,8 +214,33 @@ export function enrollmentFacts(
     }),
     deactivated: fact('deactivated', rec?.dx, (v) => isoDay(v)),
     no_digital_contact: fact('no_digital_contact', rec?.ndc, flag),
-    ppef: fact('ppef', rec?.pt, medicareTypes),
+    ppef: ppefFact(rec?.pt, sources, now),
   };
+}
+
+/**
+ * A shard's `pt` is a list of indexes into the manifest's PPEF type table. An index the table cannot
+ * answer (no table, or one too short) means this build cannot be read for PPEF: not checked, never "not listed".
+ */
+function ppefFact(raw: unknown, sources: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>, now: number): FileFact<MedicareType[]> {
+  const age = ageOf(sources.ppef, ENROLLMENT_MAX_AGE_DAYS.ppef, now);
+  if (!age.ok) return { state: 'not_checked', reason: age.reason, as_of: age.as_of };
+  const ids = Array.isArray(raw) ? raw.filter((i): i is number => Number.isInteger(i) && i >= 0) : [];
+  if (!ids.length) return { state: 'none', as_of: age.as_of };
+  const table = medicareTable(sources.ppef?.types);
+  if (!table || ids.some((i) => i >= table.length)) return { state: 'not_checked', reason: 'missing', as_of: age.as_of };
+  return { state: 'found', as_of: age.as_of, value: ids.map((i) => table[i]) };
+}
+
+/** The PPEF type table, every entry a `[code, description]`, or null when it cannot be read whole. */
+function medicareTable(v: unknown): MedicareType[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: MedicareType[] = [];
+  for (const e of v) {
+    if (!Array.isArray(e) || typeof e[0] !== 'string' || !e[0].trim()) return null;
+    out.push({ code: e[0].trim(), desc: typeof e[1] === 'string' ? e[1].trim() : '' });
+  }
+  return out;
 }
 
 export type EnrichmentLookup =
@@ -219,7 +252,7 @@ export type EnrichmentLookup =
       hospitals: Hospital[]; medicare: MedicareStats | null; hospital_facts: HospitalFacts[];
       areas: Record<string, Area | null>;
       enrollment: Enrollment;
-      /** Asked for the taxonomy codes the lookup named; not_checked when none were named. Absent reads as not checked. */
+      /** Asked for the taxonomy codes the lookup named; checked with an empty `by_taxonomy` when none were named. Absent reads as not checked. */
       crosswalk?: CrosswalkAnswer;
     };
 
@@ -407,7 +440,7 @@ export function createEnrichmentReader(o: {
 
   /**
    * The crosswalk entries for the codes named, read only when the manifest names a current copy.
-   * A failed read is not checked for the crosswalk alone; the rest of the lookup stands.
+   * A failed or slow read is not checked for the crosswalk alone; the rest of the lookup stands.
    */
   async function crosswalk(base: string, sources: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>, taxonomies: string[], cfg: Cfg): Promise<CrosswalkAnswer> {
     const at = now();
@@ -416,7 +449,9 @@ export function createEnrichmentReader(o: {
     // Nothing to look up: answered without reading the file.
     if (!taxonomies.length) return pre;
     try {
-      return crosswalkAnswer(await get(`${base}/taxonomy-medicare.json.gz`, TTL_REF, true, cfg), sources, taxonomies, at);
+      // Its own limit, under the lookup's, so a slow crosswalk never takes the shard down with it.
+      const ref = await withDeadline(() => get(`${base}/taxonomy-medicare.json.gz`, TTL_REF, true, cfg), CROSSWALK_READ_MS);
+      return crosswalkAnswer(ref, sources, taxonomies, at);
     } catch {
       return { state: 'not_checked', reason: 'unread', as_of: pre.as_of };
     }
