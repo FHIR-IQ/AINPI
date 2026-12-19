@@ -4,9 +4,10 @@
  * Answers 404 with a sentence unless WATCH_ENABLED=1. Order: per-IP limit
  * (3/min, 10/UTC day, `watch:` namespace), body cap (16 KB, 413), honeypot
  * (same 200, nothing stored), validation (links refused), then
- * subscribeWatch() in src/lib/watch-run.ts: suppressed NPIs dropped silently,
- * a global daily ceiling of new addresses, at most one automated email per
- * address per UTC day. The answer is the same for a new address, a pending
+ * subscribeWatch() in src/lib/watch-run.ts: NPIs removed in full force dropped
+ * silently, the global gates (address cap, new-address ceiling, email cap)
+ * peeked before the address is looked at, at most one automated email per
+ * address per UTC day. 503 when the removal list cannot be read. The answer is the same for a new address, a pending
  * one and a confirmed one. Nothing is watched until the emailed link is
  * opened. Logs an error code only, never the address or an NPI.
  */
@@ -74,7 +75,10 @@ export async function POST(req: NextRequest) {
   if (!parsed.ok) return fail(400, parsed.error);
 
   try {
-    const outcome = await subscribeWatch(parsed.value, await subscribeDeps(secret));
+    const deps = await subscribeDeps(secret);
+    // The removal list cannot be read: nothing is stored that could include a removed NPI.
+    if (!deps) return fail(503, 'Watch alerts are not available just now. Please try again later.');
+    const outcome = await subscribeWatch(parsed.value, deps);
     if (outcome === 'paused') return fail(503, 'New watches are paused for today. Please try again tomorrow.');
     if (outcome === 'full') return fail(503, 'Watch alerts are full for now. Please try again later.');
     if (outcome === 'send-failed') {

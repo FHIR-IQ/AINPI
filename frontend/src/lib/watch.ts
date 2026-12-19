@@ -32,6 +32,12 @@ export function isWatchEnabled(env: Record<string, string | undefined> = process
 
 export const DISABLED_SENTENCE = 'Watch alerts are not open yet.';
 
+/**
+ * Caps. The address and NPI caps are read, then written, without a lock, so
+ * sign-ups or confirmations landing at the same moment can pass a cap by the
+ * few that were in flight. The email cap is a counter bumped before each send,
+ * so it is exact, but a send refunded after a failure frees its place again.
+ */
 export const MAX_NPIS_PER_ADDRESS = 25;
 export const MAX_ACTIVE_ADDRESSES = 500;
 export const MAX_WATCHED_NPIS = 2000;
@@ -167,6 +173,14 @@ export const confirmUrl = (token: string, site = SITE) =>
 export const unsubscribeUrl = (token: string, site = SITE) =>
   `${site}/api/v1/watch/unsubscribe?t=${encodeURIComponent(token)}`;
 
+/**
+ * What stands for an address in a rate-limit bucket id: a truncated HMAC, so
+ * the bucket table never holds an email address.
+ */
+export function addressKey(emailNorm: string, secret: string): string {
+  return createHmac('sha256', secret).update(`ainpi-watch-mailto:${emailNorm}`).digest('hex').slice(0, 24);
+}
+
 // ---------------------------------------------------------------------------
 // Snapshot
 // ---------------------------------------------------------------------------
@@ -274,18 +288,21 @@ function listLines(name: string, prev: ListValue | undefined, cur: ListValue | u
   if (!prev || !cur) return [];
   const before = new Set(prev.hits);
   const after = new Set(cur.hits);
-  const out: string[] = [];
-  for (const h of cur.hits) {
-    if (!before.has(h)) {
-      out.push(`${name} dated ${cur.as_of} lists this NPI (${h}); our copy dated ${prev.as_of} did not.${note}`);
-    }
+  if (prev.hits.length === cur.hits.length && cur.hits.every((h) => before.has(h))) return [];
+  const list = (hits: string[]) => hits.join('; ');
+  if (prev.hits.length === 0) {
+    return [`${name} dated ${cur.as_of} lists this NPI (${list(cur.hits)}); our copy dated ${prev.as_of} did not.${note}`];
   }
-  for (const h of prev.hits) {
-    if (!after.has(h)) {
-      out.push(`${name} dated ${cur.as_of} no longer lists this NPI (${h}); our copy dated ${prev.as_of} did.`);
-    }
+  if (cur.hits.length === 0) {
+    return [`${name} dated ${cur.as_of} no longer lists this NPI; our copy dated ${prev.as_of} did (${list(prev.hits)}).`];
   }
-  return out;
+  // Still listed, with a different entry: never worded as a removal.
+  const added = cur.hits.filter((h) => !before.has(h));
+  const gone = prev.hits.filter((h) => !after.has(h));
+  return [
+    `${name} dated ${cur.as_of} still lists this NPI, with a changed entry: now (${list(cur.hits)}); ` +
+      `our copy dated ${prev.as_of} had (${list(prev.hits)}).` + (added.length && !gone.length ? note : ''),
+  ];
 }
 
 const NPPES_STATUS: Record<string, string> = { A: 'active', D: 'deactivated' };
@@ -431,10 +448,44 @@ export const DISCLAIMER = [
 
 const NO_REPLY = 'This mailbox is not monitored, and replies are not read.';
 
-export const WATCHED_SOURCES_TEXT =
-  "the CMS National Provider Directory record on each new release, NPPES status, the OIG LEIE and SAM.gov exclusion lists, Medicare's Order and Referring file, the opt-out list, the revalidation due date list and the NPPES deactivation report";
+/** Every source the cron can compare, in the order the page and the emails list them. */
+export const WATCH_SOURCE_LABELS: Record<WatchSourceKey, string> = {
+  directory: 'the CMS National Provider Directory record, on each new release',
+  nppes: 'NPPES status',
+  leie: 'the OIG LEIE exclusion list',
+  sam: 'the SAM.gov exclusion list',
+  or: "Medicare's Order and Referring file",
+  ar: "Medicare's FISS Attending and Rendering file",
+  oo: "Medicare's opt-out list",
+  rv: "Medicare's revalidation due date list",
+  dx: 'the NPPES deactivation report',
+};
+export type WatchSourceKey = 'directory' | 'nppes' | 'leie' | 'sam' | EnrollKey;
+export const WATCH_SOURCE_KEYS: readonly WatchSourceKey[] = ['directory', 'nppes', 'leie', 'sam', 'or', 'ar', 'oo', 'rv', 'dx'];
 
-export function confirmationEmail(to: string, npis: string[], token: string, site = SITE): Email {
+/**
+ * The sources to name as watched. `readAtLastRun` is the read counts of the
+ * last cron run (null before any run): a source is named only if the last run
+ * read it for at least one NPI. The directory is always named, because it is
+ * read only when a new release is loaded. Before any run, every source.
+ */
+export function watchedSources(readAtLastRun: Partial<Record<WatchSourceKey, number>> | null): WatchSourceKey[] {
+  if (!readAtLastRun) return [...WATCH_SOURCE_KEYS];
+  return WATCH_SOURCE_KEYS.filter((k) => k === 'directory' || (readAtLastRun[k] ?? 0) > 0);
+}
+
+export function watchedSourcesText(keys: readonly WatchSourceKey[]): string {
+  const labels = keys.map((k) => WATCH_SOURCE_LABELS[k]);
+  return labels.length <= 1 ? labels.join('') : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+}
+
+export function confirmationEmail(
+  to: string,
+  npis: string[],
+  token: string,
+  site = SITE,
+  sources: readonly WatchSourceKey[] = WATCH_SOURCE_KEYS,
+): Email {
   return {
     to,
     subject: 'Confirm your AINPI watch',
@@ -444,11 +495,13 @@ export function confirmationEmail(to: string, npis: string[], token: string, sit
       ``,
       ...npis.map((n) => `  ${n}`),
       ``,
-      `Nothing is watched until you confirm. To start, open this link within ${UNCONFIRMED_TTL_DAYS} days:`,
+      `Nothing is watched until you confirm. To start, open this link within ${UNCONFIRMED_TTL_DAYS} days`,
+      `and press the Confirm button on the page:`,
       ``,
       `  ${confirmUrl(token, site)}`,
       ``,
-      `We check ${WATCHED_SOURCES_TEXT}.`,
+      `We check ${watchedSourcesText(sources)}.`,
+      `We check up to ${NPIS_PER_RUN} watched NPIs a day, those checked longest ago first.`,
       `You get at most one email a day, only when something changed. It is free.`,
       `Every alert has a one-click link to stop the emails and delete your address.`,
       ``,
@@ -480,7 +533,7 @@ export function alertEmail(to: string, items: AlertItem[], unsubscribeToken: str
     ``,
     DISCLAIMER,
     ``,
-    `Stop these emails and delete your address (one click): ${unsub}`,
+    `Stop these emails and delete your address: ${unsub}`,
     ``,
     NO_REPLY,
   );

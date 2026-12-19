@@ -163,6 +163,11 @@ export function createShardReader(o: {
         }
       })();
       cache.set(key, p);
+      // A failed read is not kept: the next NPI in the run tries again.
+      const mine = p;
+      mine.catch(() => {
+        if (cache.get(key) === mine) cache.delete(key);
+      });
     }
     return p;
   }

@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 
 import { prisma } from '@/lib/prisma';
 import type { WatchSnapshot } from '@/lib/watch';
-import type { DeliverableRow, SubscriptionRow, WatchDb } from '@/lib/watch-run';
+import type { DeliverableRow, ReadCounts, SubscriptionRow, WatchDb } from '@/lib/watch-run';
 
 type Where = Record<string, unknown>;
 type Count = Promise<{ count: number }>;
@@ -31,6 +31,7 @@ interface Tx {
   watchNpi: Model<{ id: string; npi: string; addedAt: Date }>;
   watchSnapshot: Model<{ npi: string; snapshot: unknown; checkedAt: Date }>;
   watchPending: Model<{ id: string }>;
+  watchRun: Model<{ ranAt: Date; checked: number; read: unknown }>;
   $queryRaw<T>(q: TemplateStringsArray, ...v: unknown[]): Promise<T>;
   $executeRaw(q: TemplateStringsArray, ...v: unknown[]): Promise<number>;
 }
@@ -48,6 +49,14 @@ const SUB_SELECT = {
 
 function isUniqueViolation(e: unknown): boolean {
   return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'P2002';
+}
+
+/** Confirmed subscriptions left with no watch (every NPI was removed). */
+async function deleteEmptySubscriptions(t: Tx): Promise<number> {
+  return t.$executeRaw`
+    DELETE FROM watch_subscriptions s
+    WHERE s.confirmed_at IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM watch_npis w WHERE w.subscription_id = s.id)`;
 }
 
 async function deleteOrphanSnapshots(t: Tx): Promise<number> {
@@ -119,6 +128,7 @@ export function prismaWatchDb(): WatchDb {
       const { count } = await db().watchSubscription.deleteMany({
         where: { confirmedAt: null, confirmSentAt: { lt: before } },
       });
+      await deleteEmptySubscriptions(db());
       const orphans = await deleteOrphanSnapshots(db());
       return { expired: count, orphans };
     },
@@ -132,15 +142,17 @@ export function prismaWatchDb(): WatchDb {
       return db().$transaction(async (tx) => {
         const { count } = await tx.watchNpi.deleteMany({ where: { npi: { in: npis } } });
         await tx.watchSnapshot.deleteMany({ where: { npi: { in: npis } } });
+        await deleteEmptySubscriptions(tx);
         return count;
       });
     },
 
-    async npisToCheck(limit) {
+    async npisToCheck(limit, exclude) {
       const rows = await db().$queryRaw<{ npi: string; snapshot: unknown; checked_at: Date | null }[]>`
         SELECT w.npi, s.snapshot, s.checked_at
         FROM (SELECT DISTINCT npi FROM watch_npis) w
         LEFT JOIN watch_snapshots s ON s.npi = w.npi
+        WHERE NOT (w.npi = ANY(${exclude}::text[]))
         ORDER BY s.checked_at ASC NULLS FIRST, w.npi
         LIMIT ${limit}`;
       return rows.map((r) => ({
@@ -150,29 +162,31 @@ export function prismaWatchDb(): WatchDb {
       }));
     },
 
-    async saveSnapshot(npi, snapshot, prevCheckedAt, at) {
-      if (prevCheckedAt === null) {
-        try {
-          await db().watchSnapshot.create({ data: { npi, snapshot, takenAt: at, checkedAt: at } });
+    async saveCheck(npi, snapshot, prevCheckedAt, at, queue) {
+      try {
+        return await db().$transaction(async (tx) => {
+          if (prevCheckedAt === null) {
+            // A concurrent first check fails the insert (P2002) and rolls back the whole write.
+            await tx.watchSnapshot.create({ data: { npi, snapshot, takenAt: at, checkedAt: at } });
+          } else {
+            const { count } = await tx.watchSnapshot.updateMany({
+              where: { npi, checkedAt: prevCheckedAt },
+              data: { snapshot, checkedAt: at },
+            });
+            if (count === 0) return false;
+          }
+          if (queue.length) {
+            await tx.watchPending.createMany({ data: queue.map((r) => ({ id: randomUUID(), ...r })) });
+          }
           return true;
-        } catch (e) {
-          if (isUniqueViolation(e)) return false;
-          throw e;
-        }
+        });
+      } catch (e) {
+        if (isUniqueViolation(e)) return false;
+        throw e;
       }
-      const { count } = await db().watchSnapshot.updateMany({
-        where: { npi, checkedAt: prevCheckedAt },
-        data: { snapshot, checkedAt: at },
-      });
-      return count > 0;
     },
 
     watchesOf: (npi) => db().watchNpi.findMany({ where: { npi }, select: { id: true, addedAt: true } }),
-
-    async queue(rows) {
-      if (!rows.length) return;
-      await db().watchPending.createMany({ data: rows.map((r) => ({ id: randomUUID(), ...r })) });
-    },
 
     async deliverable(limit) {
       const order = await db().$queryRaw<{ id: string }[]>`
@@ -221,6 +235,13 @@ export function prismaWatchDb(): WatchDb {
     async releaseSend(id, at) {
       await db().watchSubscription.updateMany({ where: { id, sendClaimedAt: at }, data: { sendClaimedAt: null } });
     },
+
+    async recordRun(at, checked, read) {
+      await db().watchRun.create({ data: { id: randomUUID(), ranAt: at, checked, read } });
+      await db().watchRun.deleteMany({ where: { ranAt: { lt: new Date(at.getTime() - 60 * 86_400_000) } } });
+    },
+
+    lastRun: () => loadLastRun(),
   };
 }
 
@@ -228,12 +249,25 @@ function isSnapshot(v: unknown): v is WatchSnapshot {
   return typeof v === 'object' && v !== null && (v as { v?: unknown }).v === 1;
 }
 
+/** The newest recorded run, or null before any (or when it cannot be read). */
+export async function loadLastRun(): Promise<{ at: Date; checked: number; read: Partial<ReadCounts> } | null> {
+  const rows = await db().watchRun.findMany({ orderBy: { ranAt: 'desc' }, take: 1, select: { ranAt: true, checked: true, read: true } });
+  const r = rows[0];
+  if (!r) return null;
+  const read = r.read && typeof r.read === 'object' && !Array.isArray(r.read) ? (r.read as Partial<ReadCounts>) : {};
+  return { at: r.ranAt, checked: r.checked, read };
+}
+
 /** Counts for the weekly digest. Counts only. */
-export async function loadWatchCounts(now = new Date()): Promise<{ addresses: number; npis: number; alertedLast7: number }> {
+export async function loadWatchCounts(now = new Date()): Promise<{
+  addresses: number; npis: number; alertedLast7: number;
+  lastRun: { at: Date; checked: number; read: Partial<ReadCounts> } | null;
+}> {
   const since = new Date(now.getTime() - 7 * 86_400_000);
   const d = db();
   const addresses = await d.watchSubscription.count({ where: { confirmedAt: { not: null } } });
   const alertedLast7 = await d.watchSubscription.count({ where: { lastSentAt: { gte: since } } });
   const rows = await d.$queryRaw<{ n: number }[]>`SELECT COUNT(DISTINCT npi)::int AS n FROM watch_npis`;
-  return { addresses, npis: Number(rows[0]?.n ?? 0), alertedLast7 };
+  const lastRun = await loadLastRun().catch(() => null);
+  return { addresses, npis: Number(rows[0]?.n ?? 0), alertedLast7, lastRun };
 }

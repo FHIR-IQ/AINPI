@@ -17,6 +17,9 @@
 --                        watches the NPI any more.
 --   watch_pending        change lines found for a watch and not yet emailed.
 --                        Deleted when the email is sent, or with the watch.
+--   watch_runs           counts from each daily run (NPIs checked, and per
+--                        source how many it read). No address, no NPI. Kept
+--                        60 days.
 -- Tokens are stored as SHA-256 hashes only.
 
 begin;
@@ -82,21 +85,33 @@ create table if not exists public.watch_pending (
 
 create index if not exists watch_pending_watch_id_idx on public.watch_pending (watch_id);
 
+create table if not exists public.watch_runs (
+  id      text         not null,
+  ran_at  timestamp(3) not null,
+  checked integer      not null,
+  read    jsonb        not null,
+  constraint watch_runs_pkey primary key (id)
+);
+
+create index if not exists watch_runs_ran_at_idx on public.watch_runs (ran_at);
+
 alter table public.watch_subscriptions enable row level security;
 alter table public.watch_npis          enable row level security;
 alter table public.watch_snapshots     enable row level security;
 alter table public.watch_pending       enable row level security;
+alter table public.watch_runs          enable row level security;
 
 revoke all on table public.watch_subscriptions from public, anon, authenticated, service_role;
 revoke all on table public.watch_npis          from public, anon, authenticated, service_role;
 revoke all on table public.watch_snapshots     from public, anon, authenticated, service_role;
 revoke all on table public.watch_pending       from public, anon, authenticated, service_role;
+revoke all on table public.watch_runs          from public, anon, authenticated, service_role;
 
 commit;
 
 -- Verification:
 --   select relname, relrowsecurity from pg_class
---     where relname in ('watch_subscriptions', 'watch_npis', 'watch_snapshots', 'watch_pending');  -- four rows, all true
+--     where relname in ('watch_subscriptions', 'watch_npis', 'watch_snapshots', 'watch_pending', 'watch_runs');  -- five rows, all true
 --   select table_name, grantee from information_schema.role_table_grants
 --     where table_name like 'watch\_%'
 --       and grantee in ('anon', 'authenticated', 'service_role');                                 -- no rows

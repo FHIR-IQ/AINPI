@@ -727,3 +727,8 @@ export async function sendWatchCapAlert(cap: 'addresses' | 'npis' | 'emails' | '
     tag: `watch-cap-${cap}`,
   });
 }
+
+/** A watch-run alert (positive control, digest release). Counts and source names only. */
+export async function sendWatchAdminAlert(text: string): Promise<void> {
+  await sendOnce({ subject: '[AINPI admin] Watch alerts: check the sources', text, html: `<p>${esc(text)}</p>`, tag: 'watch-run' });
+}

@@ -353,6 +353,34 @@ export async function bump(id: string, units: number, ttlMs: number): Promise<nu
   }
 }
 
+/** Reads a counter without changing it. 0 when the bucket does not exist; null when the table cannot be read. */
+export async function peekBucket(id: string): Promise<number | null> {
+  try {
+    const rows = await prisma.$queryRaw<{ units: number }[]>`
+      SELECT units FROM rate_limit_buckets WHERE id = ${id} AND expires_at > ${new Date()}
+    `;
+    return rows[0]?.units ?? 0;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Deletes counters past their expiry. bump() sets expires_at on every insert
+ * (the only insert into this table), and every bucket id carries its own
+ * minute, hour or day, with an expiry past the end of it, so no later request
+ * touches an expired row. Purging only stops rows piling up and keeps the ids
+ * they carry from outliving their use. Run from a daily cron. Returns rows
+ * deleted, or null on error.
+ */
+export async function purgeExpiredBuckets(now: Date = new Date()): Promise<number | null> {
+  try {
+    return await prisma.$executeRaw`DELETE FROM rate_limit_buckets WHERE expires_at < ${now}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function recordSpend(
   utcDay: string,
   units: number,

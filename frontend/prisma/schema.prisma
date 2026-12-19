@@ -758,3 +758,14 @@ model WatchPending {
   @@index([watchId])
   @@map("watch_pending")
 }
+
+/// Counts from each daily watch run: NPIs checked and per-source reads. No address, no NPI.
+model WatchRun {
+  id      String   @id @default(uuid())
+  ranAt   DateTime @map("ran_at")
+  checked Int
+  read    Json
+
+  @@index([ranAt])
+  @@map("watch_runs")
+}

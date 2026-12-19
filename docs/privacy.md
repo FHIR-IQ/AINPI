@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 version: 0.8.0
-last_updated: 2026-11-24
+last_updated: 2026-12-18
 ---
 
 # Privacy policy
@@ -11,7 +11,7 @@ AINPI is a research project. This privacy policy covers the public website at [a
 ## TL;DR
 
 - Cookieless page-view counts through Vercel Web Analytics and Speed Insights. No cookies, no tracking pixels, no fingerprinting, no advertising tags.
-- The site collects email + contact info **only** when you explicitly submit a form (Subscribe, Download report, the NPD MCP working group sign-up, an API trial, an NPI removal request).
+- The site collects email + contact info **only** when you explicitly submit a form (Subscribe, Download report, the NPD MCP working group sign-up, an API trial, a watch on NPIs, an NPI removal request).
 - Submitted emails are stored in Supabase Postgres (US region) and are used only for the stated purpose. No resale.
 - The newsletter is sent by Substack. The subscribe forms sign you up on Substack directly; Substack's privacy policy applies to the list.
 - Removal on request: email [gene@fhiriq.com](mailto:gene@fhiriq.com).
@@ -32,6 +32,8 @@ AINPI is a research project. This privacy policy covers the public website at [a
 **When you verify a roster or sign in an application** (`/api/v1/roster/verify`, the `verify_roster` tool, or OAuth sign-in for the MCP server): for each verification we record which API key made it, how many NPIs it checked, how many were flagged, and when. We do not store the NPIs you send. To answer, we look each NPI up in the live NPPES registry, a public CMS service. When you sign an application in, we store the application's registration (its name, its return addresses and the IP address it registered from) and hashes of the codes and tokens issued to it, each tied to your key; the key you paste is checked and not stored again.
 
 **When a working-group participant submits an interaction report** (the test sandbox at `/api/v1/interaction-reports`, or the `report_interaction` tool): the report as sent, which API key sent it, and when it arrived. A report is visible only to the organization that sent it, is never published, and is deleted 90 days after it arrives. Reports are meant to describe test exchanges between organizations; do not put patient data in them.
+
+**When you watch NPIs** ([/watch](/watch)): your email address, the NPIs you asked to watch, when you asked, when you confirmed, and when we last emailed you. Nothing is watched until you confirm through the link we email; a request not confirmed within 7 days is deleted. For each watched NPI we keep what the public sources said at the last daily check (exclusion lists, NPPES status, Medicare's files and the CMS directory release), with no address attached, and the changes we found and have not yet emailed. Every alert has a link to a page with one button that deletes your address, the NPIs it watched and any queued changes at once; the snapshot of an NPI nobody else watches goes with them. To limit emails we count, per day, the emails sent to each address under a one-way code derived from it, never the address itself; those counters are deleted after two days. Emails are sent by Resend, which keeps a copy of sent messages. We never publish the list of addresses or watched NPIs.
 
 **When you ask for an NPI to be removed:** the NPI, the email address you give for the confirmation, how the request arrived (form, email or by hand), and when it was received, applied and confirmed. We keep this so the NPI stays removed from future releases. It is never published.
 

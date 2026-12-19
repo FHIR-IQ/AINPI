@@ -2,8 +2,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  addressKey,
   alertEmail,
   confirmationEmail,
+  watchedSources,
+  watchedSourcesText,
   diffSnapshots,
   hashToken,
   isWatchEnabled,
@@ -17,6 +20,7 @@ import {
   type WatchSnapshot,
 } from '@/lib/watch';
 import {
+  createShardReader,
   digestDue,
   digestReading,
   scrubDigest,
@@ -99,6 +103,18 @@ describe('diffSnapshots (table)', () => {
       prev: base,
       reading: { leie: leie('2026-12-02', ['exclusion date 2026-11-01, type 1128a1']) },
       expect: [/^The OIG LEIE exclusion list dated 2026-12-02 lists this NPI \(exclusion date 2026-11-01, type 1128a1\); our copy dated 2026-12-01 did not\.$/],
+    },
+    {
+      name: 'a list that still names the NPI with a different entry is a changed entry, not a removal',
+      prev: { ...base, leie: leie('2026-12-01', ['exclusion date 2026-11-01, type 1128a1']) },
+      reading: { leie: leie('2026-12-02', ['exclusion date 2026-11-20, type 1128b4']) },
+      expect: [/^The OIG LEIE exclusion list dated 2026-12-02 still lists this NPI, with a changed entry: now \(exclusion date 2026-11-20, type 1128b4\); our copy dated 2026-12-01 had \(exclusion date 2026-11-01, type 1128a1\)\.$/],
+    },
+    {
+      name: 'a list with no hits left reports that it no longer lists the NPI',
+      prev: { ...base, leie: leie('2026-12-01', ['exclusion date 2026-11-01, type 1128a1']) },
+      reading: { leie: leie('2026-12-02') },
+      expect: [/^The OIG LEIE exclusion list dated 2026-12-02 no longer lists this NPI; our copy dated 2026-12-01 did \(exclusion date 2026-11-01, type 1128a1\)\.$/],
     },
     {
       name: 'SAM hit carries the name-check note',
@@ -255,13 +271,59 @@ describe('digest', () => {
   });
 });
 
+describe('createShardReader', () => {
+  it('does not keep a failed read: the next NPI in the run tries again', async () => {
+    const env = { R2_ACCOUNT_ID: 'acct', R2_ENRICH_BUCKET: 'b', R2_ENRICH_RO_KEY_ID: 'k', R2_ENRICH_RO_SECRET: 's' };
+    const { gzipSync } = await import('node:zlib');
+    let calls = 0;
+    const fetchFn = (async (url: string) => {
+      calls++;
+      if (url.endsWith('current.json')) {
+        if (calls === 1) return new Response('down', { status: 503 });
+        return new Response(JSON.stringify({ build: 'b1' }));
+      }
+      if (url.endsWith('manifest.json')) return new Response(JSON.stringify({ sources: {} }));
+      return new Response(gzipSync(Buffer.from('{}')));
+    }) as unknown as typeof fetch;
+    const read = createShardReader({ env, fetch: fetchFn });
+    expect(await read(A)).toEqual({ checked: false });
+    expect(await read(A)).toEqual({ checked: true, sources: {}, record: null });
+  });
+});
+
+describe('watched sources', () => {
+  it('every source before any run; after one, those it read, the directory always', () => {
+    expect(watchedSources(null)).toEqual(['directory', 'nppes', 'leie', 'sam', 'or', 'ar', 'oo', 'rv', 'dx']);
+    expect(watchedSources({ directory: 0, nppes: 3, leie: 3, sam: 0, or: 2 })).toEqual(['directory', 'nppes', 'leie', 'or']);
+    expect(watchedSourcesText(['leie'])).toBe('the OIG LEIE exclusion list');
+  });
+});
+
+describe('addressKey', () => {
+  it('keys a rate-limit bucket on an HMAC of the address, never the address', () => {
+    const k = addressKey('a@example.org', 's');
+    expect(k).toMatch(/^[0-9a-f]{24}$/);
+    expect(k).not.toContain('example');
+    expect(addressKey('a@example.org', 's')).toBe(k);
+    expect(addressKey('a@example.org', 't')).not.toBe(k);
+    expect(addressKey('b@example.org', 's')).not.toBe(k);
+  });
+});
+
 describe('emails', () => {
   it('confirmation lists the NPIs and the link, with the disclaimer', () => {
     const e = confirmationEmail('a@example.org', [A, B], 'tok', 'https://ainpi.dev');
     expect(e.text).toContain('https://ainpi.dev/api/v1/watch/confirm?t=tok');
     expect(e.text).toContain(A);
     expect(e.text).toMatch(/not produced or\s+endorsed by CMS/);
-    expect(e.text).not.toMatch(/—/);
+    expect(e.text).toMatch(/press the Confirm button/);
+    expect(e.text).toMatch(/FISS Attending and Rendering file/);
+    expect(e.text).not.toMatch(/—|every 2 days/);
+  });
+  it('confirmation names only the sources the last run read', () => {
+    const e = confirmationEmail('a@example.org', [A], 'tok', 'https://ainpi.dev', ['directory', 'leie']);
+    expect(e.text).toMatch(/We check the CMS National Provider Directory record, on each new release and the OIG LEIE exclusion list\./);
+    expect(e.text).not.toMatch(/NPPES status|Order and Referring/);
   });
   it('alert carries the change lines and a one-click unsubscribe link and header', () => {
     const t = unsubscribeToken(SUB, 's');

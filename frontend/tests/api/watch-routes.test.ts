@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   unsubscribeWatch: vi.fn(),
   runWatchCheck: vi.fn(),
   subscribeDeps: vi.fn(),
+  confirmDeps: vi.fn(),
 }));
 
 vi.mock('@/lib/prisma', () => ({ prisma: {} }));
@@ -21,13 +22,14 @@ vi.mock('@/lib/watch-run', () => ({
 }));
 vi.mock('@/lib/watch-deps', () => ({
   subscribeDeps: m.subscribeDeps,
-  confirmDeps: async () => ({}),
+  confirmDeps: m.confirmDeps,
   checkDeps: () => ({}),
+  currentSources: async () => [],
 }));
 vi.mock('@/lib/watch-store', () => ({ prismaWatchDb: () => ({}) }));
 
 import { POST as subscribe } from '@/app/api/v1/watch/subscribe/route';
-import { GET as confirm } from '@/app/api/v1/watch/confirm/route';
+import { GET as confirm, POST as confirmPost } from '@/app/api/v1/watch/confirm/route';
 import { GET as unsubscribe, POST as unsubscribePost } from '@/app/api/v1/watch/unsubscribe/route';
 import { GET as check } from '@/app/api/v1/admin/watch-check/route';
 
@@ -41,6 +43,7 @@ function post(body: unknown, raw = false, headers: Record<string, string> = {}) 
   });
 }
 const get = (path: string, headers: Record<string, string> = {}) => new NextRequest(`http://localhost${path}`, { headers });
+const postTo = (path: string) => new NextRequest(`http://localhost${path}`, { method: 'POST' });
 
 const ENV = { ...process.env };
 beforeEach(() => {
@@ -48,6 +51,7 @@ beforeEach(() => {
   m.bump.mockResolvedValue(1);
   m.subscribeWatch.mockResolvedValue('ok');
   m.subscribeDeps.mockResolvedValue({});
+  m.confirmDeps.mockResolvedValue({});
   process.env.CRON_SECRET = 'cron';
   delete process.env.WATCH_SECRET;
   delete process.env.WATCH_ENABLED;
@@ -64,10 +68,11 @@ describe('disabled (WATCH_ENABLED unset)', () => {
     expect(m.bump).not.toHaveBeenCalled();
     expect(m.subscribeWatch).not.toHaveBeenCalled();
   });
-  it('confirm answers 404 with a sentence', async () => {
+  it('confirm answers 404 with a sentence, GET and POST', async () => {
     const res = await confirm(get('/api/v1/watch/confirm?t=x'));
     expect(res.status).toBe(404);
     expect(await res.text()).toContain('Watch alerts are not open yet.');
+    expect((await confirmPost(postTo('/api/v1/watch/confirm?t=x'))).status).toBe(404);
     expect(m.confirmWatch).not.toHaveBeenCalled();
   });
   it('the cron returns {skipped:"not enabled"} after auth', async () => {
@@ -78,7 +83,7 @@ describe('disabled (WATCH_ENABLED unset)', () => {
   });
   it('unsubscribe still works, so anyone who signed up can always leave', async () => {
     m.unsubscribeWatch.mockResolvedValue('done');
-    const res = await unsubscribe(get('/api/v1/watch/unsubscribe?t=tok'));
+    const res = await unsubscribePost(postTo('/api/v1/watch/unsubscribe?t=tok'));
     expect(res.status).toBe(200);
     expect(m.unsubscribeWatch).toHaveBeenCalledWith('tok', expect.anything());
   });
@@ -133,20 +138,47 @@ describe('enabled', () => {
     expect(err.status).toBe(503);
   });
 
-  it('confirm maps outcomes and never redirects', async () => {
+  it('a GET on the confirm or stop link changes nothing: it shows one button that POSTs back, with no script', async () => {
+    const c = await confirm(get('/api/v1/watch/confirm?t=abc'));
+    expect(c.status).toBe(200);
+    const ch = await c.text();
+    expect(ch).toContain('<form method="post" action="/api/v1/watch/confirm?t=abc">');
+    expect(ch).toContain('>Confirm</button>');
+    expect(ch).not.toMatch(/<script/i);
+    const u = await unsubscribe(get('/api/v1/watch/unsubscribe?t=tok'));
+    expect(u.status).toBe(200);
+    const uh = await u.text();
+    expect(uh).toContain('<form method="post" action="/api/v1/watch/unsubscribe?t=tok">');
+    expect(uh).not.toMatch(/<script/i);
+    expect(m.confirmWatch).not.toHaveBeenCalled();
+    expect(m.confirmDeps).not.toHaveBeenCalled();
+    expect(m.unsubscribeWatch).not.toHaveBeenCalled();
+  });
+
+  it('confirm POST maps outcomes and never redirects', async () => {
     m.confirmWatch.mockResolvedValueOnce('confirmed');
-    const ok = await confirm(get('/api/v1/watch/confirm?t=abc'));
+    const ok = await confirmPost(postTo('/api/v1/watch/confirm?t=abc'));
     expect(ok.status).toBe(200);
     expect(ok.headers.get('x-robots-tag')).toBe('noindex');
     expect(m.confirmWatch).toHaveBeenCalledWith('abc', {});
     m.confirmWatch.mockResolvedValueOnce('expired');
-    expect((await confirm(get('/api/v1/watch/confirm?t=abc'))).status).toBe(410);
+    expect((await confirmPost(postTo('/api/v1/watch/confirm?t=abc'))).status).toBe(410);
   });
 
-  it('unsubscribe accepts the one-click POST', async () => {
+  it('503 at subscribe and confirm when the removal list cannot be read', async () => {
+    m.subscribeDeps.mockResolvedValueOnce(null);
+    expect((await subscribe(post({ email: 'a@example.org', npis: A }))).status).toBe(503);
+    m.confirmDeps.mockResolvedValueOnce(null);
+    expect((await confirmPost(postTo('/api/v1/watch/confirm?t=abc'))).status).toBe(503);
+    expect(m.subscribeWatch).not.toHaveBeenCalled();
+    expect(m.confirmWatch).not.toHaveBeenCalled();
+  });
+
+  it('unsubscribe accepts the one-click POST (RFC 8058)', async () => {
     m.unsubscribeWatch.mockResolvedValue('invalid');
-    const res = await unsubscribePost(new NextRequest('http://localhost/api/v1/watch/unsubscribe?t=tok', { method: 'POST' }));
+    const res = await unsubscribePost(postTo('/api/v1/watch/unsubscribe?t=tok'));
     expect(res.status).toBe(404);
+    expect(m.unsubscribeWatch).toHaveBeenCalledWith('tok', expect.anything());
   });
 
   it('the cron runs the check and returns counts', async () => {
