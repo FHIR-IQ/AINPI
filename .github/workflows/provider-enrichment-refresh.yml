@@ -1,15 +1,25 @@
 name: Provider enrichment refresh
 
 # Builds the per-NPI enrichment files (hospital affiliations, Medicare patient
-# counts, county rural and shortage context, hospital ownership) from public
-# CMS, HRSA, USDA and Census files and uploads them to the private R2 bucket.
-# Free: downloads and one R2 write of about 32 MB. No GCP or other paid service.
+# counts, county rural and shortage context, hospital ownership, and the
+# Medicare enrollment facts: order and referring, attending and rendering,
+# opt-out, revalidation, NPPES deactivation, missing digital contact) from
+# public CMS, NPPES, HRSA, USDA and Census files and uploads them to the
+# private R2 bucket. Free: downloads and one R2 write of about 71 MB
+# (3,904 objects).
+# No GCP or other paid service.
+#
+# Weekly on Monday 07:00 UTC, because Order and Referring and the attending
+# and rendering file are refreshed about weekly and the profile reads them as
+# not checked once our copy is 30 days old.
 #
 # Required secrets (the job fails before any download if one is missing):
 #   R2_ACCOUNT_ID, R2_ENRICH_BUCKET, R2_ENRICH_RW_KEY_ID, R2_ENRICH_RW_SECRET
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 7 * * 1'
 
 permissions:
   contents: read
@@ -46,8 +56,8 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install boto3
-        run: pip install boto3
+      - name: Install boto3 and openpyxl
+        run: pip install boto3 openpyxl
 
       - name: Build and upload
         run: python3 analysis/build_provider_enrichment.py --out "$RUNNER_TEMP/enrich-out" --upload
