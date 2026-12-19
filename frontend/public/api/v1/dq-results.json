@@ -1,7 +1,670 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-03T19:01:19Z",
+  "generated_at": "2026-12-19T17:22:48Z",
   "rows": [
+    {
+      "rule_id": "endpoint-org-linkage",
+      "rule_version": 1,
+      "hypotheses": [
+        "H50"
+      ],
+      "relation": "implements",
+      "measure": "endpoint-org-linkage",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 19334,
+      "denominator": 114071,
+      "value": 0.1694909310867793,
+      "control_count": 114071,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "with_reference=19334",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": 0.1694909310867793,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "endpoint-types-present",
+      "rule_version": 1,
+      "hypotheses": [],
+      "relation": "control",
+      "measure": null,
+      "severity": "pipeline",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "source_text": "Both hl7-fhir-rest and direct-project endpoint types are present."
+      },
+      "numerator": 2,
+      "denominator": 2,
+      "value": 1.0,
+      "control_count": 1360585,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "fhir_rest=114071 direct_project=1246514",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "fhir-rest-endpoint-share",
+      "rule_version": 1,
+      "hypotheses": [
+        "H28"
+      ],
+      "relation": "implements",
+      "measure": "fhir-rest-endpoint-share",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 114071,
+      "denominator": 1360585,
+      "value": 0.08383967190583462,
+      "control_count": 1360585,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "typed=1360585",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "npi-check-digit",
+      "rule_version": 1,
+      "hypotheses": [
+        "H9"
+      ],
+      "relation": "implements",
+      "measure": "npi-validation-failures",
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.999,
+        "source_text": "NPI structural validity is \u226599.9%"
+      },
+      "numerator": 10853453,
+      "denominator": 10853455,
+      "value": 0.9999998157268815,
+      "control_count": 10853455,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "invalid=2",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": 1.8427311855994244e-07,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "organization-coded-type",
+      "rule_version": 1,
+      "hypotheses": [],
+      "relation": "implements",
+      "measure": "organization-coded-type",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 1999818,
+      "denominator": 3414375,
+      "value": 0.5857054365733114,
+      "control_count": 1999818,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "text_only=1414557 no_type=0 prov=1999118 pay=0",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": 0.5857054365733114,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "payer-directory-endpoints",
+      "rule_version": 1,
+      "hypotheses": [
+        "H49"
+      ],
+      "relation": "implements",
+      "measure": "payer-directory-endpoints",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 1,
+      "denominator": 114071,
+      "value": 8.766470005522876e-06,
+      "control_count": 114071,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "path_only=1 host_only=0 both=0 contract=0 curated=0 payer_name=0 bulk=0 api=1 placeholder=0 inherited_only=0 contract_ids=0 contract_basis=no_plans_in_release",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711",
+        "insurance_plan": "none_in_release"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": 8.766470005522876e-06,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "payer-directory-path-signal",
+      "rule_version": 1,
+      "hypotheses": [
+        "H49"
+      ],
+      "relation": "partial",
+      "measure": null,
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 1,
+      "denominator": 114071,
+      "value": 8.766470005522876e-06,
+      "control_count": 114071,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "patient_access=19",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "practitioner-phone-reachability",
+      "rule_version": 1,
+      "hypotheses": [
+        "H43"
+      ],
+      "relation": "implements",
+      "measure": "practitioner-phone-reachability",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 7195270,
+      "denominator": 7196385,
+      "value": 0.9998450610966478,
+      "control_count": 7195397,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "direct_phone=7195270 via_role=1788763 via_location=0 role_or_location_only=0 no_phone=1115 any_telecom=7195397",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": 0.9998450610966478,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "role-references-resolve",
+      "rule_version": 2,
+      "hypotheses": [
+        "H6",
+        "H7",
+        "H8"
+      ],
+      "relation": "partial",
+      "measure": null,
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.99,
+        "source_text": "Cross-resource references resolve at \u226599% inside the bulk export."
+      },
+      "numerator": 14056002,
+      "denominator": 14056002,
+      "value": 1.0,
+      "control_count": 7028001,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "dangling_practitioner=0 dangling_org=0",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "role-specialty-agreement",
+      "rule_version": 2,
+      "hypotheses": [
+        "H13"
+      ],
+      "relation": "implements",
+      "measure": "role-specialty-agreement",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 2137153,
+      "denominator": 2137157,
+      "value": 0.9999981283546319,
+      "control_count": 2137157,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "distinct_practitioners=1068472 nucc_shaped_role_codes=2137157 excluded_non_nucc=3209233",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": 0.09099521599378457,
+      "measure_agrees": "definition_mismatch"
+    },
+    {
+      "rule_id": "ssn-exposures",
+      "rule_version": 1,
+      "hypotheses": [
+        "H27"
+      ],
+      "relation": "implements",
+      "measure": "ssn-exposures",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 41,
+      "denominator": 7441211,
+      "value": 5.509855855451485e-06,
+      "control_count": 7219138,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "flagged=50 in_qualification=41 in_given_name=0 in_family_name=0 intl_phone_false_positives=5 qualification_present=7219138",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": 41,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "unresolved-references",
+      "rule_version": 2,
+      "hypotheses": [
+        "H59"
+      ],
+      "relation": "implements",
+      "measure": null,
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.99,
+        "source_text": "At least 99% of the organization, location and endpoint references that are present resolve in the same release, for each of the three referring resource types."
+      },
+      "numerator": 1942902,
+      "denominator": 2173388,
+      "value": 0.893950827003738,
+      "control_count": 7028001,
+      "control_previous": null,
+      "control_passed": true,
+      "status": "fail",
+      "detail": "worst=affiliation resolved/present by type: role=21111851/21140818 affiliation=1942902/2173388 endpoint=130318/130318 | present/unresolved/records: role.organization=7028001/0/7028001 role.location=13691703/5085/5594969 role.endpoint=421114/23882/387026 affiliation.organization=1086694/224445/1086694 affiliation.participatingOrganization=1086694/6041/1086694 affiliation.location=0/0/0 affiliation.endpoint=0/0/0 endpoint.managingOrganization=130318/0/130318 | not scored: role.network=0/0/0 affiliation.network=0/0/0 role.network.targets=0 affiliation.network.targets=0 role.no_organization=0 role.no_organization_with_endpoint=0 | controls: role_json_organization=7028001 affiliation_json_organization=1086694",
+      "release_date": "2026-05-08",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1360585,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 1362869,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 3414375,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 1086694,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7441211,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 7028001,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:06:02Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
     {
       "rule_id": "endpoint-org-linkage",
       "rule_version": 1,
@@ -43,6 +706,60 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "ac99b37104818d2b957d5b8a7e87bafdf6496d0e",
       "run_at": "2026-11-03T19:01:09Z",
+      "superseded_by": "1@2026-12-19T17:11:08Z",
+      "measure_value": 0.1465401494057113,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "endpoint-org-linkage",
+      "rule_version": 1,
+      "hypotheses": [
+        "H50"
+      ],
+      "relation": "implements",
+      "measure": "endpoint-org-linkage",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 16262,
+      "denominator": 110973,
+      "value": 0.1465401494057113,
+      "control_count": 110973,
+      "control_previous": 114071,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "with_reference=16350",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
       "superseded_by": null,
       "measure_value": 0.1465401494057113,
       "measure_agrees": "true"
@@ -90,6 +807,62 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "ac99b37104818d2b957d5b8a7e87bafdf6496d0e",
       "run_at": "2026-11-03T19:01:09Z",
+      "superseded_by": "1@2026-12-19T17:11:08Z",
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "endpoint-types-present",
+      "rule_version": 1,
+      "hypotheses": [],
+      "relation": "control",
+      "measure": null,
+      "severity": "pipeline",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "source_text": "Both hl7-fhir-rest and direct-project endpoint types are present."
+      },
+      "numerator": 2,
+      "denominator": 2,
+      "value": 1.0,
+      "control_count": 1128169,
+      "control_previous": 1360585,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "fhir_rest=110973 direct_project=1017196",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
       "superseded_by": null,
       "measure_value": null,
       "measure_agrees": "not_paired"
@@ -135,6 +908,60 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "ac99b37104818d2b957d5b8a7e87bafdf6496d0e",
       "run_at": "2026-11-03T19:01:09Z",
+      "superseded_by": "1@2026-12-19T17:11:08Z",
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "fhir-rest-endpoint-share",
+      "rule_version": 1,
+      "hypotheses": [
+        "H28"
+      ],
+      "relation": "implements",
+      "measure": "fhir-rest-endpoint-share",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 110973,
+      "denominator": 1128169,
+      "value": 0.09836558175237929,
+      "control_count": 1128169,
+      "control_previous": 1360585,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "typed=1128169",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
       "superseded_by": null,
       "measure_value": null,
       "measure_agrees": "not_paired"
@@ -184,8 +1011,281 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "ac99b37104818d2b957d5b8a7e87bafdf6496d0e",
       "run_at": "2026-11-03T19:01:09Z",
+      "superseded_by": "1@2026-12-19T17:11:08Z",
+      "measure_value": 3.446001501078254e-07,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "npi-check-digit",
+      "rule_version": 1,
+      "hypotheses": [
+        "H9"
+      ],
+      "relation": "implements",
+      "measure": "npi-validation-failures",
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.999,
+        "source_text": "NPI structural validity is \u226599.9%"
+      },
+      "numerator": 11607652,
+      "denominator": 11607656,
+      "value": 0.9999996553998499,
+      "control_count": 11607656,
+      "control_previous": 10853455,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "invalid=4",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
       "superseded_by": null,
       "measure_value": 3.446001501078254e-07,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "organization-coded-type",
+      "rule_version": 1,
+      "hypotheses": [],
+      "relation": "implements",
+      "measure": "organization-coded-type",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 2202759,
+      "denominator": 4402671,
+      "value": 0.5003233264534188,
+      "control_count": 2202759,
+      "control_previous": 1999818,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "text_only=2199875 no_type=37 prov=2202028 pay=27",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
+      "superseded_by": null,
+      "measure_value": 0.5003233264534188,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "payer-directory-endpoints",
+      "rule_version": 1,
+      "hypotheses": [
+        "H49"
+      ],
+      "relation": "implements",
+      "measure": "payer-directory-endpoints",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 1,
+      "denominator": 110973,
+      "value": 9.011200922746974e-06,
+      "control_count": 110973,
+      "control_previous": 114071,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "path_only=1 host_only=0 both=0 contract=0 curated=0 payer_name=0 bulk=0 api=1 placeholder=0 inherited_only=0 contract_ids=0 contract_basis=no_contract_ids_in_addresses",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711",
+        "insurance_plan": null
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
+      "superseded_by": null,
+      "measure_value": 9.011200922746974e-06,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "payer-directory-path-signal",
+      "rule_version": 1,
+      "hypotheses": [
+        "H49"
+      ],
+      "relation": "partial",
+      "measure": null,
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 1,
+      "denominator": 110973,
+      "value": 9.011200922746974e-06,
+      "control_count": 110973,
+      "control_previous": 114071,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "patient_access=4",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "practitioner-phone-reachability",
+      "rule_version": 1,
+      "hypotheses": [
+        "H43"
+      ],
+      "relation": "implements",
+      "measure": "practitioner-phone-reachability",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 7371320,
+      "denominator": 7373232,
+      "value": 0.9997406835970982,
+      "control_count": 7371452,
+      "control_previous": 7195397,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "direct_phone=7371292 via_role=2103410 via_location=2015393 role_or_location_only=28 no_phone=1912 any_telecom=7371452",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
+      "superseded_by": null,
+      "measure_value": 0.9997406835970982,
       "measure_agrees": "true"
     },
     {
@@ -235,6 +1335,232 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "ac99b37104818d2b957d5b8a7e87bafdf6496d0e",
       "run_at": "2026-11-03T19:01:09Z",
+      "superseded_by": "2@2026-12-19T17:11:08Z",
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "role-references-resolve",
+      "rule_version": 2,
+      "hypotheses": [
+        "H6",
+        "H7",
+        "H8"
+      ],
+      "relation": "partial",
+      "measure": null,
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.99,
+        "source_text": "Cross-resource references resolve at \u226599% inside the bulk export."
+      },
+      "numerator": 31748624,
+      "denominator": 31748624,
+      "value": 1.0,
+      "control_count": 16545158,
+      "control_previous": 7028001,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "dangling_practitioner=0 dangling_org=0",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "role-specialty-agreement",
+      "rule_version": 2,
+      "hypotheses": [
+        "H13"
+      ],
+      "relation": "implements",
+      "measure": "role-specialty-agreement",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 5759067,
+      "denominator": 5759162,
+      "value": 0.9999835045445847,
+      "control_count": 5759162,
+      "control_previous": 2137157,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "distinct_practitioners=1878112 nucc_shaped_role_codes=5759162 excluded_non_nucc=0",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
+      "superseded_by": null,
+      "measure_value": 0.9999835045445847,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "ssn-exposures",
+      "rule_version": 1,
+      "hypotheses": [
+        "H27"
+      ],
+      "relation": "implements",
+      "measure": "ssn-exposures",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 0,
+      "denominator": 7373232,
+      "value": 0.0,
+      "control_count": 7371126,
+      "control_previous": 7219138,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "flagged=0 in_qualification=0 in_given_name=0 in_family_name=0 intl_phone_false_positives=0 qualification_present=7371126",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
+      "superseded_by": null,
+      "measure_value": 0,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "unresolved-references",
+      "rule_version": 2,
+      "hypotheses": [
+        "H59"
+      ],
+      "relation": "implements",
+      "measure": null,
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.99,
+        "source_text": "At least 99% of the organization, location and endpoint references that are present resolve in the same release, for each of the three referring resource types."
+      },
+      "numerator": 107860,
+      "denominator": 108584,
+      "value": 0.9933323509909379,
+      "control_count": 15203466,
+      "control_previous": 7028001,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "worst=endpoint resolved/present by type: role=52541929/52541929 affiliation=967953/967953 endpoint=107860/108584 | present/unresolved/records: role.organization=15203466/0/15203466 role.location=35849357/0/13885015 role.endpoint=1489106/0/1451531 affiliation.organization=483980/0/483980 affiliation.participatingOrganization=483973/0/483973 affiliation.location=0/0/0 affiliation.endpoint=0/0/0 endpoint.managingOrganization=108584/724/108584 | not scored: role.network=396183/0/396183 affiliation.network=17536/0/17536 role.network.targets=64 affiliation.network.targets=39 role.no_organization=1341692 role.no_organization_with_endpoint=945509 | controls: role_json_organization=15203466 affiliation_json_organization=483980",
+      "release_date": "2026-08-20",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1128169,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2535686,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 4402671,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 483992,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7373232,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 16545158,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:11:08Z",
       "superseded_by": null,
       "measure_value": null,
       "measure_agrees": "not_paired"
@@ -280,6 +1606,60 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "ac99b37104818d2b957d5b8a7e87bafdf6496d0e",
       "run_at": "2026-11-03T19:01:19Z",
+      "superseded_by": "1@2026-12-19T17:17:48Z",
+      "measure_value": 0.14602863588563622,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "endpoint-org-linkage",
+      "rule_version": 1,
+      "hypotheses": [
+        "H50"
+      ],
+      "relation": "implements",
+      "measure": "endpoint-org-linkage",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 16247,
+      "denominator": 111259,
+      "value": 0.14602863588563622,
+      "control_count": 111259,
+      "control_previous": 110973,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "with_reference=16353",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
       "superseded_by": null,
       "measure_value": 0.14602863588563622,
       "measure_agrees": "true"
@@ -327,6 +1707,62 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "ac99b37104818d2b957d5b8a7e87bafdf6496d0e",
       "run_at": "2026-11-03T19:01:19Z",
+      "superseded_by": "1@2026-12-19T17:17:48Z",
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "endpoint-types-present",
+      "rule_version": 1,
+      "hypotheses": [],
+      "relation": "control",
+      "measure": null,
+      "severity": "pipeline",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "source_text": "Both hl7-fhir-rest and direct-project endpoint types are present."
+      },
+      "numerator": 2,
+      "denominator": 2,
+      "value": 1.0,
+      "control_count": 1140836,
+      "control_previous": 1128169,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "fhir_rest=111259 direct_project=1029577",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
       "superseded_by": null,
       "measure_value": null,
       "measure_agrees": "not_paired"
@@ -372,6 +1808,60 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "ac99b37104818d2b957d5b8a7e87bafdf6496d0e",
       "run_at": "2026-11-03T19:01:19Z",
+      "superseded_by": "1@2026-12-19T17:17:48Z",
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "fhir-rest-endpoint-share",
+      "rule_version": 1,
+      "hypotheses": [
+        "H28"
+      ],
+      "relation": "implements",
+      "measure": "fhir-rest-endpoint-share",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 111259,
+      "denominator": 1140836,
+      "value": 0.09752409636442048,
+      "control_count": 1140836,
+      "control_previous": 1128169,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "typed=1140836",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
       "superseded_by": null,
       "measure_value": null,
       "measure_agrees": "not_paired"
@@ -421,9 +1911,285 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "ac99b37104818d2b957d5b8a7e87bafdf6496d0e",
       "run_at": "2026-11-03T19:01:19Z",
+      "superseded_by": "1@2026-12-19T17:17:48Z",
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "npi-check-digit",
+      "rule_version": 1,
+      "hypotheses": [
+        "H9"
+      ],
+      "relation": "implements",
+      "measure": "npi-validation-failures",
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.999,
+        "source_text": "NPI structural validity is \u226599.9%"
+      },
+      "numerator": 9526462,
+      "denominator": 9526462,
+      "value": 1.0,
+      "control_count": 9526462,
+      "control_previous": 11607656,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "invalid=0",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
       "superseded_by": null,
       "measure_value": null,
       "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "organization-coded-type",
+      "rule_version": 1,
+      "hypotheses": [],
+      "relation": "implements",
+      "measure": "organization-coded-type",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 1978403,
+      "denominator": 2058500,
+      "value": 0.9610896283701724,
+      "control_count": 1978403,
+      "control_previous": 2202759,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "text_only=80077 no_type=20 prov=1976702 pay=997",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
+      "superseded_by": null,
+      "measure_value": 0.9610896283701724,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "payer-directory-endpoints",
+      "rule_version": 1,
+      "hypotheses": [
+        "H49"
+      ],
+      "relation": "implements",
+      "measure": "payer-directory-endpoints",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 194,
+      "denominator": 111259,
+      "value": 0.0017436791630340018,
+      "control_count": 111259,
+      "control_previous": 110973,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "path_only=25 host_only=144 both=25 contract=149 curated=10 payer_name=10 bulk=138 api=50 placeholder=6 inherited_only=19 contract_ids=962 contract_basis=insurance_plan",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711",
+        "insurance_plan": {
+          "bytes": 334665,
+          "sha256": "b3ef525a8f4455786e137b3f51969f6148c18e71776df732b0bc89f937e63695"
+        }
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
+      "superseded_by": null,
+      "measure_value": 0.0017436791630340018,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "payer-directory-path-signal",
+      "rule_version": 1,
+      "hypotheses": [
+        "H49"
+      ],
+      "relation": "partial",
+      "measure": null,
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 50,
+      "denominator": 111259,
+      "value": 0.000449401846142784,
+      "control_count": 111259,
+      "control_previous": 110973,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "patient_access=6",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "practitioner-phone-reachability",
+      "rule_version": 1,
+      "hypotheses": [
+        "H43"
+      ],
+      "relation": "implements",
+      "measure": "practitioner-phone-reachability",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 7313129,
+      "denominator": 7481907,
+      "value": 0.9774418473792844,
+      "control_count": 7417664,
+      "control_previous": 7371452,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "direct_phone=7305823 via_role=2207440 via_location=2078360 role_or_location_only=7306 no_phone=168778 any_telecom=7417664",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
+      "superseded_by": null,
+      "measure_value": 0.9774418473792844,
+      "measure_agrees": "true"
     },
     {
       "rule_id": "role-references-resolve",
@@ -472,6 +2238,1564 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "ac99b37104818d2b957d5b8a7e87bafdf6496d0e",
       "run_at": "2026-11-03T19:01:19Z",
+      "superseded_by": "2@2026-12-19T17:17:48Z",
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "role-references-resolve",
+      "rule_version": 2,
+      "hypotheses": [
+        "H6",
+        "H7",
+        "H8"
+      ],
+      "relation": "partial",
+      "measure": null,
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.99,
+        "source_text": "Cross-resource references resolve at \u226599% inside the bulk export."
+      },
+      "numerator": 20755282,
+      "denominator": 20755282,
+      "value": 1.0,
+      "control_count": 11056751,
+      "control_previous": 16545158,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "dangling_practitioner=0 dangling_org=0",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "role-specialty-agreement",
+      "rule_version": 2,
+      "hypotheses": [
+        "H13"
+      ],
+      "relation": "implements",
+      "measure": "role-specialty-agreement",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 3156480,
+      "denominator": 3228638,
+      "value": 0.9776506378231317,
+      "control_count": 3228638,
+      "control_previous": 5759162,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "distinct_practitioners=1632294 nucc_shaped_role_codes=3228638 excluded_non_nucc=0",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
+      "superseded_by": null,
+      "measure_value": 0.9776506378231317,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "ssn-exposures",
+      "rule_version": 1,
+      "hypotheses": [
+        "H27"
+      ],
+      "relation": "implements",
+      "measure": "ssn-exposures",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 0,
+      "denominator": 7481907,
+      "value": 0.0,
+      "control_count": 7451577,
+      "control_previous": 7371126,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "flagged=0 in_qualification=0 in_given_name=0 in_family_name=0 intl_phone_false_positives=0 qualification_present=7451577",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
+      "superseded_by": null,
+      "measure_value": 0,
+      "measure_agrees": "true"
+    },
+    {
+      "rule_id": "unresolved-references",
+      "rule_version": 2,
+      "hypotheses": [
+        "H59"
+      ],
+      "relation": "implements",
+      "measure": null,
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.99,
+        "source_text": "At least 99% of the organization, location and endpoint references that are present resolve in the same release, for each of the three referring resource types."
+      },
+      "numerator": 108374,
+      "denominator": 109215,
+      "value": 0.9922995925468113,
+      "control_count": 9698531,
+      "control_previous": 15203466,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "worst=endpoint resolved/present by type: role=35544328/35544328 affiliation=931752/931752 endpoint=108374/109215 | present/unresolved/records: role.organization=9698531/0/9698531 role.location=24563052/0/8884126 role.endpoint=1282745/0/1256538 affiliation.organization=465876/0/465876 affiliation.participatingOrganization=465876/0/465876 affiliation.location=0/0/0 affiliation.endpoint=0/0/0 endpoint.managingOrganization=109215/841/109215 | not scored: role.network=396075/0/396075 affiliation.network=17483/0/17483 role.network.targets=64 affiliation.network.targets=39 role.no_organization=1358220 role.no_organization_with_endpoint=962145 | controls: role_json_organization=9698531 affiliation_json_organization=465876",
+      "release_date": "2026-10-07",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1140836,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2558069,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2058500,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 465876,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7481907,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11056751,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:17:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "endpoint-org-linkage",
+      "rule_version": 1,
+      "hypotheses": [
+        "H50"
+      ],
+      "relation": "implements",
+      "measure": "endpoint-org-linkage",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 16246,
+      "denominator": 111255,
+      "value": 0.14602489775740415,
+      "control_count": 111255,
+      "control_previous": 111259,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "with_reference=16353",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "endpoint-types-present",
+      "rule_version": 1,
+      "hypotheses": [],
+      "relation": "control",
+      "measure": null,
+      "severity": "pipeline",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "source_text": "Both hl7-fhir-rest and direct-project endpoint types are present."
+      },
+      "numerator": 2,
+      "denominator": 2,
+      "value": 1.0,
+      "control_count": 1269382,
+      "control_previous": 1140836,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "fhir_rest=111255 direct_project=1158127",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "fhir-rest-endpoint-share",
+      "rule_version": 1,
+      "hypotheses": [
+        "H28"
+      ],
+      "relation": "implements",
+      "measure": "fhir-rest-endpoint-share",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 111255,
+      "denominator": 1269382,
+      "value": 0.08764501150953771,
+      "control_count": 1269382,
+      "control_previous": 1140836,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "typed=1269382",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "npi-check-digit",
+      "rule_version": 1,
+      "hypotheses": [
+        "H9"
+      ],
+      "relation": "implements",
+      "measure": "npi-validation-failures",
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.999,
+        "source_text": "NPI structural validity is \u226599.9%"
+      },
+      "numerator": 9599152,
+      "denominator": 9599152,
+      "value": 1.0,
+      "control_count": 9599152,
+      "control_previous": 9526462,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "invalid=0",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "organization-coded-type",
+      "rule_version": 1,
+      "hypotheses": [],
+      "relation": "implements",
+      "measure": "organization-coded-type",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 1993395,
+      "denominator": 2074486,
+      "value": 0.9609103170616722,
+      "control_count": 1993395,
+      "control_previous": 1978403,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "text_only=81071 no_type=20 prov=1991694 pay=997",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "payer-directory-endpoints",
+      "rule_version": 1,
+      "hypotheses": [
+        "H49"
+      ],
+      "relation": "implements",
+      "measure": "payer-directory-endpoints",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 194,
+      "denominator": 111255,
+      "value": 0.0017437418542986833,
+      "control_count": 111255,
+      "control_previous": 111259,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "path_only=25 host_only=144 both=25 contract=149 curated=10 payer_name=10 bulk=138 api=50 placeholder=6 inherited_only=19 contract_ids=962 contract_basis=insurance_plan",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711",
+        "insurance_plan": {
+          "bytes": 326509,
+          "sha256": "926d8e87a4b7d93a088adb6e21e414930b6e7bc80df0648a70e11ec9c24b9508"
+        }
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "payer-directory-path-signal",
+      "rule_version": 1,
+      "hypotheses": [
+        "H49"
+      ],
+      "relation": "partial",
+      "measure": null,
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 50,
+      "denominator": 111255,
+      "value": 0.0004494180036852276,
+      "control_count": 111255,
+      "control_previous": 111259,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "patient_access=6",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "practitioner-phone-reachability",
+      "rule_version": 1,
+      "hypotheses": [
+        "H43"
+      ],
+      "relation": "implements",
+      "measure": "practitioner-phone-reachability",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 7380913,
+      "denominator": 7538602,
+      "value": 0.9790824611778152,
+      "control_count": 7485158,
+      "control_previous": 7417664,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "direct_phone=7373650 via_role=2207617 via_location=2078612 role_or_location_only=7263 no_phone=157689 any_telecom=7485158",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "role-references-resolve",
+      "rule_version": 2,
+      "hypotheses": [
+        "H6",
+        "H7",
+        "H8"
+      ],
+      "relation": "partial",
+      "measure": null,
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.99,
+        "source_text": "Cross-resource references resolve at \u226599% inside the bulk export."
+      },
+      "numerator": 20910475,
+      "denominator": 20910475,
+      "value": 1.0,
+      "control_count": 11192937,
+      "control_previous": 11056751,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "dangling_practitioner=0 dangling_org=0",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "role-specialty-agreement",
+      "rule_version": 2,
+      "hypotheses": [
+        "H13"
+      ],
+      "relation": "implements",
+      "measure": "role-specialty-agreement",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 3174045,
+      "denominator": 3250750,
+      "value": 0.9764039067907406,
+      "control_count": 3250750,
+      "control_previous": 3228638,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "distinct_practitioners=1642901 nucc_shaped_role_codes=3250750 excluded_non_nucc=0",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "ssn-exposures",
+      "rule_version": 1,
+      "hypotheses": [
+        "H27"
+      ],
+      "relation": "implements",
+      "measure": "ssn-exposures",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 0,
+      "denominator": 7538602,
+      "value": 0.0,
+      "control_count": 7520316,
+      "control_previous": 7451577,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "flagged=0 in_qualification=0 in_given_name=0 in_family_name=0 intl_phone_false_positives=0 qualification_present=7520316",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "unresolved-references",
+      "rule_version": 2,
+      "hypotheses": [
+        "H59"
+      ],
+      "relation": "implements",
+      "measure": null,
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.99,
+        "source_text": "At least 99% of the organization, location and endpoint references that are present resolve in the same release, for each of the three referring resource types."
+      },
+      "numerator": 120358,
+      "denominator": 121278,
+      "value": 0.9924141229241907,
+      "control_count": 9717538,
+      "control_previous": 9698531,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "worst=endpoint resolved/present by type: role=35743833/35743833 affiliation=990862/990862 endpoint=120358/121278 | present/unresolved/records: role.organization=9717538/0/9717538 role.location=24616576/0/8900032 role.endpoint=1409719/0/1383098 affiliation.organization=495431/0/495431 affiliation.participatingOrganization=495431/0/495431 affiliation.location=0/0/0 affiliation.endpoint=0/0/0 endpoint.managingOrganization=121278/920/121278 | not scored: role.network=396000/0/396000 affiliation.network=17477/0/17477 role.network.targets=64 affiliation.network.targets=39 role.no_organization=1475399 role.no_organization_with_endpoint=1079399 | controls: role_json_organization=9717538 affiliation_json_organization=495431",
+      "release_date": "2026-11-03",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1269382,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2569108,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2074486,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 495431,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7538602,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 11192937,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T17:22:48Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "endpoint-org-linkage",
+      "rule_version": 1,
+      "hypotheses": [
+        "H50"
+      ],
+      "relation": "implements",
+      "measure": "endpoint-org-linkage",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 19167,
+      "denominator": 122621,
+      "value": 0.15631090922435797,
+      "control_count": 122621,
+      "control_previous": 111255,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "with_reference=19287",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "endpoint-types-present",
+      "rule_version": 1,
+      "hypotheses": [],
+      "relation": "control",
+      "measure": null,
+      "severity": "pipeline",
+      "threshold": {
+        "op": "==",
+        "value": 1.0,
+        "source_text": "Both hl7-fhir-rest and direct-project endpoint types are present."
+      },
+      "numerator": 2,
+      "denominator": 2,
+      "value": 1.0,
+      "control_count": 1280629,
+      "control_previous": 1269382,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "fhir_rest=122621 direct_project=1158008",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "fhir-rest-endpoint-share",
+      "rule_version": 1,
+      "hypotheses": [
+        "H28"
+      ],
+      "relation": "implements",
+      "measure": "fhir-rest-endpoint-share",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 122621,
+      "denominator": 1280629,
+      "value": 0.09575060380484902,
+      "control_count": 1280629,
+      "control_previous": 1269382,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "typed=1280629",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "npi-check-digit",
+      "rule_version": 1,
+      "hypotheses": [
+        "H9"
+      ],
+      "relation": "implements",
+      "measure": "npi-validation-failures",
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.999,
+        "source_text": "NPI structural validity is \u226599.9%"
+      },
+      "numerator": 9650027,
+      "denominator": 9650027,
+      "value": 1.0,
+      "control_count": 9650027,
+      "control_previous": 9599152,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "invalid=0",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "organization-coded-type",
+      "rule_version": 1,
+      "hypotheses": [],
+      "relation": "implements",
+      "measure": "organization-coded-type",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 2004491,
+      "denominator": 2088890,
+      "value": 0.9595962448956145,
+      "control_count": 2004491,
+      "control_previous": 1993395,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "text_only=84379 no_type=20 prov=2003001 pay=786",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "payer-directory-endpoints",
+      "rule_version": 1,
+      "hypotheses": [
+        "H49"
+      ],
+      "relation": "implements",
+      "measure": "payer-directory-endpoints",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 610,
+      "denominator": 122621,
+      "value": 0.004974678073086992,
+      "control_count": 122621,
+      "control_previous": 111255,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "path_only=55 host_only=502 both=53 contract=537 curated=10 payer_name=10 bulk=537 api=71 placeholder=2 inherited_only=33 contract_ids=960 contract_basis=insurance_plan",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711",
+        "insurance_plan": {
+          "bytes": 460319,
+          "sha256": "7c3815d3b9328c27635045a1ecdd43450d8dbc33740f0b40d67705fb8441e737"
+        }
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "payer-directory-path-signal",
+      "rule_version": 1,
+      "hypotheses": [
+        "H49"
+      ],
+      "relation": "partial",
+      "measure": null,
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 108,
+      "denominator": 122621,
+      "value": 0.0008807626752350739,
+      "control_count": 122621,
+      "control_previous": 111255,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "patient_access=7",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "practitioner-phone-reachability",
+      "rule_version": 1,
+      "hypotheses": [
+        "H43"
+      ],
+      "relation": "implements",
+      "measure": "practitioner-phone-reachability",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 7420153,
+      "denominator": 7578182,
+      "value": 0.9791468455099125,
+      "control_count": 7524695,
+      "control_previous": 7485158,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "direct_phone=7413472 via_role=2209915 via_location=2073896 role_or_location_only=6681 no_phone=158029 any_telecom=7524695",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "role-references-resolve",
+      "rule_version": 2,
+      "hypotheses": [
+        "H6",
+        "H7",
+        "H8"
+      ],
+      "relation": "partial",
+      "measure": null,
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.99,
+        "source_text": "Cross-resource references resolve at \u226599% inside the bulk export."
+      },
+      "numerator": 33429763,
+      "denominator": 33429763,
+      "value": 1.0,
+      "control_count": 23678156,
+      "control_previous": 11192937,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "dangling_practitioner=0 dangling_org=0",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "role-specialty-agreement",
+      "rule_version": 2,
+      "hypotheses": [
+        "H13"
+      ],
+      "relation": "implements",
+      "measure": "role-specialty-agreement",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 3197181,
+      "denominator": 3274078,
+      "value": 0.9765133878911865,
+      "control_count": 3274078,
+      "control_previous": 3250750,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "distinct_practitioners=1654523 nucc_shaped_role_codes=3274078 excluded_non_nucc=0",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "ssn-exposures",
+      "rule_version": 1,
+      "hypotheses": [
+        "H27"
+      ],
+      "relation": "implements",
+      "measure": "ssn-exposures",
+      "severity": "monitor",
+      "threshold": null,
+      "numerator": 0,
+      "denominator": 7578182,
+      "value": 0.0,
+      "control_count": 7559964,
+      "control_previous": 7520316,
+      "control_passed": true,
+      "status": "recorded",
+      "detail": "flagged=0 in_qualification=0 in_given_name=0 in_family_name=0 intl_phone_false_positives=0 qualification_present=7559964",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": null,
+      "measure_value": null,
+      "measure_agrees": "no_point"
+    },
+    {
+      "rule_id": "unresolved-references",
+      "rule_version": 2,
+      "hypotheses": [
+        "H59"
+      ],
+      "relation": "implements",
+      "measure": null,
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.99,
+        "source_text": "At least 99% of the organization, location and endpoint references that are present resolve in the same release, for each of the three referring resource types."
+      },
+      "numerator": 123273,
+      "denominator": 124203,
+      "value": 0.9925122581580155,
+      "control_count": 9751607,
+      "control_previous": 9717538,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "worst=endpoint resolved/present by type: role=35926917/35926917 affiliation=12548146/12548146 endpoint=123273/124203 | present/unresolved/records: role.organization=9751607/0/9751607 role.location=24662688/0/8918692 role.endpoint=1512622/0/1481627 affiliation.organization=6274073/0/6274073 affiliation.participatingOrganization=6274073/0/6274073 affiliation.location=0/0/0 affiliation.endpoint=0/0/0 endpoint.managingOrganization=124203/930/124203 | not scored: role.network=12847286/0/12847286 affiliation.network=5783302/0/5783302 role.network.targets=1038 affiliation.network.targets=2218 role.no_organization=13926549 role.no_organization_with_endpoint=1079263 | controls: role_json_organization=9751607 affiliation_json_organization=6274073",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 5
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "38e17dd89a169d82ef5c03888a05e60a8cd951558f0f56af29e422987c70b711"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
+      "run_at": "2026-12-19T16:54:39Z",
       "superseded_by": null,
       "measure_value": null,
       "measure_agrees": "not_paired"
