@@ -47,6 +47,36 @@ export function MedicareSection({ s }: { s: ContextSection }) {
   );
 }
 
+export function EnrollmentSection({ s }: { s: ContextSection }) {
+  return (
+    <Section id="enrollment-title" title="Medicare enrollment">
+      {s.rows ? (
+        <dl className="divide-y divide-gray-200">
+          {s.rows.map((r) => (
+            <div key={r.label} className="py-2 text-sm sm:grid sm:grid-cols-[16rem_1fr] sm:gap-4">
+              <dt className="text-gray-700">{r.label}</dt>
+              <dd className="text-gray-900">
+                {r.items ? (
+                  <ul className="space-y-0.5">
+                    {r.items.map((item, i) => (
+                      <li key={i}>{item}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  r.value
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <p className="text-sm text-gray-700">{s.lines[0]}</p>
+      )}
+      <Source s={s} />
+    </Section>
+  );
+}
+
 export function AreaSection({ s }: { s: ContextSection }) {
   return (
     <Section id="area-title" title="Area">
@@ -95,11 +125,13 @@ export default function ContextSections({ view, individual }: { view: Enrichment
       {individual ? (
         <>
           <HospitalsSection s={view.hospitals} />
+          <EnrollmentSection s={view.enrollment} />
           {view.medicare && <MedicareSection s={view.medicare} />}
           <AreaSection s={view.area} />
         </>
       ) : (
         <>
+          <EnrollmentSection s={view.enrollment} />
           {view.hospital_facts && <HospitalFactsSection s={view.hospital_facts} />}
           <AreaSection s={view.area} />
         </>
@@ -114,9 +146,14 @@ export function contextNav(view: EnrichmentView | null, individual: boolean): { 
   if (individual) {
     return [
       { id: 'hospitals-title', label: 'Hospitals' },
+      { id: 'enrollment-title', label: 'Medicare enrollment' },
       ...(view.medicare ? [{ id: 'medicare-title', label: 'Medicare patients' }] : []),
       { id: 'area-title', label: 'Area' },
     ];
   }
-  return [...(view.hospital_facts ? [{ id: 'hospital-facts-title', label: 'Hospital facts' }] : []), { id: 'area-title', label: 'Area' }];
+  return [
+    { id: 'enrollment-title', label: 'Medicare enrollment' },
+    ...(view.hospital_facts ? [{ id: 'hospital-facts-title', label: 'Hospital facts' }] : []),
+    { id: 'area-title', label: 'Area' },
+  ];
 }

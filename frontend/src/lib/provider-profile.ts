@@ -380,6 +380,13 @@ function recordSource(cms: CmsRecord, digest: DigestLookup, latest: DigestRow | 
   return { kind: 'none', reason: `${reason} ${archive}` };
 }
 
+/** The deactivation the NPPES report gives, when the report was read and is inside its age limit. */
+function deactivatedFromReport(e: EnrichmentLookup): { date: string; as_of: string } | null {
+  if (!e.configured || !e.checked || !e.enrollment) return null;
+  const dx = e.enrollment.deactivated;
+  return dx.state === 'found' ? { date: dx.value, as_of: dx.as_of } : null;
+}
+
 export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps> = {}): Promise<ProfileOutcome> {
   const d: ProfileDeps = { ...defaultDeps, ...deps };
   if (!isValidNpi(npi)) return { status: 'invalid' };
@@ -429,6 +436,8 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
     reach,
     direct,
     addresses_unread,
+    // Only a current report counts; an unread or old one leaves today's wording.
+    deactivated: deactivatedFromReport(enrichment),
     now,
   });
 

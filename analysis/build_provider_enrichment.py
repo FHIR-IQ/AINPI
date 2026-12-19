@@ -1,8 +1,8 @@
 """Provider enrichment build: pure parsing and sharding (offline).
 
-Turns the public CMS, HRSA, USDA and Census files into private gzip JSON files
-that a later step uploads to the private R2 bucket. Nothing here touches the
-network, BigQuery or R2; downloads and upload live in later tasks.
+Turns the public CMS, NPPES, HRSA, USDA and Census files into private gzip
+JSON files that a later step uploads to the private R2 bucket. The parsers are
+pure; downloads, catalog resolution and the upload sit at the end of the file.
 
 Layout written by `write_build` under `<out_dir>/enrichment/<build>/`:
   npi/<bucket>.json.gz   every bucket 0..NPI_BUCKETS-1, `{}` when empty
@@ -10,19 +10,25 @@ Layout written by `write_build` under `<out_dir>/enrichment/<build>/`:
   manifest.json          written last
 
 No payment dollars from the Medicare file are read. Individuals in the
-hospital ownership files are counted, never named.
+hospital ownership files are counted, never named. The Medicare enrollment
+files (order and referring, attending and rendering, opt-out, revalidation,
+the NPPES deactivation report and the missing digital contact report) are read
+by NPI only: no name column and no opt-out street address is ever kept.
 """
 from __future__ import annotations
 
 import argparse
+import codecs
 import csv
 import gzip
+import io
 import json
 import pathlib
 import collections
 import re
 import subprocess
 import sys
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 
@@ -40,6 +46,16 @@ HRSA_URLS = {
 }
 RUCC_URL = "https://www.ers.usda.gov/media/5768/2023-rural-urban-continuum-codes.csv"
 MEDICARE_BASE = "Medicare Physician & Other Practitioners - by Provider"
+# Medicare enrollment files on data.cms.gov, by catalog title (`<title> : <date>`).
+ENROLLMENT_TITLES = {
+    "order_referring": "Order and Referring",
+    "fiss_attending": "Fiscal Intermediary Shared System Attending and Rendering",
+    "opt_out": "Opt Out Affidavits",
+    "revalidation": "Revalidation Due Date List",
+    "no_digital_contact": "Public Reporting of Missing Digital Contact Information",
+}
+# The NPPES deactivation report is not in data.json; its page names the newest file.
+NPPES_FILES_PAGE = "https://download.cms.gov/nppes/NPI_Files.html"
 KEEP_BUILDS = 3
 BUILD_PREFIX = re.compile(r"^enrichment/\d{8}T\d{4}Z/$")
 
@@ -58,6 +74,12 @@ FLOORS: dict[str, int] = {
     "hospital_enrollments": 8208,  # measured 2026-12-18 (9120)
     "hospital_all_owners": 132326,  # measured 2026-12-18 (147029)
     "zip_county": 29808,  # measured 2026-12-18 (33120)
+    "order_referring": 1873250,  # measured 2026-12-18 (2081389)
+    "fiss_attending": 1865869,  # measured 2026-12-18 (2073188)
+    "opt_out": 53609,  # measured 2026-12-18 (59566)
+    "revalidation": 2704235,  # measured 2026-12-18 (3004706)
+    "deactivated": 327806,  # measured 2026-12-18 (364229)
+    "no_digital_contact": 3630651,  # measured 2026-12-18 (4034057)
 }
 
 # The ZIP file (Census 2010) uses 2010 county codes; RUCC 2023 and HRSA use
@@ -77,6 +99,12 @@ PARSED_FLOORS: dict[str, int] = {
     "hpsa_dental_fips": 603,  # measured 2026-12-18 (671)
     "rucc_fips": 2909,  # measured 2026-12-18 (3233)
     "hospitals_with_owners": 4667,  # measured 2026-12-18 (5186)
+    "npis_with_or": 1873246,  # measured 2026-12-18 (2081385)
+    "npis_with_ar": 1865868,  # measured 2026-12-18 (2073187)
+    "npis_with_oo": 52889,  # measured 2026-12-18 (58766)
+    "npis_with_rv": 2240300,  # measured 2026-12-18 (2489223)
+    "npis_with_dx": 327806,  # measured 2026-12-18 (364229)
+    "npis_with_ndc": 3630651,  # measured 2026-12-18 (4034057)
 }
 # Share of distinct crosswalk CCNs, normalised to 6 characters, that Hospital
 # General Information lists: 4,280 of 7,521 (the denominator is distinct
@@ -98,6 +126,13 @@ REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
     "hospital_enrollments": ("ENROLLMENT ID", "CCN"),
     "hospital_owners": ("ENROLLMENT ID", "TYPE - OWNER", "ASSOCIATE ID - OWNER"),
     "ownership_crosswalk": ("npi", "ccn", "owner", "owner_role", "percentage"),
+    "order_referring": ("NPI", "PARTB", "DME", "HHA", "PMD", "HOSPICE"),
+    "fiss_attending": ("NPI",),
+    "opt_out": ("NPI", "Optout Effective Date", "Optout End Date", "Eligible to Order and Refer", "Last Updated"),
+    "revalidation": ("National Provider Identifier", "Enrollment State Code", "Provider Type Text",
+                     "Revalidation Due Date"),
+    "deactivated": ("NPI", "NPPES Deactivation Date"),
+    "no_digital_contact": ("NPI",),
 }
 
 HPSA_TYPES = {"HPSA Geographic", "HPSA Geographic High Needs"}
@@ -292,6 +327,274 @@ def zip_areas(zc, rucc: dict, hpsa: dict) -> dict[str, dict]:
     return out
 
 
+# ---------------------------------------------------------------------------
+# Medicare enrollment files: streamed, read by NPI only
+# ---------------------------------------------------------------------------
+
+_NPI = re.compile(r"^\d{10}$")
+
+
+def detect_encoding(path: pathlib.Path) -> str:
+    """utf-8-sig when the whole file decodes as UTF-8, else latin-1.
+
+    Decided over the whole file before a row is read, like `read_csv_rows`,
+    but without holding the text: these files run to 345 MB.
+    """
+    dec = codecs.getincrementaldecoder("utf-8")()
+    with open(path, "rb") as fh:
+        try:
+            while True:
+                chunk = fh.read(1 << 20)
+                if not chunk:
+                    dec.decode(b"", final=True)
+                    return "utf-8-sig"
+                dec.decode(chunk)
+        except UnicodeDecodeError:
+            return "latin-1"
+
+
+def stream_csv(name: str, path: pathlib.Path, required):
+    """Check the header now, then yield one dict per row.
+
+    Header names are stripped (the digital contact file writes `NPI, Provider
+    Name`). A missing column or an empty file raises naming the source before
+    any row is parsed.
+    """
+    fh = open(path, encoding=detect_encoding(path), newline="")
+    reader = csv.reader(fh)
+    try:
+        header = [h.strip() for h in next(reader)]
+    except StopIteration:
+        fh.close()
+        raise RuntimeError(f"{name}: no rows read") from None
+    missing = [c for c in required if c not in header]
+    if missing:
+        fh.close()
+        raise RuntimeError(f"{name}: missing column {', '.join(repr(c) for c in missing)}")
+
+    def rows():
+        with fh:
+            for rec in reader:
+                if rec:
+                    yield dict(zip(header, rec))
+    return rows()
+
+
+class Counted:
+    """Wraps an iterable of rows and counts them as they pass."""
+
+    def __init__(self, rows):
+        self._rows = rows
+        self.n = 0
+
+    def __iter__(self):
+        for r in self._rows:
+            self.n += 1
+            yield r
+
+
+def iso_date(value) -> str | None:
+    """`YYYY-MM-DD`, `MM/DD/YYYY` or a datetime to an ISO date; anything else None."""
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    v = _s(value if isinstance(value, str) else (str(value) if value is not None else ""))
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(v, fmt).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+# Order and Referring columns, in the order of the bits and the shard keys.
+OR_FLAGS = (("PARTB", "b"), ("DME", "d"), ("HHA", "h"), ("PMD", "p"), ("HOSPICE", "s"))
+# One shared object per combination: 2 million NPIs, 32 possible values.
+_OR_VALUES = [{key: bool(mask >> i & 1) for i, (_, key) in enumerate(OR_FLAGS)} for mask in range(32)]
+
+
+def parse_order_referring(rows) -> dict[str, int]:
+    """NPI to a 5-bit mask of what it may order or refer. A row of all N is
+    kept (mask 0): the NPI is on the file and eligible for none of the five."""
+    out: dict[str, int] = {}
+    for r in rows:
+        npi = _s(r.get("NPI"))
+        if not _NPI.match(npi):
+            continue
+        mask = 0
+        for i, (col, _) in enumerate(OR_FLAGS):
+            if _s(r.get(col)).upper() == "Y":
+                mask |= 1 << i
+        out[npi] = out.get(npi, 0) | mask  # a repeated NPI keeps every Y
+    return out
+
+
+def or_value(mask: int) -> dict:
+    return _OR_VALUES[mask]
+
+
+def parse_npi_set(rows, column: str = "NPI") -> set[str]:
+    """Listed NPIs only (attending and rendering, missing digital contact)."""
+    out: set[str] = set()
+    for r in rows:
+        npi = _s(r.get(column))
+        if _NPI.match(npi):
+            out.add(npi)
+    return out
+
+
+def parse_opt_out(rows, today: str | None = None) -> tuple[dict[str, dict], str | None]:
+    """NPI to `{start, end, order_refer}`, and the newest `Last Updated` date
+    on or before `today` (a mistyped future date must not date the file).
+
+    Only these four columns are read; the street address never is. An NPI with
+    more than one affidavit keeps the one in force on the list's date (the
+    newest `Last Updated`), else the one with the latest start, then the
+    latest end: on 2026-12-18, 11 of 738 such NPIs had a renewal starting
+    after the affidavit in force. `order_refer` is None when the column is
+    neither Y nor N.
+    """
+    every: dict[str, list[dict]] = {}
+    newest: str | None = None
+    today = today or date.today().isoformat()
+    for r in rows:
+        npi = _s(r.get("NPI"))
+        if not _NPI.match(npi):
+            continue
+        updated = iso_date(r.get("Last Updated"))
+        if updated and updated <= today and (newest is None or updated > newest):
+            newest = updated
+        flag = _s(r.get("Eligible to Order and Refer")).upper()
+        every.setdefault(npi, []).append(
+            {"start": iso_date(r.get("Optout Effective Date")),
+             "end": iso_date(r.get("Optout End Date")),
+             "order_refer": True if flag == "Y" else False if flag == "N" else None})
+
+    def latest(e: dict) -> tuple[str, str]:
+        return (e["start"] or "", e["end"] or "")
+
+    def in_force(e: dict) -> bool:
+        return (newest is not None and e["start"] is not None and e["start"] <= newest
+                and (e["end"] is None or e["end"] >= newest))
+
+    out: dict[str, dict] = {}
+    for npi, entries in every.items():
+        current = [e for e in entries if in_force(e)]
+        out[npi] = max(current or entries, key=latest)
+    return out, newest
+
+
+def parse_revalidation(rows) -> tuple[dict[str, list[dict]], int]:
+    """NPI to its enrollments `{due, state, type}`, and the count of rows whose
+    due date could not be read (skipped, never turned into TBD).
+
+    A blank due date is "TBD": CMS lists a due date only when it falls within
+    the next six months. `type` is CMS's provider type text (Part A, DME,
+    Non-DME Part B). Identical entries are kept once; values are shared objects.
+    """
+    shared: dict[tuple, dict] = {}
+    out: dict[str, list[dict]] = {}
+    bad = 0
+    for r in rows:
+        npi = _s(r.get("National Provider Identifier"))
+        if not _NPI.match(npi):
+            continue
+        raw = _s(r.get("Revalidation Due Date"))
+        due = "TBD" if not raw else iso_date(raw)
+        if due is None:
+            bad += 1
+            continue
+        key = (due, _s(r.get("Enrollment State Code")), _s(r.get("Provider Type Text")))
+        entry = shared.get(key)
+        if entry is None:
+            entry = shared[key] = {"due": key[0], "state": key[1], "type": key[2]}
+        lst = out.setdefault(npi, [])
+        if entry not in lst:
+            lst.append(entry)
+    for lst in out.values():
+        lst.sort(key=lambda e: (e["state"], e["type"], e["due"]))
+    return out, bad
+
+
+_AS_OF = re.compile(r"as of\s+([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})", re.I)
+
+
+def _month_day_year(month: str, day: str, year: str) -> str | None:
+    for fmt in ("%b %d %Y", "%B %d %Y"):
+        try:
+            return datetime.strptime(f"{month} {day} {year}", fmt).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def parse_deactivated(rows) -> tuple[dict[str, str], str | None, int]:
+    """NPI to its deactivation date (ISO) from the sheet's row tuples.
+
+    Returns (by NPI, the report's own date from its title row, data rows).
+    The title row reads `NPPES Deactivated Records as of Dec 14 2026` and the
+    header follows it; a sheet with no header row raises naming the column.
+    """
+    out: dict[str, str] = {}
+    shared: dict[str, str] = {}
+    as_of: str | None = None
+    cols: tuple[int, int] | None = None
+    n = 0
+    for row in rows:
+        cells = [_s(c) if isinstance(c, str) else c for c in (row or ())]
+        if cols is None:
+            names = [c if isinstance(c, str) else "" for c in cells]
+            if all(h in names for h in REQUIRED_COLUMNS["deactivated"]):
+                cols = (names.index("NPI"), names.index("NPPES Deactivation Date"))
+                continue
+            m = _AS_OF.search(" ".join(c for c in names if c))
+            if m and as_of is None:
+                as_of = _month_day_year(m[1], m[2], m[3])
+            continue
+        n += 1
+        npi = cells[cols[0]] if len(cells) > cols[0] else None
+        # A numeric cell can come back as 1234567893.0; str() of that is not an NPI.
+        if isinstance(npi, float) and npi.is_integer():
+            npi = int(npi)
+        npi = _s(str(npi)) if npi is not None else ""
+        when = iso_date(cells[cols[1]]) if len(cells) > cols[1] else None
+        if _NPI.match(npi) and when:
+            out[npi] = shared.setdefault(when, when)
+    if cols is None:
+        raise RuntimeError("deactivated: missing column 'NPI', 'NPPES Deactivation Date'")
+    return out, as_of, n
+
+
+def iter_xlsx_rows(path: pathlib.Path):
+    """Row tuples of the first sheet of the one .xlsx inside a zip file."""
+    import openpyxl  # only the build needs it; the parser tests feed tuples
+
+    with zipfile.ZipFile(path) as zf:
+        members = [m for m in zf.namelist() if m.lower().endswith(".xlsx")]
+        if len(members) != 1:
+            raise RuntimeError(f"deactivated: expected one .xlsx in the zip, found {len(members)}")
+        data = zf.read(members[0])
+    wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    try:
+        yield from wb[wb.sheetnames[0]].iter_rows(values_only=True)
+    finally:
+        wb.close()
+
+
+def add_to_shards(shards: dict[int, dict[str, dict]], key: str, source) -> None:
+    """Add one source under `key`: a dict, an iterable of (npi, value) pairs,
+    or a set, which means "listed" and is stored as 1."""
+    if isinstance(source, (set, frozenset)):
+        for npi in source:
+            shards[int(npi) % NPI_BUCKETS].setdefault(npi, {})[key] = 1
+        return
+    for npi, value in (source.items() if hasattr(source, "items") else source):
+        if value is None:
+            continue
+        shards[int(npi) % NPI_BUCKETS].setdefault(npi, {})[key] = value
+
+
 def shard_rows(aff: dict, medicare: dict, own: dict) -> dict[int, dict[str, dict]]:
     shards: dict[int, dict[str, dict]] = {b: {} for b in range(NPI_BUCKETS)}
     for key, source in (("aff", aff), ("mc", medicare), ("own", own)):
@@ -409,6 +712,91 @@ def _csv_url(dataset: dict) -> str:
     raise RuntimeError(f"no CSV distribution for {dataset.get('title')!r}")
 
 
+def _curl_text(url: str) -> str:
+    proc = subprocess.run(
+        ["curl", "-sSL", "-f", "-m", "120", "-H", f"User-Agent: {CMS_UA}", url],
+        capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"page read failed ({proc.returncode}): {url}")
+    return proc.stdout
+
+
+_NAME_YMD = re.compile(r"_(\d{8})\.csv$", re.I)
+_NAME_DMY = re.compile(r"(\d{1,2})([A-Za-z]{3})(\d{4})")
+
+
+def date_in_file_name(url: str) -> str | None:
+    """The data date a CMS file name carries: `OrderReferring_20261210.csv`
+    or `... -30Sep2026 03-01-16.csv`. None when it carries none."""
+    from urllib.parse import unquote
+
+    name = unquote(url.rsplit("/", 1)[-1])
+    for rx, fmt in ((_NAME_YMD, "%Y%m%d"), (_NAME_DMY, "%d%b%Y")):
+        m = rx.search(name)
+        if m:
+            try:
+                return datetime.strptime("".join(m.groups()), fmt).date().isoformat()
+            except ValueError:
+                continue
+    return None
+
+
+def _temporal_end(dataset: dict) -> str | None:
+    for t in dataset.get("temporal") or []:
+        end = t.get("endDate") if isinstance(t, dict) else None
+        if end and re.match(r"^\d{4}-\d{2}-\d{2}$", end):
+            return end
+    return None
+
+
+def resolve_enrollment(datasets: list[dict]) -> dict[str, dict]:
+    """The newest file of each enrollment title, with its own date.
+
+    `as_of` is the data date: the file name's date where it carries one
+    (order and referring, attending and rendering, missing digital contact,
+    which falls back to the end of the catalog's period), else the catalog
+    title date (revalidation, whose file carries no date). Opt-out's is
+    replaced by the newest `Last Updated` in the file once it is read.
+    """
+    by_title = {d["title"]: d for d in datasets}
+    out: dict[str, dict] = {}
+    for key, base in ENROLLMENT_TITLES.items():
+        title = pick_dated_title(list(by_title), base)
+        ds = by_title[title]
+        url = _csv_url(ds)
+        title_date = _DATED.match(title)["date"]
+        if key in ("order_referring", "fiss_attending"):
+            as_of = date_in_file_name(url) or title_date
+        elif key == "no_digital_contact":
+            as_of = date_in_file_name(url) or _temporal_end(ds) or title_date
+        else:
+            as_of = title_date
+        out[key] = {"url": url, "as_of": as_of}
+    return out
+
+
+_DEACT_HREF = re.compile(r"""href=['"](\.?/?NPPES_Deactivated_NPI_Report_(\d{6})(_V2)?\.zip)['"]""", re.I)
+
+
+def pick_deactivated(html: str) -> dict:
+    """The newest deactivation report named on the NPPES files page, by the
+    MMDDYY date in its name (parsed, so January sorts after December), V2 first."""
+    from urllib.parse import urljoin
+
+    best = None
+    for m in _DEACT_HREF.finditer(html):
+        try:
+            when = datetime.strptime(m[2], "%m%d%y").date()
+        except ValueError:
+            continue
+        key = (when, bool(m[3]))
+        if best is None or key > best[0]:
+            best = (key, m[1])
+    if best is None:
+        raise RuntimeError("deactivated: no report named on the NPPES files page")
+    return {"url": urljoin(NPPES_FILES_PAGE, best[1]), "as_of": best[0][0].isoformat()}
+
+
 def resolve_sources() -> dict[str, dict]:
     """CMS file URLs come from the catalogs at run time, never hardcoded."""
     out: dict[str, dict] = {}
@@ -429,6 +817,8 @@ def resolve_sources() -> dict[str, dict]:
     }
     for key, title in picks.items():
         out[key] = {"url": _csv_url(by_title[title]), "as_of": _DATED.match(title)["date"]}
+    out.update(resolve_enrollment(catalog))
+    out["deactivated"] = pick_deactivated(_curl_text(NPPES_FILES_PAGE))
     # The year is the data year. The file name carries it (`_D24_` = 2024) and
     # agrees with the year of the title date; the name wins if they differ.
     m = re.search(r"_D(\d{2})_", out["medicare_by_provider"]["url"])
@@ -460,6 +850,9 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
     }
     for disc, url in HRSA_URLS.items():
         paths[f"hpsa_{disc}"] = _curl(url, raw_dir / f"hpsa_{disc}.csv", None)  # HRSA 403s a custom UA
+    for key in ENROLLMENT_TITLES:
+        paths[key] = _curl(src[key]["url"], raw_dir / f"{key}.csv", CMS_UA)
+    paths["deactivated"] = _curl(src["deactivated"]["url"], raw_dir / "deactivated.zip", CMS_UA)
 
     counts: dict[str, int] = {}
 
@@ -500,6 +893,10 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
     zc = load_zip_county(); counts["zip_county"] = len(zc)
     share = ccn_in_hgi_share(cross_rows, hospitals)
     sizes = parsed_sizes(aff, medicare, rucc, hpsa, hospitals, own_by_ccn)
+    shards = shard_rows(aff, medicare, own_by_npi)
+    del aff, medicare
+    # One enrollment file at a time, each freed once it is in the shards.
+    enroll = load_enrollment(shards, paths, counts, sizes)
     # Every floor before anything is written.
     check_floors(counts, FLOORS)
     check_parsed(sizes, PARSED_FLOORS, share, CCN_IN_HGI_FLOOR)
@@ -509,7 +906,6 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
             hospitals[ccn]["owners"] = facts["owners"]
             hospitals[ccn]["individual_owners"] = facts["individual_owners"]
     areas = zip_areas(zc, rucc, hpsa)
-    shards = shard_rows(aff, medicare, own_by_npi)
 
     build = datetime.now(timezone.utc).strftime("%Y%m%dT%H%MZ")
     sources = {
@@ -524,13 +920,72 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
                        "url": "https://www2.census.gov/geo/docs/maps-data/data/rel/zcta_county_rel_10.txt"},
         "hospital_ownership": {**_src(src["hospital_owners"]), "rows": counts["hospital_all_owners"]},
     }
+    for key in (*ENROLLMENT_TITLES, "deactivated"):
+        # The file's own data date; opt-out's and the deactivation report's come from inside the file.
+        sources[key] = {"as_of": enroll["as_of"].get(key) or src[key]["as_of"], "rows": counts[key],
+                        "url": src[key]["url"]}
     manifest = {"build": build, "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "sources": sources, "counts": counts, "parsed": sizes,
                 "ccn_in_hgi_share": round(share, 4),
-                "npis": len({n for s in shards.values() for n in s}),
+                "revalidation_bad_due": enroll["revalidation_bad_due"],
+                "npis": sum(len(s) for s in shards.values()),  # an NPI is in one shard only
                 "hospitals": len(hospitals), "zips": len(areas)}
     write_build(out_dir, build, shards, hospitals, areas, manifest)
     return build, manifest
+
+
+def load_enrollment(shards, paths: dict, counts: dict, sizes: dict) -> dict:
+    """Parse the six enrollment sources into the shards, one at a time.
+
+    Fills `counts` (rows read) and `sizes` (NPIs parsed) and returns the dates
+    read from inside the files: `{"as_of": {...}, "revalidation_bad_due": n}`.
+    Raises when opt-out or the deactivation report carries no readable date.
+    """
+    def csv_rows(key):
+        return Counted(stream_csv(key, paths[key], REQUIRED_COLUMNS[key]))
+
+    as_of: dict[str, str] = {}
+    rows = csv_rows("order_referring")
+    orr = parse_order_referring(rows)
+    counts["order_referring"], sizes["npis_with_or"] = rows.n, len(orr)
+    add_to_shards(shards, "or", ((npi, or_value(mask)) for npi, mask in orr.items()))
+    del orr
+
+    rows = csv_rows("fiss_attending")
+    ar = parse_npi_set(rows)
+    counts["fiss_attending"], sizes["npis_with_ar"] = rows.n, len(ar)
+    add_to_shards(shards, "ar", ar)
+    del ar
+
+    rows = csv_rows("opt_out")
+    oo, newest = parse_opt_out(rows)
+    if not newest:  # never the catalog or build date in its place
+        raise RuntimeError("opt_out: no Last Updated date could be read")
+    as_of["opt_out"] = newest
+    counts["opt_out"], sizes["npis_with_oo"] = rows.n, len(oo)
+    add_to_shards(shards, "oo", oo)
+    del oo
+
+    rows = csv_rows("revalidation")
+    rv, bad = parse_revalidation(rows)
+    counts["revalidation"], sizes["npis_with_rv"] = rows.n, len(rv)
+    add_to_shards(shards, "rv", rv)
+    del rv
+
+    dx, dx_asof, n = parse_deactivated(iter_xlsx_rows(paths["deactivated"]))
+    if not dx_asof:
+        raise RuntimeError("deactivated: no report date could be read from the sheet's title row")
+    as_of["deactivated"] = dx_asof
+    counts["deactivated"], sizes["npis_with_dx"] = n, len(dx)
+    add_to_shards(shards, "dx", dx)
+    del dx
+
+    rows = csv_rows("no_digital_contact")
+    ndc = parse_npi_set(rows)
+    counts["no_digital_contact"], sizes["npis_with_ndc"] = rows.n, len(ndc)
+    add_to_shards(shards, "ndc", ndc)
+    del ndc
+    return {"as_of": as_of, "revalidation_bad_due": bad}
 
 
 def _src(s: dict) -> dict:
@@ -629,6 +1084,9 @@ def main(argv=None) -> int:
     for name, n in sorted(manifest["parsed"].items()):
         print(f"  parsed {name}: {n}")
     print(f"  ccn_in_hgi_share: {manifest['ccn_in_hgi_share']}")
+    print(f"  revalidation rows with an unreadable due date: {manifest['revalidation_bad_due']}")
+    for name, s in sorted(manifest["sources"].items()):
+        print(f"  source {name}: as of {s['as_of']}")
     print(f"  npis with data: {manifest['npis']}, hospitals: {manifest['hospitals']}, zips: {manifest['zips']}")
     print(f"  npi/ total {total} bytes, largest shard {biggest} bytes")
     if args.upload:

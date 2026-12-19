@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import ProviderRecordView from '@/components/provider/ProviderRecordView';
-import type { EnrichmentLookup } from '@/lib/provider-enrichment';
+import { enrollmentFacts, type EnrichmentLookup } from '@/lib/provider-enrichment';
 import { buildProfile, cmsPerson, cmsOrg, nppes, nppesOrg } from '../profile-fixtures';
 
 const here = { line: '1 Test St', city: 'Testville', state: 'PA', postal_code: '19000', phone: null, fax: null };
@@ -15,6 +15,7 @@ const enr: EnrichmentLookup = {
   medicare: { benes: 1467, services: 25000, avg_age: 71.2, dual_pct: 43, risk: 1.04 },
   hospital_facts: [{ ...hosp, owners: [{ name: 'Parent Health', role: '5% OR GREATER DIRECT OWNERSHIP INTEREST', pct: '100' }], individual_owners: 1 }],
   areas: { '19000': { zip: '19000', fips: '42101', county: 'Test County', state: 'PA', share: 100, rucc: 1, rucc_text: 'Metro', hpsa: { primary_care: 'none', mental_health: 'none', dental: 'none' } } },
+  enrollment: enrollmentFacts(undefined, {}, 0),
 };
 const indiv = (e: EnrichmentLookup) => buildProfile(cmsPerson(), { fetchNppes: async () => nppes({ credential: 'MD', primary_taxonomy: tax, practice_location: here }), lookupEnrichment: async () => e });
 const orgp = (e: EnrichmentLookup) => buildProfile(cmsOrg(), { fetchNppes: async () => nppesOrg(), lookupEnrichment: async () => e });
@@ -23,15 +24,17 @@ const navLinks = (c: HTMLElement, group: string) => {
   const g = [...nav.querySelectorAll('[data-nav-group]')].find((x) => x.textContent === group);
   return g ? [...g.parentElement!.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.textContent]) : null;
 };
-const contextText = (c: HTMLElement) => ['hospitals-title', 'medicare-title', 'area-title', 'hospital-facts-title']
+const contextText = (c: HTMLElement) => ['hospitals-title', 'enrollment-title', 'medicare-title', 'area-title', 'hospital-facts-title']
   .map((id) => c.querySelector(`#${id}`)?.closest('section')?.textContent ?? '').join(' ');
 
 describe('Context sections', () => {
-  it('individual: three sections and a Context nav group after the CMS group', async () => {
+  it('individual: four sections and a Context nav group after the CMS group', async () => {
     const { container } = render(<ProviderRecordView profile={await indiv(enr)} />);
-    for (const id of ['hospitals-title', 'medicare-title', 'area-title']) expect(container.querySelector(`#${id}`)).not.toBeNull();
+    for (const id of ['hospitals-title', 'enrollment-title', 'medicare-title', 'area-title']) expect(container.querySelector(`#${id}`)).not.toBeNull();
     expect(container.querySelector('#hospital-facts-title')).toBeNull();
-    expect(navLinks(container, 'Context')).toEqual([['#hospitals-title', 'Hospitals'], ['#medicare-title', 'Medicare patients'], ['#area-title', 'Area']]);
+    expect(navLinks(container, 'Context')).toEqual([
+      ['#hospitals-title', 'Hospitals'], ['#enrollment-title', 'Medicare enrollment'], ['#medicare-title', 'Medicare patients'], ['#area-title', 'Area'],
+    ]);
     const groups = [...container.querySelector('nav[aria-label="On this page"]')!.querySelectorAll('[data-nav-group]')].map((g) => g.textContent);
     expect(groups.slice(0, 2)).toEqual(['On the CMS record', 'Context']);
     expect(container.textContent).toContain('Test General, Testville, PA. Acute Care Hospitals; Voluntary non-profit; overall rating 4 of 5.');
@@ -39,16 +42,18 @@ describe('Context sections', () => {
   });
   it('organization: hospital facts and area', async () => {
     const { container } = render(<ProviderRecordView profile={await orgp(enr)} />);
-    expect(navLinks(container, 'Context')).toEqual([['#hospital-facts-title', 'Hospital facts'], ['#area-title', 'Area']]);
+    expect(navLinks(container, 'Context')).toEqual([
+      ['#enrollment-title', 'Medicare enrollment'], ['#hospital-facts-title', 'Hospital facts'], ['#area-title', 'Area'],
+    ]);
     expect(container.querySelector('#medicare-title')).toBeNull();
     expect(container.querySelector('#hospitals-title')).toBeNull();
     expect(container.textContent).toContain('Direct owners (5% or more)');
     expect(container.textContent).toContain('Parent Health, 100%');
     expect(container.textContent).toContain('Also listed: 1 individual with an ownership or control role.');
   });
-  it('organization with no own hospitals: area only', async () => {
+  it('organization with no own hospitals: enrollment and area only', async () => {
     const { container } = render(<ProviderRecordView profile={await orgp({ ...enr, hospital_facts: [] } as EnrichmentLookup)} />);
-    expect(navLinks(container, 'Context')).toEqual([['#area-title', 'Area']]);
+    expect(navLinks(container, 'Context')).toEqual([['#enrollment-title', 'Medicare enrollment'], ['#area-title', 'Area']]);
   });
   it('unconfigured: no sections, no nav group', async () => {
     const { container } = render(<ProviderRecordView profile={await indiv({ configured: false })} />);

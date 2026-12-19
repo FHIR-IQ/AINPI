@@ -1,18 +1,29 @@
 name: Provider enrichment refresh
 
 # Builds the per-NPI enrichment files (hospital affiliations, Medicare patient
-# counts, county rural and shortage context, hospital ownership) from public
-# CMS, HRSA, USDA and Census files and uploads them to the private R2 bucket.
-# Free: downloads and one R2 write of about 32 MB. No GCP or other paid service.
+# counts, county rural and shortage context, hospital ownership, and the
+# Medicare enrollment facts: order and referring, attending and rendering,
+# opt-out, revalidation, NPPES deactivation, missing digital contact) from
+# public CMS, NPPES, HRSA, USDA and Census files and uploads them to the
+# private R2 bucket. Free: downloads and one R2 write of about 71 MB
+# (3,904 objects).
+# No GCP or other paid service.
+#
+# Weekly on Monday 07:00 UTC, because Order and Referring and the attending
+# and rendering file are refreshed about weekly and the profile reads them as
+# not checked once our copy is 30 days old.
 #
 # Required secrets (the job fails before any download if one is missing):
 #   R2_ACCOUNT_ID, R2_ENRICH_BUCKET, R2_ENRICH_RW_KEY_ID, R2_ENRICH_RW_SECRET
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 7 * * 1'
 
 permissions:
   contents: read
+  issues: write  # a failed run opens or comments on one issue
 
 concurrency:
   group: provider-enrichment-refresh
@@ -46,8 +57,31 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install boto3
-        run: pip install boto3
+      - name: Install boto3 and openpyxl
+        run: pip install boto3 openpyxl
 
       - name: Build and upload
         run: python3 analysis/build_provider_enrichment.py --out "$RUNNER_TEMP/enrich-out" --upload
+
+      # A weekly run nobody watches must not fail silently: the profile reads a
+      # file as "not checked" once our copy passes its age limit. One open issue
+      # per failure streak; later failures comment on it.
+      - name: Open or comment on a failure issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE: Provider enrichment refresh failed
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # Exact title match over open issues. Not --search: the search index
+          # is eventually consistent and matches substrings. If the listing
+          # itself fails, pipefail fails the step rather than filing a duplicate.
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 \
+            --json number,title | jq -r --arg t "$TITLE" '.[] | select(.title == $t) | .number' | head -n 1)
+          body="The provider enrichment refresh failed: $RUN_URL. The live build changes only when enrichment/current.json is written, the last step of an upload, so profiles keep reading the previous build. Profiles read an enrollment file as not checked once our copy passes its age limit (ENROLLMENT_MAX_AGE_DAYS in frontend/src/lib/provider-enrichment.ts)."
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
+          fi

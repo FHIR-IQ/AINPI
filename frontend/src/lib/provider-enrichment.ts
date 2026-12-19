@@ -1,7 +1,10 @@
 /**
  * Context about a provider from the private R2 bucket `ainpi-enrichment`
  * (built by the Python enrichment build): hospital affiliations, Medicare
- * patient counts, county rural and shortage-area context, hospital ownership.
+ * patient counts, county rural and shortage-area context, hospital ownership,
+ * and the Medicare enrollment files (order and referring, attending and
+ * rendering, opt-out, revalidation, NPPES deactivation, missing digital
+ * contact).
  *
  * Server-only: it holds a read-only R2 key. Objects are read with a SigV4
  * signed GET (`r2-sign.ts`), gzip JSON decoded with `zlib.gunzipSync`.
@@ -10,6 +13,9 @@
  * Any read that fails (network, status, parse) is `checked: false`; an NPI
  * that is simply not in a bucket file that was read is an empty answer.
  * A hospital with no `owners` key has unknown ownership (null), never zero.
+ * An enrollment file older than its age limit (`ENROLLMENT_MAX_AGE_DAYS`,
+ * compared with the reader's clock on every lookup) is not checked, never
+ * "not listed": these files change often, so an old copy is worse than none.
  *
  * Caching, per reader: `current.json` and the manifest 1 h, hospitals and
  * zip-area 6 h, NPI bucket files in an LRU of 500 for 24 h. A failed load is
@@ -21,8 +27,11 @@ import { FAILED_LOAD_MS } from '@/lib/deadline';
 import { NPI_BUCKETS } from '@/lib/npi-buckets';
 import { signS3Get } from '@/lib/r2-sign';
 
+export type EnrollmentSourceKey =
+  | 'order_referring' | 'fiss_attending' | 'opt_out' | 'revalidation' | 'deactivated' | 'no_digital_contact';
 export type EnrichmentSourceKey =
-  | 'facility_affiliation' | 'hospital_general' | 'medicare_by_provider' | 'rucc' | 'hpsa' | 'zip_county' | 'hospital_ownership';
+  | 'facility_affiliation' | 'hospital_general' | 'medicare_by_provider' | 'rucc' | 'hpsa' | 'zip_county' | 'hospital_ownership'
+  | EnrollmentSourceKey;
 export interface EnrichmentSource { as_of: string; rows: number; url: string; year?: number }
 export interface Hospital { ccn: string; /** false: the CCN is not in Hospital General Information, so every other field is null. */ known: boolean; name: string | null; city: string | null; state: string | null; type: string | null; ownership: string | null; rating: string | null }
 export interface HospitalFacts extends Hospital {
@@ -40,6 +49,91 @@ export interface Area {
    */
   hpsa: Record<'primary_care' | 'mental_health' | 'dental', 'whole' | 'part' | 'none'> | null;
 }
+/** Days after its own data date that each enrollment file is still relied on. */
+export const ENROLLMENT_MAX_AGE_DAYS: Record<EnrollmentSourceKey, number> = {
+  order_referring: 30,
+  fiss_attending: 30,
+  // 75, not 60: CMS has gone 59 days between opt-out updates, then about 4 days to publish and up to 7 to our weekly build.
+  opt_out: 75,
+  revalidation: 60,
+  deactivated: 60,
+  no_digital_contact: 150,
+};
+
+/**
+ * One enrollment file's answer for one NPI. `not_checked` says why: the build
+ * has no such source (`missing`), its date is past the age limit (`old`), or
+ * its date is unreadable or in the future (`undated`).
+ */
+export type FileFact<T> =
+  | { state: 'not_checked'; reason: 'missing' | 'old' | 'undated'; as_of: string | null }
+  | { state: 'none'; as_of: string }
+  | { state: 'found'; as_of: string; value: T };
+/** Which of the five Order and Referring columns read Y. */
+export interface OrderReferring { b: boolean; d: boolean; h: boolean; p: boolean; s: boolean }
+export interface OptOut { start: string | null; end: string | null; order_refer: boolean | null }
+/** `due` is an ISO date, or "TBD" when CMS lists none (it lists one only within six months). */
+export interface RevalidationEntry { due: string; state: string; type: string }
+export interface Enrollment {
+  order_referring: FileFact<OrderReferring>;
+  fiss_attending: FileFact<true>;
+  opt_out: FileFact<OptOut>;
+  revalidation: FileFact<RevalidationEntry[]>;
+  /** The deactivation date the NPPES report gives. */
+  deactivated: FileFact<string>;
+  no_digital_contact: FileFact<true>;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A real calendar day written YYYY-MM-DD, or null. */
+function isoDay(v: unknown): string | null {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().startsWith(v) ? v : null;
+}
+
+/**
+ * The enrollment facts for one NPI's shard record, with each file's age
+ * checked against `now`. Pure, so a test can pin the clock.
+ */
+export function enrollmentFacts(
+  rec: Record<string, any> | undefined,
+  sources: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>,
+  now: number,
+): Enrollment {
+  function fact<T>(key: EnrollmentSourceKey, raw: unknown, read: (v: any) => T | null): FileFact<T> {
+    const src = sources[key];
+    if (!src) return { state: 'not_checked', reason: 'missing', as_of: null };
+    const as_of = isoDay(src.as_of);
+    if (!as_of) return { state: 'not_checked', reason: 'undated', as_of: null };
+    const age = Math.floor((now - Date.parse(`${as_of}T00:00:00Z`)) / DAY_MS);
+    if (age < 0) return { state: 'not_checked', reason: 'undated', as_of };
+    if (age > ENROLLMENT_MAX_AGE_DAYS[key]) return { state: 'not_checked', reason: 'old', as_of };
+    const value = raw === undefined || raw === null ? null : read(raw);
+    return value === null ? { state: 'none', as_of } : { state: 'found', as_of, value };
+  }
+  const flag = (v: unknown): true | null => (v === 1 || v === true ? true : null);
+  return {
+    order_referring: fact('order_referring', rec?.or, (v) =>
+      v && typeof v === 'object' ? { b: v.b === true, d: v.d === true, h: v.h === true, p: v.p === true, s: v.s === true } : null),
+    fiss_attending: fact('fiss_attending', rec?.ar, flag),
+    opt_out: fact('opt_out', rec?.oo, (v) =>
+      v && typeof v === 'object'
+        ? { start: isoDay(v.start), end: isoDay(v.end), order_refer: typeof v.order_refer === 'boolean' ? v.order_refer : null }
+        : null),
+    revalidation: fact('revalidation', rec?.rv, (v) => {
+      if (!Array.isArray(v)) return null;
+      const list = v
+        .filter((e) => e && typeof e === 'object' && (e.due === 'TBD' || isoDay(e.due)))
+        .map((e) => ({ due: String(e.due), state: typeof e.state === 'string' ? e.state : '', type: typeof e.type === 'string' ? e.type : '' }));
+      return list.length ? list : null;
+    }),
+    deactivated: fact('deactivated', rec?.dx, (v) => isoDay(v)),
+    no_digital_contact: fact('no_digital_contact', rec?.ndc, flag),
+  };
+}
+
 export type EnrichmentLookup =
   | { configured: false }
   | { configured: true; checked: false }
@@ -48,6 +142,7 @@ export type EnrichmentLookup =
       sources: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>;
       hospitals: Hospital[]; medicare: MedicareStats | null; hospital_facts: HospitalFacts[];
       areas: Record<string, Area | null>;
+      enrollment: Enrollment;
     };
 
 const HOUR = 3_600_000;
@@ -183,7 +278,8 @@ export function createEnrichmentReader(o: {
           };
         }
       }
-      return { configured: true, checked: true, build, sources, hospitals, medicare, hospital_facts, areas };
+      const enrollment = enrollmentFacts(rec, sources, now());
+      return { configured: true, checked: true, build, sources, hospitals, medicare, hospital_facts, areas, enrollment };
     } catch (e) {
       console.error('provider enrichment read failed', e instanceof Error ? e.name : 'unknown');
       return { configured: true, checked: false };

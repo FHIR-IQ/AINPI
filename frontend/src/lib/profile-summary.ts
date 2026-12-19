@@ -9,7 +9,7 @@
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { ProfileView } from '@/lib/provider-view';
 import type { CheckRow, Fact } from '@/lib/record-check';
-import { enrichmentView, monthYear } from '@/lib/enrichment-view';
+import { dayDate, enrichmentView, enrollmentOf, monthYear, optOutTiming } from '@/lib/enrichment-view';
 import { FACT_LABEL } from '@/lib/record-check-labels';
 
 const sentence = (t: string): string => (/[.!?]$/.test(t) ? t : `${t}.`);
@@ -68,6 +68,18 @@ export function profileSummary(profile: ProviderProfile, view: ProfileView): str
     if (hosp?.state === 'found' && src) {
       const n = hosp.count ?? 0;
       const clause = `affiliated with ${n} ${n === 1 ? 'hospital' : 'hospitals'} per Medicare's facility affiliation file (${monthYear(src.as_of)})`;
+      if (out.length) out[0] = `${out[0].replace(/\.$/, '')}, ${clause}.`;
+      else out.push(`Clinician ${clause}.`);
+    }
+  }
+
+  if (profile.kind === 'individual') {
+    // The one enrollment fact the summary carries: a current copy of the list, and an opt-out in force on its date.
+    const oo = enrollmentOf(profile)?.opt_out;
+    if (oo?.state === 'found' && optOutTiming(oo.value, oo.as_of) === 'in_force') {
+      const { start, end } = oo.value;
+      const span = start ? (end ? ` from ${dayDate(start)} to ${dayDate(end)}` : ` from ${dayDate(start)}`) : end ? ` until ${dayDate(end)}` : '';
+      const clause = `opted out of Medicare${span} per CMS's opt-out list (updated through ${monthYear(oo.as_of)})`;
       if (out.length) out[0] = `${out[0].replace(/\.$/, '')}, ${clause}.`;
       else out.push(`Clinician ${clause}.`);
     }
