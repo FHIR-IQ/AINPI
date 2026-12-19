@@ -525,7 +525,8 @@ export function buildMcpHandler(basePath: string) {
         'did not match NPPES or could not be compared. Medicare enrollment: six CMS public files (order and ' +
         'referring, attending and rendering, opt-out, revalidation, NPPES deactivation, missing digital contact) from ' +
         'AINPI\'s weekly copy, each found, none or not_checked with its date; nppes_deactivated means NPPES returned no ' +
-        'record and a current NPPES Deactivated NPI Report lists the NPI.',
+        'record and a current NPPES Deactivated NPI Report lists the NPI. summary.complete covers the directory, NPPES, ' +
+        'exclusion and endpoint checks; summary.medicare_enrollment_complete covers the enrollment files.',
       {
         npis: z.array(z.string()).min(1).max(500).describe('10-digit NPIs, practitioners or organizations'),
       },

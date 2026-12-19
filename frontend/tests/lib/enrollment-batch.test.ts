@@ -16,6 +16,7 @@ import {
   ENROLLMENT_FILE_SOURCES,
   enrollmentAnswers,
   enrollmentFileState,
+  enrollmentNotLookedUp,
 } from '@/lib/enrollment-answer';
 import { NPI_BUCKETS } from '@/lib/npi-buckets';
 
@@ -132,14 +133,36 @@ describe('reader.enrollment', () => {
     expect(io.calls).toEqual([]);
   });
 
-  it('an unread NPI gets the answer of an NPI in no file, and its shard is never read', async () => {
-    const { read, calls } = reader(files());
-    const b = await read([A], { unread: new Set([A]) });
+  it('isolated: a batch leaves the shared cache unchanged and still reads each shard once', async () => {
+    const io = fake(files());
+    const r = createEnrichmentReader({ env: ENV, fetch: io.fn, now: () => T });
+    // Fill the shared cache the way a profile does: root objects plus A's shard.
+    await r(A, []);
+    const before = r.cacheSize();
+    expect(before).toBe(3);
+    io.calls.length = 0;
+    const b = await r.enrollment([A, B, C], { isolated: true });
     if (!b.configured || !b.checked) throw new Error('expected a read');
-    expect(calls.some((c) => c.includes('/npi/'))).toBe(false);
-    const unknown = await reader(files()).read([B]);
-    if (!unknown.configured || !unknown.checked) throw new Error('expected a read');
-    expect(b.facts.get(A)).toEqual(unknown.facts.get(B));
+    expect(r.cacheSize()).toBe(before);
+    // A's shard is in the shared cache, and the isolated batch still reads it, once, itself.
+    expect(io.calls.filter((c) => c.includes('/npi/')).sort()).toEqual([`${P}/npi/${shard(A)}.json.gz`, `${P}/npi/${shard(C)}.json.gz`].sort());
+    expect(b.facts.get(A)).toEqual(enrollmentFacts(REC, fresh(), T));
+    expect(b.facts.get(C)?.fiss_attending.state).toBe('found');
+  });
+
+  it('not isolated: the shards go through the shared cache', async () => {
+    const io = fake(files());
+    const r = createEnrichmentReader({ env: ENV, fetch: io.fn, now: () => T });
+    await r.enrollment([A, C]);
+    expect(r.cacheSize()).toBe(4);
+  });
+
+  it('isolated: a failed shard is null, never none', async () => {
+    const io = fake(files(fresh(), { [`${P}/npi/${shard(C)}.json.gz`]: 500 }));
+    const b = await createEnrichmentReader({ env: ENV, fetch: io.fn, now: () => T }).enrollment([A, C], { isolated: true });
+    if (!b.configured || !b.checked) throw new Error('expected a read');
+    expect(b.facts.get(C)).toBeNull();
+    expect(b.facts.get(A)?.order_referring.state).toBe('found');
   });
 });
 
@@ -195,6 +218,14 @@ describe('enrollment answers', () => {
     const undated = enrollmentFacts(REC, fresh({ revalidation: S('not a date') }), T);
     expect(enrollmentFileState('revalidation', undated.revalidation)).toEqual({ status: 'not_checked', reason: 'copy_undated', as_of: null, fact: null });
     expect(enrollmentAnswers(missing, {})[0].file_url).toBeNull();
+  });
+
+  it('a removed NPI: every file not looked up, with no date or file URL', () => {
+    for (const x of enrollmentNotLookedUp()) {
+      expect(x).toMatchObject({ status: 'not_checked', reason: 'not_looked_up', as_of: null, fact: null, file_url: null });
+      expect(x.summary).toMatch(/^This NPI was not looked up in /);
+    }
+    expect(enrollmentNotLookedUp().map((x) => x.file)).toEqual(ENROLLMENT_FILES);
   });
 
   it('facts that could not be read are not checked on every file, with no date', () => {

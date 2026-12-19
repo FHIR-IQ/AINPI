@@ -69,7 +69,7 @@ export type EnrollmentFact =
 /** One file's answer, compact: what roster verification returns per NPI. */
 export interface EnrollmentFileState {
   status: EnrollmentStatus;
-  /** Why not_checked: file_not_in_build, copy_too_old, copy_undated or source_unavailable. */
+  /** Why not_checked: file_not_in_build, copy_too_old, copy_undated, source_unavailable or not_looked_up. */
   reason: string | null;
   as_of: string | null;
   /** null when not_checked. */
@@ -200,6 +200,25 @@ export function enrollmentAnswers(
     file_url: sources[k]?.url ?? null,
     ...states[k],
     summary: summaryOf(k, states[k]),
+  }));
+}
+
+/**
+ * Every file's answer for an NPI under a removal request: not looked up,
+ * the same reason and wording check_exclusions uses. Nothing is read for it,
+ * so no date and no file URL.
+ */
+export function enrollmentNotLookedUp(): EnrollmentFileAnswer[] {
+  return ENROLLMENT_FILES.map((k) => ({
+    file: k,
+    source: ENROLLMENT_FILE_SOURCES[k].name,
+    source_url: ENROLLMENT_FILE_SOURCES[k].url,
+    file_url: null,
+    status: 'not_checked' as const,
+    reason: 'not_looked_up',
+    as_of: null,
+    fact: null,
+    summary: `This NPI was not looked up in ${ENROLLMENT_FILE_SOURCES[k].name}. Check the file at the link given.`,
   }));
 }
 

@@ -143,9 +143,9 @@ describe('assemble', () => {
 
   it('a suppressed NPI returns nothing, looking exactly like an NPI no source could check', () => {
     const r = assemble({ npi: P, row: row({ leie: { excldate: '20180101', excltype: 'x' } }), nppes: NPPES_P, index, suppressed: true });
-    expect(r.flags).toEqual(NOT_CHECKED_FLAGS);
+    expect(r.flags).toEqual([...NOT_CHECKED_FLAGS, 'medicare_enrollment_not_checked']);
     const s = summarize([r], 0);
-    expect(s).toMatchObject({ incomplete: 1, complete: false });
+    expect(s).toMatchObject({ incomplete: 1, complete: false, medicare_enrollment_not_checked: 1, medicare_enrollment_complete: false });
     expect(r.directory.found).toBe(false);
     expect(r.nppes.checked).toBe(false);
     expect(r.exclusions.oig_leie.excluded).toBe(false);
@@ -256,14 +256,18 @@ describe('Medicare enrollment in a roster', () => {
     const r = assemble({ npi: P, row: row(), nppes: NPPES_P, index, suppressed: false, enrollment: ENROLLED_NONE });
     expect(r.medicare_enrollment.checked).toBe(true);
     for (const k of ENROLLMENT_FILES) expect(r.medicare_enrollment.files[k]).toEqual({ status: 'none', reason: null, as_of: daysAgo(5), fact: { on_list: false } });
-    expect(summarize([r], 0)).toMatchObject({ incomplete: 0, complete: true });
+    expect(summarize([r], 0)).toMatchObject({ incomplete: 0, complete: true, medicare_enrollment_not_checked: 0, medicare_enrollment_complete: true });
   });
 
-  it('unread enrollment is not checked on every file, never none, and the batch is incomplete', () => {
+  it('unread enrollment is not checked on every file, never none, and counted apart from complete', () => {
     const r = assemble({ npi: P, row: row(), nppes: NPPES_P, index, suppressed: false, enrollment: null });
     for (const k of ENROLLMENT_FILES) expect(r.medicare_enrollment.files[k]).toEqual({ status: 'not_checked', reason: 'source_unavailable', as_of: null, fact: null });
     expect(r.flags).toEqual(['medicare_enrollment_not_checked']);
-    expect(summarize([r], 0)).toMatchObject({ incomplete: 1, complete: false });
+    expect(NOT_CHECKED_FLAGS).not.toContain('medicare_enrollment_not_checked');
+    const ok = assemble({ npi: O, row: row(), nppes: NPPES_P, index, suppressed: false, enrollment: ENROLLED_NONE });
+    expect(summarize([r, ok], 0)).toMatchObject({
+      incomplete: 0, complete: true, medicare_enrollment_not_checked: 1, medicare_enrollment_complete: false,
+    });
   });
 
   it('a suppressed NPI reads exactly as unread enrollment, whatever facts were passed', () => {
@@ -281,7 +285,7 @@ describe('readEnrollment', () => {
     const read = vi.fn(async () => batch);
     expect(await readEnrollment([P, O], read, 5_000)).toBe(batch);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(read).toHaveBeenCalledWith([P, O], { budgetMs: 5_000 });
+    expect(read).toHaveBeenCalledWith([P, O], { budgetMs: 5_000, isolated: true });
   });
 
   it('a throwing, unconfigured or unread build is null', async () => {

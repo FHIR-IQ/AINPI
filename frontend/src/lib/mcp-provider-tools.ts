@@ -27,7 +27,7 @@ import type { SearchHit } from '@/lib/provider-search';
 import { samNameMatches, type NppesResult } from '@/lib/roster';
 import { isValidNpi } from '@/lib/suppression';
 import { withDeadline } from '@/lib/deadline';
-import { ENROLLMENT_NOTES, enrollmentAnswers } from '@/lib/enrollment-answer';
+import { ENROLLMENT_NOTES, enrollmentAnswers, enrollmentNotLookedUp } from '@/lib/enrollment-answer';
 import type { EnrollmentBatch, EnrollmentBatchOptions } from '@/lib/provider-enrichment';
 
 export const BASE = 'https://ainpi.dev';
@@ -622,32 +622,31 @@ export interface EnrollmentDeps {
 }
 
 /**
- * One NPI's Medicare enrollment facts, file by file. A removed NPI is answered
- * exactly as an NPI that no file lists: its shard is never read, only the
- * manifest (the file dates), so its answer is the one an unknown NPI gets.
- * Any failed, unconfigured or late read makes every file not_checked.
+ * One NPI's Medicare enrollment facts, file by file. A removed NPI is never
+ * looked up, and its answer says so: every file not_checked with reason
+ * not_looked_up, as check_exclusions answers it, never "not on the file".
+ * Nothing is read from R2 for it. Any failed, unconfigured or late read makes
+ * every file not_checked.
  */
 export async function checkMedicareEnrollment(npi: string, deps: EnrollmentDeps, now: number) {
   // Fails closed: a removal list that cannot be read is a tool error, before any read.
   const removed = (await deps.getSuppressed()).has(npi);
-  let batch: EnrollmentBatch;
-  try {
-    batch = await withDeadline(
-      () => deps.read([npi], { budgetMs: ENROLLMENT_TOOL_MS, ...(removed ? { unread: new Set([npi]) } : {}) }),
-      ENROLLMENT_TOOL_MS + 1_000,
-    );
-  } catch {
-    batch = { configured: true, checked: false };
-  }
-  const read = batch.configured && batch.checked ? batch : null;
-  const files = enrollmentAnswers(read?.facts.get(npi) ?? null, read?.sources ?? {});
-  return {
+  const out = (build: string | null, files: ReturnType<typeof enrollmentAnswers>) => ({
     npi,
     checked_at: new Date(now).toISOString(),
-    build: read?.build ?? null,
+    build,
     files,
     notes: ENROLLMENT_NOTES,
     profile_url: `${BASE}/provider/${npi}`,
     disclaimer: INDEPENDENT_RESEARCH,
-  };
+  });
+  if (removed) return out(null, enrollmentNotLookedUp());
+  let batch: EnrollmentBatch;
+  try {
+    batch = await withDeadline(() => deps.read([npi], { budgetMs: ENROLLMENT_TOOL_MS }), ENROLLMENT_TOOL_MS + 1_000);
+  } catch {
+    batch = { configured: true, checked: false };
+  }
+  const read = batch.configured && batch.checked ? batch : null;
+  return out(read?.build ?? null, enrollmentAnswers(read?.facts.get(npi) ?? null, read?.sources ?? {}));
 }

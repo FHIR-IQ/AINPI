@@ -488,9 +488,11 @@ describe('checkMedicareEnrollment', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it('a removed NPI is passed as unread, so its shard is not read', async () => {
+  it('a removed NPI is never read, and every file is not looked up', async () => {
     const read = vi.fn(async () => ({ configured: true as const, checked: false as const }));
-    await checkMedicareEnrollment(NPI, { getSuppressed: async () => new Set([NPI]), read }, 0);
-    expect(read).toHaveBeenCalledWith([NPI], { budgetMs: ENROLLMENT_TOOL_MS, unread: new Set([NPI]) });
+    const out = await checkMedicareEnrollment(NPI, { getSuppressed: async () => new Set([NPI]), read }, 0);
+    expect(read).not.toHaveBeenCalled();
+    expect(out.build).toBeNull();
+    for (const f of out.files) expect(f).toMatchObject({ status: 'not_checked', reason: 'not_looked_up', as_of: null, file_url: null });
   });
 });

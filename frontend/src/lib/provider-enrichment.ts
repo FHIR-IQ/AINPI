@@ -26,7 +26,8 @@
  * (roster verification, the `check_medicare_enrollment` MCP tool): the
  * manifest once, then each shard (`NPI % NPI_BUCKETS`) once for the whole
  * list, under a time budget. An NPI whose shard was not read in time, or
- * failed, gets `null`, never the facts of an NPI absent from a file.
+ * failed, gets `null`, never the facts of an NPI absent from a file. A
+ * roster passes `isolated`, so its shards never enter the shared cache.
  */
 import { gunzipSync } from 'zlib';
 import { FAILED_LOAD_MS, withDeadline } from '@/lib/deadline';
@@ -169,12 +170,19 @@ export type EnrollmentBatch =
 export interface EnrollmentBatchOptions {
   /** Time for the whole read, manifest included. Shards not read by then are null. */
   budgetMs?: number;
-  /** NPIs answered as an NPI in no file is, with no shard read: removal requests. */
-  unread?: ReadonlySet<string>;
+  /**
+   * Read the shards into a map that lives for this call only, never the
+   * shared LRU, so a large roster cannot evict the profile's objects or hold
+   * hundreds of shards in memory after it returns. The manifest still comes
+   * through the shared cache.
+   */
+  isolated?: boolean;
 }
 
 export type EnrichmentReader = ((npi: string, zips: string[]) => Promise<EnrichmentLookup>) & {
   enrollment: (npis: string[], opts?: EnrollmentBatchOptions) => Promise<EnrollmentBatch>;
+  /** Objects held in the shared cache: for tests and diagnostics. */
+  cacheSize: () => number;
 };
 
 const ENROLLMENT_BUDGET_MS = 8_000;
@@ -201,6 +209,25 @@ export function createEnrichmentReader(o: {
   const inflight = new Map<string, Promise<unknown>>();
   const failed = new Map<string, number>();
 
+  /** One signed read of one object, decoded. No cache: `get` adds that. */
+  async function fetchObject(key: string, gz: boolean, cfg: { host: string; bucket: string; id: string; secret: string }): Promise<unknown> {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), FETCH_MS);
+    try {
+      const path = `/${cfg.bucket}/${key.split('/').map(encodeURIComponent).join('/')}`;
+      const headers = signS3Get({
+        host: cfg.host, path, region: 'auto', accessKeyId: cfg.id, secretAccessKey: cfg.secret, date: new Date(now()),
+      });
+      // no-store: Next.js must not keep a private object in its data cache.
+      const res = await o.fetch(`https://${cfg.host}${path}`, { headers, signal: ctl.signal, cache: 'no-store' });
+      if (!res.ok) throw new Error(`enrichment object status ${res.status}`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      return JSON.parse((gz ? gunzipSync(buf) : buf).toString('utf8'));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function get(
     key: string, ttl: number, gz: boolean,
     cfg: { host: string; bucket: string; id: string; secret: string },
@@ -218,18 +245,8 @@ export function createEnrichmentReader(o: {
     let p = inflight.get(key);
     if (!p) {
       p = (async () => {
-        const ctl = new AbortController();
-        const timer = setTimeout(() => ctl.abort(), FETCH_MS);
         try {
-          const path = `/${cfg.bucket}/${key.split('/').map(encodeURIComponent).join('/')}`;
-          const headers = signS3Get({
-            host: cfg.host, path, region: 'auto', accessKeyId: cfg.id, secretAccessKey: cfg.secret, date: new Date(now()),
-          });
-          // no-store: Next.js must not keep a private object in its data cache.
-          const res = await o.fetch(`https://${cfg.host}${path}`, { headers, signal: ctl.signal, cache: 'no-store' });
-          if (!res.ok) throw new Error(`enrichment object status ${res.status}`);
-          const buf = Buffer.from(await res.arrayBuffer());
-          const value = JSON.parse((gz ? gunzipSync(buf) : buf).toString('utf8'));
+          const value = await fetchObject(key, gz, cfg);
           cache.set(key, { value, at: now() });
           failed.delete(key);
           while (cache.size > LRU_MAX) cache.delete(cache.keys().next().value as string);
@@ -238,8 +255,6 @@ export function createEnrichmentReader(o: {
           failed.set(key, now());
           if (hit) return hit.value; // stale beats nothing
           throw e;
-        } finally {
-          clearTimeout(timer);
         }
       })();
       inflight.set(key, p);
@@ -285,9 +300,8 @@ export function createEnrichmentReader(o: {
     const shards = new Map<number, string[]>();
     for (const npi of npis) {
       if (facts.has(npi)) continue;
-      if (!/^\d{10}$/.test(npi)) { facts.set(npi, null); continue; }
-      if (opts.unread?.has(npi)) { facts.set(npi, enrollmentFacts(undefined, r.sources, at)); continue; }
-      facts.set(npi, null); // until its shard is read
+      facts.set(npi, null);
+      if (!/^\d{10}$/.test(npi)) continue; // until its shard is read
       const shard = Number(npi) % NPI_BUCKETS;
       const list = shards.get(shard);
       if (list) list.push(npi); else shards.set(shard, [npi]);
@@ -301,7 +315,11 @@ export function createEnrichmentReader(o: {
         // Past the budget a shard is not started; its NPIs stay null (not checked).
         if (left() <= 0) { failed++; continue; }
         try {
-          const file = (await withDeadline(() => get(`${r.base}/npi/${shard}.json.gz`, TTL_BUCKET, true, cfg), left())) as Raw;
+          const key = `${r.base}/npi/${shard}.json.gz`;
+          // Isolated: a plain read, held only by this call's `facts`; each shard is read once because NPIs are grouped.
+          const file = (await withDeadline(
+            () => (opts.isolated ? fetchObject(key, true, cfg) : get(key, TTL_BUCKET, true, cfg)), left(),
+          )) as Raw;
           read++;
           for (const npi of members) {
             const rec: Raw | undefined = Object.prototype.hasOwnProperty.call(file, npi) ? file[npi] : undefined;
@@ -381,7 +399,7 @@ export function createEnrichmentReader(o: {
     }
   }
 
-  return Object.assign(lookup, { enrollment });
+  return Object.assign(lookup, { enrollment, cacheSize: () => cache.size });
 }
 
 const lookupEnrichment = createEnrichmentReader({

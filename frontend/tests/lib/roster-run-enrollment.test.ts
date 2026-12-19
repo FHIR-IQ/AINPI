@@ -76,6 +76,7 @@ describe('runRoster and Medicare enrollment', () => {
     expect(out.status).toBe(200);
     expect(m.enroll).toHaveBeenCalledTimes(1);
     expect(m.enroll.mock.calls[0][0]).toEqual([KEEP]);
+    expect(m.enroll.mock.calls[0][1]).toMatchObject({ isolated: true });
     if (out.status !== 200 || !('results' in out.body)) throw new Error('expected results');
     const by = Object.fromEntries(out.body.results.map((r) => [r.npi, r]));
     // NPPES returned no record and a current report lists it.
@@ -100,6 +101,7 @@ describe('runRoster and Medicare enrollment', () => {
     if (out.status !== 200 || !('results' in out.body)) throw new Error('expected results');
     expect(out.body.results[0].flags).toContain('medicare_enrollment_not_checked');
     expect(out.body.results[0].flags).not.toContain('nppes_deactivated');
-    expect(out.body.summary.complete).toBe(false);
+    // complete keeps meaning the directory, NPPES, exclusion and endpoint checks.
+    expect(out.body.summary).toMatchObject({ medicare_enrollment_complete: false, medicare_enrollment_not_checked: 1 });
   });
 });

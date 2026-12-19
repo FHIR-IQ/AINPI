@@ -412,17 +412,18 @@ describe('check_medicare_enrollment', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('a removed NPI reads exactly as an unknown NPI, and its shard is never read', async () => {
-    realReader();
-    const unknown = await call('check_medicare_enrollment', { npi: OTHER });
+  it('a removed NPI is not looked up: no R2 read at all, every file not_checked, never none', async () => {
     m.suppressed.mockResolvedValue(new Set([NPI]));
     realReader();
     const removed = await call('check_medicare_enrollment', { npi: NPI });
-    expect(r2Paths.some((p) => p.includes('/npi/'))).toBe(false);
-    const strip = (o: Record<string, unknown>) => ({ ...o, npi: 'x', checked_at: 'x', profile_url: 'x' });
-    expect(strip(removed.out)).toEqual(strip(unknown.out));
-    for (const f of files(removed.out)) expect(f.status).toBe('none');
-    expect(m.charge).toHaveBeenCalledTimes(2);
+    expect(removed.isError).toBe(false);
+    expect(m.enrollRead).not.toHaveBeenCalled();
+    expect(r2Paths).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    for (const f of files(removed.out)) expect(f).toMatchObject({ status: 'not_checked', reason: 'not_looked_up', as_of: null, fact: null });
+    expect(removed.out.build).toBeNull();
+    // Charged like any other NPI, so the cost does not tell a removed NPI apart.
+    expect(m.charge).toHaveBeenCalledWith(expect.anything(), { shape: 'mcp:enrollment', units: 1 });
   });
 
   it('a failed R2 read is a result with every file not_checked, never none', async () => {

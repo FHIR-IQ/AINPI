@@ -42,7 +42,8 @@ export async function readEnrollment(
 ): Promise<Extract<EnrollmentBatch, { checked: true }> | null> {
   if (npis.length === 0) return null;
   try {
-    const b = await withDeadline(() => read(npis, { budgetMs }), budgetMs + 1_000);
+    // Isolated: the batch's shards never enter the shared cache the profile uses.
+    const b = await withDeadline(() => read(npis, { budgetMs, isolated: true }), budgetMs + 1_000);
     return b.configured && b.checked ? b : null;
   } catch {
     return null;
