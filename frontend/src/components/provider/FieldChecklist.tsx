@@ -13,7 +13,7 @@ const STATE_TONE: Record<FieldState, string> = {
 /**
  * The fields a directory user looks for, one row each: on the record, missing
  * or could not be checked, and where to add a missing one. A table with
- * headers; no meter, count or score.
+ * headers; no meter, count or rating.
  */
 export default function FieldChecklist({ profile, view }: { profile: ProviderProfile; view: ProfileView }) {
   const rows = fieldChecklist(profile, view);

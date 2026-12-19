@@ -6,7 +6,7 @@
  *
  * Three states, as everywhere on the page. A field is "missing" only when
  * every source that could hold it was read; when one was not, the field could
- * not be checked, which is never worded as missing. No count, share or score
+ * not be checked, which is never worded as missing. No count, share or rating
  * is derived from the rows.
  */
 import type { ProviderProfile } from '@/lib/provider-profile';
