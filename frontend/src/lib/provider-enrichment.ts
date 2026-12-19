@@ -53,7 +53,8 @@ export interface Area {
 export const ENROLLMENT_MAX_AGE_DAYS: Record<EnrollmentSourceKey, number> = {
   order_referring: 30,
   fiss_attending: 30,
-  opt_out: 60,
+  // 75, not 60: CMS has gone 59 days between opt-out updates, then about 4 days to publish and up to 7 to our weekly build.
+  opt_out: 75,
   revalidation: 60,
   deactivated: 60,
   no_digital_contact: 150,

@@ -203,7 +203,7 @@ const AUDIT_SOURCES: SourceRow[] = [
     cadence: 'Monthly',
     ainpiStatus: 'ingested',
     mappedTo: 'Profile Context, "Medicare enrollment"; an opt-out also enters the profile summary.',
-    notes: 'Only the NPI, the two dates, the order-and-refer flag and the file\'s "Last Updated" date are read; the address is never stored. The date shown is the newest "Last Updated" in the file, not the month in its title. Age limit 60 days.',
+    notes: 'Only the NPI, the two dates, the order-and-refer flag and the file\'s "Last Updated" date are read; the address is never stored. The date shown is the newest "Last Updated" in the file ("entries updated through"), not the month in its title. Age limit 75 days: CMS has gone 59 days between updates.',
   },
   {
     name: 'CMS Revalidation Due Date List',

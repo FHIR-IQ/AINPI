@@ -269,7 +269,8 @@ export function optOutTiming(v: { start: string | null; end: string | null }, li
 function optOutValue(f: Enrollment['opt_out']): string {
   const unread = enrollmentUnread('opt_out', f);
   if (unread) return unread;
-  if (f.state === 'none') return `Not on Medicare's opt-out list dated ${dayDate(f.as_of)}.`;
+  // CMS titles the file by an older month; its date here is the newest "Last Updated" in it.
+  if (f.state === 'none') return `Not on Medicare's opt-out list (entries updated through ${dayDate(f.as_of)}).`;
   if (f.state !== 'found') return '';
   const span = optOutSpan(f.value);
   const may = f.value.order_refer === null ? 'not stated' : f.value.order_refer ? 'yes' : 'no';
@@ -279,7 +280,7 @@ function optOutValue(f: Enrollment['opt_out']): string {
     : timing === 'not_started'
       ? ', an opt-out that had not started when CMS published the list'
       : '';
-  return `Opted out of Medicare${span ? ` ${span}` : ''}${note}; may still order and refer: ${may} (Medicare's opt-out list dated ${dayDate(f.as_of)}).`;
+  return `Opted out of Medicare${span ? ` ${span}` : ''}${note}; may still order and refer: ${may} (Medicare's opt-out list, entries updated through ${dayDate(f.as_of)}).`;
 }
 
 const REVALIDATION_SHOWN = 10;
@@ -328,7 +329,7 @@ function enrollmentSection(en: Enrollment, individual: boolean): ContextSection 
   const rows: { label: string; value: string; items?: string[] }[] = individual
     ? [
         { label: 'Ordering and referring', value: orderReferringValue(en.order_referring) },
-        { label: 'Attending or rendering on hospital claims', value: attendingValue(en.fiss_attending) },
+        { label: 'Attending or rendering on institutional claims', value: attendingValue(en.fiss_attending) },
         { label: 'Opt-out', value: optOutValue(en.opt_out) },
         { label: 'Revalidation', ...rv },
       ]
@@ -447,6 +448,8 @@ export function enrichmentView(profile: ProviderProfile, view: ProfileView): Enr
 
 /** The fix item for an NPI on CMS's missing digital contact report. */
 export const DIGITAL_CONTACT_FIX = 'Add a Direct address or FHIR endpoint in NPPES';
+/** The same item, short, for the fix card's list of things to check. */
+export const DIGITAL_CONTACT_LABEL = 'Digital contact in NPPES';
 
 /**
  * What the endpoints section and the fix card say about CMS's report of
@@ -459,11 +462,12 @@ export function digitalContact(profile: ProviderProfile): { line: string; both: 
   const f = enrollmentOf(profile)?.no_digital_contact;
   if (f?.state !== 'found') return null;
   const line = `CMS lists this NPI on its public report of providers with no digital contact information in NPPES (${quarterOf(f.as_of)}).`;
-  const both = profile.endpoints.length > 0 || profile.direct_addresses.length > 0;
+  // A Direct address CMS marks inactive does not count.
+  const both = profile.endpoints.length > 0 || profile.direct_addresses.some((d) => d.active);
   return {
     both,
     line: both
-      ? `${line} This page shows a Direct address or FHIR endpoint for this NPI from other sources; the report is CMS's reading of NPPES alone, so the NPPES record can still lack one.`
+      ? `${line} This page shows a Direct address or FHIR endpoint linked to this NPI from other sources; the report is CMS's reading of NPPES alone, so the NPPES record can still lack one.`
       : line,
   };
 }

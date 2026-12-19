@@ -27,7 +27,7 @@ describe('Medicare enrollment on the page', () => {
     const { container } = render(<ProviderRecordView profile={await person(lookup({ ar: 1 }))} />);
     const ids = [...container.querySelectorAll('h2[id]')].map((h) => h.id);
     expect(ids.indexOf('enrollment-title')).toBe(ids.indexOf('hospitals-title') + 1);
-    expect(sectionText(container, 'enrollment-title')).toContain('Attending or rendering on hospital claims');
+    expect(sectionText(container, 'enrollment-title')).toContain('Attending or rendering on institutional claims');
   });
 
   it('organization: first of the Context sections, revalidation only', async () => {
@@ -46,7 +46,8 @@ describe('digital contact on the page', () => {
     const { container } = render(<ProviderRecordView profile={await person(lookup(NDC))} />);
     expect(sectionText(container, 'endpoints-title')).toContain(LINE);
     const card = [...container.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Is this your record?'))!.parentElement!;
-    expect(card.textContent).toContain('Add a Direct address or FHIR endpoint in NPPES');
+    expect(card.textContent).toContain('Digital contact in NPPES');
+    expect(card.textContent).not.toContain('Add a Direct address or FHIR endpoint in NPPES');
     const fix = container.querySelector('#fix-list-title')!.closest('section')!;
     expect(fix.textContent).toContain('Add a Direct address or FHIR endpoint in NPPES');
     const link = [...fix.querySelectorAll('a')].find((a) => a.textContent?.startsWith('NPPES'));
@@ -57,10 +58,11 @@ describe('digital contact on the page', () => {
     const { container } = render(<ProviderRecordView profile={await person(lookup(undefined))} />);
     expect(sectionText(container, 'endpoints-title')).not.toContain('no digital contact information');
     expect(container.textContent).not.toContain('Add a Direct address or FHIR endpoint in NPPES');
+    expect(container.textContent).not.toContain('Digital contact in NPPES');
   });
 
   it('FixCard renders for an extra item alone and counts it', () => {
-    const { container } = render(<FixCard check={{ kind: 'individual', rows: [], checked_at: NOW }} extra={['Add a Direct address or FHIR endpoint in NPPES']} />);
+    const { container } = render(<FixCard check={{ kind: 'individual', rows: [], checked_at: NOW }} extra={['Digital contact in NPPES']} />);
     expect(container.textContent).toContain('1 thing to check');
     const empty = render(<FixCard check={{ kind: 'individual', rows: [], checked_at: NOW }} />);
     expect(empty.container.textContent).toBe('');

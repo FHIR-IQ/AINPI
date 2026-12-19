@@ -34,7 +34,7 @@ const REC = {
 describe('enrollmentFacts', () => {
   it('the limits are the spec values', () => {
     expect(ENROLLMENT_MAX_AGE_DAYS).toEqual({
-      order_referring: 30, fiss_attending: 30, opt_out: 60, revalidation: 60, deactivated: 60, no_digital_contact: 150,
+      order_referring: 30, fiss_attending: 30, opt_out: 75, revalidation: 60, deactivated: 60, no_digital_contact: 150,
     });
   });
 
@@ -151,11 +151,11 @@ describe('Medicare enrollment section', () => {
   it('individual: four rows in the spec wording', async () => {
     const s = (await viewOf(await person(lookup(REC)))).enrollment;
     expect(s.state).toBe('found');
-    expect(s.rows!.map((r) => r.label)).toEqual(['Ordering and referring', 'Attending or rendering on hospital claims', 'Opt-out', 'Revalidation']);
+    expect(s.rows!.map((r) => r.label)).toEqual(['Ordering and referring', 'Attending or rendering on institutional claims', 'Opt-out', 'Revalidation']);
     const [or, ar, oo, rv] = s.rows!;
     expect(or.value).toBe(`May order or refer Part B services and home health, per Medicare's Order and Referring file dated ${dayDate(daysAgo(5))}.`);
     expect(ar.value).toContain("On Medicare's attending and rendering list dated");
-    expect(oo.value).toBe(`Opted out of Medicare from January 1, 2026 to January 1, 2028; may still order and refer: yes (Medicare's opt-out list dated ${dayDate(daysAgo(5))}).`);
+    expect(oo.value).toBe(`Opted out of Medicare from January 1, 2026 to January 1, 2028; may still order and refer: yes (Medicare's opt-out list, entries updated through ${dayDate(daysAgo(5))}).`);
     expect(rv.items).toEqual([
       'Due May 31, 2027 for the PA enrollment (Non-DME Part B).',
       'Enrolled, with no due date listed: NJ (DME). CMS sets a due date only within six months, so none is listed yet.',
@@ -170,7 +170,7 @@ describe('Medicare enrollment section', () => {
     const d = dayDate(daysAgo(5));
     expect(or.value).toBe(`Not on Medicare's Order and Referring file dated ${d}: Medicare does not list this NPI as eligible to order or refer.`);
     expect(ar.value).toBe(`Not on Medicare's attending and rendering list dated ${d}.`);
-    expect(oo.value).toBe(`Not on Medicare's opt-out list dated ${d}.`);
+    expect(oo.value).toBe(`Not on Medicare's opt-out list (entries updated through ${d}).`);
     expect(rv.value).toBe(`Not on Medicare's revalidation due date list dated ${d}.`);
   });
 
@@ -235,7 +235,7 @@ describe('summary: the opt-out clause', () => {
   it('adds the clause with the list month', async () => {
     const p = await person(lookup(REC, fresh({ opt_out: S('2026-12-03') })));
     const first = profileSummary(p, buildProfileView(p))[0];
-    expect(first).toContain(", opted out of Medicare from January 1, 2026 to January 1, 2028 per CMS's opt-out list (December 2026).");
+    expect(first).toContain(", opted out of Medicare from January 1, 2026 to January 1, 2028 per CMS's opt-out list (updated through December 2026).");
   });
   it('nothing for an opt-out that had ended or not started on the list date', async () => {
     for (const oo of [{ start: '2020-01-01', end: '2022-01-01', order_refer: true }, { start: '2027-01-01', end: '2029-01-01', order_refer: true }]) {
@@ -299,6 +299,14 @@ describe('digital contact', () => {
     const d = digitalContact(withDirect)!;
     expect(d.both).toBe(true);
     expect(d.line).toContain("the report is CMS's reading of NPPES alone");
+    expect(d.line).toContain('a Direct address or FHIR endpoint linked to this NPI from other sources');
+  });
+  it('both: an inactive Direct address alone does not count', async () => {
+    const p = await person(lookup(REC));
+    const inactive = { ...p, direct_addresses: [{ address: 'a@direct.example', organization: null, organization_npi: null, active: false }] } as typeof p;
+    const d = digitalContact(inactive)!;
+    expect(d.both).toBe(false);
+    expect(d.line).not.toContain('from other sources');
   });
   it('both: an endpoint alone, from any source, is worded without naming the CMS directory', async () => {
     const p = await person(lookup(REC));

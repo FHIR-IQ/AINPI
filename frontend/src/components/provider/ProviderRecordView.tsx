@@ -19,7 +19,7 @@ import CommonQuestions from './CommonQuestions';
 import ProfileDownloads from './ProfileDownloads';
 import ProfileSectionNav, { type NavSection } from './ProfileSectionNav';
 import ContextSections, { contextNav } from './ContextSections';
-import { DIGITAL_CONTACT_FIX, dayDate, digitalContact, enrichmentView, enrollmentOf } from '@/lib/enrichment-view';
+import { DIGITAL_CONTACT_FIX, DIGITAL_CONTACT_LABEL, dayDate, digitalContact, enrichmentView, enrollmentOf } from '@/lib/enrichment-view';
 import type { EnrollmentSourceKey, FileFact } from '@/lib/provider-enrichment';
 import { AffiliationsSection, DetailsSection, EndpointsSection, LocationsSection } from './ProfileSections';
 
@@ -136,7 +136,7 @@ export default function ProviderRecordView({
 
   const ctx = enrichmentView(profile, view);
   const ndc = digitalContact(profile);
-  const extraFixes = ndc ? [{ title: DIGITAL_CONTACT_FIX, text: ndc.line, fix: 'nppes' as const }] : [];
+  const extraFixes = ndc ? [{ title: DIGITAL_CONTACT_FIX, label: DIGITAL_CONTACT_LABEL, text: ndc.line, fix: 'nppes' as const }] : [];
 
   // Each entry is built from the condition that renders its section below.
   const nav: NavSection[] = [];
@@ -201,7 +201,7 @@ export default function ProviderRecordView({
         <div>
           <ProfileHeader profile={profile} view={view} actions={<ProfileDownloads profile={profile} sheetHref={npiPath('/provider/', profile.npi)} />} />
           <ProfileSummary profile={profile} view={view} />
-          <FixCard check={profile.record_check} extra={extraFixes.map((x) => x.title)} />
+          <FixCard check={profile.record_check} extra={extraFixes.map((x) => x.label)} />
           <RecordCheckTable check={profile.record_check} actions={printOnly} />
           <PartialNotice profile={profile} />
           <div className="lg:hidden print:hidden">

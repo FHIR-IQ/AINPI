@@ -79,7 +79,7 @@ export function profileSummary(profile: ProviderProfile, view: ProfileView): str
     if (oo?.state === 'found' && optOutTiming(oo.value, oo.as_of) === 'in_force') {
       const { start, end } = oo.value;
       const span = start ? (end ? ` from ${dayDate(start)} to ${dayDate(end)}` : ` from ${dayDate(start)}`) : end ? ` until ${dayDate(end)}` : '';
-      const clause = `opted out of Medicare${span} per CMS's opt-out list (${monthYear(oo.as_of)})`;
+      const clause = `opted out of Medicare${span} per CMS's opt-out list (updated through ${monthYear(oo.as_of)})`;
       if (out.length) out[0] = `${out[0].replace(/\.$/, '')}, ${clause}.`;
       else out.push(`Clinician ${clause}.`);
     }

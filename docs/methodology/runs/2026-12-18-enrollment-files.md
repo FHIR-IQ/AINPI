@@ -4,7 +4,7 @@
 
 The enrichment build (`analysis/build_provider_enrichment.py`) now reads six more public files, each by NPI only, and the provider profile shows what they say:
 
-- a "Medicare enrollment" Context section: ordering and referring, attending or rendering on hospital claims, opt-out and revalidation for a person; revalidation only for an organization;
+- a "Medicare enrollment" Context section: ordering and referring, attending or rendering on institutional claims, opt-out and revalidation for a person; revalidation only for an organization;
 - one clause in the summary when a person opted out of Medicare;
 - the identity row gives the deactivation date when NPPES returns no record and the NPPES Deactivated NPI Report lists the NPI;
 - a line in the endpoints section, and a fix item, when CMS's report of providers with no digital contact information in NPPES lists the NPI.
@@ -68,13 +68,15 @@ Reader cost at this size, measured in Node on 100 shards: about 0.34 MB of heap 
 
 ## Age limits
 
-`ENROLLMENT_MAX_AGE_DAYS` in `frontend/src/lib/provider-enrichment.ts`: order_referring and fiss_attending 30 days; opt_out, revalidation and deactivated 60; no_digital_contact 150. The reader compares each `as_of` with its own clock on every lookup, so a cached build ages correctly. A copy past its limit reads "Our copy of <file> is from <date>, too old to rely on." A date that cannot be read, or one in the future, is not relied on either. `provider-enrichment-refresh.yml` now runs weekly on Monday 07:00 UTC as well as on dispatch.
+`ENROLLMENT_MAX_AGE_DAYS` in `frontend/src/lib/provider-enrichment.ts`: order_referring and fiss_attending 30 days; opt_out 75; revalidation and deactivated 60; no_digital_contact 150. The reader compares each `as_of` with its own clock on every lookup, so a cached build ages correctly. A copy past its limit reads "Our copy of <file> is from <date>, too old to rely on." A date that cannot be read, or one in the future, is not relied on either. `provider-enrichment-refresh.yml` now runs weekly on Monday 07:00 UTC as well as on dispatch. A failed run opens one issue, "Provider enrichment refresh failed", or comments on it while it is open (the `ndh-release-watch.yml` pattern: `contents: read`, `issues: write`, the built-in token). The live build does not change on a failure, because `enrichment/current.json` is written last.
+
+**Why opt-out is 75 days, not 60 (changed after review, 2026-12-18).** The spec set 60. CMS publishes this file about monthly but not on a schedule: the review counted a 59-day gap between updates. From the `modified` dates of the 42 "Opt Out Affidavits" entries in data.cms.gov's `data.json` (read 2026-12-18, 2023-05 to 2026-12) the longest gap is 55 days (2026-05-26 to 2026-07-20; there is no May 2026 file). Our `as_of` is the newest `Last Updated` inside the file, which runs about 4 days ahead of the catalog date (2026-12-03 against 2026-12-07), and the weekly build adds up to 7 days. A 59-day gap plus 4 plus 7 is 70 days, so at 60 a normal late month would turn every opt-out to "not checked" while the copy is still CMS's newest; 75 leaves 5 days over that. The cost is that a copy up to 75 days old is still read as current.
 
 ## Decisions
 
 Choices the spec left open or that the real files forced, recorded here so they can be revisited.
 
-1. **Opt-out date is the newest `Last Updated` in the file, not the catalog title date.** CMS titles the newest file "Opt Out Affidavits : 2026-10-02" and names it `October2026_v2`, but the data.json entry was modified 2026-12-07 and its rows run to `Last Updated` 2026-12-03. Read by title date, the copy was already 77 days old on 2026-12-18, past its 60-day limit, and every opt-out would read "not checked". The summary therefore says "(December 2026)" for a file CMS labels October 2026. The build raises if no `Last Updated` date can be read, rather than using the title date or the build date in its place.
+1. **Opt-out date is the newest `Last Updated` in the file, not the catalog title date.** CMS titles the newest file "Opt Out Affidavits : 2026-10-02" and names it `October2026_v2`, but the data.json entry was modified 2026-12-07 and its rows run to `Last Updated` 2026-12-03. Read by title date, the copy was already 77 days old on 2026-12-18, past the spec's 60-day limit (and 2 days past the 75 days now used), and every opt-out would read "not checked". The row says "Medicare's opt-out list, entries updated through December 3, 2026" and the summary "per CMS's opt-out list (updated through December 2026)", wording chosen so that a reader holding CMS's file titled October 2026 is not told the date is the file's. The build raises if no `Last Updated` date can be read, rather than using the title date or the build date in its place.
 2. **Order and Referring and FISS are dated by the date in the file name** (`_20261210`), not the title date (2026-12-11). The name falls back to the title date when it carries none.
 3. **The digital contact report is dated by the date in its file name** (`30Sep2026`), else the end of the catalog's period (`temporal`), else the title date. The page shows it as a quarter, "Q3 2026".
 4. **Revalidation is dated by the catalog title date**, because the file carries no date. A blank due date is stored as "TBD", which the CMS description defines ("If a provider's due date does not fall within the ensuing six months, the due date is marked 'TBD'"). A due date that cannot be parsed is skipped and counted (`revalidation_bad_due`), never turned into TBD.
@@ -88,9 +90,11 @@ Choices the spec left open or that the real files forced, recorded here so they 
 11. **The deactivation branch needs NPPES read and silent.** If NPPES could not be read, the row stays "not checked"; the report does not stand in for the registry. The branch comes before the CMS-unread check, like the existing NPPES-inactive branch, and carries the "CMS directory could not be read" detail when that applies.
 12. **A deactivated NPI that no source has is still a 404.** Not-found is decided from CMS, NPPES and the archive before enrichment is read, and the report does not change that.
 13. **A build with none of the six files** shows one line, "Medicare's enrollment files could not be read just now." (organizations: "Medicare's revalidation due date list ..."), instead of four identical rows. Each file that is missing from an otherwise present set gets its own "could not be read just now" row.
-13a. **The "both" digital contact wording names no source** for what the page shows ("a Direct address or FHIR endpoint for this NPI from other sources"), because an endpoint on the page can come from a vendor file or an inferred organization link, not only the CMS directory.
+13a. **The "both" digital contact wording names no source** for what the page shows ("a Direct address or FHIR endpoint linked to this NPI from other sources"), because an endpoint on the page can come from a vendor file or an inferred organization link, not only the CMS directory. Only an active Direct address counts toward "both"; an inactive one alone leaves the plain line.
+13b. **The fix card lists the item by a short label**, "Digital contact in NPPES"; the fix list keeps the full title, "Add a Direct address or FHIR endpoint in NPPES", with the NPPES link.
+13c. **A numeric NPI cell in the deactivation report** (an `.xlsx` cell that reads back as `1234567893.0`) is turned into an integer before it is made a string; a non-integer float is not an NPI and is skipped.
 14. **The fix card can show for the digital contact item alone.** Before, it rendered only for a problem or review row. The fix list carries the same item with the NPPES link.
-15. **Attending and rendering wording**: "On Medicare's attending and rendering list dated <date>, the list Medicare's claims system for hospitals and other institutions uses." CMS describes the file as the attending and rendering physicians for the Fiscal Intermediary Shared System, which processes institutional claims; the sentence claims no more.
+15. **Attending and rendering wording**: the row label is "Attending or rendering on institutional claims". The line: "On Medicare's attending and rendering list dated <date>, the list Medicare's claims system for hospitals and other institutions uses." CMS describes the file as the attending and rendering physicians for the Fiscal Intermediary Shared System, which processes institutional claims; the sentence claims no more.
 16. **`PARITY_GAPS` is unchanged.** It lists what CMS's directory page shows and ours does not; these files add facts and close none of those gaps.
 
 ## Privacy
@@ -107,3 +111,7 @@ Filled after the first upload of a build that carries these sources. Until then 
 - The digital contact report reads NPPES as of the end of a quarter; an NPI fixed since then stays on it until the next quarter's file.
 - The revalidation list's sub-files (reassignment, clinic and group practice) are not read for profiles.
 - The roster check (`verify_roster`) and an MCP enrollment tool do not use these files yet; that is Part C of the spec.
+
+## Follow-up
+
+- **Reader cache.** The reader's LRU (500 objects, 24 hours) was sized before these sources. With shards now about 150 KB of JSON and 0.34 MB of heap each once parsed, a full cache is about 170 MB per lambda instance. Not changed in this PR; revisit the entry count, or cap the cache by size, before traffic makes a full cache likely.
