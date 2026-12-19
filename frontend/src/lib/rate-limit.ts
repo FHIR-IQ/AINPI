@@ -116,6 +116,9 @@ export const ROUTE_COST: Record<string, number> = {
   'mcp:exclusions': 1,
   'mcp:payer-directory': 10,
   'mcp:endpoint-probe': 10,
+  // check_medicare_enrollment (2026-12-19): the enrichment manifest and one
+  // shard from Cloudflare R2, which has no egress fee. No warehouse.
+  'mcp:enrollment': 1,
   default: 25,
 };
 
@@ -130,6 +133,7 @@ export const NON_WAREHOUSE_SHAPES: ReadonlySet<string> = new Set([
   'mcp:exclusions',
   'mcp:payer-directory',
   'mcp:endpoint-probe',
+  'mcp:enrollment',
 ]);
 
 // ---------------------------------------------------------------------------

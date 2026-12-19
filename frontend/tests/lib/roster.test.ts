@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { buildOrgIndex } from '@/lib/org-lookup';
 import {
@@ -13,6 +13,18 @@ import {
   type WarehouseRow,
 } from '@/lib/roster';
 import { parseNppes } from '@/lib/roster-sources';
+import { enrollmentFacts, type EnrichmentSource, type EnrollmentSourceKey } from '@/lib/provider-enrichment';
+import { ENROLLMENT_FILES } from '@/lib/enrollment-answer';
+import { enrollmentSourceLine, readEnrollment } from '@/lib/roster-run';
+
+// Enrollment facts on a pinned clock: every file read, inside its age limit.
+const T = Date.parse('2026-12-15T12:00:00Z');
+const daysAgo = (n: number) => new Date(T - n * 86_400_000).toISOString().slice(0, 10);
+const SRC = (as_of: string): EnrichmentSource => ({ as_of, rows: 1, url: 'https://x.test/file.csv' });
+const freshSources = (over: Partial<Record<EnrollmentSourceKey, EnrichmentSource>> = {}) =>
+  ({ ...Object.fromEntries(ENROLLMENT_FILES.map((k) => [k, SRC(daysAgo(5))])), ...over });
+/** An NPI no file lists: six none. */
+const ENROLLED_NONE = enrollmentFacts(undefined, freshSources(), T);
 
 // Synthetic, check-digit-valid NPIs (never real people in tests).
 const P = '1234567893';
@@ -63,7 +75,7 @@ describe('parseRoster', () => {
 
 describe('assemble', () => {
   it('a clean practitioner: found everywhere, reachable through a deterministic endpoint', () => {
-    const r = assemble({ npi: P, row: row(), nppes: NPPES_P, index, suppressed: false });
+    const r = assemble({ npi: P, row: row(), nppes: NPPES_P, index, suppressed: false, enrollment: ENROLLED_NONE });
     expect(r.directory).toMatchObject({ found: true, kind: 'practitioner', active_roles: 2, linked_organizations: 1 });
     expect(r.endpoint.reachable).toBe(true);
     expect(r.endpoint.endpoints[0]).toMatchObject({ org_npi: O, source: 'ndh' });
@@ -206,5 +218,98 @@ describe('nppesControl', () => {
     const mixed = new Map(all);
     mixed.set('x', NPPES_P);
     expect(nppesControl(mixed).get('0')).toEqual({ checked: true, found: false });
+  });
+});
+
+describe('Medicare enrollment in a roster', () => {
+  const DX = enrollmentFacts({ dx: '2026-11-02' }, freshSources(), T);
+  const DX_OLD = enrollmentFacts({ dx: '2026-11-02' }, freshSources({ deactivated: SRC(daysAgo(61)) }), T);
+
+  it('flags nppes_deactivated when NPPES returned no record and a current report lists the NPI', () => {
+    const r = assemble({ npi: P, row: row(), nppes: { checked: true, found: false }, index, suppressed: false, enrollment: DX });
+    expect(r.flags).toEqual(expect.arrayContaining(['not_in_nppes', 'nppes_deactivated']));
+    expect(r.medicare_enrollment.files.deactivated).toEqual({
+      status: 'found', reason: null, as_of: daysAgo(5), fact: { on_list: true, deactivation_date: '2026-11-02' },
+    });
+    expect(summarize([r], 0).flagged).toBe(1);
+  });
+
+  it('never flags nppes_deactivated when NPPES found the NPI or was not read', () => {
+    const found = assemble({ npi: P, row: row(), nppes: NPPES_P, index, suppressed: false, enrollment: DX });
+    const unread = assemble({ npi: P, row: row(), nppes: { checked: false }, index, suppressed: false, enrollment: DX });
+    expect(found.flags).not.toContain('nppes_deactivated');
+    expect(unread.flags).not.toContain('nppes_deactivated');
+    // The report's fact still stands in the file answer, with its date.
+    expect(found.medicare_enrollment.files.deactivated.status).toBe('found');
+  });
+
+  it('an old deactivation report does not flag, and reads not checked', () => {
+    const r = assemble({ npi: P, row: row(), nppes: { checked: true, found: false }, index, suppressed: false, enrollment: DX_OLD });
+    expect(r.flags).toContain('not_in_nppes');
+    expect(r.flags).not.toContain('nppes_deactivated');
+    expect(r.medicare_enrollment.files.deactivated).toMatchObject({ status: 'not_checked', reason: 'copy_too_old', as_of: daysAgo(61) });
+    expect(r.medicare_enrollment.checked).toBe(false);
+    expect(r.flags).toContain('medicare_enrollment_not_checked');
+  });
+
+  it('every file read and none listing the NPI is checked, with none on every file', () => {
+    const r = assemble({ npi: P, row: row(), nppes: NPPES_P, index, suppressed: false, enrollment: ENROLLED_NONE });
+    expect(r.medicare_enrollment.checked).toBe(true);
+    for (const k of ENROLLMENT_FILES) expect(r.medicare_enrollment.files[k]).toEqual({ status: 'none', reason: null, as_of: daysAgo(5), fact: { on_list: false } });
+    expect(summarize([r], 0)).toMatchObject({ incomplete: 0, complete: true });
+  });
+
+  it('unread enrollment is not checked on every file, never none, and the batch is incomplete', () => {
+    const r = assemble({ npi: P, row: row(), nppes: NPPES_P, index, suppressed: false, enrollment: null });
+    for (const k of ENROLLMENT_FILES) expect(r.medicare_enrollment.files[k]).toEqual({ status: 'not_checked', reason: 'source_unavailable', as_of: null, fact: null });
+    expect(r.flags).toEqual(['medicare_enrollment_not_checked']);
+    expect(summarize([r], 0)).toMatchObject({ incomplete: 1, complete: false });
+  });
+
+  it('a suppressed NPI reads exactly as unread enrollment, whatever facts were passed', () => {
+    const r = assemble({ npi: P, row: row(), nppes: { checked: true, found: false }, index, suppressed: true, enrollment: DX });
+    const unread = assemble({ npi: P, row: row(), nppes: NPPES_P, index, suppressed: false, enrollment: null });
+    expect(r.medicare_enrollment).toEqual(unread.medicare_enrollment);
+    expect(r.flags).not.toContain('nppes_deactivated');
+  });
+});
+
+describe('readEnrollment', () => {
+  const batch = { configured: true as const, checked: true as const, build: 'b1', now: T, sources: freshSources(), facts: new Map(), shards_read: 0, shards_failed: 0 };
+
+  it('passes the list and its budget to the reader once', async () => {
+    const read = vi.fn(async () => batch);
+    expect(await readEnrollment([P, O], read, 5_000)).toBe(batch);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith([P, O], { budgetMs: 5_000 });
+  });
+
+  it('a throwing, unconfigured or unread build is null', async () => {
+    expect(await readEnrollment([P], vi.fn(async () => { throw new Error('boom'); }))).toBeNull();
+    expect(await readEnrollment([P], vi.fn(async () => ({ configured: false as const })))).toBeNull();
+    expect(await readEnrollment([P], vi.fn(async () => ({ configured: true as const, checked: false as const })))).toBeNull();
+  });
+
+  it('a read that outlives its budget is null', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = readEnrollment([P], () => new Promise(() => {}), 1_000);
+      await vi.advanceTimersByTimeAsync(2_100);
+      expect(await p).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads nothing for an empty list', async () => {
+    const read = vi.fn(async () => batch);
+    expect(await readEnrollment([], read)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('names each file with its date, or says it was not read', () => {
+    expect(enrollmentSourceLine(batch)).toMatch(/CMS Order and Referring \d{4}-\d{2}-\d{2}/);
+    expect(enrollmentSourceLine({ ...batch, sources: {} })).toMatch(/CMS Opt Out Affidavits not in build/);
+    expect(enrollmentSourceLine(null)).toMatch(/not read for this batch/);
   });
 });

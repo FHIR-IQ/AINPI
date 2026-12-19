@@ -26,6 +26,7 @@ const m = vi.hoisted(() => ({
   queryPayer: vi.fn(),
   capGet: vi.fn(),
   capProbe: vi.fn(),
+  enrollRead: vi.fn(),
 }));
 
 vi.mock('@/lib/prisma', () => {
@@ -63,7 +64,15 @@ vi.mock('@/lib/endpoint-capabilities', async (orig) => ({
   capabilityCache: { get: m.capGet, probe: m.capProbe, clear: vi.fn() },
 }));
 
+vi.mock('@/lib/provider-enrichment', async (orig) => ({
+  ...(await orig<typeof import('@/lib/provider-enrichment')>()),
+  lookupEnrollmentBatch: m.enrollRead,
+}));
+
 import { POST } from '@/app/api/mcp/route';
+import { gzipSync } from 'zlib';
+import { createEnrichmentReader } from '@/lib/provider-enrichment';
+import { ENROLLMENT_FILES } from '@/lib/enrollment-answer';
 
 const reading = {
   url: INDEXED,
@@ -113,6 +122,7 @@ beforeEach(() => {
   m.queryPayer.mockResolvedValue({ practitioners: [], status: 'not_found', httpStatus: 200 });
   m.capGet.mockReturnValue(null);
   m.capProbe.mockResolvedValue(reading);
+  m.enrollRead.mockResolvedValue({ configured: true, checked: false });
   stub(() => Response.json({ type: 'provider_profile', data: profile() }));
 });
 
@@ -148,13 +158,13 @@ const keyed = { 'x-api-key': KEY };
 const searchCalls = () => fetchMock.mock.calls.map((c) => String(c[0]));
 
 describe('registration', () => {
-  it('lists all six provider tools', async () => {
+  it('lists all seven provider tools', async () => {
     const res = await POST(req({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }));
     const text = await res.text();
     const line = text.split('\n').find((l) => l.startsWith('data: '));
     const tools = JSON.parse(line!.slice(6)).result.tools as { name: string; description: string; annotations?: { title?: string } }[];
     const names = tools.map((t) => t.name);
-    const six = ['search_practitioners', 'check_exclusions', 'find_clinical_endpoints', 'get_endpoint_capabilities', 'get_record_issues', 'check_payer_directory_listing'];
+    const six = ['search_practitioners', 'check_exclusions', 'find_clinical_endpoints', 'get_endpoint_capabilities', 'get_record_issues', 'check_payer_directory_listing', 'check_medicare_enrollment'];
     for (const n of six) expect(names).toContain(n);
     // No description or title vouches for a provider, and each names AINPI's independence.
     for (const t of tools.filter((x) => six.includes(x.name))) {
@@ -358,5 +368,88 @@ describe('get_endpoint_capabilities', () => {
     const r = await call('get_endpoint_capabilities', { url: INDEXED }, keyed);
     expect((r.out.sources as { reason: string }[])[0].reason).toBe('index_unavailable');
     expect(m.capProbe).not.toHaveBeenCalled();
+  });
+});
+
+describe('check_medicare_enrollment', () => {
+  // A real reader over a fake R2, so the shard paths it asks for are observable.
+  const ENV = { R2_ACCOUNT_ID: 'acct', R2_ENRICH_BUCKET: 'bkt', R2_ENRICH_RO_KEY_ID: 'kid', R2_ENRICH_RO_SECRET: 'sec' };
+  const day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+  const sources = Object.fromEntries(ENROLLMENT_FILES.map((k) => [k, { as_of: day, rows: 1, url: `https://files.test/${k}.csv` }]));
+  const objects: Record<string, Buffer> = {
+    '/bkt/enrichment/current.json': Buffer.from(JSON.stringify({ build: 'b1' })),
+    '/bkt/enrichment/b1/manifest.json': Buffer.from(JSON.stringify({ sources })),
+    [`/bkt/enrichment/b1/npi/${Number(NPI) % 3900}.json.gz`]: gzipSync(Buffer.from(JSON.stringify({ [NPI]: { dx: '2026-11-02', ar: 1 } }))),
+    [`/bkt/enrichment/b1/npi/${Number(OTHER) % 3900}.json.gz`]: gzipSync(Buffer.from(JSON.stringify({}))),
+  };
+  let r2Paths: string[] = [];
+  function realReader() {
+    r2Paths = [];
+    const f = vi.fn(async (url: string | URL | Request) => {
+      const path = new URL(String(url)).pathname;
+      r2Paths.push(path);
+      const v = objects[path];
+      return v ? new Response(new Uint8Array(v), { status: 200 }) : new Response('', { status: 404 });
+    });
+    const reader = createEnrichmentReader({ env: ENV, fetch: f as unknown as typeof fetch });
+    m.enrollRead.mockImplementation(reader.enrollment);
+  }
+  const files = (out: Record<string, unknown>) => out.files as { file: string; status: string; reason: string | null; as_of: string | null; fact: unknown }[];
+
+  it('charges one unit and answers file by file, with dates', async () => {
+    realReader();
+    const r = await call('check_medicare_enrollment', { npi: NPI });
+    expect(r.isError).toBe(false);
+    expect(m.charge).toHaveBeenCalledWith(expect.anything(), { shape: 'mcp:enrollment', units: 1 });
+    const by = Object.fromEntries(files(r.out).map((f) => [f.file, f]));
+    expect(Object.keys(by)).toEqual(ENROLLMENT_FILES);
+    expect(by.deactivated).toMatchObject({ status: 'found', as_of: day, fact: { on_list: true, deactivation_date: '2026-11-02' } });
+    expect(by.fiss_attending).toMatchObject({ status: 'found', as_of: day });
+    expect(by.order_referring).toMatchObject({ status: 'none', as_of: day, fact: { on_list: false } });
+    expect(r.out.build).toBe('b1');
+    expect(r.out.disclaimer).toMatch(/Not produced, reviewed or endorsed by CMS, HHS/);
+    // R2 only: no request to any other host.
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('a removed NPI reads exactly as an unknown NPI, and its shard is never read', async () => {
+    realReader();
+    const unknown = await call('check_medicare_enrollment', { npi: OTHER });
+    m.suppressed.mockResolvedValue(new Set([NPI]));
+    realReader();
+    const removed = await call('check_medicare_enrollment', { npi: NPI });
+    expect(r2Paths.some((p) => p.includes('/npi/'))).toBe(false);
+    const strip = (o: Record<string, unknown>) => ({ ...o, npi: 'x', checked_at: 'x', profile_url: 'x' });
+    expect(strip(removed.out)).toEqual(strip(unknown.out));
+    for (const f of files(removed.out)) expect(f.status).toBe('none');
+    expect(m.charge).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failed R2 read is a result with every file not_checked, never none', async () => {
+    m.enrollRead.mockResolvedValue({ configured: true, checked: false });
+    const r = await call('check_medicare_enrollment', { npi: NPI });
+    expect(r.isError).toBe(false);
+    for (const f of files(r.out)) expect(f).toMatchObject({ status: 'not_checked', reason: 'source_unavailable', as_of: null, fact: null });
+    m.enrollRead.mockRejectedValue(new Error('r2 down'));
+    const thrown = await call('check_medicare_enrollment', { npi: NPI });
+    for (const f of files(thrown.out)) expect(f.status).toBe('not_checked');
+    m.enrollRead.mockResolvedValue({ configured: false });
+    const unconfigured = await call('check_medicare_enrollment', { npi: NPI });
+    for (const f of files(unconfigured.out)) expect(f.status).toBe('not_checked');
+  });
+
+  it('a bad check digit is refused before any charge or read', async () => {
+    const r = await call('check_medicare_enrollment', { npi: '1234567890' });
+    expect(r.isError).toBe(true);
+    expect(m.charge).not.toHaveBeenCalled();
+    expect(m.enrollRead).not.toHaveBeenCalled();
+  });
+
+  it('a refused charge reads nothing', async () => {
+    m.charge.mockResolvedValueOnce({ ok: false, units: 1, response: Response.json({ error: 'Daily quota reached.' }, { status: 429 }) });
+    const r = await call('check_medicare_enrollment', { npi: NPI });
+    expect(r.isError).toBe(true);
+    expect(m.enrollRead).not.toHaveBeenCalled();
+    expect(m.suppressed).not.toHaveBeenCalled();
   });
 });

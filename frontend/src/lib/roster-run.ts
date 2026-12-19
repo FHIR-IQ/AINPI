@@ -22,8 +22,39 @@ import {
   type RosterSummary,
 } from '@/lib/roster';
 import { fetchNppes, queryWarehouse } from '@/lib/roster-sources';
+import { withDeadline } from '@/lib/deadline';
+import { lookupEnrollmentBatch, type EnrollmentBatch, type EnrollmentBatchOptions } from '@/lib/provider-enrichment';
+import { ENROLLMENT_FILES, ENROLLMENT_FILE_SOURCES } from '@/lib/enrollment-answer';
 
 const BATCH_DEADLINE_MS = 40_000;
+/** The enrollment read runs beside the others and has its own, shorter budget. */
+export const ENROLLMENT_BUDGET_MS = 10_000;
+
+/**
+ * Medicare enrollment facts for the batch: one read of the manifest and of
+ * each shard. Never throws; a late or failed read is null, and every NPI
+ * then reads not checked.
+ */
+export async function readEnrollment(
+  npis: string[],
+  read: (npis: string[], opts: EnrollmentBatchOptions) => Promise<EnrollmentBatch> = lookupEnrollmentBatch,
+  budgetMs = ENROLLMENT_BUDGET_MS,
+): Promise<Extract<EnrollmentBatch, { checked: true }> | null> {
+  if (npis.length === 0) return null;
+  try {
+    const b = await withDeadline(() => read(npis, { budgetMs }), budgetMs + 1_000);
+    return b.configured && b.checked ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The enrollment line of the response's sources: each file with its own date, or why none was read. */
+export function enrollmentSourceLine(b: Extract<EnrollmentBatch, { checked: true }> | null): string {
+  if (!b) return 'CMS Medicare enrollment files: not read for this batch (AINPI\'s enrichment build could not be read in time).';
+  const files = ENROLLMENT_FILES.map((k) => `${ENROLLMENT_FILE_SOURCES[k].name} ${b.sources[k]?.as_of ?? 'not in build'}`);
+  return `CMS public bulk files, copied weekly into AINPI's enrichment build ${b.build}; read by NPI: ${files.join('; ')}`;
+}
 
 export interface RosterResponse {
   checked_at: string;
@@ -129,11 +160,13 @@ export async function runRoster(caller: Caller, input: unknown, surface: 'api' |
   const lookup = parsed.npis.filter((x) => !suppressed.has(x));
   // The whole batch must finish inside the 60 s function limit.
   const deadline = Date.now() + BATCH_DEADLINE_MS;
-  const [warehouse, nppesRaw, index, exclusions] = await Promise.all([
+  // Removed NPIs are not in `lookup`, so no shard is read for them.
+  const [warehouse, nppesRaw, index, exclusions, enrollment] = await Promise.all([
     queryWarehouse(lookup).catch(() => null),
     fetchNppes(lookup, deadline),
     loadOrgIndex().then((l) => l.index).catch(() => null),
     exclusionState(),
+    readEnrollment(lookup),
   ]);
   const nppes = nppesControl(nppesRaw);
   const dates = exclusions.dates;
@@ -147,6 +180,7 @@ export async function runRoster(caller: Caller, input: unknown, surface: 'api' |
       suppressed: suppressed.has(npi),
       exclusionsOk: exclusions.ok,
       hiddenOrgNpis,
+      enrollment: suppressed.has(npi) ? null : enrollment?.facts.get(npi) ?? null,
     }),
   );
   for (const npi of parsed.invalid) results.push(invalidResult(npi));
@@ -164,6 +198,7 @@ export async function runRoster(caller: Caller, input: unknown, surface: 'api' |
         oig_leie: `OIG LEIE${dates.oig_leie ? `, loaded ${dates.oig_leie}` : ', load date unknown'}; matched on NPI, which most LEIE records lack`,
         sam: `SAM.gov exclusions extract${dates.sam_exclusions ? `, loaded ${dates.sam_exclusions}` : ', load date unknown'}; matched on NPI`,
         endpoints: 'AINPI H50 NDH endpoint crosswalk and H51 EHR vendor endpoint files',
+        medicare_enrollment: enrollmentSourceLine(enrollment),
       },
       results,
       disclaimer: DISCLAIMER,

@@ -18,6 +18,8 @@ import {
   practitionerSearchUrl,
   type ExclusionsDeps,
   type PayerDeps,
+  checkMedicareEnrollment,
+  ENROLLMENT_TOOL_MS,
 } from '@/lib/mcp-provider-tools';
 import type { ExclusionHit, ExclusionLookup } from '@/lib/exclusions-index';
 import type { ProviderProfile } from '@/lib/provider-profile';
@@ -462,3 +464,33 @@ describe('wording', () => {
 function res0(): PayerQueryResult {
   return { practitioners: [], status: 'not_found', httpStatus: 200 };
 }
+
+describe('checkMedicareEnrollment', () => {
+  const NPI = '1234567893';
+
+  it('a read that never answers ends at its deadline with every file not_checked', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = checkMedicareEnrollment(NPI, { getSuppressed: async () => new Set(), read: () => new Promise(() => {}) }, 0);
+      await vi.advanceTimersByTimeAsync(ENROLLMENT_TOOL_MS + 1_100);
+      const out = await p;
+      expect(out.files).toHaveLength(6);
+      for (const f of out.files) expect(f).toMatchObject({ status: 'not_checked', reason: 'source_unavailable' });
+      expect(out.build).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a removal list that cannot be read is an error, before any read', async () => {
+    const read = vi.fn();
+    await expect(checkMedicareEnrollment(NPI, { getSuppressed: async () => { throw new Error('db down'); }, read }, 0)).rejects.toThrow('db down');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('a removed NPI is passed as unread, so its shard is not read', async () => {
+    const read = vi.fn(async () => ({ configured: true as const, checked: false as const }));
+    await checkMedicareEnrollment(NPI, { getSuppressed: async () => new Set([NPI]), read }, 0);
+    expect(read).toHaveBeenCalledWith([NPI], { budgetMs: ENROLLMENT_TOOL_MS, unread: new Set([NPI]) });
+  });
+});

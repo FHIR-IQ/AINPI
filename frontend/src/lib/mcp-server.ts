@@ -20,6 +20,8 @@
  * get_endpoint_capabilities (one indexed endpoint's /metadata and SMART
  * configuration, keyed callers only; 10 units). None of them is free to
  * call at an arbitrary address: see src/lib/endpoint-capabilities.ts.
+ * check_medicare_enrollment reads AINPI's own enrichment build on Cloudflare
+ * R2 (no egress fee, no warehouse) and charges 1 unit.
  *
  * The tools from lookup_npi on take their I/O here and their rules from
  * src/lib/mcp-provider-tools.ts.
@@ -46,7 +48,8 @@ import { allStateCodes } from '@/data/states';
 import { lookupOrganization, normalizeUrl } from '@/lib/org-lookup';
 import { loadOrgIndex } from '@/lib/org-index';
 import { runRoster } from '@/lib/roster-run';
-import { getOrgSuppressedNpis, getSuppressedNpis } from '@/lib/suppression';
+import { getOrgSuppressedNpis, getSuppressedNpis, isValidNpi } from '@/lib/suppression';
+import { lookupEnrollmentBatch } from '@/lib/provider-enrichment';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import { PROVIDER_NOT_FOUND_MESSAGE } from '@/lib/provider-not-found';
 import { lookupExclusions } from '@/lib/exclusions-index';
@@ -58,6 +61,7 @@ import {
   INDEPENDENT_RESEARCH,
   capabilitiesNotChecked,
   checkExclusions,
+  checkMedicareEnrollment,
   checkPayerListings,
   json,
   mapCapabilities,
@@ -265,6 +269,7 @@ export const TOOL_ANNOTATIONS: Record<string, Annotations> = {
   get_endpoint_capabilities: { title: 'Read a FHIR endpoint\'s capabilities', readOnlyHint: true, openWorldHint: true },
   get_record_issues: { title: 'List what needs attention on an NPI\'s record', readOnlyHint: true, openWorldHint: false },
   check_payer_directory_listing: { title: 'Search payer provider directories for an NPI', readOnlyHint: true, openWorldHint: true },
+  check_medicare_enrollment: { title: 'Read the Medicare enrollment files for an NPI', readOnlyHint: true, openWorldHint: false },
 };
 
 type Annotatable = { update(u: { annotations?: Annotations }): void };
@@ -517,7 +522,10 @@ export function buildMcpHandler(basePath: string) {
         'key (a 14-day trial is free at https://ainpi.dev/trial); up to 25 NPIs per call on a ' +
         'trial or free key, 200 on partner, 500 on enterprise. Flags are signals, not findings: a source marked ' +
         '"checked: false" was not consulted, and sam_excluded_needs_review means the SAM name ' +
-        'did not match NPPES or could not be compared. Medicare enrollment is not checked in this version.',
+        'did not match NPPES or could not be compared. Medicare enrollment: six CMS public files (order and ' +
+        'referring, attending and rendering, opt-out, revalidation, NPPES deactivation, missing digital contact) from ' +
+        'AINPI\'s weekly copy, each found, none or not_checked with its date; nppes_deactivated means NPPES returned no ' +
+        'record and a current NPPES Deactivated NPI Report lists the NPI.',
       {
         npis: z.array(z.string()).min(1).max(500).describe('10-digit NPIs, practitioners or organizations'),
       },
@@ -748,6 +756,27 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
+    server.tool(
+      'check_medicare_enrollment',
+      'Read six CMS public files for one NPI, from AINPI\'s weekly copy of them: Order and Referring ' +
+        '(which kinds of orders and referrals Medicare lists the NPI for), FISS Attending and Rendering, ' +
+        'Opt Out Affidavits (start, end, whether the clinician may still order and refer, and where the ' +
+        'opt-out stood on the list date), the Revalidation Due Date List (each enrollment and its due ' +
+        'date), the NPPES Deactivated NPI Report (the deactivation date) and the CMS report of providers ' +
+        'with no digital contact information in NPPES. Each file is found, none or not_checked with a ' +
+        'reason, the file\'s own date (as_of), its name and URL. A copy past its age limit (30 to 150 ' +
+        'days by file), or a read that fails or is late, is not_checked, never none. Read by NPI only. ' +
+        'Costs 1 unit. ' + INDEPENDENT_RESEARCH,
+      { npi: NPI_ARG },
+      async ({ npi }) => {
+        if (!isValidNpi(npi)) return json({ error: `${npi} is not a valid NPI (10 digits with a correct check digit).` }, true);
+        // Charged before the removal check, so a removed NPI and an unknown one cost the same.
+        const refused = await chargeTool('mcp:enrollment', 1);
+        if (refused) return refused;
+        return json(await checkMedicareEnrollment(npi, { getSuppressed: getSuppressedNpis, read: lookupEnrollmentBatch }, Date.now()));
+      },
+    );
+
     applyToolAnnotations(server);
   },
   {
@@ -783,7 +812,8 @@ export function buildMcpHandler(basePath: string) {
  * tools) forward the caller's key, so that route charges its own units to
  * the same caller. The tools that reach outside AINPI charge theirs through
  * enforceForCaller inside the tool (`chargeTool`): check_exclusions per NPI,
- * check_payer_directory_listing and a live get_endpoint_capabilities read.
+ * check_payer_directory_listing, a live get_endpoint_capabilities read and
+ * check_medicare_enrollment.
  */
 export const RESOURCE_METADATA_URL = 'https://ainpi.dev/.well-known/oauth-protected-resource/api/account/mcp';
 

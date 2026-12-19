@@ -21,9 +21,15 @@
  * zip-area 6 h, NPI bucket files in an LRU of 500 for 24 h. A failed load is
  * remembered 60 s so a fault is not fetched again on every view. A stale copy
  * is served when a refresh fails. Nothing here logs an NPI, URL, key or header.
+ *
+ * `reader.enrollment(npis)` reads the enrollment facts for a list of NPIs
+ * (roster verification, the `check_medicare_enrollment` MCP tool): the
+ * manifest once, then each shard (`NPI % NPI_BUCKETS`) once for the whole
+ * list, under a time budget. An NPI whose shard was not read in time, or
+ * failed, gets `null`, never the facts of an NPI absent from a file.
  */
 import { gunzipSync } from 'zlib';
-import { FAILED_LOAD_MS } from '@/lib/deadline';
+import { FAILED_LOAD_MS, withDeadline } from '@/lib/deadline';
 import { NPI_BUCKETS } from '@/lib/npi-buckets';
 import { signS3Get } from '@/lib/r2-sign';
 
@@ -145,6 +151,35 @@ export type EnrichmentLookup =
       enrollment: Enrollment;
     };
 
+/**
+ * The enrollment facts for a list of NPIs. `facts` holds one entry per NPI
+ * asked for: its facts, or null when its shard could not be read in time.
+ * `now` is the clock the ages were measured against.
+ */
+export type EnrollmentBatch =
+  | { configured: false }
+  | { configured: true; checked: false }
+  | {
+      configured: true; checked: true; build: string; now: number;
+      sources: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>;
+      facts: Map<string, Enrollment | null>;
+      shards_read: number; shards_failed: number;
+    };
+
+export interface EnrollmentBatchOptions {
+  /** Time for the whole read, manifest included. Shards not read by then are null. */
+  budgetMs?: number;
+  /** NPIs answered as an NPI in no file is, with no shard read: removal requests. */
+  unread?: ReadonlySet<string>;
+}
+
+export type EnrichmentReader = ((npi: string, zips: string[]) => Promise<EnrichmentLookup>) & {
+  enrollment: (npis: string[], opts?: EnrollmentBatchOptions) => Promise<EnrollmentBatch>;
+};
+
+const ENROLLMENT_BUDGET_MS = 8_000;
+const SHARD_CONCURRENCY = 16;
+
 const HOUR = 3_600_000;
 const TTL_ROOT = HOUR;
 const TTL_REF = 6 * HOUR;
@@ -160,7 +195,7 @@ export function createEnrichmentReader(o: {
   env: Record<string, string | undefined>;
   fetch: typeof fetch;
   now?: () => number;
-}): (npi: string, zips: string[]) => Promise<EnrichmentLookup> {
+}): EnrichmentReader {
   const now = o.now ?? Date.now;
   const cache = new Map<string, Entry>(); // insertion order = LRU order
   const inflight = new Map<string, Promise<unknown>>();
@@ -215,18 +250,78 @@ export function createEnrichmentReader(o: {
     return p;
   }
 
-  return async function lookup(npi, zips) {
+  type Cfg = { host: string; bucket: string; id: string; secret: string };
+  function config(): Cfg | null {
     const { R2_ACCOUNT_ID: acct, R2_ENRICH_BUCKET: bucket, R2_ENRICH_RO_KEY_ID: id, R2_ENRICH_RO_SECRET: secret } = o.env;
-    if (!acct || !bucket || !id || !secret) return { configured: false };
-    if (!/^\d{10}$/.test(npi)) return { configured: true, checked: false };
-    const cfg = { host: `${acct}.r2.cloudflarestorage.com`, bucket, id, secret };
+    if (!acct || !bucket || !id || !secret) return null;
+    return { host: `${acct}.r2.cloudflarestorage.com`, bucket, id, secret };
+  }
+
+  /** The current build and its manifest's sources. Throws when either cannot be read. */
+  async function root(cfg: Cfg) {
+    const cur = (await get('enrichment/current.json', TTL_ROOT, false, cfg)) as { build?: string };
+    if (!cur || typeof cur.build !== 'string' || !/^[\w-]+$/.test(cur.build)) throw new Error('bad current.json');
+    const build = cur.build;
+    const base = `enrichment/${build}`;
+    const manifest = (await get(`${base}/manifest.json`, TTL_ROOT, false, cfg)) as { sources?: Partial<Record<EnrichmentSourceKey, EnrichmentSource>> };
+    return { build, base, sources: manifest.sources ?? {} };
+  }
+
+  async function enrollment(npis: string[], opts: EnrollmentBatchOptions = {}): Promise<EnrollmentBatch> {
+    const cfg = config();
+    if (!cfg) return { configured: false };
+    // The real clock, because withDeadline's timer runs on it.
+    const end = Date.now() + (opts.budgetMs ?? ENROLLMENT_BUDGET_MS);
+    const left = () => end - Date.now();
+    let r: Awaited<ReturnType<typeof root>>;
     try {
-      const cur = (await get('enrichment/current.json', TTL_ROOT, false, cfg)) as { build?: string };
-      if (!cur || typeof cur.build !== 'string' || !/^[\w-]+$/.test(cur.build)) throw new Error('bad current.json');
-      const build = cur.build;
-      const base = `enrichment/${build}`;
-      const manifest = (await get(`${base}/manifest.json`, TTL_ROOT, false, cfg)) as { sources?: Partial<Record<EnrichmentSourceKey, EnrichmentSource>> };
-      const sources = manifest.sources ?? {};
+      r = await withDeadline(() => root(cfg), Math.max(left(), 0));
+    } catch (e) {
+      console.error('provider enrichment read failed', e instanceof Error ? e.name : 'unknown');
+      return { configured: true, checked: false };
+    }
+    const at = now();
+    const facts = new Map<string, Enrollment | null>();
+    const shards = new Map<number, string[]>();
+    for (const npi of npis) {
+      if (facts.has(npi)) continue;
+      if (!/^\d{10}$/.test(npi)) { facts.set(npi, null); continue; }
+      if (opts.unread?.has(npi)) { facts.set(npi, enrollmentFacts(undefined, r.sources, at)); continue; }
+      facts.set(npi, null); // until its shard is read
+      const shard = Number(npi) % NPI_BUCKETS;
+      const list = shards.get(shard);
+      if (list) list.push(npi); else shards.set(shard, [npi]);
+    }
+    const queue = [...shards.entries()];
+    let read = 0;
+    let failed = 0;
+    const worker = async () => {
+      for (let job = queue.shift(); job; job = queue.shift()) {
+        const [shard, members] = job;
+        // Past the budget a shard is not started; its NPIs stay null (not checked).
+        if (left() <= 0) { failed++; continue; }
+        try {
+          const file = (await withDeadline(() => get(`${r.base}/npi/${shard}.json.gz`, TTL_BUCKET, true, cfg), left())) as Raw;
+          read++;
+          for (const npi of members) {
+            const rec: Raw | undefined = Object.prototype.hasOwnProperty.call(file, npi) ? file[npi] : undefined;
+            facts.set(npi, enrollmentFacts(rec, r.sources, at));
+          }
+        } catch {
+          failed++;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(SHARD_CONCURRENCY, queue.length) }, worker));
+    return { configured: true, checked: true, build: r.build, now: at, sources: r.sources, facts, shards_read: read, shards_failed: failed };
+  }
+
+  async function lookup(npi: string, zips: string[]): Promise<EnrichmentLookup> {
+    const cfg = config();
+    if (!cfg) return { configured: false };
+    if (!/^\d{10}$/.test(npi)) return { configured: true, checked: false };
+    try {
+      const { build, base, sources } = await root(cfg);
 
       const keys = [...new Set(zips.map((z) => String(z).trim().slice(0, 5)))];
       // The bucket file and the ZIP areas do not depend on each other: read both at once.
@@ -284,7 +379,9 @@ export function createEnrichmentReader(o: {
       console.error('provider enrichment read failed', e instanceof Error ? e.name : 'unknown');
       return { configured: true, checked: false };
     }
-  };
+  }
+
+  return Object.assign(lookup, { enrollment });
 }
 
 const lookupEnrichment = createEnrichmentReader({
@@ -292,3 +389,5 @@ const lookupEnrichment = createEnrichmentReader({
   fetch: (...a: Parameters<typeof fetch>) => fetch(...a),
 });
 export default lookupEnrichment;
+/** Enrollment facts for a list of NPIs, sharing the profile reader's cache. */
+export const lookupEnrollmentBatch = lookupEnrichment.enrollment;

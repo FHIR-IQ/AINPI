@@ -505,7 +505,7 @@ export default function DeveloperPage() {
               <code>claude mcp add --transport http ainpi https://ainpi.dev/api/mcp</code>
             </pre>
             <p className="text-xs text-gray-600">
-              Sixteen tools: <code className="font-mono">list_findings</code>,{' '}
+              Seventeen tools: <code className="font-mono">list_findings</code>,{' '}
               <code className="font-mono">get_finding</code>,{' '}
               <code className="font-mono">get_state_audit</code>,{' '}
               <code className="font-mono">check_npi_cohort</code>,{' '}
@@ -514,7 +514,7 @@ export default function DeveloperPage() {
               <code className="font-mono">search_organizations</code>,{' '}
               <code className="font-mono">verify_roster</code>, two report-sandbox tools,{' '}
               <code className="font-mono">report_interaction</code> and{' '}
-              <code className="font-mono">get_interaction_report</code>, and six provider tools:{' '}
+              <code className="font-mono">get_interaction_report</code>, and seven provider tools:{' '}
               <code className="font-mono">search_practitioners</code> (people by name, specialty and
               place), <code className="font-mono">check_exclusions</code> (up to 25 NPIs against our
               copies of the OIG LEIE and SAM lists, each with its date),{' '}
@@ -522,9 +522,12 @@ export default function DeveloperPage() {
               addresses for an NPI), <code className="font-mono">get_endpoint_capabilities</code>{' '}
               (FHIR version, software and SMART capabilities of an endpoint in our index),{' '}
               <code className="font-mono">get_record_issues</code> (what needs attention on an
-              NPI&apos;s record and where to correct it) and{' '}
+              NPI&apos;s record and where to correct it),{' '}
               <code className="font-mono">check_payer_directory_listing</code> (four payers&apos;
-              public provider directories, each reported separately). The report tools need a key
+              public provider directories, each reported separately) and{' '}
+              <code className="font-mono">check_medicare_enrollment</code> (six CMS public files for
+              one NPI: order and referring, attending and rendering, opt-out, revalidation, NPPES
+              deactivation and missing digital contact, each with its own date). The report tools need a key
               issued to NPD MCP working group participants; <code className="font-mono">verify_roster</code>{' '}
               needs any AINPI key (<Link href="/trial" className="text-primary-600 hover:underline">a
               14-day trial</Link> is free), and a live endpoint read needs one too. Every source in a
@@ -549,10 +552,11 @@ export default function DeveloperPage() {
               <code className="font-mono">{'{"npis": ["..."]}'}</code> and your key. Per NPI: NDH
               record and active roles, live NPPES status, OIG LEIE and SAM exclusions (a SAM match
               whose name differs from NPPES, or cannot be compared, is <code className="font-mono">needs_review</code>),
-              and endpoint reach, with each source&apos;s date. Up to 25 NPIs per call on a trial
+              endpoint reach, and six CMS Medicare enrollment files read from AINPI&apos;s weekly copy
+              (<code className="font-mono">nppes_deactivated</code> when NPPES returns no record and
+              a current deactivation report lists the NPI), with each source&apos;s date. Up to 25 NPIs per call on a trial
               key, 200 on partner and 500 on enterprise; each call costs 5 units plus 2 per distinct
-              NPI (duplicates are not charged). Medicare
-              enrollment is not checked yet.
+              NPI (duplicates are not charged).
             </p>
             <p className="text-xs text-gray-600 mt-2">
               <code className="font-mono">lookup_organization</code> takes an organization NPI
