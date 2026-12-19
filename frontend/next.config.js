@@ -73,6 +73,16 @@ const nextConfig = {
       // the homepage renders the same content directly; keep external bookmarks
       // and the social-share-card URL working.
       { source: '/landscape', destination: '/#landscape', permanent: true },
+      // The old production host still answered every path and was what a web
+      // search returned for "AINPI" (2026-12-19). One host, so search engines
+      // and old links settle on ainpi.dev. Only this exact host: previews and
+      // the per-deployment addresses that crons call are other hosts.
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'ainpi.vercel.app' }],
+        destination: 'https://ainpi.dev/:path*',
+        permanent: true,
+      },
       // The old NPI deep link on /npd moves to the provider page. Only a
       // 10-digit value matches, so a malformed one stays on /npd.
       {

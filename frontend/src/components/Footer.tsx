@@ -86,7 +86,7 @@ export default function Footer() {
           </a>
         </div>
         <div className="text-slate-500">
-          Audit of the CMS National Directory of Healthcare
+          AINPI: independent measurements of the CMS National Provider Directory. Not affiliated with or endorsed by CMS.
         </div>
       </div>
     </footer>
