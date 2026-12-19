@@ -312,10 +312,10 @@ def test_unresolved_references_empty_string_is_absent(release_dir):
 def test_unresolved_references_bare_ids_and_network(release_dir):
     # 2026-12-10 shape: bare `_id`s, references keep the type prefix; roles with
     # no organization carry a network extension, some list an endpoint.
-    orgs = [{"_id": "1508191552"}, {"_id": "b3773b6d"}, {"_id": "net1"}]
+    orgs = [{"_id": "1234567893"}, {"_id": "b3773b6d"}, {"_id": "net1"}]
     roles = [
-        {"_org_id": "Organization/1508191552", "_location_ids": "Location/9f1c",
-         "resource": org_json("Organization/1508191552")},
+        {"_org_id": "Organization/1234567893", "_location_ids": "Location/9f1c",
+         "resource": org_json("Organization/1234567893")},
         {"_org_id": None, "_location_ids": None,
          "resource": J({"extension": [{"url": NET, "valueReference": {"reference": "Organization/net1"}}],
                         "endpoint": [{"reference": "Endpoint/ab12"}]})},
@@ -323,7 +323,7 @@ def test_unresolved_references_bare_ids_and_network(release_dir):
          "resource": J({"extension": [{"url": NET, "valueReference": {"reference": "Organization/gone"}},
                                       {"url": "http://x/other", "valueBoolean": True}]})},
     ]
-    affs = [{"_org_id": "Organization/b3773b6d", "_participating_org_id": "Organization/1508191552",
+    affs = [{"_org_id": "Organization/b3773b6d", "_participating_org_id": "Organization/1234567893",
              "resource": org_json("Organization/b3773b6d", network=[{"reference": "Organization/net1"}])}]
     m = measure(UnresolvedReferences, release_dir, h59_tables(
         orgs=orgs, locs=[{"_id": "9f1c"}], roles=roles, affs=affs,
