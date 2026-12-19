@@ -415,7 +415,7 @@ _NP_EXPR = (
 # deterministically, so the role join cannot fan out.
 ORG_LOOKUP_SQL = """
 CREATE OR REPLACE TEMP TABLE org_lookup AS
-WITH o AS (
+WITH o AS MATERIALIZED (
   SELECT _id, _npi, _name, _active,
          NULLIF(regexp_extract(CASE WHEN json_valid(resource)
                                     THEN json_extract_string(resource, '$.partOf.reference') END,
@@ -423,7 +423,8 @@ WITH o AS (
   FROM organization WHERE _id IS NOT NULL
   QUALIFY row_number() OVER (PARTITION BY _id ORDER BY _active DESC NULLS LAST, _npi, _name) = 1)
 SELECT 'Organization/' || o._id AS ref, o._npi AS org_npi, o._name AS org_name,
-       p._npi AS parent_npi, p._name AS parent_name
+       p._npi AS parent_npi, p._name AS parent_name, o.parent_ref IS NOT NULL AS has_part_of,
+       p._id IS NOT NULL AS part_of_resolved
 FROM o LEFT JOIN o p ON o.parent_ref = 'Organization/' || p._id
 """
 
@@ -514,12 +515,19 @@ def build_batches(parquet_dir: pathlib.Path, release: str, dac_path: pathlib.Pat
     # with no organization, left out of role_orgs. role_entries,
     # with_period_start and with_parent count what was written.
     stats.update(practitioner_rows=n_prac, duplicate_npis=0, no_npi=0, network_only_roles_dropped=0,
-                 role_entries=0, with_period_start=0, with_parent=0)
+                 role_entries=0, with_period_start=0, with_parent=0, orgs_with_part_of=0, part_of_resolved=0)
 
     def emit(rows):
         return _to_table(rows) if rows else None
 
     con.execute(ORG_LOOKUP_SQL)
+    # Organization-level control for the parent fields: a release whose partOf
+    # references all fail to resolve (2026-05-08 had 148,834 to unpublished
+    # parents) can rightly give with_parent = 0; one with no partOf read at all
+    # cannot be told apart from a broken read without these two counts.
+    stats["orgs_with_part_of"], stats["part_of_resolved"] = con.execute(
+        "SELECT count(*) FILTER (WHERE has_part_of), count(*) FILTER (WHERE part_of_resolved) "
+        "FROM org_lookup").fetchone()
     rows: list[dict] = []
     for part in range(PARTS):
         # Hash partitions keep the role aggregation inside the memory limit.
@@ -600,6 +608,9 @@ def main(argv=None):
     ap.add_argument("--out", type=pathlib.Path,
                     help=f"output file (default {DEFAULT_OUT_DIR}/<release>.parquet)")
     ap.add_argument("--temp-dir", type=pathlib.Path)
+    ap.add_argument("--allow-no-period-start", action="store_true",
+                    help="build even when no role carries period.start (only for a release "
+                         "measured to carry none)")
     args = ap.parse_args(argv)
 
     parquet_dir = args.parquet_dir or PARQUET_ROOT / args.release
@@ -612,22 +623,24 @@ def main(argv=None):
     active = duckdb.connect().execute(
         f"SELECT count(DISTINCT _npi) FROM read_parquet('{parquet_dir}/practitioner.parquet')").fetchone()[0]
     total, individuals, with_groups = write_digest(
-        build_batches(parquet_dir, args.release, dac_path, args.temp_dir, stats), out, active)
+        build_batches(parquet_dir, args.release, dac_path, args.temp_dir, stats), out, active,
+        stats=None if args.allow_no_period_start else stats)
     print(f"rows={total:,} individuals={individuals:,} practitioners={active:,} "
           f"with_medicare_groups={with_groups:,} stats={stats} seconds={time.time() - t0:.0f}")
-    if stats.get("role_entries") and not stats.get("with_period_start"):
-        # 83% of active 2026-12-10 roles with an organization carry period.start.
-        # Zero is a path or shape change, not a fact about the release.
-        print("WARNING: no role_orgs entry has a period_start; check PractitionerRole.period "
-              "before loading this digest")
+    if stats.get("orgs_with_part_of") and not stats.get("part_of_resolved"):
+        print(f"WARNING: {stats['orgs_with_part_of']:,} organizations name a partOf and none resolves "
+              "in this release; every parent reads as none")
     print(f"wrote {out}")
 
 
-def write_digest(batches, out: pathlib.Path, active_count: int):
+def write_digest(batches, out: pathlib.Path, active_count: int, stats: dict | None = None):
     """Write batches to `<out>.tmp`, run the guards, then replace `out`.
 
     The final path only ever holds a complete, guarded file: a crash or a failed
     guard removes the temp file, so a loader never sees a truncated parquet.
+    `stats` is the dict `build_batches` fills; given, a build in which role
+    entries exist and none carries a period_start is refused, because on a
+    rebuilt row null reads as "the record states none".
     """
     tmp = out.with_name(out.name + ".tmp")
     total = individuals = with_groups = with_roles = 0
@@ -652,6 +665,12 @@ def write_digest(batches, out: pathlib.Path, active_count: int):
         if with_roles == 0:
             raise SystemExit("guard failed: no individual row has a role organization "
                              "(a silent-zero role join); refusing to publish the digest")
+        if stats is not None and stats.get("role_entries") and not stats.get("with_period_start"):
+            # 83% of active 2026-12-10 roles with an organization carry period.start.
+            raise SystemExit(
+                f"guard failed: none of {stats['role_entries']:,} role entries has a period_start "
+                "(a path or shape change reads as 'no start date'); refusing to publish the digest. "
+                "Pass --allow-no-period-start only for a release measured to carry none")
         os.replace(tmp, out)
     except BaseException:
         tmp.unlink(missing_ok=True)

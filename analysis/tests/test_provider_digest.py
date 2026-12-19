@@ -512,3 +512,34 @@ def test_rebuild_is_byte_stable(tmp_path):
     entries = json.loads(rows_by_npi(t0)[IND]["role_orgs_json"])
     assert [e["period_start"] for e in entries] == [f"201{i}-01-01" for i in range(5)]
     assert {e["parent_name"] for e in entries} == {"Example Health System"}
+
+
+def test_guard_no_period_start(tmp_path):
+    """Entries but no start date anywhere is a broken read, refused before the final path."""
+    d = make_dir(tmp_path, [prac()], [role()], [org()], name="noperiod")
+    out = tmp_path / "out.parquet"
+    stats = {}
+    with pytest.raises(SystemExit, match="period_start"):
+        write_digest(build_batches(d, "2026-12-10", None, stats=stats), out, 1, stats=stats)
+    assert not out.exists() and not (tmp_path / "out.parquet.tmp").exists()
+    # The override (stats not passed) builds it.
+    write_digest(build_batches(d, "2026-12-10", None), out, 1)
+    assert out.exists()
+
+
+def test_guard_passes_with_a_period_start(tmp_path):
+    d = make_dir(tmp_path, [prac()], [role_with(period={"start": "2021-07-11T00:00:00Z"})], [org()], name="period")
+    out = tmp_path / "out.parquet"
+    stats = {}
+    write_digest(build_batches(d, "2026-12-10", None, stats=stats), out, 1, stats=stats)
+    assert stats["with_period_start"] == 1 and stats["role_entries"] == 1
+    assert json.loads(pq.read_table(out).to_pylist()[0]["role_orgs_json"])[0]["period_start"] == "2021-07-11"
+
+
+def test_part_of_counts(tmp_path):
+    child = org_with(part_of={"reference": f"Organization/{PARENT_UUID}"})
+    other = org_with(oid=f"Organization-{ORG2}", npi=ORG2, part_of={"reference": "Organization/gone"})
+    d = make_dir(tmp_path, [prac()], [role()], [child, other, ein_parent()])
+    stats = {}
+    list(build_batches(d, "2026-12-10", None, stats=stats))
+    assert (stats["orgs_with_part_of"], stats["part_of_resolved"], stats["with_parent"]) == (2, 1, 1)
