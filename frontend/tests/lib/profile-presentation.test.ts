@@ -54,7 +54,7 @@ describe('releaseTimeline', () => {
     expect(releaseTimeline(h).map((l) => `${l.when}: ${l.text}`)).toEqual([
       '2026-08-20: First seen in this release.',
       '2026-08-20 to 2026-10-07: Changed: address and specialty.',
-      '2026-10-07 to 2026-12-10: No field changed. Not in the 2026-11-03 release between them.',
+      '2026-10-07 to 2026-12-10: No change recorded. Not in the 2026-11-03 release between them.',
     ]);
   });
 

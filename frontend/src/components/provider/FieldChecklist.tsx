@@ -6,7 +6,7 @@ import NoBreakDates from '@/components/NoBreakDates';
 // Words carry the state; the dashed rule marks "could not be checked" so it never reads as a clean result.
 const STATE_TONE: Record<FieldState, string> = {
   on_record: 'text-gray-900',
-  missing: 'text-signal font-semibold',
+  missing: 'text-gray-900 font-semibold',
   not_checked: 'text-gray-700 border-b border-dashed border-gray-500',
 };
 

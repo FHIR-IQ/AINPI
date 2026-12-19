@@ -73,7 +73,7 @@ export function releaseTimeline(history: History): TimelineLine[] {
     const fields = [...new Set(e.changes.map((c) => c.field))].map((f) => FIELD_NAME[f]);
     const skipped = history.absent_from.filter((d) => d > e.from_release && d < e.to_release);
     const gap = skipped.length ? ` Not in the ${listWords(skipped)} ${skipped.length === 1 ? 'release' : 'releases'} between them.` : '';
-    const changed = fields.length ? `Changed: ${listWords(fields)}.` : 'No field changed.';
+    const changed = fields.length ? `Changed: ${listWords(fields)}.` : 'No change recorded.';
     out.push({ when: `${e.from_release} to ${e.to_release}`, text: `${changed}${gap}`, from_release: e.from_release, to_release: e.to_release });
   }
   return out;

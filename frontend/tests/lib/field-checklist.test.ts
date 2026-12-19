@@ -35,7 +35,23 @@ describe('fieldChecklist', () => {
     expect(s.value).toContain('per NPPES');
     expect(s.where).toEqual([]);
     expect(field(rows, 'practice_address').state).toBe('on_record');
-    expect(field(rows, 'phone').state).toBe('on_record');
+    const ph = field(rows, 'phone');
+    expect(ph.state).toBe('on_record');
+    expect(ph.value).toMatch(/^\(?215\)?[- ]?555-0100/);
+    expect(ph.value).toContain('NPPES');
+    expect(ph.value).not.toMatch(/\(phone\)|nppes\)/);
+  });
+
+  it('an archived release with no phone is not read as missing', async () => {
+    const { p, v } = await person();
+    const archived: ProfileView = {
+      ...v,
+      header: { ...v.header, phone: null, unread: false, archived: true },
+      details: v.details.map((d) => (d.label === 'Phone numbers' ? { ...d, items: [], empty: 'Not held in the archived release' } : d)),
+    };
+    const r = field(fieldChecklist(p, archived), 'phone');
+    expect(r.state).toBe('not_checked');
+    expect(r.where).toEqual([]);
   });
 
   it('missing only when every source was read, with where to add it from FIX_LINKS', async () => {

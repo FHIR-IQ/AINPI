@@ -12,7 +12,7 @@
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { ProfileView } from '@/lib/provider-view';
 import type { CheckRow } from '@/lib/record-check';
-import { NOT_READ } from '@/lib/provider-details';
+import { NOT_HELD, NOT_READ } from '@/lib/provider-details';
 import { FIX_LINKS, type FixTarget } from '@/lib/fix-links';
 
 export type ChecklistField = 'specialty' | 'practice_address' | 'phone' | 'endpoint' | 'affiliation' | 'new_patients';
@@ -75,11 +75,18 @@ function practiceAddress(view: ProfileView): ChecklistRow {
 
 function phone(profile: ProviderProfile, view: ProfileView): ChecklistRow {
   const h = view.header;
-  if (h.phone) return row('phone', 'on_record', `${h.phone} (${h.phone_label.toLowerCase()})`, null, []);
   const label = profile.kind === 'organization' ? 'Other phone numbers' : 'Phone numbers';
   const numbers = view.details.find((d) => d.label === label);
+  // The details row names its sources in each value; prefer the header number in that form.
+  const digits = (x: string) => x.replace(/\D/g, '');
+  if (h.phone) {
+    const sourced = numbers?.items.find((i) => digits(i).includes(digits(h.phone as string)));
+    return row('phone', 'on_record', sourced ?? `${h.phone} (${h.phone_label})`, null, []);
+  }
   if (numbers?.items.length) return row('phone', 'on_record', numbers.items[0], null, []);
   if (h.unread || numbers?.empty === NOT_READ) return row('phone', 'not_checked', null, 'A source that lists phone numbers could not be read in full.', []);
+  // The archived release keeps no phone, so its absence there says nothing.
+  if (h.archived || numbers?.empty === NOT_HELD) return row('phone', 'not_checked', null, 'The archived release shown does not hold phone numbers.', []);
   return row('phone', 'missing', null, null, ['nppes']);
 }
 

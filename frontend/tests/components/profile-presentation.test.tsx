@@ -132,7 +132,7 @@ describe('HistoryList timeline', () => {
     expect(items[0]).toContain('First seen in this release.');
     expect(items[1]).toContain('Changed: address.');
     expect(items[1]).toContain('Address: 1 A St to 2 B St');
-    expect(items[2]).toContain('No field changed.');
+    expect(items[2]).toContain('No change recorded.');
     expect(container.textContent).toContain('Archived releases that do not hold this NPI: 2026-05-08.');
   });
 
