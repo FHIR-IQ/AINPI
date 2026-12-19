@@ -115,10 +115,10 @@ def test_malformed_input_degrades_to_empty_and_never_raises(resource):
 
 
 def test_luhn_accepts_known_valid_npis():
-    """Real NPIs taken from the Capital BlueCross directory, not invented ones.
+    """Synthetic NPIs with a valid check digit, confirmed unknown to NPPES.
 
-    Cross-checked against the independent implementation in h9_npi_luhn.py over
-    3,317 harvested NPIs: both agree, and all 3,317 pass.
+    The check was first cross-checked against the independent implementation in
+    h9_npi_luhn.py over 3,317 harvested NPIs, which all passed.
     """
     for npi in ("1999907672", "1999913563", "1999913837", "1999906302",
                 "1999929866"):
@@ -127,7 +127,7 @@ def test_luhn_accepts_known_valid_npis():
 
 def test_luhn_rejects_a_transposed_digit():
     assert is_luhn_valid("1999907672")
-    assert not is_luhn_valid("1235223407")
+    assert not is_luhn_valid("1999907627")  # last two digits swapped
 
 
 def test_luhn_rejects_malformed_input():

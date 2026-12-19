@@ -50,7 +50,7 @@ import { buildOrgIndex } from '@/lib/org-lookup';
 
 const KEEP = '1234567893';
 const REMOVED = '1999907946';
-const SECOND = '1234653693';
+const SECOND = '1999936853';
 // Five synthetic NPIs for the NPPES positive control (five or more checked, all not found).
 const FIVE = ['1999933017', '1999933702', '1999934387', '1999935483', '1999936168'];
 const EMPTY_INDEX = buildOrgIndex({
