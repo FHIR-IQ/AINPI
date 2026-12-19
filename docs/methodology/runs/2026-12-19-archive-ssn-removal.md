@@ -2,7 +2,7 @@
 
 Run date: 2026-12-19. Scope: the Delta tables behind the open share
 `ainpi-ndh-archive` (`ainpi_r2.ainpi`, on Cloudflare R2) and the staging copy
-(`workspace.ainpi`). Counts only: no value, NPI or record id is recorded here.
+(`workspace.ainpi`). Counts only: this document records no value, NPI or record id.
 
 ## Why
 
@@ -12,7 +12,7 @@ release as CMS published it, so it was republishing them.
 
 ## What the archive held
 
-Every count below was read at no warehouse cost from R2 with the read-only key.
+AINPI read every count below from R2 with the read-only key, at no warehouse cost.
 
 | Release | Practitioner records with a JSON `"value"` that is exactly `###-##-####` |
 | --- | --- |
@@ -27,10 +27,10 @@ held one.
 ## Every record H27's pattern flags, accounted for
 
 H27 and the `ssn-exposures` rule first flag any Practitioner record whose JSON
-holds `\b\d{3}-\d{2}-\d{4}\b`. For 2026-05-08 that is 50 records. Each match
-was read from the local copy of CMS's original file, recording only its field,
-its shape with digits masked, and whether its digits begin with `011` (the US
-international dialing prefix) or `00` (the prefix most other countries use).
+holds `\b\d{3}-\d{2}-\d{4}\b`. For 2026-05-08 that is 50 records. AINPI read each
+match from the local copy of CMS's original file and recorded only its field,
+its shape with digits masked, and its first digits. `011` is the US
+international dialing prefix; `00` is the prefix most other countries use.
 
 | Records | Field and shape | Reading | Rule bucket | Archive |
 | --- | --- | --- | --- | --- |
@@ -48,7 +48,7 @@ international fax numbers. Correcting H27 and the reading is a separate
 decision. The 4 identifiers of shape `x###-###-##-####` were not examined beyond
 their shape, and stay as CMS published them.
 
-## What was done
+## What AINPI did
 
 1. `analysis/databricks_publish.py --redact-ssn --release 2026-05-08`. It first
    checks the pattern on the warehouse against a synthetic literal. It then
@@ -60,15 +60,15 @@ their shape, and stay as CMS published them.
    table with deletion vectors to be shared WITH HISTORY
    (<https://docs.databricks.com/aws/en/opensharing/create-share>). Instead,
    `delta.deletedFileRetentionDuration` was set to 0 for one
-   `VACUUM ... RETAIN 0 HOURS` on each practitioner table, then unset. The files
-   that held the values are deleted, so no version of the table can return
-   them.
+   `VACUUM ... RETAIN 0 HOURS` on each practitioner table, then unset. The VACUUM
+   deleted the files that held the values, so no version of the table can
+   return them.
 3. **Correction made the same day.** The first pass used a wider pattern that
-   also matched the 7 international fax numbers and replaced them. They were
-   restored from the local original. Before the restore, each of the 5 archive
-   records was checked to be byte-identical to CMS's original apart from the
+   also matched the 7 international fax numbers and replaced them. AINPI
+   restored them from the local original, after checking that each of the 5
+   archive records matched CMS's original byte for byte apart from the
    markers. The pattern now matches the exact form only. The intermediate files
-   held markers, never social security numbers. A final
+   held markers where the fax numbers had been, and no social security number. A final
    `REORG ... WHERE release_date = '2026-05-08' APPLY (PURGE)` rewrote the
    partition without deletion vectors.
 4. The loader applies the same pattern on every practitioner and organization
