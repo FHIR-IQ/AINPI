@@ -781,7 +781,13 @@ export function buildMcpHandler(basePath: string) {
     applyToolAnnotations(server);
   },
   {
+    // name stays 'ainpi': clients key saved connections on it.
     serverInfo: { name: 'ainpi', version: '1.0.0' },
+    instructions:
+      'AINPI: independent measurements of the CMS National Provider Directory. Not affiliated with or ' +
+      'endorsed by CMS. Every answer names its source and that source\'s date, and reads found, none ' +
+      'found or not checked; not checked is never a clean result. Verify any decision about a named ' +
+      'provider against NPPES, the OIG exclusions list and SAM.gov.',
   },
   {
     basePath,
