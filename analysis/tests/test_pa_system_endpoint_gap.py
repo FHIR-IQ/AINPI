@@ -50,10 +50,10 @@ def _bundle():
         {"fullUrl": "urn:uuid:g", "resource": {
             "resourceType": "Organization", "id": "g", "name": "Geisinger",
             "identifier": [
-                {"system": NPI_SYS, "value": "1295834984"},
+                {"system": NPI_SYS, "value": "1999908357"},
                 # The NDH's newer system URL must be read too.
                 {"system": "http://terminology.hl7.org/NamingSystem/npi",
-                 "value": "1386323566"}],
+                 "value": "1999915618"}],
             "address": [{"state": "PA"}],
             "endpoint": [{"reference": "urn:uuid:ep2"}]}},
         # An organization with no endpoint anywhere up its tree is not a brand.
@@ -74,7 +74,7 @@ def test_index_walks_partof_and_urn_uuid_references():
 
 def test_index_reads_npis_with_both_system_urls():
     g = {b["name"]: b for b in index_epic_brands(_bundle())}["Geisinger"]
-    assert g["npis"] == {"1295834984", "1386323566"}
+    assert g["npis"] == {"1999908357", "1999915618"}
     assert g["root_npis"] == g["npis"]
 
 

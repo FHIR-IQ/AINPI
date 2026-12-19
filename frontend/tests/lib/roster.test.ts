@@ -28,7 +28,7 @@ const ENROLLED_NONE = enrollmentFacts(undefined, freshSources(), T);
 
 // Synthetic, check-digit-valid NPIs (never real people in tests).
 const P = '1234567893';
-const O = '1245319599';
+const O = '1999907946';
 const BAD = '1234567890';
 
 const NPPES_P: NppesResult = {

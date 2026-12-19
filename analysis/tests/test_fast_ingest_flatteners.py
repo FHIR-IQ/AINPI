@@ -143,7 +143,7 @@ PHYSICAL = {"type": "physical", "use": "work", "line": ["5125 Jonestown Rd", "St
 
 class TestOrganizationPhysicalAddress:
     """FHI-84. Organization.address is 0..* and the NDH often lists the postal
-    billing address first (NPI 1548282270: billing in Woonsocket, RI, practice
+    billing address first (for example billing in Woonsocket, RI, practice
     in Harrisburg, PA). Reading address[0] put 63,194 of 2,058,500
     organizations in the wrong state on the 2026-10-07 release."""
 

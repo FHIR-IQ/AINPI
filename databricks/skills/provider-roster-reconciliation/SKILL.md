@@ -33,13 +33,16 @@ other check on it is meaningless.
   (`contradicted_by_roles`); an OIG LEIE exclusion matches (`leie_excluded`); a
   SAM.gov exclusion matches and the SAM name agrees with NPPES
   (`sam_excluded`); NPPES reports a status other than active (`nppes_inactive`)
-  or the NPPES check ran and found no such NPI (`not_in_nppes`).
+  or the NPPES check ran and found no such NPI (`not_in_nppes`), and, beside
+  it, a current NPPES Deactivated NPI Report lists the NPI as deactivated
+  (`nppes_deactivated`).
 - **Yellow, review:** active in the release but with no role linking it to an
   identifiable organization (`unconfirmed_no_role`; role lists are incomplete,
   so this is not a contradiction); the roster organization is not in the
   release (`org_not_in_directory`); a SAM.gov match whose name does not agree
   with NPPES (`sam_needs_review`); a federal check that did not run
-  (`federal_not_checked`); the endpoint is reached only through a vendor list
+  (`federal_not_checked`); not all six CMS files under `medicare_enrollment`
+  could be relied on for the NPI (`medicare_enrollment_not_checked`); the endpoint is reached only through a vendor list
   of more than 10 NPIs (`endpoint_vendor_list`) or by alias, name or brand
   inference (`endpoint_inferred`).
 - **Green, confirmed:** the NPI is active in the release, has an active role,
@@ -56,8 +59,10 @@ definition and source.
 If the NPPES call failed or timed out, the row reads `nppes_not_checked`.
 Report it as unknown and retry; never fold it into "not in NPPES". The same
 holds for any source: a failed lookup is missing evidence, not negative
-evidence. Medicare enrollment is not checked by `verify_roster`; do not read
-its silence as enrollment status.
+evidence. Medicare enrollment comes from six CMS public files that
+`verify_roster` reports per NPI, each with its date; a file marked
+`not_checked` is unknown, never "not listed". `summary.medicare_enrollment_complete`
+covers these files and `summary.complete` does not, so check both.
 
 ## Report for the reviewer
 

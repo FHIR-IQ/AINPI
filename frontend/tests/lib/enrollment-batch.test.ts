@@ -19,6 +19,7 @@ import {
   enrollmentNotLookedUp,
 } from '@/lib/enrollment-answer';
 import { NPI_BUCKETS } from '@/lib/npi-buckets';
+import { isValidNpi } from '@/lib/suppression';
 
 const ENV = { R2_ACCOUNT_ID: 'acct', R2_ENRICH_BUCKET: 'bkt', R2_ENRICH_RO_KEY_ID: 'kid', R2_ENRICH_RO_SECRET: 'sec' };
 const BUILD = '20261218T1719Z';
@@ -32,7 +33,7 @@ const fresh = (over: Partial<Record<EnrollmentSourceKey, EnrichmentSource>> = {}
 // Check-digit-valid NPIs. A and B share a shard (B = A + 3900 * 22, both valid); C is in another.
 const A = '1234567893';
 const B = '1234653693';
-const C = '1245319599';
+const C = '1999907946';
 const shard = (npi: string) => Number(npi) % NPI_BUCKETS;
 
 const REC = {
@@ -166,6 +167,75 @@ describe('reader.enrollment', () => {
   });
 });
 
+describe('reader.enrollment at roster scale', () => {
+  // 500 synthetic NPIs over 500 shards, each read answering after a fake latency.
+  const MANY = (() => {
+    const out: string[] = [];
+    for (let n = 1999000000; out.length < 500; n += 1) {
+      const s = String(n);
+      if (isValidNpi(s) && !out.some((o) => shard(o) === shard(s))) out.push(s);
+    }
+    return out;
+  })();
+
+  function slowR2(latencyMs: number) {
+    let inFlight = 0;
+    let peak = 0;
+    const shardReads: string[] = [];
+    const objects: Record<string, Buffer> = {
+      '/bkt/enrichment/current.json': json({ build: BUILD }),
+      [`${P}/manifest.json`]: json({ build: BUILD, sources: fresh() }),
+    };
+    const fn = vi.fn(async (url: string | URL | Request) => {
+      const path = new URL(String(url)).pathname;
+      if (path.includes('/npi/')) shardReads.push(path);
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, path.includes('/npi/') ? latencyMs : 0));
+      inFlight--;
+      const v = objects[path] ?? (path.includes('/npi/') ? gz({}) : undefined);
+      return v ? new Response(new Uint8Array(v), { status: 200 }) : new Response('', { status: 404 });
+    });
+    return { fn: fn as unknown as typeof fetch, shardReads, peak: () => peak };
+  }
+
+  it('the fixture spreads 500 NPIs over 500 shards', () => {
+    expect(new Set(MANY.map(shard)).size).toBe(500);
+  });
+
+  it('500 NPIs at 20 ms a shard finish inside the 10 s budget, 16 at a time, each shard once', async () => {
+    const io = slowR2(20);
+    const t0 = Date.now();
+    const b = await createEnrichmentReader({ env: ENV, fetch: io.fn, now: () => T }).enrollment(MANY, { budgetMs: 10_000, isolated: true });
+    const took = Date.now() - t0;
+    if (!b.configured || !b.checked) throw new Error('expected a read');
+    expect(took).toBeLessThan(10_000);
+    expect(b.shards_read).toBe(500);
+    expect(new Set(io.shardReads).size).toBe(500);
+    expect(io.shardReads).toHaveLength(500);
+    expect(io.peak()).toBeLessThanOrEqual(16);
+    expect([...b.facts.values()].every((f) => f !== null)).toBe(true);
+  });
+
+  it('a budget too short for the batch degrades the unread shards to null, never none, and returns on time', async () => {
+    const io = slowR2(100);
+    const t0 = Date.now();
+    const b = await createEnrichmentReader({ env: ENV, fetch: io.fn, now: () => T }).enrollment(MANY, { budgetMs: 500, isolated: true });
+    const took = Date.now() - t0;
+    if (!b.configured || !b.checked) throw new Error('expected a read');
+    // 16 at a time and 100 ms a read: about 4 rounds fit in 500 ms, far short of 32.
+    expect(took).toBeLessThan(1_500);
+    expect(b.shards_read).toBeGreaterThan(0);
+    expect(b.shards_read).toBeLessThan(500);
+    expect(b.shards_read + b.shards_failed).toBe(500);
+    const values = [...b.facts.values()];
+    expect(values.filter((f) => f === null)).toHaveLength(b.shards_failed);
+    // Every NPI whose shard was read is none on every file; no unread one is.
+    for (const f of values) if (f) expect(f.order_referring.state).toBe('none');
+    expect(io.peak()).toBeLessThanOrEqual(16);
+  });
+});
+
 describe('enrollment answers', () => {
   it('a found record gives every fact, with the file name, page and file URL', () => {
     const a = enrollmentAnswers(enrollmentFacts(REC, fresh(), T), fresh());
@@ -218,6 +288,14 @@ describe('enrollment answers', () => {
     const undated = enrollmentFacts(REC, fresh({ revalidation: S('not a date') }), T);
     expect(enrollmentFileState('revalidation', undated.revalidation)).toEqual({ status: 'not_checked', reason: 'copy_undated', as_of: null, fact: null });
     expect(enrollmentAnswers(missing, {})[0].file_url).toBeNull();
+  });
+
+  it('a copy dated after today says so, with its date, and is not relied on', () => {
+    const future = enrollmentFacts(REC, fresh({ opt_out: S(daysAgo(-1)) }), T);
+    const oo = enrollmentAnswers(future, fresh()).find((x) => x.file === 'opt_out')!;
+    expect(oo).toMatchObject({ status: 'not_checked', reason: 'copy_dated_in_future', as_of: daysAgo(-1), fact: null });
+    expect(oo.summary).toBe(`Not checked: AINPI's copy of CMS Opt Out Affidavits is dated ${daysAgo(-1)}, after today, so it is not relied on.`);
+    expect(oo.summary).not.toMatch(/no usable date/);
   });
 
   it('a removed NPI: every file not looked up, with no date or file URL', () => {

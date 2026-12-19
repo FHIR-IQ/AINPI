@@ -15,7 +15,7 @@ from analysis.fhir_identifiers import (
 # NDH before the 2026-05-08 release, and most vendor files today.
 FHIR_SID = {
     "identifier": [
-        {"system": "http://hl7.org/fhir/sid/us-npi", "value": "1235223470"},
+        {"system": "http://hl7.org/fhir/sid/us-npi", "value": "1999907672"},
     ]
 }
 
@@ -23,7 +23,7 @@ FHIR_SID = {
 TERMINOLOGY = {
     "identifier": [
         {"system": "http://terminology.hl7.org/NamingSystem/npi",
-         "value": "1235223470"},
+         "value": "1999907672"},
     ]
 }
 
@@ -36,14 +36,14 @@ TYPE_CODING_SYSTEM = {
         {"use": "official", "assigner": {"display": "CMS"},
          "type": {"coding": [{"code": "NPI",
                               "system": "http://hl7.org/fhir/sid/us-npi"}]},
-         "value": "1235223470"},
+         "value": "1999907672"},
     ]
 }
 
 # Marker present as a bare code with no system anywhere.
 TYPE_CODING_CODE_ONLY = {
     "identifier": [
-        {"type": {"coding": [{"code": "NPI"}]}, "value": "1235223470"},
+        {"type": {"coding": [{"code": "NPI"}]}, "value": "1999907672"},
     ]
 }
 
@@ -53,7 +53,7 @@ TYPE_CODING_CODE_ONLY = {
 ], ids=["fhir-sid", "terminology-namingsystem", "type-coding-system",
         "type-coding-code-only"])
 def test_every_published_shape_yields_the_npi(resource):
-    assert extract_npi(resource) == "1235223470"
+    assert extract_npi(resource) == "1999907672"
 
 
 def test_non_npi_identifiers_are_not_returned():
@@ -78,32 +78,32 @@ def test_wrong_length_values_are_rejected():
 
 def test_whitespace_is_trimmed():
     resource = {"identifier": [
-        {"system": "http://hl7.org/fhir/sid/us-npi", "value": " 1235223470 "}]}
-    assert extract_npi(resource) == "1235223470"
+        {"system": "http://hl7.org/fhir/sid/us-npi", "value": " 1999907672 "}]}
+    assert extract_npi(resource) == "1999907672"
 
 
 def test_multiple_distinct_npis_kept_in_source_order():
     resource = {"identifier": [
-        {"system": "http://hl7.org/fhir/sid/us-npi", "value": "1235223470"},
-        {"type": {"coding": [{"code": "NPI"}]}, "value": "1356746895"},
-        {"system": "http://hl7.org/fhir/sid/us-npi", "value": "1235223470"},
+        {"system": "http://hl7.org/fhir/sid/us-npi", "value": "1999907672"},
+        {"type": {"coding": [{"code": "NPI"}]}, "value": "1999913563"},
+        {"system": "http://hl7.org/fhir/sid/us-npi", "value": "1999907672"},
     ]}
-    assert extract_npis(resource) == ["1235223470", "1356746895"]
+    assert extract_npis(resource) == ["1999907672", "1999913563"]
 
 
 def test_accepts_a_bare_identifier_list():
-    assert extract_npi(FHIR_SID["identifier"]) == "1235223470"
+    assert extract_npi(FHIR_SID["identifier"]) == "1999907672"
 
 
 MALFORMED = [
     None, {}, [], "", 0, {"identifier": None}, {"identifier": {}},
     {"identifier": [None]}, {"identifier": ["nope"]},
-    {"identifier": [{"type": None, "value": "1235223470"}]},
-    {"identifier": [{"type": {"coding": None}, "value": "1235223470"}]},
-    {"identifier": [{"type": {"coding": [None]}, "value": "1235223470"}]},
-    {"identifier": [{"type": {"coding": ["NPI"]}, "value": "1235223470"}]},
+    {"identifier": [{"type": None, "value": "1999907672"}]},
+    {"identifier": [{"type": {"coding": None}, "value": "1999907672"}]},
+    {"identifier": [{"type": {"coding": [None]}, "value": "1999907672"}]},
+    {"identifier": [{"type": {"coding": ["NPI"]}, "value": "1999907672"}]},
     {"identifier": [{"system": "http://hl7.org/fhir/sid/us-npi"}]},
-    {"identifier": [{"system": "http://hl7.org/fhir/sid/us-npi", "value": 1235223470}]},
+    {"identifier": [{"system": "http://hl7.org/fhir/sid/us-npi", "value": 1999907672}]},
 ]
 
 
@@ -120,18 +120,18 @@ def test_luhn_accepts_known_valid_npis():
     Cross-checked against the independent implementation in h9_npi_luhn.py over
     3,317 harvested NPIs: both agree, and all 3,317 pass.
     """
-    for npi in ("1235223470", "1356746895", "1376612689", "1164475745",
-                "1851898662"):
+    for npi in ("1999907672", "1999913563", "1999913837", "1999906302",
+                "1999929866"):
         assert is_luhn_valid(npi), npi
 
 
 def test_luhn_rejects_a_transposed_digit():
-    assert is_luhn_valid("1235223470")
+    assert is_luhn_valid("1999907672")
     assert not is_luhn_valid("1235223407")
 
 
 def test_luhn_rejects_malformed_input():
-    for bad in (None, "", "123", "abcdefghij", 1235223470):
+    for bad in (None, "", "123", "abcdefghij", 1999907672):
         assert not is_luhn_valid(bad)
 
 
@@ -145,7 +145,7 @@ CMS_ASSIGNER_ONLY = {
                               "code": "PRN"}]},
          "value": "0005833290",
          "assigner": {"display": "NCPDP"}},
-        {"use": "official", "value": "1811587348",
+        {"use": "official", "value": "1999927811",
          "assigner": {"display": "CMS"}},
     ]
 }
@@ -157,13 +157,13 @@ def test_assigner_hint_is_off_by_default():
 
 
 def test_assigner_hint_finds_the_cms_assigned_npi():
-    assert extract_npis(CMS_ASSIGNER_ONLY, assigner_hint=True) == ["1811587348"]
+    assert extract_npis(CMS_ASSIGNER_ONLY, assigner_hint=True) == ["1999927811"]
 
 
 def test_assigner_hint_ignores_a_ten_digit_ncpdp_value():
     """NCPDP identifiers are also 10 digits; 3 of 59 sampled passed Luhn."""
     resource = {"identifier": [
-        {"value": "1811587348", "assigner": {"display": "NCPDP"}},
+        {"value": "1999927811", "assigner": {"display": "NCPDP"}},
     ]}
     assert extract_npis(resource, assigner_hint=True) == []
 
@@ -171,17 +171,17 @@ def test_assigner_hint_ignores_a_ten_digit_ncpdp_value():
 def test_assigner_hint_requires_a_valid_check_digit():
     """Luhn is what rejects a malformed CMS-assigned value."""
     resource = {"identifier": [
-        {"value": "1811587340", "assigner": {"display": "CMS"}},
+        {"value": "1999927810", "assigner": {"display": "CMS"}},
     ]}
     assert extract_npis(resource, assigner_hint=True) == []
 
 
 def test_assigner_hint_accepts_the_spelled_out_agency_name():
     resource = {"identifier": [
-        {"value": "1811587348",
+        {"value": "1999927811",
          "assigner": {"display": "Centers for Medicare & Medicaid Services"}},
     ]}
-    assert extract_npis(resource, assigner_hint=True) == ["1811587348"]
+    assert extract_npis(resource, assigner_hint=True) == ["1999927811"]
 
 
 @pytest.mark.parametrize("resource", MALFORMED)

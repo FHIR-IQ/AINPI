@@ -24,8 +24,8 @@ NDH_COLS = ["endpoint_id", "base_url", "host", "status", "org_id", "org_npi",
 VENDOR_COLS = ["url", "org_name", "org_npi", "vendor", "in_ndh", "ndh_has_owner"]
 
 # Luhn-valid NPIs (checked against the CMS 80840-prefix rule).
-NPI_A = "1467910828"
-NPI_B = "1841826278"
+NPI_A = "1999919180"
+NPI_B = "1999928496"
 NPI_BAD = "1234567890"  # fails the check digit
 
 

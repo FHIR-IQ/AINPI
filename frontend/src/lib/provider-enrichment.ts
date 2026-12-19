@@ -307,31 +307,31 @@ export function createEnrichmentReader(o: {
       if (list) list.push(npi); else shards.set(shard, [npi]);
     }
     const queue = [...shards.entries()];
-    let read = 0;
-    let failed = 0;
+    let readShards = 0;
+    let failedShards = 0;
     const worker = async () => {
       for (let job = queue.shift(); job; job = queue.shift()) {
         const [shard, members] = job;
         // Past the budget a shard is not started; its NPIs stay null (not checked).
-        if (left() <= 0) { failed++; continue; }
+        if (left() <= 0) { failedShards++; continue; }
         try {
           const key = `${r.base}/npi/${shard}.json.gz`;
           // Isolated: a plain read, held only by this call's `facts`; each shard is read once because NPIs are grouped.
           const file = (await withDeadline(
             () => (opts.isolated ? fetchObject(key, true, cfg) : get(key, TTL_BUCKET, true, cfg)), left(),
           )) as Raw;
-          read++;
+          readShards++;
           for (const npi of members) {
             const rec: Raw | undefined = Object.prototype.hasOwnProperty.call(file, npi) ? file[npi] : undefined;
             facts.set(npi, enrollmentFacts(rec, r.sources, at));
           }
         } catch {
-          failed++;
+          failedShards++;
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(SHARD_CONCURRENCY, queue.length) }, worker));
-    return { configured: true, checked: true, build: r.build, now: at, sources: r.sources, facts, shards_read: read, shards_failed: failed };
+    return { configured: true, checked: true, build: r.build, now: at, sources: r.sources, facts, shards_read: readShards, shards_failed: failedShards };
   }
 
   async function lookup(npi: string, zips: string[]): Promise<EnrichmentLookup> {

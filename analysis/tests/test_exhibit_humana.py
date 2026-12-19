@@ -6,7 +6,7 @@ pytest.importorskip("pyarrow")
 from exhibit_humana_2026_11 import analyse, release_change, release_changes, three_way, wilson  # noqa: E402
 from xsource_facts import EL_NPPES_LOC, EL_PRAC_ADDR, ROLE_ELEMENT  # noqa: E402
 
-A, B = "1234567893", "1245319599"
+A, B = "1234567893", "1999907946"
 
 
 def fact(npi, source, el, field, v):

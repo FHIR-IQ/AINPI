@@ -52,7 +52,7 @@ export async function readEnrollment(
 
 /** The enrollment line of the response's sources: each file with its own date, or why none was read. */
 export function enrollmentSourceLine(b: Extract<EnrollmentBatch, { checked: true }> | null): string {
-  if (!b) return 'CMS Medicare enrollment files: not read for this batch.';
+  if (!b) return 'CMS public files (Medicare enrollment, NPPES deactivation, missing digital contact): not read for this batch.';
   const files = ENROLLMENT_FILES.map((k) => `${ENROLLMENT_FILE_SOURCES[k].name} ${b.sources[k]?.as_of ?? 'not in build'}`);
   return `CMS public bulk files, copied weekly into AINPI's enrichment build ${b.build}; read by NPI: ${files.join('; ')}`;
 }

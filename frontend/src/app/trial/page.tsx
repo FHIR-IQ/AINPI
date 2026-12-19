@@ -41,8 +41,8 @@ export default function TrialPage() {
             <h2 className="m-0 text-base font-medium text-ink">Roster verification</h2>
             <p className="mt-1 text-sm text-gray-600">
               Check up to 25 NPIs per call against the CMS National Provider Directory, the live NPPES registry, OIG and SAM
-              exclusions, FHIR endpoint reach, and six CMS Medicare enrollment files (order and referring, opt-out, revalidation, NPPES
-              deactivation and two more), with every source and its date. Results are signals to verify at the source, not a clearance.
+              exclusions, FHIR endpoint reach, and six CMS public files (four from Medicare enrollment, plus the NPPES deactivation report
+              and the missing digital contact report), with every source and its date. Results are signals to verify at the source, not a clearance.
             </p>
           </div>
           <div className="border-t border-gray-300 pt-3">

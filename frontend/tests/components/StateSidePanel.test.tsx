@@ -28,7 +28,7 @@ function makeState(overrides: Partial<SidePanelState> = {}): SidePanelState {
         fullWindowMatches: 9,
         strictPaid: 167_000,
       },
-      sampleNpi: '1801070313',
+      sampleNpi: '1999926441',
     },
     ...overrides,
   };
@@ -74,7 +74,7 @@ describe('StateSidePanel', () => {
     });
     expect(verifyLink).toHaveAttribute(
       'href',
-      'https://npiregistry.cms.hhs.gov/provider-view/1801070313',
+      'https://npiregistry.cms.hhs.gov/provider-view/1999926441',
     );
     expect(verifyLink).toHaveAttribute('target', '_blank');
   });

@@ -552,7 +552,7 @@ export default function DeveloperPage() {
               <code className="font-mono">{'{"npis": ["..."]}'}</code> and your key. Per NPI: NDH
               record and active roles, live NPPES status, OIG LEIE and SAM exclusions (a SAM match
               whose name differs from NPPES, or cannot be compared, is <code className="font-mono">needs_review</code>),
-              endpoint reach, and six CMS Medicare enrollment files read from AINPI&apos;s weekly copy
+              endpoint reach, and six CMS public files (four Medicare enrollment files, the NPPES deactivation report and the missing digital contact report) read from AINPI&apos;s weekly copy
               (<code className="font-mono">nppes_deactivated</code> when NPPES returns no record and
               a current deactivation report lists the NPI), with each source&apos;s date. Up to 25 NPIs per call on a trial
               key, 200 on partner and 500 on enterprise; each call costs 5 units plus 2 per distinct

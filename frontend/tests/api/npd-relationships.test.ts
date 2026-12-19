@@ -18,17 +18,17 @@ describe('NPD Relationships API — Data Model Validation', () => {
 
   describe('FHIR reference format validation', () => {
     it('Practitioner IDs follow Practitioner-{NPI} format', () => {
-      const id = 'Practitioner-1427155027';
+      const id = 'Practitioner-1999916988';
       expect(id).toMatch(/^Practitioner-\d+$/);
     });
 
     it('Organization IDs follow Organization-{NPI} format', () => {
-      const id = 'Organization-1518732023';
+      const id = 'Organization-1999920139';
       expect(id).toMatch(/^Organization-\d+$/);
     });
 
     it('PractitionerRole references use FHIR reference format', () => {
-      const ref = 'Practitioner/Practitioner-1427155027';
+      const ref = 'Practitioner/Practitioner-1999916988';
       expect(ref).toContain('/');
       const parts = ref.split('/');
       expect(parts[0]).toBe('Practitioner');
@@ -44,8 +44,8 @@ describe('NPD Relationships API — Data Model Validation', () => {
   describe('NDH resource relationships', () => {
     it('PractitionerRole links Practitioner to Organization', () => {
       const role = {
-        practitioner: { reference: 'Practitioner/Practitioner-1427155027' },
-        organization: { reference: 'Organization/Organization-1518732023' },
+        practitioner: { reference: 'Practitioner/Practitioner-1999916988' },
+        organization: { reference: 'Organization/Organization-1999920139' },
         specialty: [{ coding: [{ code: '14-77', display: 'VASCULAR SURGERY' }] }],
         location: [
           { reference: 'Location/Location-84b971d6-be1f-4fce-add8-3a5ddc3755c6' },
@@ -60,7 +60,7 @@ describe('NPD Relationships API — Data Model Validation', () => {
 
     it('Endpoint links to managing Organization', () => {
       const endpoint = {
-        managingOrganization: { reference: 'Organization/Organization-1598826224' },
+        managingOrganization: { reference: 'Organization/Organization-1999920824' },
         connectionType: { code: 'hl7-fhir-rest' },
         address: 'https://app.meldrx.com/api/fhir/imedicware_gec',
       };
@@ -72,7 +72,7 @@ describe('NPD Relationships API — Data Model Validation', () => {
     it('OrganizationAffiliation links two organizations', () => {
       const affiliation = {
         organization: { reference: 'Organization/Organization-b245012a' },
-        participatingOrganization: { reference: 'Organization/Organization-1780925990' },
+        participatingOrganization: { reference: 'Organization/Organization-1999922879' },
         code: [{ coding: [{ code: 'member' }] }],
       };
       expect(affiliation.organization.reference).toContain('Organization/');
@@ -122,7 +122,7 @@ describe('NPD Relationships API — Data Model Validation', () => {
     });
 
     it('NPI format is 10 digits', () => {
-      const npis = ['1427155027', '1518732023', '1598826224', '1003000332'];
+      const npis = ['1999916988', '1999920139', '1999920824', '1999900685'];
       npis.forEach((npi) => {
         expect(npi).toMatch(/^\d{10}$/);
       });

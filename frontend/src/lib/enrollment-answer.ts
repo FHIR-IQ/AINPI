@@ -69,7 +69,7 @@ export type EnrollmentFact =
 /** One file's answer, compact: what roster verification returns per NPI. */
 export interface EnrollmentFileState {
   status: EnrollmentStatus;
-  /** Why not_checked: file_not_in_build, copy_too_old, copy_undated, source_unavailable or not_looked_up. */
+  /** Why not_checked: file_not_in_build, copy_too_old, copy_undated, copy_dated_in_future, source_unavailable or not_looked_up. */
   reason: string | null;
   as_of: string | null;
   /** null when not_checked. */
@@ -113,7 +113,11 @@ function factOf(key: EnrollmentSourceKey, f: FileFact<unknown>): EnrollmentFact 
 /** The compact answer for one file. `f` null: the NPI's facts could not be read. */
 export function enrollmentFileState(key: EnrollmentSourceKey, f: FileFact<unknown> | null): EnrollmentFileState {
   if (!f) return { status: 'not_checked', reason: 'source_unavailable', as_of: null, fact: null };
-  if (f.state === 'not_checked') return { status: 'not_checked', reason: REASON[f.reason], as_of: f.as_of, fact: null };
+  if (f.state === 'not_checked') {
+    // The reader gives a date after its clock the reason undated, with the date kept: say what it is.
+    const reason = f.reason === 'undated' && f.as_of ? 'copy_dated_in_future' : REASON[f.reason];
+    return { status: 'not_checked', reason, as_of: f.as_of, fact: null };
+  }
   return { status: f.state, reason: null, as_of: f.as_of, fact: factOf(key, f) };
 }
 
@@ -180,6 +184,8 @@ function summaryOf(key: EnrollmentSourceKey, s: EnrollmentFileState): string {
       return `Not checked: AINPI's copy of ${name} is dated ${s.as_of}, and a copy more than ${ENROLLMENT_MAX_AGE_DAYS[key]} days old is not relied on.`;
     case 'copy_undated':
       return `Not checked: AINPI's copy of ${name} has no usable date, so it is not relied on.`;
+    case 'copy_dated_in_future':
+      return `Not checked: AINPI's copy of ${name} is dated ${s.as_of}, after today, so it is not relied on.`;
     case 'file_not_in_build':
       return `Not checked: ${name} is not in AINPI's current build.`;
     default:

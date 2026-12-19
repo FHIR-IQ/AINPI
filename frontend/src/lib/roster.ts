@@ -188,9 +188,11 @@ export interface RosterResult {
 }
 
 const MEDICARE_NOTE =
-  'Six CMS public bulk files (Order and Referring, FISS Attending and Rendering, Opt Out Affidavits, Revalidation ' +
-  'Due Date List, NPPES Deactivated NPI Report, Missing Digital Contact Information), read by NPI from AINPI\'s ' +
-  'weekly copy. Each file is found, none or not_checked with its own date. No other Medicare enrollment record (PECOS) is read.';
+  'Six CMS public files: four from Medicare enrollment (Order and Referring, FISS Attending and Rendering, Opt Out ' +
+  'Affidavits, Revalidation Due Date List), plus the NPPES Deactivated NPI Report and the Missing Digital Contact ' +
+  'Information report, read by NPI from AINPI\'s weekly copy. Each file is found, none or not_checked with its own date. ' +
+  'checked is true only when all six files were relied on; when it is false, each file\'s own status says which were. ' +
+  'No other Medicare enrollment record (PECOS) is read.';
 
 export function verifyUrls(npi: string) {
   return {
@@ -267,7 +269,7 @@ export interface AssembleInput {
 export const NOT_CHECKED_FLAGS = ['directory_not_checked', 'nppes_not_checked', 'exclusions_not_checked', 'endpoint_not_checked'];
 
 /**
- * Per NPI: not all six Medicare enrollment files were relied on. Counted in
+ * Per NPI: not all six files under `medicare_enrollment` were relied on. Counted in
  * the summary on its own (`medicare_enrollment_complete`), not in `complete`,
  * which keeps meaning the directory, NPPES, exclusion and endpoint checks.
  */
@@ -387,7 +389,7 @@ export interface RosterSummary {
   incomplete: number;
   /** False whenever any NPI is incomplete: the batch is not a full check of the directory, NPPES, exclusions and endpoints. */
   complete: boolean;
-  /** NPIs for which not all six Medicare enrollment files were relied on. */
+  /** NPIs for which not all six files under `medicare_enrollment` were relied on. */
   medicare_enrollment_not_checked: number;
   /** False whenever any NPI's Medicare enrollment was not fully checked. Separate from `complete`. */
   medicare_enrollment_complete: boolean;
@@ -437,5 +439,6 @@ export const DISCLAIMER =
   'on the NPI field, which most LEIE records do not carry, so check exclusions by name at the primary source too. A SAM match on the NPI field has a documented false-positive history; ' +
   'needs_review means the SAM name did not match NPPES, or could not be compared (for example, NPPES did not answer). ' +
   'Medicare enrollment facts come from CMS public files, each with its own date; a file not relied on is not_checked, never none, ' +
-  'and is counted in summary.medicare_enrollment_complete and summary.medicare_enrollment_not_checked rather than summary.complete. ' +
+  'and is counted in summary.medicare_enrollment_complete and summary.medicare_enrollment_not_checked rather than summary.complete; ' +
+  'medicare_enrollment.checked is false when any one of the six files was not relied on, and each file carries its own status. ' +
   'Verify every flag at the primary source (verify_urls) before acting on it.';

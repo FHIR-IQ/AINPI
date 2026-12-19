@@ -269,7 +269,7 @@ export const TOOL_ANNOTATIONS: Record<string, Annotations> = {
   get_endpoint_capabilities: { title: 'Read a FHIR endpoint\'s capabilities', readOnlyHint: true, openWorldHint: true },
   get_record_issues: { title: 'List what needs attention on an NPI\'s record', readOnlyHint: true, openWorldHint: false },
   check_payer_directory_listing: { title: 'Search payer provider directories for an NPI', readOnlyHint: true, openWorldHint: true },
-  check_medicare_enrollment: { title: 'Read the Medicare enrollment files for an NPI', readOnlyHint: true, openWorldHint: false },
+  check_medicare_enrollment: { title: 'Read six CMS public files on Medicare enrollment and NPPES for an NPI', readOnlyHint: true, openWorldHint: false },
 };
 
 type Annotatable = { update(u: { annotations?: Annotations }): void };
