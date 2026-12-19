@@ -39,8 +39,8 @@ SHARE = "ainpi-ndh-archive"
 # Measured, not assumed: the API rejects a subtitle over 120 characters. The
 # first draft was 144 and the create failed on it.
 ARCHIVE_SUBTITLE = (
-    "Past releases of the federal provider directory that CMS no longer serves. "
-    "Diff them in one query."
+    "By AINPI: past releases that CMS no longer serves, diffable in one query. "
+    "Not affiliated with or endorsed by CMS."
 )
 
 ARCHIVE_DESCRIPTION = """CMS publishes the National Provider Directory as a bulk FHIR export and serves only the current version. When a new release lands, the previous one is gone from the source. This archive keeps the ones we captured. That is the entire product, and it is free.

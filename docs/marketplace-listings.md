@@ -82,8 +82,8 @@ CMS National Provider Directory: Release Archive
 The cap is 120, measured. A 144-character first draft was rejected outright,
 which is the good failure; the category drop above is the bad one.
 
-Past releases of the federal provider directory that CMS no longer serves.
-Diff them in one query.
+By AINPI: past releases that CMS no longer serves, diffable in one query. Not
+affiliated with or endorsed by CMS.
 
 ### Long description
 
@@ -266,8 +266,8 @@ AINPI Provider Directory Audit (MCP)
 
 ### Subtitle (must fit 120 characters)
 
-Ask an agent what the federal provider directory says, and how wrong it is.
-No signup to start, no scraping.
+By AINPI: ask an agent what the federal directory says about a provider, and
+check rosters. Not affiliated with CMS.
 
 ### Long description
 
@@ -325,8 +325,8 @@ AINPI Provider Data Skills
 
 ### Subtitle (must fit 120 characters)
 
-Eight agent skills for provider directory data: audits, matching, roster checks,
-FHIR endpoints and analysis.
+By AINPI. Eight agent skills for provider directory data: audits, matching,
+roster checks, FHIR endpoints, analysis.
 
 ### Long description
 
