@@ -94,6 +94,12 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
             : 'CMS record could not be read just now.'}
         </p>
       )}
+      {a.no_org_roles > 0 && a.archived_release && (
+        <p className="text-xs text-gray-600 mt-2">
+          {a.no_org_roles} {a.no_org_roles === 1 ? 'role' : 'roles'} in the {a.archived_release} release{' '}
+          {a.no_org_roles === 1 ? 'names' : 'name'} no organization.
+        </p>
+      )}
       {a.unnamed_roles > 0 && (
         <p className="text-xs text-gray-600 mt-2">
           {a.unnamed_roles} {a.unnamed_roles === 1 ? 'role in the CMS record gives' : 'roles in the CMS record give'} an

@@ -143,6 +143,12 @@ export interface ProfileView {
     unnamed_roles: number;
     /** Distinct organizations a role references whose record was not returned. */
     unread_orgs: number;
+    /**
+     * Entries of an archived row built before 2026-12-19 with neither an organization name nor an NPI. Such a row
+     * cannot tell a network membership from an organization the release does not resolve, so they are never called
+     * practices. Always 0 for a live record and for a rebuilt row.
+     */
+    no_org_roles: number;
     /** The archived release the roles come from; null when they were read live. */
     archived_release: string | null;
     /** false when neither the live CMS record nor the archive supplied the role list. */
@@ -538,6 +544,8 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   let unnamed = 0;
   const unreadOrgs = new Set<string>();
   let rolesRead = false;
+  // Roles of an archived row built before 2026-12-19 that name no organization (see the archive loop below).
+  let noOrgRoles = 0;
   const noRecord = cms.checked && !cms.found && profile.digest.checked && profile.digest.rows.length === 0;
   if (person) {
     rolesRead = person.roles_read !== 'unread';
@@ -568,11 +576,13 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     for (const [i, r] of archive.role_orgs.entries()) {
       if (!r.org_name) {
         if (r.org_npi) unreadOrgs.add(r.org_npi);
-        // An entry with neither a name nor an NPI never vanishes: it reads as a practice the release does not name.
-        // A rebuilt row (it carries period_start) holds no network-only roles, and unnamed_org numbers the distinct
-        // references, so two roles at one organization count once; an entry without it counts alone. A row built
-        // before then cannot tell an organization the release does not resolve from a network membership.
-        else unreadOrgs.add(typeof r.unnamed_org === 'number' ? `unnamed:${r.unnamed_org}` : `noref:${i}`);
+        // An entry with neither a name nor an NPI never vanishes. A rebuilt row writes the parent_npi key on every
+        // entry (period_start can be absent from a role) and holds no network-only roles, so the entry is a practice
+        // the release does not name; unnamed_org numbers the distinct references, so two roles at one organization
+        // count once, and an entry without it counts alone. A row built before then cannot tell an organization the
+        // release does not resolve from a network membership, so its entry counts only as a role that names none.
+        else if ('parent_npi' in r) unreadOrgs.add(typeof r.unnamed_org === 'number' ? `unnamed:${r.unnamed_org}` : `noref:${i}`);
+        else noOrgRoles += 1;
       } else {
         const since = startOf(r);
         items.push({ name: readableName(r.org_name, 'organization'), source: 'CMS directory role', npi: r.org_npi, detail: since ? `since ${since}` : null, inactive: r.active === false, file_note: null, parent: null });
@@ -624,7 +634,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     const unreadNpis = [...unreadOrgs].filter((k) => /^\d{10}$/.test(k));
     const currentWhole = person
       ? person.roles_read === 'whole' && unreadOrgs.size === 0
-      : !!archive?.role_orgs && unreadNpis.length === unreadOrgs.size;
+      : !!archive?.role_orgs && unreadNpis.length === unreadOrgs.size && noOrgRoles === 0;
     if (!profile.digest.checked || profile.affiliations_withheld || !currentWhole) previous = { checked: false };
     else {
       const current = new Set<string>();
@@ -713,7 +723,7 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
       specialty_code,
       specialty_source,
     },
-    affiliations: { items, unnamed_roles: unnamed, unread_orgs: unreadOrgs.size, archived_release: archive?.release_date ?? null, roles_read: rolesRead && !profile.affiliations_withheld, no_record: noRecord, complete: person ? person.roles_read === 'whole' && unreadOrgs.size === 0 : rolesRead, partly_read: person?.roles_read === 'part', medicare_read: groupsRead, withheld: profile.affiliations_withheld },
+    affiliations: { items, unnamed_roles: unnamed, unread_orgs: unreadOrgs.size, no_org_roles: noOrgRoles, archived_release: archive?.release_date ?? null, roles_read: rolesRead && !profile.affiliations_withheld, no_record: noRecord, complete: person ? person.roles_read === 'whole' && unreadOrgs.size === 0 : rolesRead && unreadOrgs.size === 0 && noOrgRoles === 0, partly_read: person?.roles_read === 'part', medicare_read: groupsRead, withheld: profile.affiliations_withheld },
     unread,
     locations,
     locations_source,

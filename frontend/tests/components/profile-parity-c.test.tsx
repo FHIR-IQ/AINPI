@@ -18,24 +18,40 @@ const sectionText = (c: HTMLElement, id: string) => c.querySelector(`#${id}`)!.c
 const CMS_DOWN = { checked: false as const, fetched_at: NOW, reason: 'timeout' as const };
 
 describe('an archived profile: roles that name no organization', () => {
-  it('on a row built before 2026-12-19, an entry with neither name nor NPI reads as a practice the release does not name', async () => {
+  it('on a row built before 2026-12-19, an entry with neither name nor NPI counts as a role that names no organization, never a practice', async () => {
     const p = await buildProfile(CMS_DOWN, digest(digestRow({ role_orgs: [archived(ORG, 'EXAMPLE CLINIC'), archived(null, null), archived(null, null)] })));
     const v = buildProfileView(p);
-    expect(v.affiliations.unnamed_roles).toBe(0);
-    expect(v.affiliations.unread_orgs).toBe(2);
-    expect(v.affiliations.complete).toBe(true);
+    expect([v.affiliations.unnamed_roles, v.affiliations.unread_orgs, v.affiliations.no_org_roles]).toEqual([0, 0, 2]);
+    expect(v.affiliations.complete).toBe(false);
     const text = sectionText(show(p), 'affiliations-title');
-    expect(text).toContain('2 practices in the 2026-12-10 release have no name there');
-    expect(text).not.toMatch(/names? no\s+organization/);
+    expect(text).toContain('2 roles in the 2026-12-10 release name no organization.');
+    expect(text).not.toMatch(/practices? in the/);
     expect(text).not.toContain('No practice or group');
   });
 
-  it('on a rebuilt row, counts distinct unnamed organizations once each', async () => {
+  it('on a row built before 2026-12-19 with only such entries, never says no practice is named', async () => {
+    const p = await buildProfile(CMS_DOWN, digest(digestRow({ role_orgs: [archived(null, null)] })));
+    const text = sectionText(show(p), 'affiliations-title');
+    expect(text).toContain('1 role in the 2026-12-10 release names no organization.');
+    expect(text).not.toContain('No practice or group');
+  });
+
+  it('on a rebuilt row, counts distinct unnamed organizations once each, as practices', async () => {
     const rebuilt = (o: ReturnType<typeof archived>, n?: number) => ({ ...o, period_start: null, parent_npi: null, parent_name: null, ...(n ? { unnamed_org: n } : {}) });
     const p = await buildProfile(CMS_DOWN, digest(digestRow({ role_orgs: [rebuilt(archived(null, null), 1), rebuilt(archived(null, null), 1)] })));
+    const v = buildProfileView(p);
     const text = sectionText(show(p), 'affiliations-title');
-    expect(buildProfileView(p).affiliations.unread_orgs).toBe(1);
+    expect([v.affiliations.unread_orgs, v.affiliations.no_org_roles]).toEqual([1, 0]);
+    expect(v.affiliations.complete).toBe(false);
     expect(text).toContain('1 practice in the 2026-12-10 release has no name there');
+    expect(text).not.toContain('No practice or group');
+    expect(text).not.toMatch(/names? no organization/);
+  });
+
+  it('detects a rebuilt row by its parent_npi key, not by period_start', async () => {
+    const noStart = { ...archived(null, null), parent_npi: null, parent_name: null, unnamed_org: 1 };
+    const v = buildProfileView(await buildProfile(CMS_DOWN, digest(digestRow({ role_orgs: [noStart] }))));
+    expect([v.affiliations.unread_orgs, v.affiliations.no_org_roles]).toEqual([1, 0]);
   });
 
   it('still reports a role whose organization has an NPI and no name', async () => {
