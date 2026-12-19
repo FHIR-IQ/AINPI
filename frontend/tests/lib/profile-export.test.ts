@@ -133,3 +133,16 @@ describe('exportFileName', () => {
     expect(exportFileName(p, 'json')).toBe(`ainpi-${NPI}.json`);
   });
 });
+
+describe('downloads after a failed CMS read', () => {
+  it('the CSV says "no date" for the CMS source and the JSON carries as_of null', async () => {
+    const p = await buildProfile({ checked: false, fetched_at: '2026-12-15T12:00:00.000Z', reason: 'timeout' });
+    const csv = recordCheckCsv(p);
+    expect(csv).toContain('CMS National Provider Directory: no date');
+    expect(csv).not.toMatch(/CMS National Provider Directory: \d{4}-/);
+    const json = JSON.parse(profileJson(p)) as { data: { record_check: { rows: { sources: { name: string; as_of: string | null }[] }[] } } };
+    const refs = json.data.record_check.rows.flatMap((r) => r.sources).filter((s) => s.name === 'CMS National Provider Directory');
+    expect(refs.length).toBeGreaterThan(0);
+    for (const s of refs) expect(s.as_of).toBeNull();
+  });
+});

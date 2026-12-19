@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import FactChips from '@/components/provider/FactChips';
@@ -12,7 +10,8 @@ import { buildProfileView } from '@/lib/provider-view';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { CheckRow, Fact, RecordCheck, Verdict } from '@/lib/record-check';
 import type { History } from '@/lib/provider-history';
-import { buildProfile, cmsPerson, NOW, nppes } from '../profile-fixtures';
+import { AFFILIATION_WHERE } from '@/lib/field-checklist';
+import { buildProfile, cmsOrg, cmsPerson, digest, digestRow, NOW, nppes } from '../profile-fixtures';
 
 const tax = { code: '207Q00000X', desc: 'Family Medicine', state: 'PA' };
 const here = { line: '1 Test St', city: 'Testville', state: 'PA', postal_code: '19000', phone: '2155550100', fax: null };
@@ -40,7 +39,10 @@ describe('FactChips', () => {
     expect(links.map((a) => a.textContent)).toEqual(['Specialty: Review', 'Exclusions: Problem', 'Reachable electronically: Not checked']);
     for (const a of links) expect(container.querySelector(a.getAttribute('href')!)).toBeTruthy();
     expect(nav.querySelector('ul')).toBeTruthy();
-    expect(nav.innerHTML).not.toMatch(/rounded-full|rounded-lg|shadow/);
+    expect(nav.innerHTML).not.toMatch(/rounded-full|rounded-lg|shadow|amber/);
+    for (const a of links) expect(a.className).toContain('focus-visible:outline-primary-600');
+    // A row takes focus when a chip is followed, so the next Tab starts from the row.
+    for (const a of links) expect(container.querySelector(a.getAttribute('href')!)!.getAttribute('tabindex')).toBe('-1');
   });
 
   it('renders nothing when every row is settled', async () => {
@@ -80,7 +82,7 @@ describe('FieldChecklist', () => {
     const p = await individual();
     const { container } = render(<FieldChecklist profile={p} view={buildProfileView(p)} />);
     const table = container.querySelector('table')!;
-    expect([...table.querySelectorAll('thead th')].map((t) => t.textContent)).toEqual(['Field', 'On the record or missing', 'Where to add it']);
+    expect([...table.querySelectorAll('thead th')].map((t) => t.textContent)).toEqual(['Field', 'Status', 'Where to add it']);
     expect([...table.querySelectorAll('tbody th[scope="row"]')].map((t) => t.textContent)).toEqual([
       'Specialty', 'Practice address', 'Phone', 'Direct address or FHIR endpoint', 'Organization affiliation', 'Accepting new patients',
     ]);
@@ -103,6 +105,42 @@ describe('FieldChecklist', () => {
     const spec = [...container.querySelectorAll('tbody tr')].find((tr) => tr.querySelector('th')!.textContent === 'Specialty')!;
     expect(spec.textContent).toContain('Missing');
     expect(spec.querySelector('a')!.getAttribute('href')).toBe('https://nppes.cms.hhs.gov/');
+  });
+
+  it('rows keep together in print', async () => {
+    const p = await individual();
+    const { container } = render(<FieldChecklist profile={p} view={buildProfileView(p)} />);
+    for (const tr of container.querySelectorAll('tbody tr')) expect(tr.className).toContain('print:break-inside-avoid');
+  });
+
+  it('an inferred endpoint reads "Not linked to this NPI" and an inactive Direct address "Listed, inactive", each with where to add', async () => {
+    const p = await buildProfile(cmsPerson(), { fetchNppes: async () => nppes() });
+    const v = buildProfileView(p);
+    const endpointRow = (q: ProviderProfile) => {
+      const { container, unmount } = render(<FieldChecklist profile={q} view={v} />);
+      const tr = [...container.querySelectorAll('tbody tr')].find((t) => t.querySelector('th')!.textContent === 'Direct address or FHIR endpoint')!;
+      const out = { status: tr.querySelectorAll('td')[0].textContent ?? '', links: tr.querySelectorAll('td')[1].textContent ?? '' };
+      unmount();
+      return out;
+    };
+    const inferred = endpointRow({ ...p, endpoints: [{ url: 'https://fhir.example.org/r4', source: 'vendor_file', tier: 'inferred' }] });
+    expect(inferred.status).toMatch(/^Not linked to this NPI/);
+    expect(inferred.status).not.toContain('Missing');
+    expect(inferred.links).toContain('NPPES');
+    const inactive = endpointRow({ ...p, direct_addresses: [{ address: 'a@direct.example.org', organization: null, organization_npi: null, active: false }] });
+    expect(inactive.status).toMatch(/^Listed, inactive/);
+    expect(inactive.links).toContain('NPPES');
+  });
+
+  it('a missing affiliation says no public place to add it is confirmed, with no link', async () => {
+    const p = await individual();
+    const v = buildProfileView(p);
+    const none = { ...v, affiliations: { ...v.affiliations, items: [], no_record: false, roles_read: true, complete: true, medicare_read: true } };
+    const { container } = render(<FieldChecklist profile={p} view={none} />);
+    const tr = [...container.querySelectorAll('tbody tr')].find((t) => t.querySelector('th')!.textContent === 'Organization affiliation')!;
+    expect(tr.textContent).toContain('Missing');
+    expect(tr.textContent).toContain(AFFILIATION_WHERE);
+    expect(tr.querySelector('a')).toBeNull();
   });
 });
 
@@ -163,15 +201,39 @@ describe('page and print sheet', () => {
 });
 
 describe('copy', () => {
-  const files = [
-    'src/components/provider/FactChips.tsx', 'src/components/provider/FieldChecklist.tsx', 'src/components/provider/AskAnAgent.tsx',
-    'src/lib/field-checklist.ts', 'src/lib/profile-presentation.ts',
-  ];
-  it('no em dashes, no score, no "verified", no endorsement', () => {
-    for (const f of files) {
-      const text = readFileSync(join(__dirname, '../..', f), 'utf8');
-      expect(text, f).not.toContain('\u2014');
-      expect(text, f).not.toMatch(/\bscore\b|\bverified\b|endorse/i);
+  // The guard reads what renders, in every state, so a banned word from any constant is caught.
+  // The record check's own disclaimer, "not a score", is the one allowed use.
+  const states = async (): Promise<[string, ProviderProfile][]> => {
+    const ok = await individual();
+    const unread = await buildProfile({ checked: false, fetched_at: NOW, reason: 'timeout' }, { fetchNppes: async () => ({ checked: false, page_url: 'https://npiregistry.example/x' }) as never });
+    const bare = await buildProfile(cmsPerson(), { fetchNppes: async () => nppes() });
+    const archive = await buildProfile({ checked: true, found: false, fetched_at: NOW }, { fetchNppes: async () => nppes(), ...digest(digestRow({ release_date: '2026-12-10' })) });
+    const org = await buildProfile(cmsOrg());
+    const inferred: ProviderProfile = { ...bare, endpoints: [{ url: 'https://fhir.example.org/r4', source: 'vendor_file', tier: 'inferred' }] };
+    const inactive: ProviderProfile = { ...bare, direct_addresses: [{ address: 'a@direct.example.org', organization: null, organization_npi: null, active: false }] };
+    const flagged: ProviderProfile = { ...ok, record_check: withVerdicts(ok.record_check, [['exclusions', 'problem'], ['specialty', 'review'], ['reachable', 'not_checked']]) };
+    return [['on record', ok], ['all unread', unread], ['missing', bare], ['archived', archive], ['organization', org], ['inferred', inferred], ['inactive', inactive], ['flagged', flagged]];
+  };
+
+  it('no em dashes, no score, no "verified", no endorsement in any rendered state', async () => {
+    for (const [name, p] of await states()) {
+      const v = buildProfileView(p);
+      for (const variant of ['page', 'sheet'] as const) {
+        const { container, unmount } = render(
+          <>
+            {variant === 'page' && <FactChips check={p.record_check} />}
+            <RecordCheckTable check={p.record_check} />
+            <FieldChecklist profile={p} view={v} />
+            {variant === 'page' && <AskAnAgent npi={p.npi} kind={p.kind} />}
+            <HistoryList history={p.history} historyReadable={p.digest.checked} />
+          </>,
+        );
+        const text = container.textContent ?? '';
+        expect(text.length, name).toBeGreaterThan(0);
+        expect(text, `${name} ${variant}`).not.toContain('\u2014');
+        expect(text.match(/.{0,60}((?<!not a )\bscore\b|\bverified\b|endorse).{0,30}/i)?.[0] ?? null, `${name} ${variant}`).toBeNull();
+        unmount();
+      }
     }
   });
 });

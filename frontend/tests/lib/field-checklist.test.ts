@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { fieldChecklist, STATE_TEXT, whereLinks, type ChecklistField, type ChecklistRow } from '@/lib/field-checklist';
+import { AFFILIATION_WHERE, fieldChecklist, STATE_TEXT, whereLinks, type ChecklistField, type ChecklistRow } from '@/lib/field-checklist';
 import { buildProfileView, type ProfileView } from '@/lib/provider-view';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { CheckRow } from '@/lib/record-check';
 import { FIX_LINKS } from '@/lib/fix-links';
-import { buildProfile, cmsOrg, cmsPerson, nppes, NOW } from '../profile-fixtures';
+import { buildProfile, cmsOrg, cmsPerson, digest, digestRow, nppes, NOW } from '../profile-fixtures';
 
 const tax = { code: '207Q00000X', desc: 'Family Medicine', state: 'PA' };
 const here = { line: '1 Test St', city: 'Testville', state: 'PA', postal_code: '19000', phone: '2155550100', fax: null };
@@ -42,16 +42,36 @@ describe('fieldChecklist', () => {
     expect(ph.value).not.toMatch(/\(phone\)|nppes\)/);
   });
 
-  it('an archived release with no phone is not read as missing', async () => {
-    const { p, v } = await person();
-    const archived: ProfileView = {
-      ...v,
-      header: { ...v.header, phone: null, unread: false, archived: true },
-      details: v.details.map((d) => (d.label === 'Phone numbers' ? { ...d, items: [], empty: 'Not held in the archived release' } : d)),
-    };
-    const r = field(fieldChecklist(p, archived), 'phone');
-    expect(r.state).toBe('not_checked');
-    expect(r.where).toEqual([]);
+  it('an archived release: a field absent from it and from NPPES could not be checked, with the release named', async () => {
+    // CMS answers that it has no current record; the digest holds a past release with no codes, address or roles.
+    const p = await buildProfile(
+      { checked: true, found: false, fetched_at: NOW },
+      { fetchNppes: async () => nppes(), ...digest(digestRow({ release_date: '2026-12-10' })) },
+    );
+    expect(p.record_source.kind).toBe('archive');
+    const v = buildProfileView(p);
+    expect(v.header.archived).toBe(true);
+    expect(v.header.unread).toBe(false);
+    const rows = fieldChecklist(p, v);
+    for (const f of ['specialty', 'practice_address', 'phone', 'affiliation'] as const) {
+      const r = field(rows, f);
+      expect(r.state, f).toBe('not_checked');
+      expect(r.note, f).toContain('2026-12-10 release');
+      expect(r.where, f).toEqual([]);
+      expect(r.where_text, f).toBeNull();
+    }
+    expect(field(rows, 'affiliation').note).not.toContain('read in full');
+  });
+
+  it('an archived release does not hide what NPPES holds', async () => {
+    const p = await buildProfile(
+      { checked: true, found: false, fetched_at: NOW },
+      { fetchNppes: async () => nppes({ primary_taxonomy: tax, practice_location: here }), ...digest(digestRow({ release_date: '2026-12-10' })) },
+    );
+    const rows = fieldChecklist(p, buildProfileView(p));
+    expect(field(rows, 'specialty').state).toBe('on_record');
+    expect(field(rows, 'practice_address').state).toBe('on_record');
+    expect(field(rows, 'phone').state).toBe('on_record');
   });
 
   it('missing only when every source was read, with where to add it from FIX_LINKS', async () => {
@@ -88,12 +108,12 @@ describe('fieldChecklist', () => {
 
   it('a mail-only address is a missing practice address', async () => {
     const { p, v } = await person();
-    const r = field(fieldChecklist(p, { ...v, header: { ...v.header, location: '9 Box St', location_label: 'Address on the record', unread: false } }), 'practice_address');
+    const r = field(fieldChecklist(p, { ...v, header: { ...v.header, location: '9 Box St', mail_only: true, unread: false } }), 'practice_address');
     expect(r.state).toBe('missing');
     expect(r.note).toBe('Only an address for mail is listed.');
   });
 
-  it('endpoint: a direct link or an active Direct address is on the record; an inferred link or inactive address is not', async () => {
+  it('endpoint: a direct link or an active Direct address is on the record; an inferred link or inactive address is listed, not missing', async () => {
     const { p, v } = await person();
     const on = { ...p, endpoints: [{ url: 'https://fhir.example.org/r4', source: 'ndh', tier: 'deterministic' }] };
     expect(field(fieldChecklist(on, v), 'endpoint').value).toBe('1 FHIR endpoint linked directly to this NPI');
@@ -102,12 +122,23 @@ describe('fieldChecklist', () => {
 
     const inferred = withRow({ ...p, endpoints: [{ url: 'https://fhir.example.org/r4', source: 'vendor_file', tier: 'inferred' }] }, 'reachable', 'review');
     const r = field(fieldChecklist(inferred, v), 'endpoint');
-    expect(r.state).toBe('missing');
+    expect(r.state).toBe('not_linked');
+    expect(STATE_TEXT[r.state]).toBe('Not linked to this NPI');
     expect(r.note).toContain('inferred');
     expect(whereLinks(r).map((w) => w.label)).toEqual([FIX_LINKS.nppes.label, FIX_LINKS.organization.label]);
 
     const inactive = withRow({ ...p, direct_addresses: [{ address: 'a@direct.example.org', organization: null, organization_npi: null, active: false }] }, 'reachable', 'none_found');
-    expect(field(fieldChecklist(inactive, v), 'endpoint').note).toBe('The only Direct address listed is marked inactive.');
+    const ia = field(fieldChecklist(inactive, v), 'endpoint');
+    expect(ia.state).toBe('listed_inactive');
+    expect(STATE_TEXT[ia.state]).toBe('Listed, inactive');
+    expect(ia.note).toBe('The only Direct address listed is marked inactive.');
+    expect(ia.where).toEqual(['nppes', 'organization']);
+
+    // Missing only with no endpoint of any tier and no Direct address of any status.
+    const none = field(fieldChecklist(withRow({ ...p, endpoints: [], direct_addresses: [] }, 'reachable', 'none_found'), v), 'endpoint');
+    expect(none.state).toBe('missing');
+    expect(none.note).toBeNull();
+    expect(none.where).toEqual(['nppes', 'organization']);
   });
 
   it('affiliation: withheld is not checked; an active one is counted, not named; none with every list read is missing', async () => {
@@ -119,7 +150,11 @@ describe('fieldChecklist', () => {
     expect(on.value).not.toContain('Example Clinic');
     const none = field(fieldChecklist(p, { ...v, affiliations: { ...v.affiliations, items: [{ ...item, inactive: true }], roles_read: true, complete: true, medicare_read: true } }), 'affiliation');
     expect(none.state).toBe('missing');
-    expect(none.where).toEqual(['pecos']);
+    // No public place to add it is confirmed, so the row links nowhere and says so.
+    expect(none.where).toEqual([]);
+    expect(whereLinks(none)).toEqual([]);
+    expect(none.where_text).toBe(AFFILIATION_WHERE);
+    expect(none.where_text).toContain('No public place to add it is confirmed');
   });
 
   it('new patients follows the record-check row', async () => {

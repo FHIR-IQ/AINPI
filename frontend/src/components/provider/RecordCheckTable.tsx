@@ -28,7 +28,7 @@ export default function RecordCheckTable({ check, actions }: { check: RecordChec
       </p>
       <ul className="divide-y divide-gray-200">
         {check.rows.map((r) => (
-          <li key={r.fact} id={checkRowId(r.fact)} className="py-3 grid gap-1 sm:grid-cols-[12rem_1fr] sm:gap-4 scroll-mt-20">
+          <li key={r.fact} id={checkRowId(r.fact)} tabIndex={-1} className="py-3 grid gap-1 sm:grid-cols-[12rem_1fr] sm:gap-4 scroll-mt-20 focus:outline-none">
             <div className="text-sm font-semibold text-gray-900">{FACT_LABEL[r.fact]}</div>
             <div className="text-sm text-gray-800">
               <p>

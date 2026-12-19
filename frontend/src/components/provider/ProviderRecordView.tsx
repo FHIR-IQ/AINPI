@@ -156,6 +156,8 @@ export default function ProviderRecordView({
     nav.push({ id: 'details-title', label: 'Details on the record', group: CMS });
   }
   for (const c of contextNav(ctx, individual)) nav.push({ ...c, group: 'Context' });
+  // The checklist sits under the record check; it is listed with the fixes because it says where to add a field.
+  nav.push({ id: 'checklist-title', label: 'Field checklist', group: 'Change and corrections' });
   nav.push({ id: 'history-title', label: 'What changed across releases', group: 'Change and corrections' });
   nav.push({ id: 'fix-list-title', label: 'What to fix and where', group: 'Change and corrections' });
   if (hasParity) nav.push({ id: 'parity-title', label: 'What this page does not show', group: 'About this page' });

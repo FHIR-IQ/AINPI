@@ -8,11 +8,13 @@ const STATE_TONE: Record<FieldState, string> = {
   on_record: 'text-gray-900',
   missing: 'text-gray-900 font-semibold',
   not_checked: 'text-gray-700 border-b border-dashed border-gray-500',
+  not_linked: 'text-gray-900',
+  listed_inactive: 'text-gray-900',
 };
 
 /**
- * The fields a directory user looks for, one row each: on the record, missing
- * or could not be checked, and where to add a missing one. A table with
+ * The fields a directory user looks for, one row each: on the record, missing,
+ * listed but not usable, or could not be checked, and where to add one. A table with
  * headers; no meter, count or rating.
  */
 export default function FieldChecklist({ profile, view }: { profile: ProviderProfile; view: ProfileView }) {
@@ -29,11 +31,11 @@ export default function FieldChecklist({ profile, view }: { profile: ProviderPro
       </p>
       <div className="overflow-x-auto">
         <table className="w-full text-sm text-left border-collapse">
-          <caption className="sr-only">Field checklist: on the record, missing, and where to add it</caption>
+          <caption className="sr-only">Field checklist: status of each field, and where to add it</caption>
           <thead>
             <tr className="border-b border-gray-300 text-xs text-gray-700">
               <th scope="col" className="py-2 pr-4 font-semibold">Field</th>
-              <th scope="col" className="py-2 pr-4 font-semibold">On the record or missing</th>
+              <th scope="col" className="py-2 pr-4 font-semibold">Status</th>
               <th scope="col" className="py-2 font-semibold">Where to add it</th>
             </tr>
           </thead>
@@ -41,7 +43,7 @@ export default function FieldChecklist({ profile, view }: { profile: ProviderPro
             {rows.map((r) => {
               const where = whereLinks(r);
               return (
-                <tr key={r.field} className="align-top">
+                <tr key={r.field} className="align-top print:break-inside-avoid">
                   <th scope="row" className="py-2 pr-4 font-semibold text-gray-900">
                     {FIELD_LABEL[r.field]}
                   </th>
@@ -55,7 +57,9 @@ export default function FieldChecklist({ profile, view }: { profile: ProviderPro
                     {r.note && <span className="block text-xs text-gray-600">{r.note}</span>}
                   </td>
                   <td className="py-2 text-gray-800">
-                    {where.length === 0 ? (
+                    {r.where_text ? (
+                      <span className="text-gray-800">{r.where_text}</span>
+                    ) : where.length === 0 ? (
                       <span className="text-gray-500">
                         <span aria-hidden="true">·</span>
                         <span className="sr-only">Nothing to add</span>

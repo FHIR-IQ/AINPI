@@ -16,7 +16,11 @@ import { NOT_HELD, NOT_READ } from '@/lib/provider-details';
 import { FIX_LINKS, type FixTarget } from '@/lib/fix-links';
 
 export type ChecklistField = 'specialty' | 'practice_address' | 'phone' | 'endpoint' | 'affiliation' | 'new_patients';
-export type FieldState = 'on_record' | 'missing' | 'not_checked';
+/**
+ * `not_linked` and `listed_inactive` are endpoint-only: something is listed,
+ * but not as a usable link on this NPI. Neither is worded as missing.
+ */
+export type FieldState = 'on_record' | 'missing' | 'not_checked' | 'not_linked' | 'listed_inactive';
 
 export const FIELD_LABEL: Record<ChecklistField, string> = {
   specialty: 'Specialty',
@@ -31,7 +35,12 @@ export const STATE_TEXT: Record<FieldState, string> = {
   on_record: 'On the record',
   missing: 'Missing',
   not_checked: 'Could not be checked just now',
+  not_linked: 'Not linked to this NPI',
+  listed_inactive: 'Listed, inactive',
 };
+
+/** States that offer a place to add the field. */
+const OFFERS_WHERE: ReadonlySet<FieldState> = new Set(['missing', 'not_linked', 'listed_inactive']);
 
 export interface ChecklistRow {
   field: ChecklistField;
@@ -40,17 +49,26 @@ export interface ChecklistRow {
   value: string | null;
   /** A short sentence beside the state, e.g. why a field could not be checked. */
   note: string | null;
-  /** Where to add the field. Set only when it is missing. */
+  /** Where to add the field, as links. Set only when the field is not on the record and was checked. */
   where: FixTarget[];
+  /** Said instead of a link when no public place to add the field is confirmed. */
+  where_text: string | null;
 }
 
-const row = (field: ChecklistField, state: FieldState, value: string | null, note: string | null, where: FixTarget[]): ChecklistRow => ({
+const row = (field: ChecklistField, state: FieldState, value: string | null, note: string | null, where: FixTarget[], where_text: string | null = null): ChecklistRow => ({
   field,
   state,
   value: state === 'on_record' ? value : null,
   note,
-  where: state === 'missing' ? where : [],
+  where: OFFERS_WHERE.has(state) ? where : [],
+  where_text: OFFERS_WHERE.has(state) ? where_text : null,
 });
+
+/** The archived release holds only part of a record, so a field it lacks is not known to be missing. */
+const archivedNote = (view: ProfileView, what: string): string => {
+  const release = view.affiliations.archived_release;
+  return `The CMS directory has no current record, and the ${release ? `${release} release` : 'archived release'} shown holds only part of one, so ${what} cannot be checked.`;
+};
 
 const checkRow = (profile: ProviderProfile, fact: CheckRow['fact']): CheckRow | undefined =>
   profile.record_check.rows.find((r) => r.fact === fact);
@@ -59,18 +77,19 @@ function specialty(view: ProfileView): ChecklistRow {
   const h = view.header;
   if (h.specialty) return row('specialty', 'on_record', h.specialty_source ? `${h.specialty}, per ${h.specialty_source}` : h.specialty, null, []);
   if (view.unread.specialty) return row('specialty', 'not_checked', null, 'A source that lists specialties could not be read in full.', []);
+  if (h.archived) return row('specialty', 'not_checked', null, archivedNote(view, 'a specialty'), []);
   return row('specialty', 'missing', null, null, ['nppes']);
 }
 
 function practiceAddress(view: ProfileView): ChecklistRow {
   const h = view.header;
   // An address for mail only is not a place to go to.
-  const mailOnly = h.location_label === 'Address on the record';
-  if (h.location && !mailOnly) {
+  if (h.location && !h.mail_only) {
     return row('practice_address', 'on_record', h.place_source ? `${h.location}, per ${h.place_source}` : h.location, null, []);
   }
   if (h.unread) return row('practice_address', 'not_checked', null, 'A source that lists addresses could not be read in full.', []);
-  return row('practice_address', 'missing', null, mailOnly ? 'Only an address for mail is listed.' : null, ['nppes']);
+  if (h.archived) return row('practice_address', 'not_checked', null, archivedNote(view, 'a practice address'), []);
+  return row('practice_address', 'missing', null, h.mail_only ? 'Only an address for mail is listed.' : null, ['nppes']);
 }
 
 function phone(profile: ProviderProfile, view: ProfileView): ChecklistRow {
@@ -86,7 +105,10 @@ function phone(profile: ProviderProfile, view: ProfileView): ChecklistRow {
   if (numbers?.items.length) return row('phone', 'on_record', numbers.items[0], null, []);
   if (h.unread || numbers?.empty === NOT_READ) return row('phone', 'not_checked', null, 'A source that lists phone numbers could not be read in full.', []);
   // The archived release keeps no phone, so its absence there says nothing.
-  if (h.archived || numbers?.empty === NOT_HELD) return row('phone', 'not_checked', null, 'The archived release shown does not hold phone numbers.', []);
+  if (h.archived || numbers?.empty === NOT_HELD) {
+    const release = view.affiliations.archived_release;
+    return row('phone', 'not_checked', null, `The ${release ? `${release} release` : 'archived release'} shown does not hold phone numbers.`, []);
+  }
   return row('phone', 'missing', null, null, ['nppes']);
 }
 
@@ -104,20 +126,23 @@ function endpoint(profile: ProviderProfile): ChecklistRow {
   if (!reach || reach.verdict === 'not_checked') {
     return row('endpoint', 'not_checked', null, 'The endpoint sources could not be read in full.', []);
   }
-  const inferred = profile.endpoints.length > 0;
-  const inactive = profile.direct_addresses.length > 0;
-  const note = inferred
-    ? 'An endpoint is likely available through an organization, but the link is inferred, not on this record.'
-    : inactive
-      ? 'The only Direct address listed is marked inactive.'
-      : null;
-  return row('endpoint', 'missing', null, note, ['nppes', 'organization']);
+  // Something is listed but not usable as a link on this NPI: say so, never "missing".
+  const where: FixTarget[] = ['nppes', 'organization'];
+  if (profile.endpoints.length) {
+    return row('endpoint', 'not_linked', null, 'An endpoint is likely available through an organization, but the link is inferred, not on this record.', where);
+  }
+  if (profile.direct_addresses.length) return row('endpoint', 'listed_inactive', null, 'The only Direct address listed is marked inactive.', where);
+  return row('endpoint', 'missing', null, null, where);
 }
 
 const AFFILIATION_SOURCE: Record<string, string> = {
   'CMS directory role': 'the CMS directory',
   'Medicare clinician file': 'the Medicare clinician file',
 };
+
+/** No public place to add an affiliation is confirmed, so none is linked. */
+export const AFFILIATION_WHERE =
+  "No public place to add it is confirmed. Medicare enrollment (PECOS) records reassignment to a group; the CMS directory's roles also come from other sources.";
 
 function affiliation(view: ProfileView): ChecklistRow {
   const a = view.affiliations;
@@ -129,9 +154,10 @@ function affiliation(view: ProfileView): ChecklistRow {
     const n = active.length;
     return row('affiliation', 'on_record', `${n} ${n === 1 ? 'organization' : 'organizations'}, per ${sources.join(' and ')}`, null, []);
   }
+  if (view.header.archived) return row('affiliation', 'not_checked', null, archivedNote(view, 'an affiliation'), []);
   const rolesKnown = a.no_record || (a.roles_read && a.complete);
   if (!rolesKnown || !a.medicare_read) return row('affiliation', 'not_checked', null, 'A source that lists affiliations could not be read in full.', []);
-  return row('affiliation', 'missing', null, null, ['pecos']);
+  return row('affiliation', 'missing', null, null, [], AFFILIATION_WHERE);
 }
 
 function newPatients(profile: ProviderProfile): ChecklistRow {
