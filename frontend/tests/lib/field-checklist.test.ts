@@ -63,6 +63,19 @@ describe('fieldChecklist', () => {
     expect(field(rows, 'affiliation').note).not.toContain('read in full');
   });
 
+  it('an archived release with only a mail address: the practice address is missing, not unchecked', async () => {
+    const p = await buildProfile(
+      { checked: true, found: false, fetched_at: NOW },
+      { fetchNppes: async () => nppes(), ...digest(digestRow({ release_date: '2026-12-10' })) },
+    );
+    const v = buildProfileView(p);
+    const mailOnly: ProfileView = { ...v, header: { ...v.header, location: 'PO Box 1, Testville, PA', mail_only: true } };
+    const r = field(fieldChecklist(p, mailOnly), 'practice_address');
+    expect(r.state).toBe('missing');
+    expect(r.note).toBe('Only an address for mail is listed.');
+    expect(whereLinks(r)).toEqual([FIX_LINKS.nppes]);
+  });
+
   it('an archived release does not hide what NPPES holds', async () => {
     const p = await buildProfile(
       { checked: true, found: false, fetched_at: NOW },

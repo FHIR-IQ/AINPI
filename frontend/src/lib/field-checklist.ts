@@ -88,8 +88,10 @@ function practiceAddress(view: ProfileView): ChecklistRow {
     return row('practice_address', 'on_record', h.place_source ? `${h.location}, per ${h.place_source}` : h.location, null, []);
   }
   if (h.unread) return row('practice_address', 'not_checked', null, 'A source that lists addresses could not be read in full.', []);
+  // A known mail-only address is an answer, archived release or not.
+  if (h.mail_only) return row('practice_address', 'missing', null, 'Only an address for mail is listed.', ['nppes']);
   if (h.archived) return row('practice_address', 'not_checked', null, archivedNote(view, 'a practice address'), []);
-  return row('practice_address', 'missing', null, h.mail_only ? 'Only an address for mail is listed.' : null, ['nppes']);
+  return row('practice_address', 'missing', null, null, ['nppes']);
 }
 
 function phone(profile: ProviderProfile, view: ProfileView): ChecklistRow {
