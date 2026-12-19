@@ -181,13 +181,14 @@ describe('check_exclusions', () => {
     expect(m.lookupExclusions).not.toHaveBeenCalled();
   });
 
-  it('a removed NPI is never looked up and no outbound call is made', async () => {
+  it('a removed NPI is never looked up, no outbound call is made, and both lists read not_checked', async () => {
     m.suppressed.mockResolvedValue(new Set([NPI]));
     const r = await call('check_exclusions', { npis: [NPI] });
-    expect(m.lookupExclusions.mock.calls.map((c) => c[0])).not.toContain(NPI);
+    expect(m.lookupExclusions).not.toHaveBeenCalled();
     expect(m.fetchNppes).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
-    expect((r.out.results as { leie: { status: string } }[])[0].leie.status).toBe('none');
+    const one = (r.out.results as { leie: { status: string }; sam: { status: string } }[])[0];
+    expect([one.leie.status, one.sam.status]).toEqual(['not_checked', 'not_checked']);
   });
 });
 
@@ -204,6 +205,20 @@ describe('search_practitioners', () => {
     expect(u.searchParams.get('type')).toBe('individual');
     expect((r.out.hits as { npi: string }[])[0].npi).toBe(NPI);
     expect(m.charge).not.toHaveBeenCalled();
+  });
+
+  it("returns the route's total_results, and refuses miles over 50", async () => {
+    stub(() => Response.json({
+      type: 'provider_search',
+      total_results: 37,
+      hits: [{ kind: 'individual', npi: NPI, display_name: 'JANE ROE', source: 'index', badges: [], excluded_by: [] }],
+      sources: { index: 'checked', cms_live: 'not_used' },
+    }));
+    expect((await call('search_practitioners', { family: 'Roe', state: 'PA' })).out.total_results).toBe(37);
+    fetchMock.mockClear();
+    const far = await call('search_practitioners', { family: 'Roe', near_zip: '15213', miles: 60 });
+    expect(far.isError).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('passes a refusal through with its code', async () => {
@@ -260,7 +275,8 @@ describe('profile tools', () => {
   it('check_payer_directory_listing charges 10 units for an individual and asks each payer', async () => {
     const r = await call('check_payer_directory_listing', { npi: NPI });
     expect(m.charge).toHaveBeenCalledWith(expect.anything(), { shape: 'mcp:payer-directory', units: 10 });
-    expect(m.queryPayer).toHaveBeenCalledTimes(4);
+    // Three NPI payers asked twice (with and without the us-npi system), Cigna once by name.
+    expect(m.queryPayer).toHaveBeenCalledTimes(7);
     expect((r.out.results as { listing: string }[]).map((x) => x.listing)).toEqual(['not_listed', 'not_listed', 'not_listed', 'not_listed']);
   });
 
@@ -318,20 +334,23 @@ describe('get_endpoint_capabilities', () => {
     expect(r.out.read).toBe('live');
   });
 
-  it('a URL listed on the NPI profile counts as indexed', async () => {
-    const url = 'https://other.example.org/fhir';
-    const r = await call('get_endpoint_capabilities', { url, npi: NPI }, keyed);
-    expect(searchCalls()).toEqual([`https://ainpi.dev/api/npd/search?npi=${NPI}`]);
-    expect(m.capProbe).toHaveBeenCalledWith(url);
-    expect(r.out.read).toBe('live');
-  });
-
-  it('a removed NPI does not vouch for a URL', async () => {
-    m.suppressed.mockResolvedValue(new Set([NPI]));
+  it('a URL on an NPI profile but not in the index is refused: the probe reads only the index', async () => {
     const r = await call('get_endpoint_capabilities', { url: 'https://other.example.org/fhir', npi: NPI }, keyed);
     expect((r.out.sources as { reason: string }[])[0].reason).toBe('not_in_index');
     expect(fetchMock).not.toHaveBeenCalled();
     expect(m.capProbe).not.toHaveBeenCalled();
+    expect(m.charge).not.toHaveBeenCalled();
+  });
+
+  it('the description states the 404 rule and that readings are kept per server instance', async () => {
+    const res = await POST(req({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }));
+    const text = await res.text();
+    const line = text.split('\n').find((l) => l.startsWith('data: '));
+    const t = (JSON.parse(line!.slice(6)).result.tools as { name: string; description: string; inputSchema: { properties: Record<string, unknown> } }[])
+      .find((x) => x.name === 'get_endpoint_capabilities')!;
+    expect(t.description).toMatch(/404 or 410 is none/);
+    expect(t.description).toMatch(/server instance/);
+    expect(Object.keys(t.inputSchema.properties)).toEqual(['url']);
   });
 
   it('an unreadable index is not_checked, and nothing is read', async () => {

@@ -22,13 +22,13 @@ import {
 import type { ExclusionHit, ExclusionLookup } from '@/lib/exclusions-index';
 import type { ProviderProfile } from '@/lib/provider-profile';
 import type { NppesResult } from '@/lib/roster';
-import type { PayerQueryResult } from '@/lib/payer-directories';
+import type { PayerQuery, PayerQueryResult } from '@/lib/payer-directories';
 import type { SearchHit } from '@/lib/provider-search';
-import { buildProfile, cmsPerson, direct, fhirAt, npiId, refs, role, screenDown } from '../profile-fixtures';
+import { buildProfile, cmsOrg, cmsPerson, direct, fhirAt, npiId, refs, role, screenDown } from '../profile-fixtures';
 
 const hit = (over: Partial<SearchHit>): SearchHit => ({
   npi: A, kind: 'individual', display_name: 'JANE ROE', specialty: null, city: null, state: null, new_patients: null,
-  badges: [], source: 'index', profile_url: '', active: null, credentials: [], approx_miles: null, matched_other_name: false,
+  badges: [], source: 'index', profile_url: '', active: null, credentials: [], approx_miles: null, matched_other_name: false, excluded_by: [],
   ...over,
 });
 
@@ -112,16 +112,25 @@ describe('checkExclusions', () => {
     expect(out.results.find((r) => r.npi === B)!.sam.entries[0]).toMatchObject({ name_matches_nppes: false, needs_review: true });
   });
 
-  it('a removed NPI is never looked up and reads exactly as an NPI no list holds', async () => {
+  it('a removed NPI is not looked up at all and reads not_checked on both lists, with the name-search links', async () => {
     const lookup = lists(current, { [A]: [leieHit, samHit('JANE', 'ROE')] });
     const fetchNppes = vi.fn(async () => new Map<string, NppesResult>());
     const removed = await checkExclusions([A], exDeps({ lookup, fetchNppes, getSuppressed: async () => new Set([A]) }), NOW);
-    const unknown = await checkExclusions([B], exDeps({ lookup: lists() }), NOW);
-    expect(lookup.mock.calls.map((c) => c[0])).not.toContain(A);
+    expect(lookup).not.toHaveBeenCalled();
     expect(fetchNppes).not.toHaveBeenCalled();
-    if ('error' in removed || 'error' in unknown) throw new Error('unexpected');
-    const strip = (o: typeof removed) => JSON.parse(JSON.stringify(o).replaceAll(A, 'X').replaceAll(B, 'X'));
-    expect(strip(removed)).toEqual(strip(unknown));
+    if ('error' in removed) throw new Error(removed.error);
+    expect(removed.results[0].leie).toMatchObject({ status: 'not_checked', reason: 'not_looked_up', entries: [] });
+    expect(removed.results[0].sam).toMatchObject({ status: 'not_checked', reason: 'not_looked_up', entries: [] });
+    expect(removed.search_by_name).toHaveLength(2);
+  });
+
+  it('in a mixed batch the removed NPI keeps its place and only the others are looked up', async () => {
+    const lookup = lists();
+    const out = await checkExclusions([B, A, C], exDeps({ lookup, getSuppressed: async () => new Set([A]) }), NOW);
+    if ('error' in out) throw new Error(out.error);
+    expect(lookup.mock.calls.map((c) => c[0]).sort()).toEqual([B, C].sort());
+    expect(out.results.map((r) => r.npi)).toEqual([B, A, C]);
+    expect(out.results.map((r) => r.leie.status)).toEqual(['none', 'not_checked', 'none']);
   });
 
   it('a bad check digit is reported back without a lookup', async () => {
@@ -130,6 +139,41 @@ describe('checkExclusions', () => {
     if ('error' in out) throw new Error(out.error);
     expect(out.results[0].leie).toMatchObject({ status: 'not_checked', reason: 'invalid_npi' });
     expect(lookup).not.toHaveBeenCalled();
+  });
+});
+
+describe('search_practitioners exclusion labels (per list)', () => {
+  const body = (hits: SearchHit[], leie = 'checked', sam = 'checked') => ({
+    type: 'provider_search',
+    hits,
+    sources: {
+      index: 'checked' as const,
+      cms_live: 'not_used' as const,
+      exclusions: { leie: { status: leie, as_of: '2026-12-01' }, sam: { status: sam, as_of: '2026-12-17' } },
+    },
+  });
+  const states = (b: ReturnType<typeof body>) => mapPractitionerSearch(b, { now: NOW, indexRelease: '2026-12-10' }).sources.slice(2).map((x) => [x.status, x.reason]);
+
+  it('a LEIE-only hit never names SAM, and a SAM-only hit never names LEIE', () => {
+    expect(states(body([hit({ badges: ['excluded'], excluded_by: ['leie'] })]))).toEqual([['found', null], ['none', null]]);
+    expect(states(body([hit({ badges: ['excluded'], excluded_by: ['sam'] })]))).toEqual([['none', null], ['found', null]]);
+  });
+
+  it('a SAM entry under another name is a SAM listing that needs review', () => {
+    expect(states(body([hit({ excluded_by: ['sam_review'] })]))).toEqual([['none', null], ['found', 'sam_name_differs_needs_review']]);
+  });
+
+  it('a hit in an old copy is still a hit', () => {
+    expect(states(body([hit({ badges: ['excluded'], excluded_by: ['leie'] })], 'old_copy', 'old_copy'))).toEqual([
+      ['found', null],
+      ['not_checked', 'copy_too_old'],
+    ]);
+  });
+
+  it("returns the route's total_results and each hit's lists", () => {
+    const out = mapPractitionerSearch({ ...body([hit({ excluded_by: ['leie'] })]), total_results: 40 }, { now: NOW, indexRelease: null });
+    expect(out.total_results).toBe(40);
+    expect(out.hits[0].exclusion_lists).toEqual(['leie']);
   });
 });
 
@@ -151,7 +195,7 @@ describe('search_practitioners mapping', () => {
         type: 'provider_search',
         query: { family: 'ROE' },
         hits: [
-          hit({ badges: ['excluded'] }),
+          hit({ badges: ['excluded'], excluded_by: ['leie'] }),
           hit({ kind: 'organization', npi: B, display_name: 'ROE CLINIC' }),
         ],
         sources: {
@@ -252,6 +296,15 @@ describe('mappers on profiles built by the real profile builder', () => {
     expect(out.fhir_endpoints[0]).toMatchObject({ url: 'https://fhir.example/r4' });
   });
 
+  it('an organization whose CMS record references endpoints that were not read: Direct not_checked, beside a FHIR hit', async () => {
+    const org = cmsOrg({}, { endpoint: refs('Endpoint', 'e9') });
+    const p = await buildProfile(org, fhirAt('https://fhir.example/r4'));
+    expect(p.addresses_unread).toBe(true);
+    const out = mapClinicalEndpoints(p);
+    expect(out.sources[0]).toMatchObject({ status: 'found' });
+    expect(out.sources[1]).toMatchObject({ status: 'not_checked', reason: 'addresses_not_read' });
+  });
+
   it('the removal list unreadable: FHIR not_checked, never none', async () => {
     const out = mapClinicalEndpoints(await buildProfile(withDirect(), screenDown));
     expect(out.sources[0]).toMatchObject({ status: 'not_checked' });
@@ -319,9 +372,10 @@ describe('checkPayerListings', () => {
     const out = await checkPayerListings(profile(), { query, bases } as PayerDeps, NOW);
     const by = Object.fromEntries(out.results.map((r) => [r.payer, r]));
     expect(by.humana).toMatchObject({ status: 'found', listing: 'listed', as_of: '2026-12-18' });
-    expect(by.uhc).toMatchObject({ status: 'none', listing: 'not_listed' });
+    expect(by.uhc).toMatchObject({ status: 'none', listing: 'not_listed', reason: 'searched_with_and_without_npi_system' });
+    expect(query).toHaveBeenCalledWith('uhc', { type: 'npi', npi: A, bareIdentifier: true });
     expect(by.molina).toMatchObject({ status: 'not_checked', reason: 'http_503', listing: 'not_checked' });
-    expect(by.cigna).toMatchObject({ status: 'not_checked', listing: 'not_checked' });
+    expect(by.cigna).toMatchObject({ status: 'not_checked', reason: 'unreachable', listing: 'not_checked' });
     expect(query).toHaveBeenCalledWith('cigna', { type: 'name', family: 'ROE', given: 'JANE', requireNpi: A });
     expect(query).toHaveBeenCalledWith('humana', { type: 'npi', npi: A });
   });
@@ -346,7 +400,48 @@ describe('checkPayerListings', () => {
     const query = vi.fn(async () => res({}));
     const out = await checkPayerListings(profile({ nppes: { checked: false } }), { query, bases } as PayerDeps, NOW);
     expect(out.results.find((r) => r.payer === 'cigna')).toMatchObject({ status: 'not_checked', reason: 'no_nppes_name_for_name_search' });
-    expect(query).toHaveBeenCalledTimes(3);
+    // Three NPI payers, each asked again with the bare NPI after finding nothing.
+    expect(query).toHaveBeenCalledTimes(6);
+  });
+
+  it('a payer that finds the NPI only under another system is listed', async () => {
+    const query = vi.fn(async (_id: string, q: PayerQuery): Promise<PayerQueryResult> =>
+      q.bareIdentifier ? res({ status: 'matched', practitioners: [{ npi: A } as never] }) : res({}));
+    const out = await checkPayerListings(profile(), { query, bases } as PayerDeps, NOW);
+    expect(out.results.find((r) => r.payer === 'humana')).toMatchObject({ status: 'found', listing: 'listed' });
+  });
+
+  it('a retry that fails is not_checked, never not_listed', async () => {
+    const query = vi.fn(async (_id: string, q: PayerQuery): Promise<PayerQueryResult> =>
+      q.bareIdentifier ? res({ status: 'error', httpStatus: 500 }) : res({}));
+    const out = await checkPayerListings(profile(), { query, bases } as PayerDeps, NOW);
+    expect(out.results.find((r) => r.payer === 'humana')).toMatchObject({ status: 'not_checked', reason: 'http_500' });
+  });
+
+  it('Cigna: a full page or a next link with no match is truncated, not not_listed', async () => {
+    const cigna = async (r: Partial<PayerQueryResult>) => {
+      const query = vi.fn(async (id: string) => (id === 'cigna' ? res(r) : res({ status: 'matched', practitioners: [{ npi: A } as never] })));
+      return (await checkPayerListings(profile(), { query, bases } as PayerDeps, NOW)).results.find((x) => x.payer === 'cigna');
+    };
+    expect(await cigna({ returnedCount: 10, hasNext: false })).toMatchObject({ status: 'not_checked', reason: 'name_search_truncated' });
+    expect(await cigna({ returnedCount: 2, hasNext: true })).toMatchObject({ status: 'not_checked', reason: 'name_search_truncated' });
+    expect(await cigna({ returnedCount: 3, hasNext: false })).toMatchObject({ status: 'none', listing: 'not_listed' });
+  });
+
+  it('a Bundle with only an OperationOutcome is not_checked', async () => {
+    const query = vi.fn(async () => res({ outcomeOnly: true, returnedCount: 0 }));
+    const out = await checkPayerListings(profile(), { query, bases } as PayerDeps, NOW);
+    expect(out.results.every((r) => r.status === 'not_checked' && r.reason === 'operation_outcome')).toBe(true);
+  });
+
+  it('a timeout is told apart from a network failure', async () => {
+    const run = async (err: Error) => {
+      const query = vi.fn(async () => { throw err; });
+      return (await checkPayerListings(profile(), { query, bases } as PayerDeps, NOW)).results[0].reason;
+    };
+    expect(await run(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' }))).toBe('timeout');
+    expect(await run(new Error('no answer in 20000 ms'))).toBe('timeout');
+    expect(await run(new TypeError('fetch failed'))).toBe('unreachable');
   });
 });
 

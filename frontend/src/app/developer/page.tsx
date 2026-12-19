@@ -148,7 +148,8 @@ const LIVE_API: Endpoint[] = [
     "badges": [], // "excluded", "not_in_current_cms_file"
     "source": "cms_live", // or "index"
     "profile_url": "/provider/...", "active": true, "credentials": [], "approx_miles": null,
-    "matched_other_name": false // true: the record lists the searched name, but not as its current name
+    "matched_other_name": false, // true: the record lists the searched name, but not as its current name
+    "excluded_by": [] // "leie", "sam" (name matches), "sam_review" (SAM entry under another name)
   }],
   "truncated": { "individual": true, "organization": false },
   "sources": { "cms_live": "checked", "index": "checked", 

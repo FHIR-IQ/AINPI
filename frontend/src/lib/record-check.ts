@@ -204,6 +204,11 @@ const WORDS = {
   },
 };
 
+/** The reachable row's wording, exported so readers of the row compare against it rather than a copy. */
+export const REACH_WORDS = WORDS.reach;
+/** The source the reachable row names for AINPI's own endpoint resolution. */
+export const REACH_SOURCE_NAME = 'AINPI endpoint resolution';
+
 // ---- small helpers ---------------------------------------------------------
 
 type Res = Record<string, unknown>;
@@ -597,7 +602,7 @@ export const ENDPOINT_SOURCE_WORDS: Record<string, string> = {
 function reachRow(i: RecordCheckInput): CheckRow {
   const r = i.reach;
   const org = i.kind === 'organization';
-  const own: SourceRef = { name: 'AINPI endpoint resolution', as_of: 'checked' in r ? null : r.as_of ?? null, url: null };
+  const own: SourceRef = { name: REACH_SOURCE_NAME, as_of: 'checked' in r ? null : r.as_of ?? null, url: null };
   const result = (verdict: Verdict, summary: string, detail: string | null = null, sources = [own]) =>
     row('reachable', verdict, summary, sources, ['organization'], detail);
   if (!('checked' in r) && r.tier !== 'none') {

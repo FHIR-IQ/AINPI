@@ -20,9 +20,9 @@
 import type { Capabilities } from '@/lib/endpoint-capabilities';
 import { EXCLUSIONS_MAX_AGE_DAYS, type ExclusionHit, type ExclusionLookup } from '@/lib/exclusions-index';
 import { EXCLUSION_SEARCH, FIX_LINKS, type FixTarget } from '@/lib/fix-links';
-import type { PayerQuery, PayerQueryResult } from '@/lib/payer-directories';
+import { NAME_SEARCH_COUNT, type PayerQuery, type PayerQueryResult } from '@/lib/payer-directories';
 import type { ProviderProfile } from '@/lib/provider-profile';
-import type { CheckRow } from '@/lib/record-check';
+import { REACH_SOURCE_NAME, REACH_WORDS, type CheckRow } from '@/lib/record-check';
 import type { SearchHit } from '@/lib/provider-search';
 import { samNameMatches, type NppesResult } from '@/lib/roster';
 import { isValidNpi } from '@/lib/suppression';
@@ -140,14 +140,20 @@ export function mapPractitionerSearch(body: SearchBody, ctx: { now: number; inde
   const listState = (k: 'leie' | 'sam', name: string, url: string): SourceState => {
     const s = lists?.[k];
     const base = { source: `${name} (used to label hits)`, source_url: url, as_of: s?.as_of ?? null };
+    // A hit is a hit, in an old copy too; only this list's own hits count for it.
+    const held = (h: SearchHit) => h.excluded_by ?? [];
+    if (hits.some((h) => held(h).includes(k))) return { ...base, status: 'found', reason: null };
+    if (k === 'sam' && hits.some((h) => held(h).includes('sam_review'))) {
+      return { ...base, status: 'found', reason: 'sam_name_differs_needs_review' };
+    }
     if (!s || s.status === 'not_checked') return { ...base, status: 'not_checked', reason: 'list_unavailable' };
     if (s.status === 'not_used') return { ...base, status: 'not_checked', reason: 'no_hits_to_label' };
     if (s.status === 'old_copy') return { ...base, status: 'not_checked', reason: 'copy_too_old' };
-    return { ...base, status: hits.some((h) => h.badges.includes('excluded')) ? 'found' : 'none', reason: null };
+    return { ...base, status: 'none', reason: null };
   };
   return {
     query: body.query ?? null,
-    total_results: hits.length,
+    total_results: typeof body.total_results === 'number' ? body.total_results : hits.length,
     truncated: body.truncated?.individual ?? false,
     hits: hits.map((h) => ({
       npi: h.npi,
@@ -160,6 +166,7 @@ export function mapPractitionerSearch(body: SearchBody, ctx: { now: number; inde
       active: h.active ?? null,
       approx_miles: h.approx_miles ?? null,
       labels: h.badges ?? [],
+      exclusion_lists: h.excluded_by ?? [],
       source: h.source,
       profile_url: `${BASE}/provider/${h.npi}`,
     })),
@@ -279,15 +286,11 @@ export async function checkExclusions(npis: string[], deps: ExclusionsDeps, now:
   const parsed = parseNpiBatch(npis);
   if (!parsed.ok) return { error: parsed.error };
   const suppressed = await deps.getSuppressed();
-  // A removed NPI is never looked up. It gets the answer of an NPI no list
-  // holds, with the lists' own state read under an empty key, which no row has.
-  const listsOnly = parsed.valid.some((n) => suppressed.has(n)) ? await deps.lookup('') : null;
+  // A removed NPI is never looked up, and its answer says so: not_checked on
+  // both lists, the same flags verify_roster gives it, never "not listed".
+  const removed = parsed.valid.filter((n) => suppressed.has(n));
   const lookups = await Promise.all(
-    parsed.valid.map(async (npi) => {
-      if (!suppressed.has(npi)) return [npi, await deps.lookup(npi)] as const;
-      const clean: ExclusionLookup = listsOnly?.checked ? { ...listsOnly, hits: [] } : { checked: false };
-      return [npi, clean] as const;
-    }),
+    parsed.valid.filter((n) => !suppressed.has(n)).map(async (npi) => [npi, await deps.lookup(npi)] as const),
   );
   const anyRead = lookups.find(([, l]) => l.checked)?.[1] as Extract<ExclusionLookup, { checked: true }> | undefined;
   const withSam = lookups.filter(([, l]) => l.checked && l.hits.some((h) => h.source === 'sam')).map(([n]) => n);
@@ -301,9 +304,15 @@ export async function checkExclusions(npis: string[], deps: ExclusionsDeps, now:
       sam: listAnswer('sam', ex, hits.filter((h) => h.source === 'sam'), nppes.get(npi)),
     };
   });
+  for (const npi of removed) {
+    results.push({ npi, leie: notLookedUp('leie'), sam: notLookedUp('sam') });
+  }
   for (const npi of parsed.invalid) {
     results.push({ npi, leie: invalidList(), sam: invalidList() });
   }
+  // Answers in the order the NPIs were sent, so a removed one is not told apart by its place.
+  const at = (n: string) => npis.findIndex((x) => String(x).trim() === n);
+  results.sort((x, y) => at(x.npi) - at(y.npi));
   const dates = anyRead?.sources;
   return {
     checked_at: new Date(now).toISOString(),
@@ -321,6 +330,16 @@ export async function checkExclusions(npis: string[], deps: ExclusionsDeps, now:
     duplicates_ignored: parsed.duplicates,
     results,
     disclaimer: INDEPENDENT_RESEARCH,
+  };
+}
+
+function notLookedUp(list: ExclusionHit['source']): ListAnswer {
+  return {
+    status: 'not_checked',
+    reason: 'not_looked_up',
+    as_of: null,
+    summary: `This NPI was not looked up in ${LIST_NAME[list]}. Search the list by name at the link given.`,
+    entries: [],
   };
 }
 
@@ -343,7 +362,7 @@ function rowSources(row: CheckRow | undefined) {
 
 export function mapClinicalEndpoints(p: ProviderProfile) {
   const reach = p.record_check.rows.find((r) => r.fact === 'reachable');
-  const resolved = reach?.sources.find((s) => s.name === 'AINPI endpoint resolution');
+  const resolved = reach?.sources.find((s) => s.name === REACH_SOURCE_NAME);
   const cmsDay = p.cms.checked ? p.cms.fetched_at.slice(0, 10) : null;
 
   let fhir: SourceState;
@@ -355,7 +374,7 @@ export function mapClinicalEndpoints(p: ProviderProfile) {
   if (p.endpoints.length) fhir = { ...fhirBase, status: 'found', reason: null };
   else if (p.affiliations_withheld) fhir = { ...fhirBase, status: 'not_checked', reason: 'affiliations_withheld' };
   else if (!reach || reach.verdict === 'not_checked') fhir = { ...fhirBase, status: 'not_checked', reason: 'not_checked' };
-  else if (reach.verdict === 'none_found' || /No FHIR endpoint was found/.test(reach.summary)) {
+  else if (reach.verdict === 'none_found' || reach.summary === REACH_WORDS.direct) {
     fhir = { ...fhirBase, status: 'none', reason: null };
   } else fhir = { ...fhirBase, status: 'not_checked', reason: 'fhir_not_checked' };
 
@@ -367,7 +386,9 @@ export function mapClinicalEndpoints(p: ProviderProfile) {
       ? { status: 'found' as const, reason: null }
       : !p.cms.checked
         ? { status: 'not_checked' as const, reason: 'cms_record_unavailable' }
-        : reach?.verdict === 'not_checked'
+        : p.addresses_unread
+          ? { status: 'not_checked' as const, reason: 'addresses_not_read' }
+          : reach?.verdict === 'not_checked'
           // The record may name addresses that were not read; do not call that none.
           ? { status: 'not_checked' as const, reason: 'addresses_possibly_unread' }
           : { status: 'none' as const, reason: null }),
@@ -485,7 +506,8 @@ export const PAYERS = [
   { id: 'cigna', name: 'Cigna', plans: 'Commercial and Medicare/Medicaid managed care', by: 'name' },
 ] as const;
 
-export const PAYER_MS = 10_000;
+/** Per payer, both NPI searches together (each fetch stops at 10 s on its own). */
+export const PAYER_MS = 20_000;
 
 export interface PayerDeps {
   query: (payerId: string, q: PayerQuery) => Promise<PayerQueryResult>;
@@ -499,18 +521,46 @@ function nppesName(p: ProviderProfile): { family: string; given: string } | null
   return { family: n.name.last, given: n.name.first };
 }
 
-function payerState(r: PayerQueryResult, npi: string, by: 'npi' | 'name'): { status: TriState; reason: string | null } {
+type State = { status: TriState; reason: string | null };
+
+function payerState(r: PayerQueryResult, npi: string, by: 'npi' | 'name'): State {
   if (r.status === 'skipped') return { status: 'not_checked', reason: 'npi_search_unsupported' };
   if (r.status === 'error') {
     const m = r.errorMessage ?? '';
-    return { status: 'not_checked', reason: r.httpStatus ? `http_${r.httpStatus}` : /timed out/i.test(m) ? 'timeout' : 'unreadable' };
+    return { status: 'not_checked', reason: r.httpStatus ? `http_${r.httpStatus}` : /timed out|abort/i.test(m) ? 'timeout' : 'unreadable' };
   }
   // Only a 200 search Bundle is an answer. The page reads a 404 as not found; this tool does not.
   if (r.httpStatus !== 200) return { status: 'not_checked', reason: r.httpStatus ? `http_${r.httpStatus}` : 'no_answer' };
-  if (r.status === 'not_found') return { status: 'none', reason: by === 'name' ? 'searched_by_nppes_name_then_npi' : null };
   if (r.practitioners.some((x) => x.npi === npi)) return { status: 'found', reason: null };
+  // A Bundle holding only an OperationOutcome is a warning or a refusal, not an empty result.
+  if (r.outcomeOnly) return { status: 'not_checked', reason: 'operation_outcome' };
   // Practitioners came back but none carries this NPI in a form we read.
-  return { status: 'not_checked', reason: 'npi_not_confirmed' };
+  if (r.status === 'matched') return { status: 'not_checked', reason: 'npi_not_confirmed' };
+  if (by === 'name') {
+    // A full page, or one with a next link, may hold the NPI on a page that was not read.
+    if (r.hasNext || (r.returnedCount ?? 0) >= NAME_SEARCH_COUNT) return { status: 'not_checked', reason: 'name_search_truncated' };
+    return { status: 'none', reason: 'searched_by_nppes_name_then_npi' };
+  }
+  return { status: 'none', reason: null };
+}
+
+/** A late answer (our deadline or the fetch's own abort) is a timeout; anything else thrown is unreachable. */
+function thrownState(err: unknown): State {
+  const e = err as { name?: string; message?: string } | null;
+  const late = e?.name === 'AbortError' || e?.name === 'TimeoutError' || /no answer in|abort|timed out/i.test(e?.message ?? '');
+  return { status: 'not_checked', reason: late ? 'timeout' : 'unreachable' };
+}
+
+/**
+ * One payer. An NPI search that finds nothing under the us-npi system is asked
+ * again with the bare NPI before it counts as not listed, because some
+ * directories file the NPI under another system URL.
+ */
+async function searchPayer(payerId: string, by: 'npi' | 'name', q: PayerQuery, npi: string, deps: PayerDeps): Promise<State> {
+  const first = payerState(await deps.query(payerId, q), npi, by);
+  if (by !== 'npi' || first.status !== 'none') return first;
+  const second = payerState(await deps.query(payerId, { ...q, bareIdentifier: true }), npi, by);
+  return second.status === 'none' ? { status: 'none', reason: 'searched_with_and_without_npi_system' } : second;
 }
 
 const LISTING: Record<TriState, string> = { found: 'listed', none: 'not_listed', not_checked: 'not_checked' };
@@ -529,10 +579,9 @@ export async function checkPayerListings(p: ProviderProfile, deps: PayerDeps, no
         q = { type: 'name', family: name.family, given: name.given, requireNpi: p.npi };
       } else q = { type: 'npi', npi: p.npi };
       try {
-        const r = await withDeadline(() => deps.query(payer.id, q), PAYER_MS);
-        return out(payerState(r, p.npi, payer.by));
-      } catch {
-        return out({ status: 'not_checked', reason: 'timeout' });
+        return out(await withDeadline(() => searchPayer(payer.id, payer.by, q, p.npi, deps), PAYER_MS));
+      } catch (err) {
+        return out(thrownState(err));
       }
     }),
   );
@@ -543,8 +592,10 @@ export async function checkPayerListings(p: ProviderProfile, deps: PayerDeps, no
     results,
     notes: [
       "Each payer's public FHIR provider directory (CMS-9115-F) was searched live for a Practitioner carrying this NPI. " +
+        'An NPI search that finds nothing is asked again with the bare NPI (no system URL) before it reads as not listed. ' +
         'Cigna does not search by NPI, so it is searched by the NPPES family and given name and then filtered on the NPI; ' +
-        'a different name there reads as not listed.',
+        `a different name there reads as not listed, and a page of ${NAME_SEARCH_COUNT} or more names, or one with a next ` +
+        'page, that does not hold the NPI reads as not checked.',
       'listed means the directory returned a practitioner record carrying this NPI. It says nothing about which plans, ' +
         'networks or locations the payer attaches to it. not_listed means the directory answered and returned no such record; ' +
         'a directory can mark the NPI in a way this search does not read. not_checked means no answer was obtained.',

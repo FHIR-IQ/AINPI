@@ -631,7 +631,7 @@ describe('searchProviders: sources', () => {
       {
         npi: IND, kind: 'individual', display_name: 'Jane Q Doe', specialty: 'Internal Medicine', city: 'PITTSBURGH', state: 'PA',
         new_patients: true, active: true, credentials: ['MD'], approx_miles: null, matched_other_name: false,
-        badges: [], source: 'cms_live', profile_url: `/provider/${IND}`,
+        badges: [], source: 'cms_live', profile_url: `/provider/${IND}`, excluded_by: [],
       },
     ]);
   });
@@ -920,6 +920,16 @@ describe('searchProviders: badges', () => {
     expect(await badgesOf([row()], {})).toEqual([[]]);
     expect(await badgesOf([row({ in_current_release: false })], {})).toEqual([['not_in_current_cms_file']]);
     expect(await badgesOf([row({ in_current_release: false })], { [IND]: [excl('leie')] })).toEqual([['excluded', 'not_in_current_cms_file']]);
+  });
+
+  it('excluded_by names each list that holds the NPI, and a SAM entry under another name as sam_review', async () => {
+    const by = async (rows: Record<string, unknown>[], hits: Record<string, ExclusionHit[]>) =>
+      (await searchProviders(q({ q: 'Jane Doe PA' }), deps({ queryIndex: vi.fn(async () => rows), lookupExclusions: exclusionsFor(hits) }))).hits.map((h) => h.excluded_by);
+    expect(await by([row()], {})).toEqual([[]]);
+    expect(await by([row()], { [IND]: [excl('leie')] })).toEqual([['leie']]);
+    expect(await by([row()], { [IND]: [excl('sam', 'JANE', 'DOE')] })).toEqual([['sam']]);
+    expect(await by([row()], { [IND]: [excl('sam', 'JOHN', 'ROE')] })).toEqual([['sam_review']]);
+    expect(await by([row()], { [IND]: [excl('sam', 'JOHN', 'ROE'), excl('sam', 'JANE', 'DOE'), excl('leie')] })).toEqual([['sam', 'leie']]);
   });
 
   it('a SAM row badges only when its name matches', async () => {

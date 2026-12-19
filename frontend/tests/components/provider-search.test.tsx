@@ -69,6 +69,7 @@ const hit = (over: Partial<SearchHit> = {}): SearchHit => ({
   credentials: ['MD'],
   approx_miles: null,
   matched_other_name: false,
+  excluded_by: [],
   ...over,
 });
 const org = (over: Partial<SearchHit> = {}): SearchHit =>

@@ -4,8 +4,14 @@
  * network call goes through injected deps, so nothing here leaves the process.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { fetch as undiciFetch } from 'undici';
+import type { LookupAddress } from 'node:dns';
 import {
   ANSWER_TTL_MS,
+  createGuardedLookup,
+  expandIpv6,
+  pinnedAgent,
+  PROBE_MS,
   FAILURE_TTL_MS,
   MAX_BYTES,
   createCapabilityCache,
@@ -29,7 +35,7 @@ function deps(over: Partial<ProbeDeps> & { routes?: Record<string, () => Respons
     [`${BASE}/metadata`]: () => Response.json(CAPABILITY),
     [`${BASE}/.well-known/smart-configuration`]: () => Response.json(SMART),
   };
-  const fetchMock = vi.fn(async (url: string | URL | Request) => {
+  const fetchMock = vi.fn(async (url: string | URL | Request, _init?: RequestInit & { dispatcher?: unknown }) => {
     const r = routes[String(url)];
     if (!r) throw new Error(`unexpected fetch ${String(url)}`);
     return r();
@@ -67,12 +73,120 @@ describe('urlRefusal', () => {
 });
 
 describe('isPrivateAddress', () => {
-  it.each(['10.1.2.3', '127.0.0.1', '169.254.169.254', '172.16.0.1', '172.31.255.255', '192.168.1.1', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::', 'fd00::1', 'fe80::1', 'ff02::1', '::ffff:10.0.0.1', '64:ff9b::a00:1'])(
+  it.each([
+    '10.1.2.3', '127.0.0.1', '169.254.169.254', '172.16.0.1', '172.31.255.255', '192.168.1.1', '100.64.0.1', '0.0.0.0', '224.0.0.1',
+    '::1', '::', 'fd00::1', 'fe80::1', 'fec0::1', 'ff02::1', '::ffff:10.0.0.1', '::ffff:a00:1', '0:0:0:0:0:ffff:7f00:1', '64:ff9b::a00:1',
+    // 6to4, Teredo, the discard prefix, IPv4-compatible
+    '2002:a00:1::1', '2002::', '2001:0:4136:e378::1', '2001::1', '100::', '100::1', '100:0:0:0:1:2:3:4', '::a00:1', '::10.0.0.1', '::8.8.8.8',
+    'not-an-address',
+  ])(
     '%s is not public',
     (ip) => expect(isPrivateAddress(ip)).toBe(true),
   );
-  it.each(['93.184.216.34', '8.8.8.8', '172.32.0.1', '2606:4700::1111'])('%s is public', (ip) =>
-    expect(isPrivateAddress(ip)).toBe(false));
+  it.each(['93.184.216.34', '8.8.8.8', '172.32.0.1', '2606:4700::1111', '2001:db9::1', '2001:4860:4860::8888', '100:1::1', '::ffff:8.8.8.8'])(
+    '%s is public',
+    (ip) => expect(isPrivateAddress(ip)).toBe(false),
+  );
+
+  it('expands IPv6 text, with a dotted tail and a zone id', () => {
+    expect(expandIpv6('::1')).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(expandIpv6('fe80::1%en0')).toEqual([0xfe80, 0, 0, 0, 0, 0, 0, 1]);
+    expect(expandIpv6('::ffff:10.0.0.1')).toEqual([0, 0, 0, 0, 0, 0xffff, 0x0a00, 0x0001]);
+    expect(expandIpv6('1::2::3')).toBeNull();
+    expect(expandIpv6('12345::')).toBeNull();
+  });
+});
+
+describe('DNS pinned at connect time', () => {
+  const base = (answer: LookupAddress[]) =>
+    vi.fn((_h: string, _o: unknown, cb: (e: NodeJS.ErrnoException | null, a: LookupAddress[]) => void) => cb(null, answer));
+
+  it('refuses a non-public answer in both callback shapes', () => {
+    const lookup = createGuardedLookup(base([{ address: '93.184.216.34', family: 4 }, { address: '10.0.0.9', family: 4 }]));
+    const one = vi.fn();
+    const all = vi.fn();
+    lookup('fhir.example.org', { all: false }, one);
+    lookup('fhir.example.org', { all: true }, all);
+    expect(one.mock.calls[0][0]).toMatchObject({ code: 'EAI_REFUSED' });
+    expect(all.mock.calls[0][0]).toMatchObject({ code: 'EAI_REFUSED' });
+    expect(all.mock.calls[0][1]).toEqual([]);
+  });
+
+  it('passes a public answer in both callback shapes', () => {
+    const lookup = createGuardedLookup(base([{ address: '93.184.216.34', family: 4 }, { address: '2606:4700::1111', family: 6 }]));
+    const one = vi.fn();
+    const all = vi.fn();
+    lookup('fhir.example.org', 0, one);
+    lookup('fhir.example.org', { all: true }, all);
+    expect(one).toHaveBeenCalledWith(null, '93.184.216.34', 4);
+    expect(all.mock.calls[0][1]).toHaveLength(2);
+  });
+
+  it('a host that resolves to a private address at connect time is never connected to', async () => {
+    // The pre-check said public; the connect-time answer is loopback (a DNS rebinding).
+    const pin = pinnedAgent(createGuardedLookup(base([{ address: '127.0.0.1', family: 4 }])));
+    try {
+      const err = await undiciFetch('https://fhir.example.org/r4/metadata', { dispatcher: pin.dispatcher as never }).catch((e) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect((err as { cause?: { code?: string } }).cause?.code).toBe('EAI_REFUSED');
+    } finally {
+      await pin.close();
+    }
+  });
+
+  it('a probe passes its pinned dispatcher to every read and closes it after', async () => {
+    const { d, fetchMock } = deps();
+    const close = vi.fn(async () => {});
+    const dispatcher = { pinned: true };
+    d.pin = () => ({ dispatcher, close });
+    await readCapabilities(BASE, d);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchMock.mock.calls) expect(init?.dispatcher).toBe(dispatcher);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('a connect-time refusal reads as host_not_public', async () => {
+    const refused = Object.assign(new TypeError('fetch failed'), { cause: { code: 'EAI_REFUSED' } });
+    const { d } = deps({ fetch: vi.fn(async () => { throw refused; }) as never });
+    const c = await readCapabilities(BASE, d);
+    expect(c.metadata).toMatchObject({ status: 'not_checked', reason: 'host_not_public' });
+  });
+});
+
+describe('one deadline for DNS and the reads', () => {
+  it('slow DNS leaves less time for the reads, and the whole probe ends near PROBE_MS', async () => {
+    vi.useFakeTimers();
+    try {
+      const { d } = deps({
+        resolveHost: () => new Promise((r) => setTimeout(() => r(['93.184.216.34']), PROBE_MS - 1000)),
+        fetch: vi.fn((_u: string, init: RequestInit) => new Promise<Response>((_, rej) => {
+          init.signal?.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+        })) as never,
+      });
+      let done = false;
+      const p = readCapabilities(BASE, d).then((c) => { done = true; return c; });
+      await vi.advanceTimersByTimeAsync(PROBE_MS - 1);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(done).toBe(true);
+      expect((await p).metadata.reason).toBe('timeout');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('DNS that never answers ends as a timeout at PROBE_MS', async () => {
+    vi.useFakeTimers();
+    try {
+      const { d, fetchMock } = deps({ resolveHost: () => new Promise(() => {}) });
+      const p = readCapabilities(BASE, d);
+      await vi.advanceTimersByTimeAsync(PROBE_MS + 10);
+      expect((await p).metadata.reason).toBe('timeout');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('readCapabilities', () => {
@@ -87,9 +201,9 @@ describe('readCapabilities', () => {
     });
     expect(c.smart_configuration).toMatchObject({ status: 'found', capabilities: ['launch-ehr', 'client-public'] });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    for (const [, init] of fetchMock.mock.calls as unknown as [string, RequestInit][]) {
-      expect(init.redirect).toBe('manual');
-      expect(init.method).toBe('GET');
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init?.redirect).toBe('manual');
+      expect(init?.method).toBe('GET');
     }
   });
 

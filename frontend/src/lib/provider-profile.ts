@@ -61,6 +61,12 @@ export interface ProviderProfile {
   direct_addresses: DirectAddress[];
   /** True when the org-suppression list could not be read, so no affiliation is shown. */
   affiliations_withheld: boolean;
+  /**
+   * True when the CMS record references electronic addresses that were not
+   * read (an organization's endpoints, or a role's that did not come back), so
+   * `direct_addresses` may be incomplete.
+   */
+  addresses_unread: boolean;
   /** Fields the CMS page shows and this profile does not (spec "Parity gap"), for this kind of provider. */
   parity_gaps: string[];
   cms_page_url: string;
@@ -458,6 +464,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
       endpoints,
       direct_addresses,
       affiliations_withheld: hidden === null,
+      addresses_unread,
       parity_gaps: PARITY_GAPS[kind],
       // A constant path and an NPI that passed its check digit above.
       cms_page_url: `${CMS_PAGE}/${kind === 'individual' ? 'provider' : 'organization'}/${npi}`,

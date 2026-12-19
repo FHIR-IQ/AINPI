@@ -599,7 +599,7 @@ export function buildMcpHandler(basePath: string) {
         state: z.string().length(2).optional().describe('Two-letter state code'),
         zip: z.string().regex(/^\d{5}$/).optional().describe('5-digit ZIP code'),
         near_zip: z.string().regex(/^\d{5}$/).optional().describe('Search around this ZIP code'),
-        miles: z.number().int().min(1).max(100).optional().describe('Distance from near_zip'),
+        miles: z.number().int().min(1).max(50).optional().describe('Distance from near_zip, 1 to 50 miles (the route default is 10)'),
         new_patients: z.boolean().optional().describe('Only providers whose record says they accept new patients'),
         limit: z.number().int().min(1).max(50).optional(),
       },
@@ -657,7 +657,7 @@ export function buildMcpHandler(basePath: string) {
         'same profile lookup_npi reads. Each FHIR endpoint has a tier: deterministic (a source names this ' +
         'provider or its organization for the URL) or inferred (the URL comes through a list naming many ' +
         'providers). Direct addresses are messaging addresses, not FHIR endpoints. Each of the two is found, ' +
-        'none or not_checked with a reason and a date. Pass a FHIR URL from here to get_endpoint_capabilities. ' +
+        'none or not_checked with a reason and a date. get_endpoint_capabilities reads a URL from here only when it is also in AINPI\'s endpoint index. ' +
         INDEPENDENT_RESEARCH,
       { npi: NPI_ARG },
       async ({ npi }) => {
@@ -688,16 +688,17 @@ export function buildMcpHandler(basePath: string) {
       'Read what a FHIR endpoint says about itself: FHIR version, software name and version, security ' +
         'services from its CapabilityStatement (<base>/metadata), and its SMART capabilities ' +
         '(<base>/.well-known/smart-configuration). Only for a URL in AINPI\'s endpoint index (the CMS ' +
-        'endpoint crosswalk, the EHR vendor files, or the endpoints of the NPI you pass); any other address ' +
-        'is refused without being contacted. A reading is kept for 6 hours. Without an AINPI API key you get ' +
-        'the kept reading only, or not_checked with reason not_probed; with a key a missing reading is taken ' +
-        'live (10 units, 5 second limit). Each part is found, none (the endpoint does not publish it) or ' +
-        'not_checked with a reason. ' + INDEPENDENT_RESEARCH,
+        'endpoint crosswalk and the EHR vendor endpoint files); any other address is refused without being ' +
+        'contacted. Without an AINPI API key you get a kept reading only, or not_checked with reason ' +
+        'not_probed; with a key a missing reading is taken live (10 units, 5 second limit). Each part is ' +
+        'found, none or not_checked with a reason: a document that answers 404 or 410 is none (the endpoint ' +
+        'does not publish it), any other failure is not_checked. A reading is kept for 6 hours (10 minutes ' +
+        'when it failed) in the memory of the server instance that took it, so another instance may not ' +
+        'have it. ' + INDEPENDENT_RESEARCH,
       {
-        url: z.string().max(2048).describe('FHIR base URL, e.g. from find_clinical_endpoints or lookup_organization'),
-        npi: NPI_ARG.optional().describe('Optional NPI whose profile lists this URL'),
+        url: z.string().max(2048).describe('FHIR base URL, e.g. from lookup_organization or find_clinical_endpoints'),
       },
-      async ({ url, npi }) => {
+      async ({ url }) => {
         const base = normalizeUrl(url) ?? '';
         const refusedForm = urlRefusal(base);
         if (refusedForm) {
@@ -710,13 +711,9 @@ export function buildMcpHandler(basePath: string) {
         } catch {
           indexRead = false;
         }
-        if (!known && npi) {
-          const { profile } = await profileForTool(npi);
-          known = Boolean(profile?.endpoints.some((e) => normalizeUrl(e.url) === base));
-        }
         if (!known) {
           return indexRead
-            ? json(capabilitiesNotChecked(base, 'not_in_index', 'This URL is not in AINPI\'s endpoint index, so it is not read. Pass the NPI whose profile lists it, or use a URL from find_clinical_endpoints or lookup_organization.'))
+            ? json(capabilitiesNotChecked(base, 'not_in_index', 'This URL is not in AINPI\'s endpoint index (the CMS endpoint crosswalk and the EHR vendor files), so it is not read.'))
             : json(capabilitiesNotChecked(base, 'index_unavailable', 'AINPI\'s endpoint index could not be read just now, so the URL could not be confirmed and was not read. Retry later.'));
         }
         const kept = capabilityCache.get(base);

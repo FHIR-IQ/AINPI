@@ -15,6 +15,12 @@ export interface PayerQuery {
   given?: string;
   /** Name searches: keep only practitioners carrying this NPI. */
   requireNpi?: string;
+  /**
+   * NPI searches: send `identifier=<npi>` with no system. Some directories
+   * index the NPI under another system URL (the NDH moved it in May 2026), so
+   * a miss under the us-npi system is not yet an answer.
+   */
+  bareIdentifier?: boolean;
 }
 
 export interface PayerQueryResult {
@@ -23,7 +29,16 @@ export interface PayerQueryResult {
   errorMessage?: string;
   /** The HTTP status the payer answered with; absent when no request was made. */
   httpStatus?: number;
+  /** Practitioner entries on the page before the NPI filter of a name search. */
+  returnedCount?: number;
+  /** The Bundle has a link with relation "next": more pages were not read. */
+  hasNext?: boolean;
+  /** The Bundle carries an OperationOutcome and no Practitioner: a warning or refusal, not an empty result. */
+  outcomeOnly?: boolean;
 }
+
+/** Entries a name search asks for; a page this full may hold more than was read. */
+export const NAME_SEARCH_COUNT = 10;
 
 // Payer FHIR base URLs.
 export const PAYER_BASES: Record<string, string> = {
@@ -222,13 +237,13 @@ export async function queryPayer(
         errorMessage: 'Cigna does not support NPI search: switch to name search',
       };
     }
-    const npiIdentifier = `http://hl7.org/fhir/sid/us-npi|${query.npi}`;
+    const npiIdentifier = query.bareIdentifier ? String(query.npi) : `http://hl7.org/fhir/sid/us-npi|${query.npi}`;
     url = `${base}/Practitioner?identifier=${encodeURIComponent(npiIdentifier)}`;
   } else {
     const params = new URLSearchParams();
     if (query.family) params.set('family', query.family);
     if (query.given) params.set('given', query.given);
-    params.set('_count', '10');
+    params.set('_count', String(NAME_SEARCH_COUNT));
     url = `${base}/Practitioner?${params.toString()}`;
   }
 
@@ -249,10 +264,13 @@ export async function queryPayer(
     return { practitioners: [], status: 'error', errorMessage: `unexpected resourceType: ${body?.resourceType ?? 'none'}` };
   }
   const entries: any[] = Array.isArray(body.entry) ? body.entry : [];
-  let practitioners = entries
-    .map((e: any) => e?.resource)
+  const resources = entries.map((e: any) => e?.resource);
+  let practitioners = resources
     .filter((r: any) => r?.resourceType === 'Practitioner')
     .map(normalizeFhirPractitioner);
+  const returnedCount = practitioners.length;
+  const hasNext = (Array.isArray(body.link) ? body.link : []).some((l: any) => l?.relation === 'next');
+  const outcomeOnly = returnedCount === 0 && resources.some((r: any) => r?.resourceType === 'OperationOutcome');
 
   // For Cigna name-search: post-filter by NPI when the user gave one.
   if (query.type === 'name' && query.requireNpi) {
@@ -263,5 +281,8 @@ export async function queryPayer(
     practitioners: practitioners.slice(0, 5),
     status: practitioners.length > 0 ? 'matched' : 'not_found',
     httpStatus: res.status,
+    returnedCount,
+    hasNext,
+    outcomeOnly,
   };
 }

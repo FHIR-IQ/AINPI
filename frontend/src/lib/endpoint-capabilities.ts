@@ -8,18 +8,22 @@
  * else's data, so it is fenced on every side:
  *
  * - Only an address already in AINPI's endpoint index is read. The caller
- *   checks that (`OrgIndex.knownUrls`, or the endpoints of a profile it
- *   built itself) before calling `probe`; this module never sees any other.
+ *   checks that (`OrgIndex.knownUrls`) before calling `probe`; this module
+ *   never sees any other.
  * - The index is third-party content too (providers self-attest the CMS
  *   record, vendors publish their own lists), so the address must also pass
  *   `urlRefusal`: https only, no user or password, no IP-literal or local
  *   host name, default port, no query or fragment. Its host must resolve to
- *   public addresses only (`resolveHost`).
+ *   public addresses only: `resolveHost` checks first, as a fast refusal, and
+ *   the connection itself goes through an undici `Agent` whose `lookup`
+ *   (`createGuardedLookup`) refuses any non-public address at connect time,
+ *   so a host that changes its DNS answer between the check and the connect
+ *   still cannot reach a private address.
  * - Two GETs and nothing else. No caller credential is ever sent (plain
  *   fetch, never the MCP caller's key). Redirects are not followed except to
  *   the same host over https, at most twice.
- * - Each read ends at `PROBE_MS` (an AbortController, as withDeadline does
- *   not cancel) and at `MAX_BYTES` of body.
+ * - DNS and both reads share one `PROBE_MS` deadline (an AbortController,
+ *   as withDeadline does not cancel), and each body stops at `MAX_BYTES`.
  * - What is kept is a few fields, each cut to a fixed length, because the
  *   text goes into an agent's context.
  * - Answers are cached for six hours and failures for ten minutes, in module
@@ -29,6 +33,8 @@
  * or 410: it does not publish it) or not_checked with a reason. A blocked,
  * failed, late or unreadable read is not_checked, never none.
  */
+import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from 'node:dns';
+import { Agent, fetch as undiciFetch } from 'undici';
 import { withDeadline } from '@/lib/deadline';
 import { normalizeUrl } from '@/lib/org-lookup';
 
@@ -115,20 +121,97 @@ export function isPrivateAddress(ip: string): boolean {
       (p === 198 && (q === 18 || q === 19))
     );
   }
-  if (a.startsWith('::ffff:')) return isPrivateAddress(a.slice(7));
-  return a === '::' || a === '::1' || a.startsWith('fc') || a.startsWith('fd') || a.startsWith('fe8') ||
-    a.startsWith('fe9') || a.startsWith('fea') || a.startsWith('feb') || a.startsWith('ff') || a.startsWith('64:ff9b');
+  const h = expandIpv6(a);
+  // Anything that is neither IPv4 nor readable IPv6 is refused.
+  if (!h) return true;
+  const [h0, h1, h2, h3, , h5, h6, h7] = h;
+  const zero = (n: number) => h.slice(0, n).every((x) => x === 0);
+  if (zero(5) && h5 === 0xffff) return isPrivateAddress(`${h6 >> 8}.${h6 & 255}.${h7 >> 8}.${h7 & 255}`); // ::ffff:0:0/96
+  return (
+    zero(6) || //                                      ::/96: unspecified, loopback, IPv4-compatible
+    (h0 === 0x64 && h1 === 0xff9b) || //                64:ff9b::/96 NAT64
+    (h0 === 0x100 && h1 === 0 && h2 === 0 && h3 === 0) || // 100::/64 discard
+    h0 === 0x2002 || //                                 2002::/16 6to4
+    (h0 === 0x2001 && h1 === 0) || //                   2001::/32 Teredo
+    (h0 & 0xfe00) === 0xfc00 || //                      fc00::/7 unique local
+    (h0 & 0xffc0) === 0xfe80 || //                      fe80::/10 link-local
+    (h0 & 0xffc0) === 0xfec0 || //                      fec0::/10 site-local
+    (h0 & 0xff00) === 0xff00 //                         ff00::/8 multicast
+  );
+}
+
+/** Eight 16-bit groups, or null when the text is not an IPv6 address. Accepts a dotted IPv4 tail and drops a zone id. */
+export function expandIpv6(text: string): number[] | null {
+  let a = text.replace(/%.*$/, '').replace(/^\[|\]$/g, '');
+  const tail = /(\d{1,3}(?:\.\d{1,3}){3})$/.exec(a);
+  if (tail) {
+    const q = tail[1].split('.').map(Number);
+    if (q.some((n) => n > 255)) return null;
+    a = a.slice(0, -tail[1].length) + `${((q[0] << 8) | q[1]).toString(16)}:${((q[2] << 8) | q[3]).toString(16)}`;
+  }
+  const halves = a.split('::');
+  if (halves.length > 2) return null;
+  const part = (x: string) => (x ? x.split(':') : []);
+  const head = part(halves[0]);
+  const rest = halves.length === 2 ? part(halves[1]) : [];
+  const fill = halves.length === 2 ? 8 - head.length - rest.length : 0;
+  if (fill < (halves.length === 2 ? 1 : 0)) return null;
+  const groups = [...head, ...Array(fill).fill('0'), ...rest];
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return null;
+  return groups.map((g) => parseInt(g, 16));
 }
 
 // ---------------------------------------------------------------------------
 // Reading
 // ---------------------------------------------------------------------------
 
+type ProbeInit = RequestInit & { dispatcher?: unknown };
+
+/** A per-probe connection pool that pins DNS, and how to shut it. */
+export interface Pinned {
+  dispatcher: unknown;
+  close: () => Promise<void>;
+}
+
 export interface ProbeDeps {
-  fetch: typeof fetch;
-  /** Every address the host name resolves to. Throws when it does not resolve. */
+  fetch: (url: string, init: ProbeInit) => Promise<Response>;
+  /** Every address the host name resolves to. Throws when it does not resolve. The fast refusal. */
   resolveHost: (host: string) => Promise<string[]>;
   now: () => number;
+  /** A dispatcher whose DNS lookup refuses non-public addresses at connect time; null in tests that stub fetch. */
+  pin?: () => Pinned | null;
+}
+
+type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
+type BaseLookup = (host: string, options: LookupOptions & { all: true }, cb: (err: NodeJS.ErrnoException | null, addresses: LookupAddress[]) => void) => void;
+
+/**
+ * A `lookup` for net.connect that resolves every address and refuses the
+ * connection when any is not public. Answers in both callback shapes: an
+ * array when the caller asked for `all`, else one address and its family.
+ */
+export function createGuardedLookup(base: BaseLookup = dnsLookup as unknown as BaseLookup) {
+  return (hostname: string, options: LookupOptions | number | undefined, callback: LookupCallback): void => {
+    const opts: LookupOptions = typeof options === 'object' && options ? options : {};
+    base(hostname, { family: opts.family, hints: opts.hints, all: true }, (err, addresses) => {
+      if (err) return callback(err, opts.all ? [] : '', 0);
+      const list = addresses ?? [];
+      if (list.length === 0 || list.some((a) => isPrivateAddress(a.address))) {
+        const refused: NodeJS.ErrnoException = Object.assign(new Error(`${hostname} resolves to an address that is not public`), {
+          code: 'EAI_REFUSED',
+        });
+        return callback(refused, opts.all ? [] : '', 0);
+      }
+      if (opts.all) return callback(null, list);
+      return callback(null, list[0].address, list[0].family);
+    });
+  };
+}
+
+/** An undici Agent for one probe, connecting only through the guarded lookup. */
+export function pinnedAgent(lookup = createGuardedLookup()): Pinned {
+  const agent = new Agent({ connect: { lookup: lookup as never } });
+  return { dispatcher: agent, close: () => agent.destroy().catch(() => {}) };
 }
 
 async function defaultResolveHost(host: string): Promise<string[]> {
@@ -138,9 +221,11 @@ async function defaultResolveHost(host: string): Promise<string[]> {
 }
 
 export const defaultProbeDeps: ProbeDeps = {
-  fetch: (...a) => fetch(...a),
+  // undici's own fetch, so the undici Agent below is the dispatcher it uses.
+  fetch: (url, init) => undiciFetch(url, init as never) as unknown as Promise<Response>,
   resolveHost: defaultResolveHost,
   now: Date.now,
+  pin: () => pinnedAgent(),
 };
 
 type Read =
@@ -173,7 +258,7 @@ async function cappedText(res: Response): Promise<string | null> {
   return new TextDecoder().decode(all);
 }
 
-async function readOne(url: string, accept: string, deps: ProbeDeps, signal: AbortSignal): Promise<Read> {
+async function readOne(url: string, accept: string, deps: ProbeDeps, signal: AbortSignal, dispatcher: unknown): Promise<Read> {
   let target = url;
   const host = new URL(url).host;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -185,9 +270,13 @@ async function readOne(url: string, accept: string, deps: ProbeDeps, signal: Abo
         signal,
         cache: 'no-store',
         headers: { accept, 'user-agent': USER_AGENT },
+        ...(dispatcher ? { dispatcher } : {}),
       });
-    } catch {
-      return { ok: false, status: null, reason: signal.aborted ? 'timeout' : 'unreachable' };
+    } catch (err) {
+      if (signal.aborted) return { ok: false, status: null, reason: 'timeout' };
+      // undici wraps a connect-time refusal from the guarded lookup in `cause`.
+      const code = (err as { cause?: { code?: string } } | null)?.cause?.code;
+      return { ok: false, status: null, reason: code === 'EAI_REFUSED' ? 'host_not_public' : 'unreachable' };
     }
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get('location');
@@ -308,23 +397,29 @@ export async function readCapabilities(base: string, deps: ProbeDeps = defaultPr
   const refused = urlRefusal(url);
   if (refused) return notChecked(url, refused, deps.now());
   const host = new URL(url).hostname;
-  let addresses: string[];
-  try {
-    addresses = await withDeadline(() => deps.resolveHost(host), PROBE_MS);
-  } catch {
-    return notChecked(url, 'host_does_not_resolve', deps.now());
-  }
-  if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
-    return notChecked(url, 'host_not_public', deps.now());
-  }
+  // One deadline for the DNS check and both reads together.
+  const started = Date.now();
+  const left = () => Math.max(1, PROBE_MS - (Date.now() - started));
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), PROBE_MS);
+  let pinned: Pinned | null = null;
   try {
+    let addresses: string[];
+    try {
+      addresses = await withDeadline(() => deps.resolveHost(host), left());
+    } catch {
+      return notChecked(url, ctl.signal.aborted || Date.now() - started >= PROBE_MS ? 'timeout' : 'host_does_not_resolve', deps.now());
+    }
+    if (addresses.length === 0 || addresses.some(isPrivateAddress)) {
+      return notChecked(url, 'host_not_public', deps.now());
+    }
+    pinned = deps.pin ? deps.pin() : null;
+    const dispatcher = pinned?.dispatcher;
     const both = Promise.all([
-      readOne(`${url}/metadata`, 'application/fhir+json, application/json', deps, ctl.signal),
-      readOne(`${url}/.well-known/smart-configuration`, 'application/json', deps, ctl.signal),
+      readOne(`${url}/metadata`, 'application/fhir+json, application/json', deps, ctl.signal, dispatcher),
+      readOne(`${url}/.well-known/smart-configuration`, 'application/json', deps, ctl.signal, dispatcher),
     ]);
-    const [meta, smart] = await withDeadline(() => both, PROBE_MS + 250).catch(
+    const [meta, smart] = await withDeadline(() => both, left() + 250).catch(
       () => [
         { ok: false, status: null, reason: 'timeout' },
         { ok: false, status: null, reason: 'timeout' },
@@ -339,6 +434,7 @@ export async function readCapabilities(base: string, deps: ProbeDeps = defaultPr
   } finally {
     clearTimeout(timer);
     ctl.abort();
+    if (pinned) await pinned.close().catch(() => {});
   }
 }
 
