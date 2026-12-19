@@ -334,3 +334,25 @@ def test_unresolved_references_bare_ids_and_network(release_dir):
     assert c["role.no_organization"] == "2" and c["role.no_organization_with_endpoint"] == "1"
     # Network references are not scored: the unresolved one does not fail the row.
     assert m["status"] == "pass" and "role=3/3" in m["detail"]
+
+
+def test_unresolved_references_affiliation_file_halving_keeps_control(tmp_path_factory, release_dir):
+    # 2026-05-08 to 2026-08-20: affiliations fell by more than half. That is
+    # data, not an unread field, so the control must still pass.
+    from ndh_quality.registry import run_rules
+
+    def affs(n):
+        return [{"_org_id": "Organization/o1", "_participating_org_id": "Organization/o2",
+                 "resource": org_json("Organization/o1")} for _ in range(n)]
+    roles = [{"_org_id": "Organization/o1", "_location_ids": None, "resource": org_json("Organization/o1")}
+             for _ in range(10)]
+    prev = release_dir(h59_tables(roles=roles, affs=affs(10)))
+    import shutil
+    prev_copy = tmp_path_factory.mktemp("prev")
+    for f in prev.glob("*.parquet"):
+        shutil.copy(f, prev_copy / f.name)
+    cur = release_dir(h59_tables(roles=roles, affs=affs(3)))
+    rows = run_rules(open_engine(), {"release_dir": str(cur)}, {"release_dir": str(prev_copy)},
+                     rules=[UnresolvedReferences])
+    assert rows[0]["control_previous"] == 10 and rows[0]["control_count"] == 10
+    assert rows[0]["status"] == "pass"

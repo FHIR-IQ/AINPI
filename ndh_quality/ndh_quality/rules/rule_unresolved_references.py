@@ -31,8 +31,10 @@ Controls. role.organization present; and, because the location and endpoint
 fields are read from the stored JSON, two JSON reads: the PractitionerRole and
 OrganizationAffiliation records whose JSON organization.reference equals the
 flattened _org_id. If either is zero the JSON was not read, and the row is
-control_failed rather than a clean zero. control_count is the smallest of the
-three.
+control_failed rather than a clean zero. control_count is the role
+organization count, set to 0 when either JSON read is 0; the drift check
+against the previous release uses the role count only, because an affiliation
+file can halve between releases (2026-05-08 to 2026-08-20).
 
 Version 2 (2026-12-19): version 1 pooled the eight fields into one value and
 had only the role.organization control.
@@ -83,71 +85,88 @@ class UnresolvedReferences(NdhRule):
             f"coalesce(sum(present) filter (where t = '{t}' and scored), 0) as {t}_present, "
             f"coalesce(sum(unresolved) filter (where t = '{t}' and scored), 0) as {t}_unresolved"
             for t in TYPES)
+
+        def tagged(field, lst):
+            return f"list_transform({lst}, lambda x: {{'f': '{field}', 'ref': x}})"
+
+        # Each table is scanned once: every row yields one list of (field,
+        # reference) items, always including its organization item (null when
+        # absent), so the per-row control flags can ride on that item.
+        role_eps = "coalesce(json_extract_string(resource, '$.endpoint[*].reference'), [])"
+        role_nets = (f"coalesce(list_transform(list_filter(json_extract(resource, '$.extension[*]'), "
+                     f"lambda e: ends_with(coalesce(json_extract_string(e, '$.url'), ''), '{NETWORK_EXT}')), "
+                     f"lambda e: json_extract_string(e, '$.valueReference.reference')), [])")
+        no_org = "(_org_id is null or trim(_org_id) = '')"
         return f"""
 with targets as (
   select distinct 'Organization/' || _id ref from {org}
   union select distinct 'Location/' || _id from {loc}
   union select distinct 'Endpoint/' || _id from {ep}
 ),
-role as (select row_number() over () rid, _org_id,
-                json_extract_string(resource, '$.organization.reference') j_org,
-                case when _location_ids is null then [] else string_split(_location_ids, '|') end locs,
-                coalesce(json_extract_string(resource, '$.endpoint[*].reference'), []) eps,
-                coalesce(list_transform(
-                  list_filter(json_extract(resource, '$.extension[*]'),
-                              lambda e: ends_with(coalesce(json_extract_string(e, '$.url'), ''), '{NETWORK_EXT}')),
-                  lambda e: json_extract_string(e, '$.valueReference.reference')), []) nets
-         from {role}),
-oa as (select row_number() over () rid, _org_id, _participating_org_id,
-              json_extract_string(resource, '$.organization.reference') j_org,
-              coalesce(json_extract_string(resource, '$.location[*].reference'), []) locs,
-              coalesce(json_extract_string(resource, '$.endpoint[*].reference'), []) eps,
-              coalesce(json_extract_string(resource, '$.network[*].reference'), []) nets
-       from {oa}),
-refs as (
-  select 'role.organization' f, rid, _org_id ref from role
-  union all select 'role.location', rid, unnest(locs) from role
-  union all select 'role.endpoint', rid, unnest(eps) from role
-  union all select 'role.network', rid, unnest(nets) from role
-  union all select 'affiliation.organization', rid, _org_id from oa
-  union all select 'affiliation.participatingOrganization', rid, _participating_org_id from oa
-  union all select 'affiliation.location', rid, unnest(locs) from oa
-  union all select 'affiliation.endpoint', rid, unnest(eps) from oa
-  union all select 'affiliation.network', rid, unnest(nets) from oa
-  union all select 'endpoint.managingOrganization', null, _managing_org_id from {ep}
+role_rows as (
+  select row_number() over () rid,
+         _org_id is not null and json_extract_string(resource, '$.organization.reference') = _org_id j_ok,
+         {no_org} no_org,
+         len({role_eps}) > 0 has_ep,
+         [{{'f': 'role.organization', 'ref': _org_id}}]
+         || {tagged('role.location', "case when _location_ids is null then [] else string_split(_location_ids, '|') end")}
+         || {tagged('role.endpoint', role_eps)}
+         || {tagged('role.network', role_nets)} items
+  from {role}
 ),
-present as (select f, rid, ref,
-                   case when f like '%location' then 'Location/'
-                        when f like '%endpoint' then 'Endpoint/'
-                        else 'Organization/' end expected
-            from refs where ref is not null and trim(ref) <> ''),
-j as (select p.f, p.rid, p.ref, t.ref is null or not starts_with(p.ref, p.expected) unresolved
-      from present p left join targets t on p.ref = t.ref),
+oa_rows as (
+  select row_number() over () rid,
+         _org_id is not null and json_extract_string(resource, '$.organization.reference') = _org_id j_ok,
+         [{{'f': 'affiliation.organization', 'ref': _org_id}},
+          {{'f': 'affiliation.participatingOrganization', 'ref': _participating_org_id}}]
+         || {tagged('affiliation.location', "coalesce(json_extract_string(resource, '$.location[*].reference'), [])")}
+         || {tagged('affiliation.endpoint', "coalesce(json_extract_string(resource, '$.endpoint[*].reference'), [])")}
+         || {tagged('affiliation.network', "coalesce(json_extract_string(resource, '$.network[*].reference'), [])")} items
+  from {oa}
+),
+refs as (
+  select it.f f, rid, it.ref ref,
+         it.f = 'role.organization' and j_ok j_ok,
+         it.f = 'role.organization' and no_org no_org,
+         it.f = 'role.organization' and no_org and has_ep no_org_ep
+  from (select rid, j_ok, no_org, has_ep, unnest(items) it from role_rows)
+  union all
+  select it.f, rid, it.ref, it.f = 'affiliation.organization' and j_ok, false, false
+  from (select rid, j_ok, unnest(items) it from oa_rows)
+  union all
+  select 'endpoint.managingOrganization', null, _managing_org_id, false, false, false from {ep}
+),
+j as (
+  select r.*, r.ref is not null and trim(r.ref) <> '' is_present,
+         t.ref is null or not starts_with(r.ref, case when r.f like '%location' then 'Location/'
+                                                     when r.f like '%endpoint' then 'Endpoint/'
+                                                     else 'Organization/' end) unresolved
+  from refs r left join targets t on r.ref = t.ref
+),
 agg as (
   select f, split_part(f, '.', 1) t, f not like '%.network' scored,
-         count(*) present, count(*) filter (where unresolved) unresolved,
-         case when f = 'endpoint.managingOrganization' then count(*) else count(distinct rid) end records,
-         count(distinct ref) targets
+         count(*) filter (where is_present) present,
+         count(*) filter (where is_present and unresolved) unresolved,
+         case when f = 'endpoint.managingOrganization' then count(*) filter (where is_present)
+              else count(distinct rid) filter (where is_present) end records,
+         case when f like '%.network' then count(distinct ref) filter (where is_present) else 0 end targets,
+         count(*) filter (where j_ok) j_ok, count(*) filter (where no_org) no_org,
+         count(*) filter (where no_org_ep) no_org_ep
   from j group by f
-),
-ctl as (
-  select (select count(*) from role where _org_id is not null and j_org = _org_id) role_json,
-         (select count(*) from oa where _org_id is not null and j_org = _org_id) oa_json,
-         (select count(*) from role where _org_id is null or trim(_org_id) = '') no_org,
-         (select count(*) from role where (_org_id is null or trim(_org_id) = '') and len(eps) > 0) no_org_ep
 )
 select {per_type},
        coalesce(sum(present) filter (where f = 'role.organization'), 0) as role_org_present,
-       any_value(ctl.role_json) as role_json, any_value(ctl.oa_json) as oa_json,
+       coalesce(sum(j_ok) filter (where f = 'role.organization'), 0) as role_json,
+       coalesce(sum(j_ok) filter (where f = 'affiliation.organization'), 0) as oa_json,
        'present/unresolved/records: ' || {_per_field(FIELDS)}
        || ' | not scored: ' || {_per_field(NETWORK_FIELDS)}
        || ' role.network.targets=' || coalesce(sum(targets) filter (where f = 'role.network'), 0)
        || ' affiliation.network.targets=' || coalesce(sum(targets) filter (where f = 'affiliation.network'), 0)
-       || ' role.no_organization=' || any_value(ctl.no_org)
-       || ' role.no_organization_with_endpoint=' || any_value(ctl.no_org_ep)
-       || ' | controls: role_json_organization=' || any_value(ctl.role_json)
-       || ' affiliation_json_organization=' || any_value(ctl.oa_json) as detail
-from ctl left join agg on true
+       || ' role.no_organization=' || coalesce(sum(no_org), 0)
+       || ' role.no_organization_with_endpoint=' || coalesce(sum(no_org_ep), 0)
+       || ' | controls: role_json_organization=' || coalesce(sum(j_ok) filter (where f = 'role.organization'), 0)
+       || ' affiliation_json_organization=' || coalesce(sum(j_ok) filter (where f = 'affiliation.organization'), 0) as detail
+from agg
 """
 
     @classmethod
@@ -165,8 +184,11 @@ from ctl left join agg on true
         per_type = " ".join(f"{t}={shares[t][0]}/{shares[t][1]}" for t in TYPES)
         r.update(
             numerator=num, denominator=den, worst_type=worst, shares=shares,
-            control_count=min(int(r["role_org_present"] or 0), int(r["role_json"] or 0),
-                              int(r["oa_json"] or 0)),
+            # The drift floor compares role organization references with the
+            # previous release; the JSON reads only gate it, because an
+            # affiliation file can legitimately halve between releases.
+            control_count=(int(r["role_org_present"] or 0)
+                           if int(r["role_json"] or 0) and int(r["oa_json"] or 0) else 0),
             detail=f"worst={worst} resolved/present by type: {per_type} | {r['detail']}",
         )
         return r
