@@ -1,5 +1,8 @@
 ---
 versions:
+  - version: '0.7.3-draft'
+    date: '2026-08-21'
+    summary: 'Re-baselined every published finding against the 2026-08-20 NDH release, and hardened three checks that had been failing to zero without erroring.'
   - version: '0.7.2-draft'
     date: '2026-06-09'
     summary: 'H43 (practitioner phone-number reachability) published — resolves practitioner → phone across three FHIR paths (Practitioner.telecom, PractitionerRole.telecom, referenced Location.telecom). Result rejected the pre-registered prior: 99.98% of active practitioners carry a phone directly on the Practitioner record; the traversal adds nothing.'

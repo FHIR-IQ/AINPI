@@ -13,15 +13,15 @@ explains what is in it and how to get it.
 
 | | |
 | --- | --- |
-| Releases | 2026-05-08, 2026-08-20 |
-| Rows | 54,162,643 |
+| Releases | 2026-05-08, 2026-08-20, 2026-10-07, 2026-11-03, 2026-12-10 |
+| Rows | 147,649,880 across the six resource tables (counted 2026-12-19) |
 | Tables | Practitioner, PractitionerRole, Organization, OrganizationAffiliation, Location, Endpoint |
 | Shape | The untouched FHIR resource JSON, plus flattened columns |
 | Partitioned by | `release_date` |
 
 Every row keeps the original resource, so nothing is lost to our parsing. The
 flattened columns sit alongside it so ordinary questions do not require JSON
-parsing. Both releases run through the same extraction code, which matters more
+parsing. Every release runs through the same extraction code, which matters more
 than it sounds: comparing two releases should not mean comparing two parsers.
 
 ## What it is for
@@ -29,7 +29,7 @@ than it sounds: comparing two releases should not mean comparing two parsers.
 Questions that need two releases at once. Here is one, and it is the reason the
 archive exists rather than a demonstration invented for it.
 
-Between these two releases CMS added about seven million `PractitionerRole`
+Between the 2026-05-08 and 2026-08-20 releases CMS added about seven million `PractitionerRole`
 records, a rise of 173%. `PractitionerRole` is the record that says where a
 clinician works, and without one there is no organization, no address, and no
 way for software to reach that clinician. So seven million more of them sounds
@@ -45,10 +45,16 @@ headline record count cannot tell them apart, and neither can a single release.
 
 ## One thing to know before you write a diff
 
-Practitioner and Organization ids embed the NPI and are stable across releases.
-**Endpoint and Location ids are random UUIDs that CMS regenerates on every
-export.** Zero of them survive from one release to the next, so a cross-release
-diff joined on `_id` reports total churn that did not happen.
+Practitioner ids embed the NPI, and most Organization ids do.
+**Endpoint and Location ids are random UUIDs, and CMS has regenerated them
+before.** Zero survived from 2026-05-08 to 2026-08-20. Most carried over from
+2026-08-20 to 2026-10-07 (87.2% of endpoints, 91.5% of locations), and nothing
+guarantees the next release will do the same. A cross-release diff joined on
+`_id` can report churn that did not happen.
+
+**From 2026-12-10, ids carry no type prefix.** `Practitioner-1234567893` became
+`1234567893`, and references changed with them. Strip the prefix before joining
+across that boundary, or nothing matches.
 
 Join Endpoint on `_address` instead, which matches cleanly. For Location there
 is no reliable key in these columns: a normalised name-plus-address match
@@ -58,8 +64,8 @@ writing the join rather than after.
 
 ## How to get it
 
-**Databricks Marketplace.** Listing coming shortly. It will be free and
-instantly available, with a notebook that reproduces the finding above.
+**Databricks Marketplace.** The archive is listed there, free, with a worked
+example notebook.
 
 **Directly, with no Databricks account.** The archive is served over
 OpenSharing, formerly Delta Sharing, which is an open protocol. A credential
@@ -102,9 +108,11 @@ anyone sends.
 
 - **A number here disagrees with something you can verify.** That is the most
   valuable message we get. [Open an issue](https://github.com/FHIR-IQ/AINPI/issues).
-- **You want a release we do not have.** We started archiving in April 2026.
-  Anything earlier is gone from CMS and we cannot recreate it. If you kept one,
-  we would like to publish it with your attribution.
+- **You want a release we do not have.** CMS now publishes about weekly and the
+  archive holds the releases listed above. Anything CMS published before
+  2026-05-08, and three releases in October and November 2026, are gone from
+  CMS and we cannot recreate them. If you kept one, we would like to publish it
+  with your attribution.
 - **You are building on this.** Tell us what shape you need. The flattened
   columns exist because someone asked.
 - **The compute is open.** Every measurement on this site ships with the script
