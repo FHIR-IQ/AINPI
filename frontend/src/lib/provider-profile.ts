@@ -6,6 +6,7 @@
  */
 import { cachedCmsRecord, fetchCmsRecord, resourceNpis, type CmsRecord } from '@/lib/cms-fhir';
 import { withDeadline } from '@/lib/deadline';
+import { NUCC } from '@/lib/provider-format';
 import { fetchNppesDetail, type NppesDetail } from '@/lib/nppes-crosscheck';
 import { DIGEST_RELEASES, lookupDigest, type DigestLookup, type DigestRow } from '@/lib/provider-digest';
 import { lookupExclusions, type ExclusionLookup } from '@/lib/exclusions-index';
@@ -115,7 +116,7 @@ export interface ProfileDeps {
   fetchNppes: (npi: string) => Promise<NppesDetail>;
   lookupDigest: (npi: string) => Promise<DigestLookup>;
   lookupExclusions: (npi: string) => Promise<ExclusionLookup>;
-  lookupEnrichment: (npi: string, zips: string[]) => Promise<EnrichmentLookup>;
+  lookupEnrichment: (npi: string, zips: string[], taxonomies?: string[]) => Promise<EnrichmentLookup>;
   loadOrgIndex: () => Promise<LoadedIndex>;
   lookupOrg: (index: OrgIndex, npi: string) => OrgLookupResult;
   now: () => string;
@@ -146,7 +147,6 @@ export const PARITY_GAPS: Record<'individual' | 'organization', string[]> = {
   individual: [
     "Former affiliations and their end dates: CMS's public records give no end date and do not list the former affiliations CMS's page shows; this page lists the releases of CMS's file that named each one.",
     'Managing organization of an affiliation: shown when the public record names a parent organization.',
-    'Medicare specialty codes: the Medicare file this page reads gives the name and no code.',
     'Full name of a credential: shown only when the public record gives it.',
     `Board certifications: ${NOT_PUBLIC}`,
     `License dates and federal license portability: ${NOT_PUBLIC}`,
@@ -160,7 +160,6 @@ export const PARITY_GAPS: Record<'individual' | 'organization', string[]> = {
     "Billing affiliations: CMS's page builds them from its own records; the Medicare enrollment and reassignment files this page could read list different organizations and people, so they are not shown here.",
     `Last verified date and attestation status: ${NOT_PUBLIC}`,
     `Names of data networks: ${NOT_PUBLIC}`,
-    `Supplier type and its code: ${NOT_PUBLIC}`,
     'Some phone and fax numbers: they are on the CMS page and not in the public record.',
     'CLIA certificate: shown only when the public record carries its number.',
   ],
@@ -423,6 +422,27 @@ export function candidateZips(cms: CmsRecord, nppes: NppesDetail, digest: Digest
   return [...out];
 }
 
+/**
+ * Every NUCC taxonomy code on a person's record, for the crosswalk lookup: the
+ * CMS record's qualifications and role specialties, NPPES, and the newest
+ * digest row. A superset of the codes the page lists, so each has its entry.
+ */
+export function candidateTaxonomies(cms: CmsRecord, nppes: NppesDetail, digest: DigestLookup): string[] {
+  const out = new Set<string>();
+  const add = (v: unknown) => { if (typeof v === 'string' && NUCC.test(v.trim())) out.add(v.trim()); };
+  const codings = (cc: unknown) => { if (isRes(cc) && Array.isArray(cc.coding)) for (const c of cc.coding) if (isRes(c)) add(c.code); };
+  if (cms.checked && cms.found && cms.kind === 'individual') {
+    for (const q of Array.isArray(cms.resource.qualification) ? cms.resource.qualification : []) if (isRes(q)) codings(q.code);
+    for (const r of cms.roles) for (const sp of Array.isArray(r.specialty) ? r.specialty : []) codings(sp);
+  }
+  if (nppes.checked && nppes.found) {
+    for (const t of nppes.taxonomies ?? []) add(t.code);
+    add(nppes.primary_taxonomy?.code);
+  }
+  if (digest.checked && digest.rows.length) for (const c of digest.rows[digest.rows.length - 1].taxonomy_codes ?? []) add(c);
+  return [...out];
+}
+
 function decideKind(cms: CmsRecord, nppes: NppesDetail, latest: DigestRow | null): 'individual' | 'organization' {
   if (cms.checked && cms.found) return cms.kind;
   if (nppes.checked && nppes.found) return nppes.enumeration_type === 'NPI-2' ? 'organization' : 'individual';
@@ -489,7 +509,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
   // After the removal check and the three record sources, so a suppressed NPI never reaches it.
   const [enrichment, { endpoints, by_affiliation, direct_addresses, reach, direct, addresses_unread }] = await Promise.all([
     settle<EnrichmentLookup>(
-      () => d.lookupEnrichment(npi, candidateZips(cms, nppes, digest)),
+      () => d.lookupEnrichment(npi, candidateZips(cms, nppes, digest), kind === 'individual' ? candidateTaxonomies(cms, nppes, digest) : []),
       LIMIT_MS.enrichment,
       { configured: true, checked: false },
     ),

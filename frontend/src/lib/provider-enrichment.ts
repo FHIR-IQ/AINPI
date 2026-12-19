@@ -4,7 +4,8 @@
  * patient counts, county rural and shortage-area context, hospital ownership,
  * and the Medicare enrollment files (order and referring, attending and
  * rendering, opt-out, revalidation, NPPES deactivation, missing digital
- * contact).
+ * contact, and the public provider enrollment file PPEF), plus CMS's
+ * taxonomy crosswalk, read only for the taxonomy codes a lookup names.
  *
  * Server-only: it holds a read-only R2 key. Objects are read with a SigV4
  * signed GET (`r2-sign.ts`), gzip JSON decoded with `zlib.gunzipSync`.
@@ -34,11 +35,18 @@ import { FAILED_LOAD_MS, withDeadline } from '@/lib/deadline';
 import { NPI_BUCKETS } from '@/lib/npi-buckets';
 import { signS3Get } from '@/lib/r2-sign';
 
+/** The six files roster verification and the `check_medicare_enrollment` tool answer for. */
 export type EnrollmentSourceKey =
   | 'order_referring' | 'fiss_attending' | 'opt_out' | 'revalidation' | 'deactivated' | 'no_digital_contact';
+/**
+ * Every file read into `Enrollment`: the six, and PPEF, which gives the
+ * Medicare provider type of each enrollment and is shown on the profile only.
+ */
+export type EnrollmentFactKey = EnrollmentSourceKey | 'ppef';
 export type EnrichmentSourceKey =
   | 'facility_affiliation' | 'hospital_general' | 'medicare_by_provider' | 'rucc' | 'hpsa' | 'zip_county' | 'hospital_ownership'
-  | EnrollmentSourceKey;
+  | 'taxonomy_crosswalk'
+  | EnrollmentFactKey;
 export interface EnrichmentSource { as_of: string; rows: number; url: string; year?: number }
 export interface Hospital { ccn: string; /** false: the CCN is not in Hospital General Information, so every other field is null. */ known: boolean; name: string | null; city: string | null; state: string | null; type: string | null; ownership: string | null; rating: string | null }
 export interface HospitalFacts extends Hospital {
@@ -57,7 +65,7 @@ export interface Area {
   hpsa: Record<'primary_care' | 'mental_health' | 'dental', 'whole' | 'part' | 'none'> | null;
 }
 /** Days after its own data date that each enrollment file is still relied on. */
-export const ENROLLMENT_MAX_AGE_DAYS: Record<EnrollmentSourceKey, number> = {
+export const ENROLLMENT_MAX_AGE_DAYS: Record<EnrollmentFactKey, number> = {
   order_referring: 30,
   fiss_attending: 30,
   // 75, not 60: CMS has gone 59 days between opt-out updates, then about 4 days to publish and up to 7 to our weekly build.
@@ -65,7 +73,11 @@ export const ENROLLMENT_MAX_AGE_DAYS: Record<EnrollmentSourceKey, number> = {
   revalidation: 60,
   deactivated: 60,
   no_digital_contact: 150,
+  // Quarterly: CMS dates each PPEF file about 90 days after the last. 120 allows a late quarter plus our weekly build.
+  ppef: 120,
 };
+/** Days after its date that CMS's taxonomy crosswalk is relied on: CMS revises it about once a year. */
+export const CROSSWALK_MAX_AGE_DAYS = 400;
 
 /**
  * One enrollment file's answer for one NPI. `not_checked` says why: the build
@@ -81,6 +93,8 @@ export interface OrderReferring { b: boolean; d: boolean; h: boolean; p: boolean
 export interface OptOut { start: string | null; end: string | null; order_refer: boolean | null }
 /** `due` is an ISO date, or "TBD" when CMS lists none (it lists one only within six months). */
 export interface RevalidationEntry { due: string; state: string; type: string }
+/** A Medicare provider or specialty type: CMS's code and its description, as the file writes them. */
+export interface MedicareType { code: string; desc: string }
 export interface Enrollment {
   order_referring: FileFact<OrderReferring>;
   fiss_attending: FileFact<true>;
@@ -89,7 +103,18 @@ export interface Enrollment {
   /** The deactivation date the NPPES report gives. */
   deactivated: FileFact<string>;
   no_digital_contact: FileFact<true>;
+  /** The provider types PPEF lists for this NPI's Medicare enrollments. */
+  ppef: FileFact<MedicareType[]>;
 }
+
+/**
+ * What CMS's taxonomy crosswalk maps each taxonomy code to. A code the
+ * crosswalk does not list maps to an empty list. These are derived from the
+ * taxonomy code, never CMS's statement about the provider.
+ */
+export type CrosswalkAnswer =
+  | { state: 'not_checked'; reason: 'missing' | 'old' | 'undated' | 'unread'; as_of: string | null }
+  | { state: 'checked'; as_of: string; url: string; by_taxonomy: Record<string, MedicareType[]> };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -98,6 +123,52 @@ function isoDay(v: unknown): string | null {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
   const t = Date.parse(`${v}T00:00:00Z`);
   return !Number.isNaN(t) && new Date(t).toISOString().startsWith(v) ? v : null;
+}
+
+/** Whether a source's copy may be relied on at `now`: missing, undated (or dated ahead of the clock), old, or its date. */
+function ageOf(src: EnrichmentSource | undefined, maxDays: number, now: number):
+  | { ok: false; reason: 'missing' | 'old' | 'undated'; as_of: string | null }
+  | { ok: true; as_of: string } {
+  if (!src) return { ok: false, reason: 'missing', as_of: null };
+  const as_of = isoDay(src.as_of);
+  if (!as_of) return { ok: false, reason: 'undated', as_of: null };
+  const age = Math.floor((now - Date.parse(`${as_of}T00:00:00Z`)) / DAY_MS);
+  if (age < 0) return { ok: false, reason: 'undated', as_of };
+  if (age > maxDays) return { ok: false, reason: 'old', as_of };
+  return { ok: true, as_of };
+}
+
+/** `[[code, description], ...]` as the build writes it, or null when there is no usable pair. */
+function medicareTypes(v: unknown): MedicareType[] | null {
+  if (!Array.isArray(v)) return null;
+  const list = v
+    .filter((e): e is [string, unknown] => Array.isArray(e) && typeof e[0] === 'string' && !!e[0].trim())
+    .map(([code, desc]) => ({ code: code.trim(), desc: typeof desc === 'string' ? desc.trim() : '' }));
+  return list.length ? list : null;
+}
+
+/** A taxonomy code as NUCC writes it: ten characters ending in X. */
+const NUCC_CODE = /^[0-9A-Z]{9}X$/;
+
+/** The crosswalk's entries for the codes asked for, with its age checked against `now`. Pure. */
+export function crosswalkAnswer(
+  ref: unknown,
+  sources: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>,
+  taxonomies: string[],
+  now: number,
+): CrosswalkAnswer {
+  const src = sources.taxonomy_crosswalk;
+  const age = ageOf(src, CROSSWALK_MAX_AGE_DAYS, now);
+  if (!age.ok) return { state: 'not_checked', reason: age.reason, as_of: age.as_of };
+  if (!ref || typeof ref !== 'object') return { state: 'not_checked', reason: 'unread', as_of: age.as_of };
+  const by_taxonomy: Record<string, MedicareType[]> = {};
+  for (const t of taxonomies) {
+    const code = t.trim().toUpperCase();
+    if (!NUCC_CODE.test(code) || code in by_taxonomy) continue;
+    const raw = Object.prototype.hasOwnProperty.call(ref, code) ? (ref as Raw)[code] : undefined;
+    by_taxonomy[code] = medicareTypes(raw) ?? [];
+  }
+  return { state: 'checked', as_of: age.as_of, url: src!.url, by_taxonomy };
 }
 
 /**
@@ -109,14 +180,10 @@ export function enrollmentFacts(
   sources: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>,
   now: number,
 ): Enrollment {
-  function fact<T>(key: EnrollmentSourceKey, raw: unknown, read: (v: any) => T | null): FileFact<T> {
-    const src = sources[key];
-    if (!src) return { state: 'not_checked', reason: 'missing', as_of: null };
-    const as_of = isoDay(src.as_of);
-    if (!as_of) return { state: 'not_checked', reason: 'undated', as_of: null };
-    const age = Math.floor((now - Date.parse(`${as_of}T00:00:00Z`)) / DAY_MS);
-    if (age < 0) return { state: 'not_checked', reason: 'undated', as_of };
-    if (age > ENROLLMENT_MAX_AGE_DAYS[key]) return { state: 'not_checked', reason: 'old', as_of };
+  function fact<T>(key: EnrollmentFactKey, raw: unknown, read: (v: any) => T | null): FileFact<T> {
+    const age = ageOf(sources[key], ENROLLMENT_MAX_AGE_DAYS[key], now);
+    if (!age.ok) return { state: 'not_checked', reason: age.reason, as_of: age.as_of };
+    const { as_of } = age;
     const value = raw === undefined || raw === null ? null : read(raw);
     return value === null ? { state: 'none', as_of } : { state: 'found', as_of, value };
   }
@@ -138,6 +205,7 @@ export function enrollmentFacts(
     }),
     deactivated: fact('deactivated', rec?.dx, (v) => isoDay(v)),
     no_digital_contact: fact('no_digital_contact', rec?.ndc, flag),
+    ppef: fact('ppef', rec?.pt, medicareTypes),
   };
 }
 
@@ -150,6 +218,8 @@ export type EnrichmentLookup =
       hospitals: Hospital[]; medicare: MedicareStats | null; hospital_facts: HospitalFacts[];
       areas: Record<string, Area | null>;
       enrollment: Enrollment;
+      /** Asked for the taxonomy codes the lookup named; not_checked when none were named. Absent reads as not checked. */
+      crosswalk?: CrosswalkAnswer;
     };
 
 /**
@@ -179,7 +249,7 @@ export interface EnrollmentBatchOptions {
   isolated?: boolean;
 }
 
-export type EnrichmentReader = ((npi: string, zips: string[]) => Promise<EnrichmentLookup>) & {
+export type EnrichmentReader = ((npi: string, zips: string[], taxonomies?: string[]) => Promise<EnrichmentLookup>) & {
   enrollment: (npis: string[], opts?: EnrollmentBatchOptions) => Promise<EnrollmentBatch>;
   /** Objects held in the shared cache: for tests and diagnostics. */
   cacheSize: () => number;
@@ -334,7 +404,23 @@ export function createEnrichmentReader(o: {
     return { configured: true, checked: true, build: r.build, now: at, sources: r.sources, facts, shards_read: readShards, shards_failed: failedShards };
   }
 
-  async function lookup(npi: string, zips: string[]): Promise<EnrichmentLookup> {
+  /**
+   * The crosswalk entries for the codes named, read only when the manifest names a current copy.
+   * A failed read is not checked for the crosswalk alone; the rest of the lookup stands.
+   */
+  async function crosswalk(base: string, sources: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>, taxonomies: string[], cfg: Cfg): Promise<CrosswalkAnswer> {
+    const at = now();
+    const pre = crosswalkAnswer({}, sources, [], at);
+    if (pre.state === 'not_checked') return pre;
+    if (!taxonomies.length) return { state: 'not_checked', reason: 'unread', as_of: pre.as_of };
+    try {
+      return crosswalkAnswer(await get(`${base}/taxonomy-medicare.json.gz`, TTL_REF, true, cfg), sources, taxonomies, at);
+    } catch {
+      return { state: 'not_checked', reason: 'unread', as_of: pre.as_of };
+    }
+  }
+
+  async function lookup(npi: string, zips: string[], taxonomies: string[] = []): Promise<EnrichmentLookup> {
     const cfg = config();
     if (!cfg) return { configured: false };
     if (!/^\d{10}$/.test(npi)) return { configured: true, checked: false };
@@ -342,11 +428,12 @@ export function createEnrichmentReader(o: {
       const { build, base, sources } = await root(cfg);
 
       const keys = [...new Set(zips.map((z) => String(z).trim().slice(0, 5)))];
-      // The bucket file and the ZIP areas do not depend on each other: read both at once.
-      const [bucketFile, zipRef] = (await Promise.all([
+      // The bucket file, the ZIP areas and the crosswalk do not depend on each other: read them at once.
+      const [bucketFile, zipRef, xwalk] = (await Promise.all([
         get(`${base}/npi/${Number(npi) % NPI_BUCKETS}.json.gz`, TTL_BUCKET, true, cfg),
         keys.length ? get(`${base}/zip-area.json.gz`, TTL_REF, true, cfg) : Promise.resolve(null),
-      ])) as [Raw, Raw | null];
+        crosswalk(base, sources, taxonomies, cfg),
+      ])) as [Raw, Raw | null, CrosswalkAnswer];
       const rec: Raw | undefined = Object.prototype.hasOwnProperty.call(bucketFile, npi) ? bucketFile[npi] : undefined;
       const aff: string[] = Array.isArray(rec?.aff) ? rec!.aff : [];
       const own: string[] = Array.isArray(rec?.own) ? rec!.own : [];
@@ -392,7 +479,7 @@ export function createEnrichmentReader(o: {
         }
       }
       const enrollment = enrollmentFacts(rec, sources, now());
-      return { configured: true, checked: true, build, sources, hospitals, medicare, hospital_facts, areas, enrollment };
+      return { configured: true, checked: true, build, sources, hospitals, medicare, hospital_facts, areas, enrollment, crosswalk: xwalk };
     } catch (e) {
       console.error('provider enrichment read failed', e instanceof Error ? e.name : 'unknown');
       return { configured: true, checked: false };

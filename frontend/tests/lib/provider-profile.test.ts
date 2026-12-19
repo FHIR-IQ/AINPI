@@ -750,7 +750,7 @@ describe('enrichment', () => {
     });
     const out = await getProviderProfile(NPI, d);
     expect(out.status).toBe('ok');
-    expect(d.lookupEnrichment).toHaveBeenCalledWith(NPI, ['02134', '15213', '90210']);
+    expect(d.lookupEnrichment).toHaveBeenCalledWith(NPI, ['02134', '15213', '90210'], expect.any(Array));
     if (out.status === 'ok') expect(out.profile.enrichment).toEqual({ configured: false });
   });
   it('a late or failing read settles to configured, not checked', async () => {

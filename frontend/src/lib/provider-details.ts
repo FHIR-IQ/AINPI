@@ -4,6 +4,7 @@
  * "could not be read", never "none". CMS and NPPES text is returned as text.
  */
 import type { ProviderProfile } from '@/lib/provider-profile';
+import { CROSSWALK_MAX_AGE_DAYS, ENROLLMENT_MAX_AGE_DAYS, type FileFact, type MedicareType } from '@/lib/provider-enrichment';
 import type { CmsRecord } from '@/lib/cms-fhir';
 import { norm, type NppesAddress, type NppesDetail } from '@/lib/nppes-crosscheck';
 import { extBool } from '@/lib/record-check';
@@ -228,11 +229,55 @@ export const specialtyText = (s: SpecialtyFact): string =>
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+const PPEF_NAME = "CMS's enrollment file";
+/** A build that predates PPEF carries no such file: not checked, never "not listed". */
+const MISSING: FileFact<MedicareType[]> = { state: 'not_checked', reason: 'missing', as_of: null };
+const typeText = (t: MedicareType): string => (t.desc ? `${t.code} ${t.desc}` : t.code);
+
+/** What CMS's enrollment file (PPEF) lists as this NPI's Medicare types, or why it was not checked. */
+function enrolledTypeRow(label: string, f: FileFact<MedicareType[]> | undefined, verb: (asOf: string) => string): DetailRow {
+  const base = { label, max: LIST_MAX, note: null };
+  if (!f) return { ...base, items: [], empty: NOT_READ };
+  if (f.state === 'found') return { ...base, items: f.value.map((t) => `${typeText(t)}, ${verb(f.as_of)}`), empty: '' };
+  if (f.state === 'none') return { ...base, items: [], empty: `Not in ${PPEF_NAME} of ${f.as_of}` };
+  if (f.reason === 'old' && f.as_of) {
+    return { ...base, items: [], empty: `Not checked: AINPI's copy of ${PPEF_NAME} is dated ${f.as_of}, and a copy more than ${ENROLLMENT_MAX_AGE_DAYS.ppef} days old is not relied on` };
+  }
+  return { ...base, items: [], empty: NOT_READ };
+}
+
+/**
+ * The Medicare specialty codes CMS's taxonomy crosswalk maps the listed taxonomy codes to.
+ * Derived by AINPI from the taxonomy code: never CMS's statement about this provider.
+ */
+function derivedSpecialtyRow(f: RecordFacts): DetailRow {
+  const e = f.profile.enrichment;
+  const base = { label: 'Medicare specialty code', max: LIST_MAX, note: null };
+  const x = e.configured && e.checked ? e.crosswalk : undefined;
+  if (!x) return { ...base, items: [], empty: NOT_READ };
+  if (x.state === 'not_checked') {
+    if (x.reason === 'old' && x.as_of) {
+      return { ...base, items: [], empty: `Not checked: AINPI's copy of CMS's taxonomy crosswalk is dated ${x.as_of}, and a copy more than ${CROSSWALK_MAX_AGE_DAYS} days old is not relied on` };
+    }
+    return { ...base, items: [], empty: NOT_READ };
+  }
+  const codes = [...new Set(f.specialties.map((s) => s.code.toUpperCase()))];
+  const items = codes.flatMap((tax) => (x.by_taxonomy[tax] ?? []).map((t) => `${typeText(t)}, derived from taxonomy ${tax} through CMS's crosswalk`));
+  return {
+    ...base,
+    items,
+    empty: codes.length ? "CMS's crosswalk maps none of the taxonomy codes listed" : 'No taxonomy code to look up',
+    note: items.length ? `Derived by AINPI from the taxonomy codes, through CMS's crosswalk of ${x.as_of}. CMS does not state these codes for this provider.` : null,
+  };
+}
+
 /** How a note names a source that was not read. */
 const NAMED: Partial<Record<keyof RecordFacts['unread'], string>> = { cms: 'The CMS directory', nppes: 'NPPES', clinician_file: 'The Medicare clinician file' };
 
 export function buildDetails(f: RecordFacts): DetailRow[] {
   const { nppes, resource, unread } = f;
+  const enrichment = f.profile.enrichment;
+  const ppef = enrichment.configured ? (enrichment.checked ? enrichment.enrollment?.ppef ?? MISSING : undefined) : undefined;
   /**
    * `sources` are the ones this fact can come from. One that was not read is
    * named. 'record' marks a fact of the CMS record the archive does not keep.
@@ -274,6 +319,8 @@ export function buildDetails(f: RecordFacts): DetailRow[] {
     return [
       row('Other names', organizationNames(f), 'None listed', ['cms', 'nppes', 'record']),
       row('Specialties', f.specialties.map(specialtyText), 'None listed', ['nppes']),
+      // Only where the enrichment store is set up, like every other enrichment fact.
+      ...(enrichment.configured ? [enrolledTypeRow('Medicare provider type', ppef, (d) => `per ${PPEF_NAME} of ${d}`)] : []),
       ...(groups.length ? [row('Kind of group', groups, '', [])] : []),
       row('Part of a larger organization', yesNo(nppes?.subpart), 'Not stated', ['nppes']),
       ...(nppes?.parent_organization_name ? [row('Parent organization', [from(orgName(nppes.parent_organization_name), [NPPES])], '', [])] : []),
@@ -293,6 +340,9 @@ export function buildDetails(f: RecordFacts): DetailRow[] {
     { ...row('Gender', one(f.gender && `${capital(f.gender)}, as stated by CMS`), 'Not stated', ['cms']), note: null },
     row('Specialties', f.specialties.map(specialtyText), 'Not listed', ['cms', 'nppes', 'roles']),
     row('Medicare specialty', f.medicareSpecialties.map((s) => from(readableName(s, 'place'), ['Medicare clinician file'])), 'Not listed', ['clinician_file', 'groups']),
+    ...(enrichment.configured
+      ? [derivedSpecialtyRow(f), enrolledTypeRow('Medicare enrolled type', ppef, (d) => `as ${PPEF_NAME} of ${d} lists it`)]
+      : []),
     row('Licenses', licenses(f), 'None listed', ['cms', 'nppes', 'record']),
     row('Credentials', f.credentials.map((c) => (c.full ? `${c.label} (${c.full})` : c.label)), 'Not listed', ['cms', 'nppes', 'clinician_file']),
     row('Languages', f.languages, 'No spoken language is listed in the record', ['cms', 'record']),
