@@ -1,0 +1,592 @@
+{
+  "check": "H58",
+  "question": "Does meta.lastUpdated vary inside a release, or is it stamped at export?",
+  "source": "AINPI release archive on R2 (Delta, read-only)",
+  "generated_at": "2026-12-19T17:46:01Z",
+  "releases": {
+    "2026-05-08": {
+      "practitioner": {
+        "rows": 7441211,
+        "with_last_updated": 7441211,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-05-07T22:39:15.818299Z",
+        "max": "2026-05-07T22:39:15.818299Z",
+        "modal_day": "2026-05-07",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-05-07",
+            "rows": 7441211
+          }
+        ]
+      },
+      "organization": {
+        "rows": 3414375,
+        "with_last_updated": 3414375,
+        "without_last_updated": 0,
+        "distinct_values": 5,
+        "distinct_days": 1,
+        "min": "2026-05-07T22:28:46.224856Z",
+        "max": "2026-05-07T22:49:48.340475Z",
+        "modal_day": "2026-05-07",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-05-07",
+            "rows": 3414375
+          }
+        ]
+      },
+      "practitioner_role": {
+        "rows": 7028001,
+        "with_last_updated": 7028001,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-05-07T22:28:59.522667Z",
+        "max": "2026-05-07T22:28:59.522667Z",
+        "modal_day": "2026-05-07",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-05-07",
+            "rows": 7028001
+          }
+        ]
+      },
+      "organization_affiliation": {
+        "rows": 1086694,
+        "with_last_updated": 1086694,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-05-07T22:29:01.394782Z",
+        "max": "2026-05-07T22:29:01.394782Z",
+        "modal_day": "2026-05-07",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-05-07",
+            "rows": 1086694
+          }
+        ]
+      },
+      "location": {
+        "rows": 1362869,
+        "with_last_updated": 1362869,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-05-07T22:28:50.425736Z",
+        "max": "2026-05-07T22:28:50.425736Z",
+        "modal_day": "2026-05-07",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-05-07",
+            "rows": 1362869
+          }
+        ]
+      },
+      "endpoint": {
+        "rows": 1360585,
+        "with_last_updated": 1360585,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-05-07T22:29:27.348932Z",
+        "max": "2026-05-07T22:29:27.348932Z",
+        "modal_day": "2026-05-07",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-05-07",
+            "rows": 1360585
+          }
+        ]
+      }
+    },
+    "2026-08-20": {
+      "practitioner": {
+        "rows": 7373232,
+        "with_last_updated": 7373232,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-08-05T16:23:59.787463Z",
+        "max": "2026-08-05T16:23:59.787463Z",
+        "modal_day": "2026-08-05",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 7373232,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-08-05",
+            "rows": 7373232
+          }
+        ]
+      },
+      "organization": {
+        "rows": 4402671,
+        "with_last_updated": 4402634,
+        "without_last_updated": 37,
+        "distinct_values": 7,
+        "distinct_days": 1,
+        "min": "2026-08-05T07:21:27.232846Z",
+        "max": "2026-08-05T16:24:48.298104Z",
+        "modal_day": "2026-08-05",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 4402634,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-08-05",
+            "rows": 4402634
+          }
+        ]
+      },
+      "practitioner_role": {
+        "rows": 16545158,
+        "with_last_updated": 16545158,
+        "without_last_updated": 0,
+        "distinct_values": 2,
+        "distinct_days": 1,
+        "min": "2026-08-05T15:55:55.789791Z",
+        "max": "2026-08-05T16:22:00.133044Z",
+        "modal_day": "2026-08-05",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 16545158,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-08-05",
+            "rows": 16545158
+          }
+        ]
+      },
+      "organization_affiliation": {
+        "rows": 483992,
+        "with_last_updated": 483992,
+        "without_last_updated": 0,
+        "distinct_values": 2,
+        "distinct_days": 1,
+        "min": "2026-08-05T15:55:51.601830Z",
+        "max": "2026-08-05T16:06:07.022249Z",
+        "modal_day": "2026-08-05",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 483992,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-08-05",
+            "rows": 483992
+          }
+        ]
+      },
+      "location": {
+        "rows": 2535686,
+        "with_last_updated": 2535686,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-08-05T16:22:56.448318Z",
+        "max": "2026-08-05T16:22:56.448318Z",
+        "modal_day": "2026-08-05",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 2535686,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-08-05",
+            "rows": 2535686
+          }
+        ]
+      },
+      "endpoint": {
+        "rows": 1128169,
+        "with_last_updated": 1128169,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-08-05T16:05:42.561023Z",
+        "max": "2026-08-05T16:05:42.561023Z",
+        "modal_day": "2026-08-05",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 1128169,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-08-05",
+            "rows": 1128169
+          }
+        ]
+      }
+    },
+    "2026-10-07": {
+      "practitioner": {
+        "rows": 7481907,
+        "with_last_updated": 7481907,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-10-07T00:50:51.759973Z",
+        "max": "2026-10-07T00:50:51.759973Z",
+        "modal_day": "2026-10-07",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-10-07",
+            "rows": 7481907
+          }
+        ]
+      },
+      "organization": {
+        "rows": 2058500,
+        "with_last_updated": 2058480,
+        "without_last_updated": 20,
+        "distinct_values": 7,
+        "distinct_days": 2,
+        "min": "2026-10-06T22:35:41.904035Z",
+        "max": "2026-10-07T00:51:38.998625Z",
+        "modal_day": "2026-10-07",
+        "modal_day_share": 0.9994938012514089,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-10-07",
+            "rows": 2057438
+          },
+          {
+            "day": "2026-10-06",
+            "rows": 1042
+          }
+        ]
+      },
+      "practitioner_role": {
+        "rows": 11056751,
+        "with_last_updated": 11056751,
+        "without_last_updated": 0,
+        "distinct_values": 2,
+        "distinct_days": 1,
+        "min": "2026-10-07T00:14:55.407137Z",
+        "max": "2026-10-07T00:48:33.957096Z",
+        "modal_day": "2026-10-07",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-10-07",
+            "rows": 11056751
+          }
+        ]
+      },
+      "organization_affiliation": {
+        "rows": 465876,
+        "with_last_updated": 465876,
+        "without_last_updated": 0,
+        "distinct_values": 2,
+        "distinct_days": 1,
+        "min": "2026-10-07T00:17:57.427689Z",
+        "max": "2026-10-07T00:23:54.145387Z",
+        "modal_day": "2026-10-07",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-10-07",
+            "rows": 465876
+          }
+        ]
+      },
+      "location": {
+        "rows": 2558069,
+        "with_last_updated": 2558069,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-10-07T00:49:26.706034Z",
+        "max": "2026-10-07T00:49:26.706034Z",
+        "modal_day": "2026-10-07",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-10-07",
+            "rows": 2558069
+          }
+        ]
+      },
+      "endpoint": {
+        "rows": 1140836,
+        "with_last_updated": 1140836,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-10-07T00:22:59.508608Z",
+        "max": "2026-10-07T00:22:59.508608Z",
+        "modal_day": "2026-10-07",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-10-07",
+            "rows": 1140836
+          }
+        ]
+      }
+    },
+    "2026-11-03": {
+      "practitioner": {
+        "rows": 7538602,
+        "with_last_updated": 7538602,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-11-03T07:39:32.305660Z",
+        "max": "2026-11-03T07:39:32.305660Z",
+        "modal_day": "2026-11-03",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-11-03",
+            "rows": 7538602
+          }
+        ]
+      },
+      "organization": {
+        "rows": 2074486,
+        "with_last_updated": 2074466,
+        "without_last_updated": 20,
+        "distinct_values": 7,
+        "distinct_days": 1,
+        "min": "2026-11-03T05:40:30.980792Z",
+        "max": "2026-11-03T07:41:44.531901Z",
+        "modal_day": "2026-11-03",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-11-03",
+            "rows": 2074466
+          }
+        ]
+      },
+      "practitioner_role": {
+        "rows": 11192937,
+        "with_last_updated": 11192937,
+        "without_last_updated": 0,
+        "distinct_values": 2,
+        "distinct_days": 1,
+        "min": "2026-11-03T07:16:49.992006Z",
+        "max": "2026-11-03T07:36:33.919097Z",
+        "modal_day": "2026-11-03",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-11-03",
+            "rows": 11192937
+          }
+        ]
+      },
+      "organization_affiliation": {
+        "rows": 495431,
+        "with_last_updated": 495431,
+        "without_last_updated": 0,
+        "distinct_values": 2,
+        "distinct_days": 1,
+        "min": "2026-11-03T07:16:51.407007Z",
+        "max": "2026-11-03T07:26:19.065302Z",
+        "modal_day": "2026-11-03",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-11-03",
+            "rows": 495431
+          }
+        ]
+      },
+      "location": {
+        "rows": 2569108,
+        "with_last_updated": 2569108,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-11-03T07:38:00.521440Z",
+        "max": "2026-11-03T07:38:00.521440Z",
+        "modal_day": "2026-11-03",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-11-03",
+            "rows": 2569108
+          }
+        ]
+      },
+      "endpoint": {
+        "rows": 1269382,
+        "with_last_updated": 1269382,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-11-03T07:25:19.773652Z",
+        "max": "2026-11-03T07:25:19.773652Z",
+        "modal_day": "2026-11-03",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-11-03",
+            "rows": 1269382
+          }
+        ]
+      }
+    },
+    "2026-12-10": {
+      "practitioner": {
+        "rows": 7578182,
+        "with_last_updated": 7578182,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-12-10T07:56:04.348868Z",
+        "max": "2026-12-10T07:56:04.348868Z",
+        "modal_day": "2026-12-10",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-12-10",
+            "rows": 7578182
+          }
+        ]
+      },
+      "organization": {
+        "rows": 2088890,
+        "with_last_updated": 2088870,
+        "without_last_updated": 20,
+        "distinct_values": 7,
+        "distinct_days": 1,
+        "min": "2026-12-10T05:38:10.834256Z",
+        "max": "2026-12-10T07:56:18.729130Z",
+        "modal_day": "2026-12-10",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-12-10",
+            "rows": 2088870
+          }
+        ]
+      },
+      "practitioner_role": {
+        "rows": 23678156,
+        "with_last_updated": 23678156,
+        "without_last_updated": 0,
+        "distinct_values": 2,
+        "distinct_days": 1,
+        "min": "2026-12-10T07:21:31.137948Z",
+        "max": "2026-12-10T07:54:10.610497Z",
+        "modal_day": "2026-12-10",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-12-10",
+            "rows": 23678156
+          }
+        ]
+      },
+      "organization_affiliation": {
+        "rows": 6274073,
+        "with_last_updated": 6274073,
+        "without_last_updated": 0,
+        "distinct_values": 2,
+        "distinct_days": 1,
+        "min": "2026-12-10T07:21:46.341228Z",
+        "max": "2026-12-10T07:27:08.319237Z",
+        "modal_day": "2026-12-10",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-12-10",
+            "rows": 6274073
+          }
+        ]
+      },
+      "location": {
+        "rows": 2685422,
+        "with_last_updated": 2685422,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-12-10T07:55:06.851366Z",
+        "max": "2026-12-10T07:55:06.851366Z",
+        "modal_day": "2026-12-10",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-12-10",
+            "rows": 2685422
+          }
+        ]
+      },
+      "endpoint": {
+        "rows": 1280629,
+        "with_last_updated": 1280629,
+        "without_last_updated": 0,
+        "distinct_values": 1,
+        "distinct_days": 1,
+        "min": "2026-12-10T07:24:36.640256Z",
+        "max": "2026-12-10T07:24:36.640256Z",
+        "modal_day": "2026-12-10",
+        "modal_day_share": 1.0,
+        "more_than_one_day_before_release": 0,
+        "after_release_date": 0,
+        "days": [
+          {
+            "day": "2026-12-10",
+            "rows": 1280629
+          }
+        ]
+      }
+    }
+  }
+}
