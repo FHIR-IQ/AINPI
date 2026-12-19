@@ -273,7 +273,7 @@ function derivedSpecialtyRow(f: RecordFacts): DetailRow {
     items,
     empty: !codes.length ? 'No taxonomy code to look up' : asked.length < codes.length ? NOT_READ : "CMS's crosswalk maps none of the taxonomy codes listed",
     note: items.length
-      ? `Derived by AINPI from the taxonomy codes listed, through CMS's taxonomy crosswalk of ${x.as_of}; not read from this provider's record. Each code is printed as the crosswalk gives it.`
+      ? `Derived by AINPI from the taxonomy codes listed, through CMS's taxonomy crosswalk of ${x.as_of}; not read from this provider's record. Each code and description is printed as the crosswalk gives it, without its footnote markers.`
       : null,
   };
 }

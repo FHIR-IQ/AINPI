@@ -574,7 +574,7 @@ def test_run_build_end_to_end_offline(tmp_path, monkeypatch):
     assert rec["dx"] == "2026-12-01"
     assert rec["aff"] == ["010001"] and "mc" in rec
     assert rec["pt"] == [0]  # two enrollments, one type
-    assert manifest["sources"]["ppef"]["types"] == [["14-08", "PRACTITIONER - FAMILY PRACTICE"]]
+    assert manifest["ppef_types"] == [["14-08", "PRACTITIONER - FAMILY PRACTICE"]]
     xw = json.loads(gzip.decompress((base / "taxonomy-medicare.json.gz").read_bytes()))
     assert xw == {"207Q00000X": [["08", "Physician/Family Practice"]]}
     oo = json.loads(gzip.decompress(
@@ -587,7 +587,7 @@ def test_run_build_end_to_end_offline(tmp_path, monkeypatch):
     srcs = manifest["sources"]
     for key in ("order_referring", "fiss_attending", "opt_out", "revalidation",
                 "deactivated", "no_digital_contact", "ppef", "taxonomy_crosswalk"):
-        assert set(srcs[key]) == {"as_of", "rows", "url"} | ({"types"} if key == "ppef" else set()), key
+        assert set(srcs[key]) == {"as_of", "rows", "url"}, key
         assert srcs[key]["rows"] == (2 if key == "ppef" else 1)
     assert srcs["taxonomy_crosswalk"]["as_of"] == "2026-08-01"
     assert manifest["parsed"]["npis_with_pt"] == 1 and manifest["parsed"]["crosswalk_taxonomies"] == 1

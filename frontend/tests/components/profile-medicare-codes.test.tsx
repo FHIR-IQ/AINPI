@@ -18,13 +18,12 @@ const XW = { '207RC0000X': [['06', 'Physician/Cardiovascular Disease (Cardiology
 // The manifest's PPEF type table; a shard's `pt` holds indexes into it.
 const TYPES = [['14-08', 'PRACTITIONER - FAMILY PRACTICE'], ['33-08', 'ORDER AND REFERRING ONLY - FAMILY PRACTICE'], ['12-70', 'PART B SUPPLIER - CLINIC/GROUP PRACTICE']];
 const PT = [0, 1];
-const SP = (as_of: string): EnrichmentSource => ({ ...S(as_of), types: TYPES });
 
 function lookup(o: { rec?: Record<string, unknown>; ppef?: string | null; crosswalk?: CrosswalkAnswer }): EnrichmentLookup {
-  const sources = o.ppef === null ? {} : { ppef: SP(o.ppef ?? '2026-09-29') };
+  const sources = o.ppef === null ? {} : { ppef: S(o.ppef ?? '2026-09-29') };
   return {
     configured: true, checked: true, build: 'b', sources, hospitals: [], medicare: null, hospital_facts: [], areas: {},
-    enrollment: enrollmentFacts(o.rec, sources, T),
+    enrollment: enrollmentFacts(o.rec, sources, T, TYPES),
     ...(o.crosswalk ? { crosswalk: o.crosswalk } : {}),
   };
 }
@@ -57,23 +56,28 @@ describe('crosswalkAnswer', () => {
 
 describe('PPEF in the enrollment facts', () => {
   it('found, none, old after 160 days, and missing from a build that predates it', () => {
-    expect(enrollmentFacts({ pt: PT }, { ppef: SP('2026-09-29') }, T).ppef).toEqual({
+    expect(enrollmentFacts({ pt: PT }, { ppef: S('2026-09-29') }, T, TYPES).ppef).toEqual({
       state: 'found', as_of: '2026-09-29',
       value: [{ code: '14-08', desc: 'PRACTITIONER - FAMILY PRACTICE' }, { code: '33-08', desc: 'ORDER AND REFERRING ONLY - FAMILY PRACTICE' }],
     });
-    expect(enrollmentFacts({}, { ppef: SP('2026-09-29') }, T).ppef).toEqual({ state: 'none', as_of: '2026-09-29' });
+    expect(enrollmentFacts({}, { ppef: S('2026-09-29') }, T, TYPES).ppef).toEqual({ state: 'none', as_of: '2026-09-29' });
     expect(ENROLLMENT_MAX_AGE_DAYS.ppef).toBe(160);
-    expect(enrollmentFacts({ pt: PT }, { ppef: SP('2026-07-08') }, T).ppef).toMatchObject({ state: 'found' }); // 160 days
-    expect(enrollmentFacts({ pt: PT }, { ppef: SP('2026-07-07') }, T).ppef).toMatchObject({ state: 'not_checked', reason: 'old' });
-    expect(enrollmentFacts({ pt: PT }, {}, T).ppef).toEqual({ state: 'not_checked', reason: 'missing', as_of: null });
+    expect(enrollmentFacts({ pt: PT }, { ppef: S('2026-07-08') }, T, TYPES).ppef).toMatchObject({ state: 'found' }); // 160 days
+    expect(enrollmentFacts({ pt: PT }, { ppef: S('2026-07-07') }, T, TYPES).ppef).toMatchObject({ state: 'not_checked', reason: 'old' });
+    expect(enrollmentFacts({ pt: PT }, {}, T, TYPES).ppef).toEqual({ state: 'not_checked', reason: 'missing', as_of: null });
   });
   it('an index the type table cannot answer is not checked, never not listed', () => {
+    const src = { ppef: S('2026-09-29') };
+    const unread = { state: 'not_checked', reason: 'missing', as_of: '2026-09-29' };
     for (const types of [undefined, 'junk', [['14-08', 'X'], [5]], [['14-08', 'X']]]) {
-      const src = { ...S('2026-09-29'), types } as EnrichmentSource;
-      expect(enrollmentFacts({ pt: [0, 1] }, { ppef: src }, T).ppef).toEqual({ state: 'not_checked', reason: 'missing', as_of: '2026-09-29' });
+      expect(enrollmentFacts({ pt: [0, 1] }, src, T, types).ppef).toEqual(unread);
+    }
+    // A malformed entry, or the old pair form, cannot be read either: never "not in the file".
+    for (const pt of [['x'], [[0]], [], [-1], [0.5], 'junk', [['14-08', 'PRACTITIONER - FAMILY PRACTICE']]]) {
+      expect(enrollmentFacts({ pt }, src, T, TYPES).ppef).toEqual(unread);
     }
     // An NPI with no entry needs no table.
-    expect(enrollmentFacts({}, { ppef: S('2026-09-29') }, T).ppef).toEqual({ state: 'none', as_of: '2026-09-29' });
+    expect(enrollmentFacts({}, src, T).ppef).toEqual({ state: 'none', as_of: '2026-09-29' });
   });
   it('is not one of the six files roster verification and the MCP tool answer for', () => {
     expect(ENROLLMENT_FILES).not.toContain('ppef');
@@ -88,7 +92,7 @@ describe('the reader and the crosswalk file', () => {
   const gz = (o: unknown) => gzipSync(Buffer.from(JSON.stringify(o)));
   const files = (sources: Record<string, EnrichmentSource>, xw: Buffer | number) => ({
     '/bkt/enrichment/current.json': Buffer.from(JSON.stringify({ build: 'B1' })),
-    [`${P}/manifest.json`]: Buffer.from(JSON.stringify({ sources })),
+    [`${P}/manifest.json`]: Buffer.from(JSON.stringify({ sources, ppef_types: TYPES })),
     [`${P}/npi/${Number(NPI) % 3900}.json.gz`]: gz({ [NPI]: { pt: PT } }),
     [`${P}/taxonomy-medicare.json.gz`]: xw,
   });
@@ -106,16 +110,19 @@ describe('the reader and the crosswalk file', () => {
   const now = () => T;
 
   it('reads it for the codes named, beside the shard', async () => {
-    const { fn, calls } = fake(files({ ppef: SP('2026-09-29'), taxonomy_crosswalk: S('2026-08-01') }, gz(XW)));
+    const { fn, calls } = fake(files({ ppef: S('2026-09-29'), taxonomy_crosswalk: S('2026-08-01') }, gz(XW)));
     const r = await createEnrichmentReader({ env: ENV, fetch: fn, now })(NPI, [], ['207Q00000X']);
     if (!r.configured || !r.checked) throw new Error('unchecked');
     expect(r.crosswalk).toMatchObject({ state: 'checked', by_taxonomy: { '207Q00000X': [{ code: '08', desc: 'Physician/Family Practice' }] } });
-    expect(r.enrollment.ppef.state).toBe('found');
+    expect(r.enrollment.ppef).toMatchObject({ state: 'found', value: [{ code: '14-08' }, { code: '33-08' }] });
     expect(calls).toContain(`${P}/taxonomy-medicare.json.gz`);
+    // The type table is for reading shards and never goes out with the profile.
+    expect(JSON.stringify(r.sources)).not.toContain('PRACTITIONER');
+    expect(Object.keys(r.sources.ppef!).sort()).toEqual(['as_of', 'rows', 'url']);
   });
 
   it('a failed crosswalk read is not checked for the crosswalk alone', async () => {
-    const { fn } = fake(files({ ppef: SP('2026-09-29'), taxonomy_crosswalk: S('2026-08-01') }, 500));
+    const { fn } = fake(files({ ppef: S('2026-09-29'), taxonomy_crosswalk: S('2026-08-01') }, 500));
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const r = await createEnrichmentReader({ env: ENV, fetch: fn, now })(NPI, [], ['207Q00000X']);
     if (!r.configured || !r.checked) throw new Error('the rest of the lookup must stand');
@@ -124,7 +131,7 @@ describe('the reader and the crosswalk file', () => {
   });
 
   it('a slow crosswalk read is not checked for the crosswalk alone, within its own limit', async () => {
-    const { fn: base } = fake(files({ ppef: SP('2026-09-29'), taxonomy_crosswalk: S('2026-08-01') }, gz(XW)));
+    const { fn: base } = fake(files({ ppef: S('2026-09-29'), taxonomy_crosswalk: S('2026-08-01') }, gz(XW)));
     const slow = (async (url: string | URL | Request) => {
       if (String(url).includes('taxonomy-medicare')) await new Promise((r) => setTimeout(r, CROSSWALK_READ_MS + 300));
       return base(url);
@@ -171,7 +178,7 @@ describe('Medicare codes in Details on the record', () => {
       "06 Physician/Cardiovascular Disease (Cardiology), from CMS's taxonomy crosswalk for taxonomy 207RC0000X",
       "11 Physician/Internal Medicine, from CMS's taxonomy crosswalk for taxonomy 207RC0000X",
     ]);
-    expect(derived.note).toBe("Derived by AINPI from the taxonomy codes listed, through CMS's taxonomy crosswalk of 2026-08-01; not read from this provider's record. Each code is printed as the crosswalk gives it.");
+    expect(derived.note).toBe("Derived by AINPI from the taxonomy codes listed, through CMS's taxonomy crosswalk of 2026-08-01; not read from this provider's record. Each code and description is printed as the crosswalk gives it, without its footnote markers.");
     expect(derived.items.join(' ')).not.toMatch(/\b14-0/); // the crosswalk carries no provider-type prefix
     expect(rowOf(v.details, 'Medicare enrolled type')!.items).toEqual([
       "14-08 PRACTITIONER - FAMILY PRACTICE, as CMS's enrollment file of 2026-09-29 lists it",

@@ -47,11 +47,7 @@ export type EnrichmentSourceKey =
   | 'facility_affiliation' | 'hospital_general' | 'medicare_by_provider' | 'rucc' | 'hpsa' | 'zip_county' | 'hospital_ownership'
   | 'taxonomy_crosswalk'
   | EnrollmentFactKey;
-export interface EnrichmentSource {
-  as_of: string; rows: number; url: string; year?: number;
-  /** PPEF only: `[[code, description], ...]`; a shard's `pt` holds indexes into it. */
-  types?: unknown;
-}
+export interface EnrichmentSource { as_of: string; rows: number; url: string; year?: number }
 export interface Hospital { ccn: string; /** false: the CCN is not in Hospital General Information, so every other field is null. */ known: boolean; name: string | null; city: string | null; state: string | null; type: string | null; ownership: string | null; rating: string | null }
 export interface HospitalFacts extends Hospital {
   /** null when the build has no ownership entry for this hospital: unknown, not none. */
@@ -188,6 +184,8 @@ export function enrollmentFacts(
   rec: Record<string, any> | undefined,
   sources: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>,
   now: number,
+  /** The manifest's `ppef_types`: `[[code, description], ...]`, which a shard's `pt` indexes. */
+  ppefTypes?: unknown,
 ): Enrollment {
   function fact<T>(key: EnrollmentFactKey, raw: unknown, read: (v: any) => T | null): FileFact<T> {
     const age = ageOf(sources[key], ENROLLMENT_MAX_AGE_DAYS[key], now);
@@ -214,7 +212,7 @@ export function enrollmentFacts(
     }),
     deactivated: fact('deactivated', rec?.dx, (v) => isoDay(v)),
     no_digital_contact: fact('no_digital_contact', rec?.ndc, flag),
-    ppef: ppefFact(rec?.pt, sources, now),
+    ppef: ppefFact(rec?.pt, sources, now, ppefTypes),
   };
 }
 
@@ -222,13 +220,19 @@ export function enrollmentFacts(
  * A shard's `pt` is a list of indexes into the manifest's PPEF type table. An index the table cannot
  * answer (no table, or one too short) means this build cannot be read for PPEF: not checked, never "not listed".
  */
-function ppefFact(raw: unknown, sources: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>, now: number): FileFact<MedicareType[]> {
+function ppefFact(
+  raw: unknown,
+  sources: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>,
+  now: number,
+  types: unknown,
+): FileFact<MedicareType[]> {
   const age = ageOf(sources.ppef, ENROLLMENT_MAX_AGE_DAYS.ppef, now);
   if (!age.ok) return { state: 'not_checked', reason: age.reason, as_of: age.as_of };
-  const ids = Array.isArray(raw) ? raw.filter((i): i is number => Number.isInteger(i) && i >= 0) : [];
-  if (!ids.length) return { state: 'none', as_of: age.as_of };
-  const table = medicareTable(sources.ppef?.types);
-  if (!table || ids.some((i) => i >= table.length)) return { state: 'not_checked', reason: 'missing', as_of: age.as_of };
+  if (raw === undefined || raw === null) return { state: 'none', as_of: age.as_of };
+  // Anything but a list of indexes (a malformed entry, the old pair form) cannot be read: never "not listed".
+  const ids = Array.isArray(raw) && raw.length && raw.every((i) => Number.isInteger(i) && i >= 0) ? (raw as number[]) : null;
+  const table = medicareTable(types);
+  if (!ids || !table || ids.some((i) => i >= table.length)) return { state: 'not_checked', reason: 'missing', as_of: age.as_of };
   return { state: 'found', as_of: age.as_of, value: ids.map((i) => table[i]) };
 }
 
@@ -382,8 +386,11 @@ export function createEnrichmentReader(o: {
     if (!cur || typeof cur.build !== 'string' || !/^[\w-]+$/.test(cur.build)) throw new Error('bad current.json');
     const build = cur.build;
     const base = `enrichment/${build}`;
-    const manifest = (await get(`${base}/manifest.json`, TTL_ROOT, false, cfg)) as { sources?: Partial<Record<EnrichmentSourceKey, EnrichmentSource>> };
-    return { build, base, sources: manifest.sources ?? {} };
+    const manifest = (await get(`${base}/manifest.json`, TTL_ROOT, false, cfg)) as {
+      sources?: Partial<Record<EnrichmentSourceKey, EnrichmentSource>>; ppef_types?: unknown;
+    };
+    // The PPEF type table stays here: `sources` goes out with every profile, the table is only for reading shards.
+    return { build, base, sources: manifest.sources ?? {}, ppefTypes: manifest.ppef_types };
   }
 
   async function enrollment(npis: string[], opts: EnrollmentBatchOptions = {}): Promise<EnrollmentBatch> {
@@ -427,7 +434,7 @@ export function createEnrichmentReader(o: {
           readShards++;
           for (const npi of members) {
             const rec: Raw | undefined = Object.prototype.hasOwnProperty.call(file, npi) ? file[npi] : undefined;
-            facts.set(npi, enrollmentFacts(rec, r.sources, at));
+            facts.set(npi, enrollmentFacts(rec, r.sources, at, r.ppefTypes));
           }
         } catch {
           failedShards++;
@@ -462,7 +469,7 @@ export function createEnrichmentReader(o: {
     if (!cfg) return { configured: false };
     if (!/^\d{10}$/.test(npi)) return { configured: true, checked: false };
     try {
-      const { build, base, sources } = await root(cfg);
+      const { build, base, sources, ppefTypes } = await root(cfg);
 
       const keys = [...new Set(zips.map((z) => String(z).trim().slice(0, 5)))];
       // The bucket file, the ZIP areas and the crosswalk do not depend on each other: read them at once.
@@ -515,7 +522,7 @@ export function createEnrichmentReader(o: {
           };
         }
       }
-      const enrollment = enrollmentFacts(rec, sources, now());
+      const enrollment = enrollmentFacts(rec, sources, now(), ppefTypes);
       return { configured: true, checked: true, build, sources, hospitals, medicare, hospital_facts, areas, enrollment, crosswalk: xwalk };
     } catch (e) {
       console.error('provider enrichment read failed', e instanceof Error ? e.name : 'unknown');

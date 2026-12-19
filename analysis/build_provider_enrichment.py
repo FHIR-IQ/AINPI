@@ -1013,13 +1013,14 @@ def run_build(out_dir: pathlib.Path, raw_dir: pathlib.Path = RAW_DIR) -> tuple[s
         # The file's own data date; opt-out's and the deactivation report's come from inside the file.
         sources[key] = {"as_of": enroll["as_of"].get(key) or src[key]["as_of"], "rows": counts[key],
                         "url": src[key]["url"]}
-    # The shards' `pt` entries are indexes into this table.
-    sources["ppef"]["types"] = enroll["ppef_types"]
     sources["taxonomy_crosswalk"] = {**_src(src["taxonomy_crosswalk"]), "rows": counts["taxonomy_crosswalk"]}
     manifest = {"build": build, "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "sources": sources, "counts": counts, "parsed": sizes,
                 "ccn_in_hgi_share": round(share, 4),
                 "revalidation_bad_due": enroll["revalidation_bad_due"],
+                # The shards' `pt` entries are indexes into this table. Apart from `sources`,
+                # which the reader returns with every profile.
+                "ppef_types": enroll["ppef_types"],
                 "npis": sum(len(s) for s in shards.values()),  # an NPI is in one shard only
                 "hospitals": len(hospitals), "zips": len(areas)}
     write_build(out_dir, build, shards, hospitals, areas, manifest, taxonomy_medicare)

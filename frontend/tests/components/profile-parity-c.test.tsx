@@ -154,6 +154,16 @@ describe('a person: FHIR endpoints of each affiliated organization', () => {
     expect(page).not.toMatch(/roe/i);
   });
 
+  it('an archived entry with no NPI makes the list incomplete, so no endpoint reads as not checked, never none', async () => {
+    const p = await buildProfile(CMS_DOWN, { ...digest(digestRow({ role_orgs: [archived(ORG, 'EXAMPLE CLINIC'), archived(null, null)] })), ...indexWith({ [ORG]: [] }) });
+    const list = p.affiliation_endpoints;
+    if (!list || !list.checked) throw new Error('unchecked');
+    expect(list.complete).toBe(false);
+    expect(p.endpoints).toEqual([]);
+    const reach = p.record_check.rows.find((r) => r.fact === 'reachable');
+    expect(reach?.verdict).toBe('not_checked');
+  });
+
   it('is null for an organization, whose own endpoints are the list', async () => {
     const p = await buildProfile(cmsOrg(), indexWith({ [ORG]: seven }));
     expect(p.affiliation_endpoints).toBeNull();
