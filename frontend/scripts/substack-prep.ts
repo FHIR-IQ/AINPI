@@ -50,6 +50,9 @@ import { readFileSync } from 'node:fs';
 import { execSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
 
+export const AINPI_DESCRIPTOR =
+  'AINPI: independent measurements of the CMS National Provider Directory. Not affiliated with or endorsed by CMS.';
+
 interface CliArgs {
   source: string | null;
   title: string | null;
@@ -117,6 +120,9 @@ function prepareForSubstack(markdown: string, title: string | null, subtitle: st
   if (title) parts.push(`# ${title}\n`);
   if (subtitle) parts.push(`*${subtitle}*\n`);
   parts.push(cleaned.trim());
+  // The publication is shared with FHIR IQ, so the AINPI descriptor rides on
+  // each AINPI post rather than on the Substack byline (decided 2026-12-19).
+  if (!cleaned.includes(AINPI_DESCRIPTOR)) parts.push(`\n---\n\n*${AINPI_DESCRIPTOR}*`);
   parts.push('\n');
   return parts.join('\n');
 }
