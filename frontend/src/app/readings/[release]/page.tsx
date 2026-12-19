@@ -25,7 +25,7 @@ export const dynamicParams = false;
 
 export function generateStaticParams() {
   const data = loadDirectoryReadings();
-  return (data?.releases ?? []).map((r) => ({ release: r.release }));
+  return data.releases.map((r) => ({ release: r.release }));
 }
 
 type Props = { params: { release: string } };
@@ -49,7 +49,7 @@ export function generateMetadata({ params }: Props): Metadata {
 export default function ReleaseReadingsPage({ params }: Props) {
   const data = loadDirectoryReadings();
   const release = params.release;
-  if (!data || !isReleaseDate(release)) notFound();
+  if (!isReleaseDate(release)) notFound();
   const idx = data.releases.findIndex((r) => r.release === release);
   if (idx < 0) notFound();
   const info = data.releases[idx];
@@ -86,10 +86,10 @@ export default function ReleaseReadingsPage({ params }: Props) {
             its expectation where it has one, and the change from the previous archived release.
           </p>
           <p className="m-0 text-sm text-gray-700">
-            The page prints a change only when both readings come from the same rule version
-            and nothing on record changes what the rule counts between the two releases.
-            Otherwise the entry says not comparable, and why. A reading counts what the file holds. It
-            does not judge, rank or certify any provider, organization or agency.
+            The page prints a change only when both readings use the same rule version and
+            nothing on record changes what the rule counts. Otherwise the entry says not
+            comparable, and why. A reading counts what the file holds and passes no judgment on
+            any provider, organization or agency.
           </p>
           <p className="m-0 text-xs text-gray-500">
             Read at{' '}

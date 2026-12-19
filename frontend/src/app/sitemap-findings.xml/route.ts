@@ -27,7 +27,7 @@ export function GET() {
     '/states/pa/rural-health',
     // Directory Readings carry Dataset markup on the index and every release page.
     '/readings',
-    ...(loadDirectoryReadings()?.releases ?? []).map((r) => releaseHref(r.release)),
+    ...loadDirectoryReadings().releases.map((r) => releaseHref(r.release)),
   ];
 
   // Date only: these pages change when a refresh commits new numbers, and a

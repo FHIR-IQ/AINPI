@@ -41,7 +41,7 @@ const RULES_URL = `${REPO_URL}/tree/main/ndh_quality`;
 
 export default function ReadingsPage() {
   const data = loadDirectoryReadings();
-  if (!data || data.releases.length === 0) notFound();
+  if (data.releases.length === 0) notFound();
   const first = data.releases[0];
   const latest = data.releases[data.releases.length - 1];
 
@@ -70,8 +70,8 @@ export default function ReadingsPage() {
             with the same rules, and reads again each time it archives a new release.
           </p>
           <p className="m-0 text-sm text-gray-700">
-            A reading counts what the file holds. It does not judge, rank or certify any
-            provider, organization or agency.
+            A reading counts what the file holds and passes no judgment on any provider,
+            organization or agency.
           </p>
           <p className="m-0 text-sm text-gray-700">
             Each row is a rule and each column a release. A cell gives the value as the rule

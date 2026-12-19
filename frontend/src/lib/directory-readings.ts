@@ -267,6 +267,18 @@ function toReading(r: DqRow): Reading {
   };
 }
 
+/**
+ * Which of two live rows for one cell to show. Two live rows can stand side by
+ * side when a rule version is added: dq_run keeps a good row of the old version
+ * beside an error row of the new one. Prefer a trusted row, then the higher
+ * rule version, then the later run.
+ */
+export function preferReading(a: Reading, b: Reading): boolean {
+  if (a.trusted !== b.trusted) return a.trusted;
+  if (a.ruleVersion !== b.ruleVersion) return a.ruleVersion > b.ruleVersion;
+  return a.runAt > b.runAt;
+}
+
 export function buildDirectoryReadings(
   results: DqResults,
   measures?: MeasuresLite | null,
@@ -294,8 +306,8 @@ export function buildDirectoryReadings(
   for (const r of live) {
     if (!isReleaseDate(r.release_date)) continue;
     const prev = cells[r.rule_id][r.release_date];
-    // Two live rows for one cell should not happen; keep the later run.
-    if (!prev || r.run_at > prev.runAt) cells[r.rule_id][r.release_date] = toReading(r);
+    const next = toReading(r);
+    if (!prev || preferReading(next, prev)) cells[r.rule_id][r.release_date] = next;
   }
 
   const rules: RuleInfo[] = ruleIds.map((id) => {
@@ -353,6 +365,19 @@ function detailToken(detail: string | null, key: string): string | null {
   return m ? m[1] : null;
 }
 
+/** What a payer reading's contract_basis token says, as a verb phrase. */
+function contractBasisWords(basis: string, detail: string | null): string {
+  if (basis === 'insurance_plan') {
+    const n = Number(detailToken(detail, 'contract_ids'));
+    return Number.isFinite(n) && n > 0
+      ? `matched ${formatCount(n)}`
+      : 'matched the IDs of its plans';
+  }
+  if (basis === 'no_plans_in_release') return 'had no plans to read them from';
+  if (basis === 'no_contract_ids_in_addresses') return 'read none, because no address carried one';
+  return 'had none to match';
+}
+
 /** Why two readings of one rule cannot be differenced, or null if they can. */
 export function comparabilityBreak(prev: Reading, cur: Reading): string | null {
   if (prev.ruleVersion !== cur.ruleVersion) {
@@ -362,6 +387,11 @@ export function comparabilityBreak(prev: Reading, cur: Reading): string | null {
   const wc = detailToken(cur.detail, 'worst');
   if (wp && wc && wp !== wc) {
     return `the value is the lowest referring type, which was ${wp} in ${prev.release} and is ${wc} in ${cur.release}`;
+  }
+  const cp = detailToken(prev.detail, 'contract_basis');
+  const cc = detailToken(cur.detail, 'contract_basis');
+  if (cp && cc && (cp === 'insurance_plan') !== (cc === 'insurance_plan')) {
+    return `only one reading matched addresses against InsurancePlan contract IDs. The ${prev.release} reading ${contractBasisWords(cp, prev.detail)}; the ${cur.release} reading ${contractBasisWords(cc, cur.detail)}`;
   }
   const xp = detailToken(prev.detail, 'excluded_non_nucc');
   const xc = detailToken(cur.detail, 'excluded_non_nucc');
@@ -534,32 +564,70 @@ const KEY_WORDS: Record<string, string> = {
   worst: 'lowest type',
 };
 
+/**
+ * Keys whose value is a word, not a number, and the words each may take. A
+ * value outside its list is dropped, so free text can never reach the page
+ * through one of these keys.
+ */
+const ENUM_VALUES: Record<string, ReadonlySet<string>> = {
+  worst: new Set(['role', 'affiliation', 'endpoint']),
+  contract_basis: new Set(['insurance_plan', 'no_plans_in_release', 'no_contract_ids_in_addresses']),
+};
+
+const KEY_RE = /^[a-z][a-z0-9_.]*$/;
+/** A count, a decimal, a percentage, or counts joined by "/" (21111851/21140818, 13691703/5085/5594969). */
+const NUMERIC_RE = /^\d+(?:\.\d+)?%?(?:\/\d+(?:\.\d+)?%?)*$/;
+
 function withSeparators(v: string): string {
   return v.replace(/\d{4,}/g, (n) => Number(n).toLocaleString('en-US'));
 }
 
+/** One key=value token as a detail item, or null when it is not allow-listed. */
+function detailItem(tok: string): { key: string; value: string } | null {
+  const eq = tok.indexOf('=');
+  if (eq <= 0) return null;
+  const key = tok.slice(0, eq);
+  const value = tok.slice(eq + 1);
+  if (!KEY_RE.test(key)) return null;
+  const allowed = ENUM_VALUES[key];
+  if (allowed) return allowed.has(value) ? { key: KEY_WORDS[key] ?? key, value } : null;
+  if (!NUMERIC_RE.test(value)) return null;
+  return { key: KEY_WORDS[key] ?? key, value: withSeparators(value) };
+}
+
 /**
- * Split a rule's detail string ("a=1 b=2 | heading: c=3/4") into labelled
- * sections. Anything that is not key=value becomes heading text.
+ * Split a trusted rule's detail string ("a=1 b=2 | heading: c=3/4") into
+ * labelled sections, keeping only what is safe to publish:
+ *
+ *  - key=value tokens whose value is numeric, or one of the listed words for a
+ *    key in ENUM_VALUES;
+ *  - headings in HEADING_WORDS, shown in their plain words.
+ *
+ * Everything else is dropped, and so is everything from the first "(" on,
+ * which is where the registry appends a note such as "(previous release not
+ * measured: <exception>)". An exception message can quote an input value, so
+ * no free text from a detail string reaches an indexed page. Untrusted rows get
+ * no detail at all: the caller passes null for them.
  */
 export function parseDetail(detail: string | null): DetailSection[] {
   if (!detail || !detail.trim()) return [];
+  const paren = detail.indexOf('(');
+  const body = paren >= 0 ? detail.slice(0, paren) : detail;
   const sections: DetailSection[] = [];
-  for (const part of detail.split(/\s+\|\s+/)) {
+  for (const part of body.split(/\s+\|\s+/)) {
     let current: DetailSection = { heading: null, items: [] };
     let headingWords: string[] = [];
     const flush = () => {
-      if (headingWords.length || current.items.length) {
+      if (current.items.length) {
         const raw = headingWords.join(' ').replace(/:$/, '').trim();
-        current.heading = raw ? HEADING_WORDS[raw] ?? raw : null;
+        current.heading = raw ? HEADING_WORDS[raw] ?? null : null;
         sections.push(current);
       }
     };
     for (const tok of part.split(/\s+/).filter(Boolean)) {
-      const eq = tok.indexOf('=');
-      if (eq > 0) {
-        const key = tok.slice(0, eq);
-        current.items.push({ key: KEY_WORDS[key] ?? key, value: withSeparators(tok.slice(eq + 1)) });
+      if (tok.indexOf('=') > 0) {
+        const item = detailItem(tok);
+        if (item) current.items.push(item);
       } else {
         if (current.items.length) {
           flush();
@@ -572,6 +640,11 @@ export function parseDetail(detail: string | null): DetailSection[] {
     flush();
   }
   return sections;
+}
+
+/** The detail of a reading, for display: nothing for an untrusted row. */
+export function readingDetail(r: Reading | null): DetailSection[] {
+  return r && r.trusted ? parseDetail(r.detail) : [];
 }
 
 // ---------------------------------------------------------------------------

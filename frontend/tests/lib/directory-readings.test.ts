@@ -12,6 +12,7 @@ import {
   formatReadingValue,
   getReading,
   parseDetail,
+  readingDetail,
   releaseHref,
   commitHref,
   type DqResults,
@@ -108,6 +109,41 @@ describe('buildDirectoryReadings', () => {
   });
 });
 
+describe('two live rows for one cell', () => {
+  it('prefers a trusted row, then the higher rule version, then the later run', () => {
+    // dq_run keeps a v1 good row beside a v2 error row when a version is added.
+    const good = row({ rule_version: 1, numerator: 10, run_at: '2026-12-19T17:00:00Z' });
+    const err = row({
+      rule_version: 2,
+      status: 'error',
+      value: null,
+      numerator: null,
+      denominator: null,
+      run_at: '2026-12-19T18:00:00Z',
+    });
+    for (const order of [[good, err], [err, good]]) {
+      const dr = buildDirectoryReadings(results(order));
+      const r = getReading(dr, 'endpoint-org-linkage', '2026-05-08')!;
+      expect(r.trusted).toBe(true);
+      expect(r.ruleVersion).toBe(1);
+    }
+
+    // Both trusted: the higher version wins even when it ran earlier.
+    const v1late = row({ rule_version: 1, numerator: 11, run_at: '2026-12-19T19:00:00Z' });
+    const v2early = row({ rule_version: 2, numerator: 22, run_at: '2026-12-19T17:00:00Z' });
+    for (const order of [[v1late, v2early], [v2early, v1late]]) {
+      expect(getReading(buildDirectoryReadings(results(order)), 'endpoint-org-linkage', '2026-05-08')!.numerator).toBe(22);
+    }
+
+    // Same trust and version: the later run wins.
+    const early = row({ numerator: 1, run_at: '2026-12-19T17:00:00Z' });
+    const late = row({ numerator: 2, run_at: '2026-12-19T18:00:00Z' });
+    for (const order of [[early, late], [late, early]]) {
+      expect(getReading(buildDirectoryReadings(results(order)), 'endpoint-org-linkage', '2026-05-08')!.numerator).toBe(2);
+    }
+  });
+});
+
 describe('changeFromPrevious', () => {
   it('computes the change between same-version readings', () => {
     const dr = buildDirectoryReadings(
@@ -162,6 +198,33 @@ describe('changeFromPrevious', () => {
     expect(c.kind).toBe('not_comparable');
   });
 
+  it('withholds the change when the payer contract signal ran on one side only', () => {
+    const payer = (release: string, basis: string, ids: number) =>
+      row({
+        rule_id: 'payer-directory-endpoints',
+        measure: 'payer-directory-endpoints',
+        release_date: release,
+        detail: `path_only=1 host_only=0 contract_ids=${ids} contract_basis=${basis}`,
+      });
+    const dr = buildDirectoryReadings(
+      results([
+        payer('2026-05-08', 'no_plans_in_release', 0),
+        payer('2026-08-20', 'no_contract_ids_in_addresses', 0),
+        payer('2026-10-07', 'insurance_plan', 962),
+        payer('2026-11-03', 'insurance_plan', 962),
+      ]),
+    );
+    const c = changeFromPrevious(dr, 'payer-directory-endpoints', '2026-10-07');
+    expect(c.kind).toBe('not_comparable');
+    if (c.kind === 'not_comparable') {
+      expect(c.reason).toContain('The 2026-08-20 reading read none, because no address carried one');
+      expect(c.reason).toContain('the 2026-10-07 reading matched 962');
+    }
+    // Neither side had contract IDs: the contract signal was empty on both.
+    expect(changeFromPrevious(dr, 'payer-directory-endpoints', '2026-08-20').kind).toBe('change');
+    expect(changeFromPrevious(dr, 'payer-directory-endpoints', '2026-11-03').kind).toBe('change');
+  });
+
   it('never uses an untrusted reading on either side, and never skips back', () => {
     const dr = buildDirectoryReadings(
       results([
@@ -204,6 +267,39 @@ describe('formatting', () => {
     expect(sections[0].items).toEqual([{ key: 'lowest type', value: 'endpoint' }]);
     expect(sections[1].items[0].value).toBe('35,926,917/35,926,917');
     expect(JSON.stringify(sections)).not.toMatch(/scor|grade|rating/i);
+  });
+
+  it('publishes only numeric and allow-listed detail tokens, and no detail for an untrusted row', () => {
+    // Synthetic values: a 9-digit token and an SSN-shaped token.
+    const leaky =
+      'OperationalError: bad value npi=123456789 near 000-12-3456 in given name ssn=000-12-3456 x=123456789';
+    const errRow = row({ status: 'error', value: null, numerator: null, denominator: null, detail: leaky });
+    const dr = buildDirectoryReadings(results([errRow]));
+    const r = getReading(dr, 'endpoint-org-linkage', '2026-05-08')!;
+    expect(r.trusted).toBe(false);
+    expect(readingDetail(r)).toEqual([]);
+
+    // Even parsed directly, free text and non-numeric values never come through.
+    const parsed = JSON.stringify(parseDetail('note: name=000-12-3456 who=Smith worst=somewhere n=5'));
+    expect(parsed).not.toContain('000-12-3456');
+    expect(parsed).not.toContain('Smith');
+    expect(parsed).not.toContain('somewhere');
+    expect(parsed).not.toContain('note');
+    expect(parseDetail('note: name=000-12-3456 n=5')).toEqual([{ heading: null, items: [{ key: 'n', value: '5' }] }]);
+
+    // A good row carrying the registry's note: the note and anything in it is dropped.
+    const noted = parseDetail(
+      'with_reference=19334 (previous release not measured: invalid input npi=123456789 near 000-12-3456)',
+    );
+    expect(noted).toEqual([{ heading: null, items: [{ key: 'with_reference', value: '19,334' }] }]);
+    expect(JSON.stringify(noted)).not.toMatch(/123456789|123,456,789|000-12-3456/);
+
+    // Allow-listed words pass; percentages and ratios are numeric.
+    expect(parseDetail('contract_basis=insurance_plan share=12.5% r=3/4/5')[0].items).toEqual([
+      { key: 'contract_basis', value: 'insurance_plan' },
+      { key: 'share', value: '12.5%' },
+      { key: 'r', value: '3/4/5' },
+    ]);
   });
 
   it('builds the citation line and safe hrefs', () => {
@@ -261,11 +357,13 @@ describe('the committed dq-results.json', () => {
     }
   });
 
-  it('marks the two known breaks as not comparable and differences the rest', () => {
+  it('marks the three known breaks as not comparable and differences the rest', () => {
     expect(changeFromPrevious(dr!, 'role-specialty-agreement', '2026-08-20').kind).toBe('not_comparable');
     expect(changeFromPrevious(dr!, 'unresolved-references', '2026-08-20').kind).toBe('not_comparable');
     expect(changeFromPrevious(dr!, 'endpoint-org-linkage', '2026-08-20').kind).toBe('change');
     expect(changeFromPrevious(dr!, 'unresolved-references', '2026-10-07').kind).toBe('change');
+    expect(changeFromPrevious(dr!, 'payer-directory-endpoints', '2026-10-07').kind).toBe('not_comparable');
+    expect(changeFromPrevious(dr!, 'payer-directory-endpoints', '2026-11-03').kind).toBe('change');
   });
 
   it('prints counts for count rules and keeps controls last', () => {

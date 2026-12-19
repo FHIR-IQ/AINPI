@@ -39,11 +39,15 @@ const RULE_NOTES: Record<string, string> = {
     'The value is the lowest of the three referring types; the release page names which.',
 };
 
-export function ruleNote(rule: RuleInfo): string {
+/**
+ * The row's expectation and note. `label` defaults to the newest row's
+ * threshold; a release page passes the threshold of the reading it shows.
+ */
+export function ruleNote(rule: RuleInfo, label: string | null = rule.thresholdLabel): string {
   const expectation = rule.isControl
-    ? `Control on AINPI's own read of the file. Expected: ${rule.thresholdLabel ?? 'see rule'}.`
-    : rule.thresholdLabel
-      ? `Expected: ${rule.thresholdLabel}.`
+    ? `Control on AINPI's own read of the file. Expected: ${label ?? 'see rule'}.`
+    : label
+      ? `Expected: ${label}.`
       : 'No threshold. Recorded each release.';
   const extra = RULE_NOTES[rule.ruleId] ? ` ${RULE_NOTES[rule.ruleId]}` : '';
   return expectation + extra;

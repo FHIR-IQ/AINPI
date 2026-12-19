@@ -4,9 +4,11 @@ import {
   formatCount,
   formatReadingValue,
   getReading,
-  parseDetail,
+  readingDetail,
   statusLabel,
+  thresholdLabel,
   type DirectoryReadings,
+  type Reading,
   type RuleInfo,
 } from '@/lib/directory-readings';
 import { NOT_MEASURED_STYLE, NotMeasured, RuleTitle, ruleNote } from './ReadingsTable';
@@ -26,17 +28,26 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+/** A numerator or denominator; withheld with the value when the row is not trusted. */
+function countField(reading: Reading, n: number | null): string {
+  if (n === null) return 'none';
+  return reading.trusted ? formatCount(n) : 'withheld';
+}
+
 function RuleReading({ data, rule, release }: { data: DirectoryReadings; rule: RuleInfo; release: string }) {
   const reading = getReading(data, rule.ruleId, release);
   const change = changeFromPrevious(data, rule.ruleId, release);
-  const sections = parseDetail(reading?.detail ?? null);
+  // Untrusted rows show no detail: an error row's detail is an exception message.
+  const sections = readingDetail(reading);
+  // The shown reading's own threshold; the newest row's only when nothing was measured.
+  const threshold = reading ? thresholdLabel(reading.threshold, rule.display) : rule.thresholdLabel;
 
   return (
     <article id={rule.ruleId} className="border-t border-gray-300 py-6">
       <h2 className="m-0 font-serif text-xl font-normal text-ink">
         <RuleTitle rule={rule} />
       </h2>
-      <p className="m-0 mt-1 text-xs text-gray-600">{ruleNote(rule)}</p>
+      <p className="m-0 mt-1 text-xs text-gray-600">{ruleNote(rule, threshold)}</p>
       <p className="m-0 mt-1 text-xs text-gray-500">
         <span className="font-mono">{rule.ruleId}</span>
         {reading ? `, rule version ${reading.ruleVersion}` : ''}
@@ -55,12 +66,8 @@ function RuleReading({ data, rule, release }: { data: DirectoryReadings; rule: R
                 {formatReadingValue(rule, reading)}
               </span>
             </Field>
-            <Field label="Numerator">
-              {reading.numerator === null ? 'none' : formatCount(reading.numerator)}
-            </Field>
-            <Field label="Denominator">
-              {reading.denominator === null ? 'none' : formatCount(reading.denominator)}
-            </Field>
+            <Field label="Numerator">{countField(reading, reading.numerator)}</Field>
+            <Field label="Denominator">{countField(reading, reading.denominator)}</Field>
             <Field label="Status">
               <span className={reading.status === 'fail' ? 'font-semibold text-signal' : undefined}>
                 {statusLabel(reading.status)}
@@ -69,7 +76,7 @@ function RuleReading({ data, rule, release }: { data: DirectoryReadings; rule: R
             <Field label="Threshold">
               {reading.threshold ? (
                 <>
-                  {rule.thresholdLabel}
+                  {threshold}
                   {reading.threshold.source_text ? (
                     <span className="mt-0.5 block text-xs text-gray-600">
                       Registered as: {reading.threshold.source_text}

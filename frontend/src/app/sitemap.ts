@@ -87,7 +87,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   // One citable page per archived release in the live readings.
-  for (const r of loadDirectoryReadings()?.releases ?? []) {
+  for (const r of loadDirectoryReadings().releases) {
     entries.push({
       url: `${BASE}${releaseHref(r.release)}`,
       lastModified: now,
