@@ -2,7 +2,7 @@
  * The provider tools of the AINPI MCP server (spec 2026-12-18 Part C):
  * search_practitioners, check_exclusions, find_clinical_endpoints,
  * get_endpoint_capabilities, get_record_issues and
- * check_payer_directory_listing. Registered in src/lib/mcp-server.ts, which
+ * check_payer_directory_listing, plus check_medicare_enrollment. Registered in src/lib/mcp-server.ts, which
  * supplies the I/O; everything here takes its sources as arguments so it can
  * be tested without a network.
  *
@@ -27,6 +27,8 @@ import type { SearchHit } from '@/lib/provider-search';
 import { samNameMatches, type NppesResult } from '@/lib/roster';
 import { isValidNpi } from '@/lib/suppression';
 import { withDeadline } from '@/lib/deadline';
+import { ENROLLMENT_NOTES, enrollmentAnswers, enrollmentNotLookedUp } from '@/lib/enrollment-answer';
+import type { EnrollmentBatch, EnrollmentBatchOptions } from '@/lib/provider-enrichment';
 
 export const BASE = 'https://ainpi.dev';
 
@@ -603,4 +605,48 @@ export async function checkPayerListings(p: ProviderProfile, deps: PayerDeps, no
     ],
     disclaimer: INDEPENDENT_RESEARCH,
   };
+}
+
+
+// ---------------------------------------------------------------------------
+// check_medicare_enrollment
+// ---------------------------------------------------------------------------
+
+/** The read's own budget; the deadline around it adds a second so the budget, not the race, ends it. */
+export const ENROLLMENT_TOOL_MS = 6_000;
+
+export interface EnrollmentDeps {
+  getSuppressed: () => Promise<Set<string>>;
+  /** The batch enrollment reader (provider-enrichment.ts). */
+  read: (npis: string[], opts: EnrollmentBatchOptions) => Promise<EnrollmentBatch>;
+}
+
+/**
+ * One NPI's Medicare enrollment facts, file by file. A removed NPI is never
+ * looked up, and its answer says so: every file not_checked with reason
+ * not_looked_up, as check_exclusions answers it, never "not on the file".
+ * Nothing is read from R2 for it. Any failed, unconfigured or late read makes
+ * every file not_checked.
+ */
+export async function checkMedicareEnrollment(npi: string, deps: EnrollmentDeps, now: number) {
+  // Fails closed: a removal list that cannot be read is a tool error, before any read.
+  const removed = (await deps.getSuppressed()).has(npi);
+  const out = (build: string | null, files: ReturnType<typeof enrollmentAnswers>) => ({
+    npi,
+    checked_at: new Date(now).toISOString(),
+    build,
+    files,
+    notes: ENROLLMENT_NOTES,
+    profile_url: `${BASE}/provider/${npi}`,
+    disclaimer: INDEPENDENT_RESEARCH,
+  });
+  if (removed) return out(null, enrollmentNotLookedUp());
+  let batch: EnrollmentBatch;
+  try {
+    batch = await withDeadline(() => deps.read([npi], { budgetMs: ENROLLMENT_TOOL_MS }), ENROLLMENT_TOOL_MS + 1_000);
+  } catch {
+    batch = { configured: true, checked: false };
+  }
+  const read = batch.configured && batch.checked ? batch : null;
+  return out(read?.build ?? null, enrollmentAnswers(read?.facts.get(npi) ?? null, read?.sources ?? {}));
 }

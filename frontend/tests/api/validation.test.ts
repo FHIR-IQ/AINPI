@@ -68,10 +68,10 @@ describe('Data Validation API contract', () => {
 
   it('NPI regex matches exactly 10 digits', () => {
     const re = /^[0-9]{10}$/;
-    expect(re.test('1427155027')).toBe(true);
-    expect(re.test('142715502')).toBe(false);
-    expect(re.test('14271550270')).toBe(false);
-    expect(re.test('142715502a')).toBe(false);
+    expect(re.test('1999916988')).toBe(true);
+    expect(re.test('199991698')).toBe(false);
+    expect(re.test('19999169880')).toBe(false);
+    expect(re.test('199991698a')).toBe(false);
     expect(re.test('')).toBe(false);
   });
 });

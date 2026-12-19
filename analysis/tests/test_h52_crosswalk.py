@@ -56,9 +56,9 @@ def harvest(tmp_path):
 ORGS = {
     "1003": {"name": "Capital Blue Cross", "npi": None, "npi_basis": None,
              "city": None, "state": None},
-    "5001": {"name": "Penn Medicine LGHP Geriatrics", "npi": "1235223470",
+    "5001": {"name": "Penn Medicine LGHP Geriatrics", "npi": "1999907672",
              "npi_basis": "coded", "city": "Lancaster", "state": "PA"},
-    "5002": {"name": "Geisinger Lewistown", "npi": "1356746895",
+    "5002": {"name": "Geisinger Lewistown", "npi": "1999913563",
              "npi_basis": "cms-assigner", "city": "Lewistown", "state": "PA"},
     "5003": {"name": "Reading Pediatrics", "npi": None, "npi_basis": None,
              "city": "Reading", "state": "PA"},
@@ -115,7 +115,7 @@ def test_confidence_bands(harvest, tmp_path):
     edges, _ = build_edges(harvest, PRAC, ORGS)
     out = tmp_path / "crosswalk.csv"
     # 5001's NPI resolves in the NDH; 5002's does not.
-    bands = write_crosswalk(edges, ORGS, GAP_ROWS, PAYER, out, {"1235223470"})
+    bands = write_crosswalk(edges, ORGS, GAP_ROWS, PAYER, out, {"1999907672"})
     by_org = {r["payer_org_id"]: r for r in _rows(out)}
 
     # Coded NPI that resolves: deterministic on both ends.
@@ -141,13 +141,13 @@ def test_practitioners_outside_the_gap_cohort_are_not_published(harvest, tmp_pat
     """The crosswalk publishes what the NDH is missing, not the whole directory."""
     edges, _ = build_edges(harvest, PRAC, ORGS)
     out = tmp_path / "crosswalk.csv"
-    write_crosswalk(edges, ORGS, [GAP_ROWS[0]], PAYER, out, {"1235223470"})
+    write_crosswalk(edges, ORGS, [GAP_ROWS[0]], PAYER, out, {"1999907672"})
     assert {r["npi"] for r in _rows(out)} == {"1111111111"}
 
 
 def test_verify_url_is_present_on_every_row(harvest, tmp_path):
     edges, _ = build_edges(harvest, PRAC, ORGS)
     out = tmp_path / "crosswalk.csv"
-    write_crosswalk(edges, ORGS, GAP_ROWS, PAYER, out, {"1235223470"})
+    write_crosswalk(edges, ORGS, GAP_ROWS, PAYER, out, {"1999907672"})
     for r in _rows(out):
         assert r["nppes_verify_url"].endswith(r["npi"])

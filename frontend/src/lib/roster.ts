@@ -13,11 +13,19 @@
  *    `needs_review` unless the SAM name agrees with the NPPES name.
  *  - Endpoint reach excludes vendor URLs listing more than 10 NPIs
  *    (practice-wide lists), the same rule as the connectivity ledger.
+ *  - Medicare enrollment comes from six CMS public bulk files in AINPI's
+ *    enrichment build. A file past its age limit, or a shard not read in
+ *    time, is not checked, never "not listed".
+ *  - `nppes_deactivated` needs both: NPPES was read and returned no record,
+ *    and a current NPPES Deactivated NPI Report lists the NPI. The same rule
+ *    as the profile's identity row.
  */
 import { isValidNpi } from '@/lib/suppression';
 import { EXCLUSION_SEARCH } from '@/lib/fix-links';
 import type { NppesDetail } from '@/lib/nppes-crosscheck';
 import { VENDOR_NPI_LIST_THRESHOLD, lookupOrganization, type OrgIndex } from '@/lib/org-lookup';
+import { enrollmentComplete, enrollmentStates, type EnrollmentFileState } from '@/lib/enrollment-answer';
+import type { Enrollment, EnrollmentSourceKey } from '@/lib/provider-enrichment';
 
 export const BATCH_LIMITS: Record<string, number> = {
   trial: 25,
@@ -169,12 +177,22 @@ export interface RosterResult {
     organizations_checked: number;
     endpoints: RosterEndpoint[];
   };
-  medicare_enrollment: { checked: false; note: string };
+  medicare_enrollment: {
+    /** True only when all six files were relied on; each file carries its own status. */
+    checked: boolean;
+    note: string;
+    files: Record<EnrollmentSourceKey, EnrollmentFileState>;
+  };
   flags: string[];
   verify_urls: { nppes: string; oig_leie: string; sam: string };
 }
 
-const MEDICARE_NOTE = 'Not checked in this version; see https://data.cms.gov for Medicare enrollment.';
+const MEDICARE_NOTE =
+  'Six CMS public files: four from Medicare enrollment (Order and Referring, FISS Attending and Rendering, Opt Out ' +
+  'Affidavits, Revalidation Due Date List), plus the NPPES Deactivated NPI Report and the Missing Digital Contact ' +
+  'Information report, read by NPI from AINPI\'s weekly copy. Each file is found, none or not_checked with its own date. ' +
+  'checked is true only when all six files were relied on; when it is false, each file\'s own status says which were. ' +
+  'No other Medicare enrollment record (PECOS) is read.';
 
 export function verifyUrls(npi: string) {
   return {
@@ -243,14 +261,24 @@ export interface AssembleInput {
   exclusionsOk?: boolean;
   /** Organization NPIs under a full-scope removal request. */
   hiddenOrgNpis?: ReadonlySet<string>;
+  /** The NPI's Medicare enrollment facts; null or absent when they could not be read. */
+  enrollment?: Enrollment | null;
 }
 
 /** Flags meaning a source was not consulted for this NPI. */
 export const NOT_CHECKED_FLAGS = ['directory_not_checked', 'nppes_not_checked', 'exclusions_not_checked', 'endpoint_not_checked'];
 
+/**
+ * Per NPI: not all six files under `medicare_enrollment` were relied on. Counted in
+ * the summary on its own (`medicare_enrollment_complete`), not in `complete`,
+ * which keeps meaning the directory, NPPES, exclusion and endpoint checks.
+ */
+export const ENROLLMENT_NOT_CHECKED = 'medicare_enrollment_not_checked';
+
 /** One NPI's result. `row` null means the warehouse query failed. */
-export function assemble({ npi, row, nppes, index, suppressed, exclusionsOk = true, hiddenOrgNpis }: AssembleInput): RosterResult {
+export function assemble({ npi, row, nppes, index, suppressed, exclusionsOk = true, hiddenOrgNpis, enrollment = null }: AssembleInput): RosterResult {
   const flags: string[] = [];
+  const unread = enrollmentStates(null);
   const base: RosterResult = {
     npi,
     valid_check_digit: true,
@@ -262,7 +290,7 @@ export function assemble({ npi, row, nppes, index, suppressed, exclusionsOk = tr
       sam: { excluded: false, active_date: null, agency: null, name_matches_nppes: null, needs_review: false },
     },
     endpoint: { checked: false, reachable: false, practice_wide_only: false, organizations_checked: 0, endpoints: [] },
-    medicare_enrollment: { checked: false, note: MEDICARE_NOTE },
+    medicare_enrollment: { checked: false, note: MEDICARE_NOTE, files: unread },
     flags,
     verify_urls: verifyUrls(npi),
   };
@@ -270,14 +298,21 @@ export function assemble({ npi, row, nppes, index, suppressed, exclusionsOk = tr
   // A removal request: answer exactly as for an NPI no source could check,
   // which the summary counts as incomplete (verify at the primary source).
   if (suppressed) {
-    flags.push(...NOT_CHECKED_FLAGS);
+    flags.push(...NOT_CHECKED_FLAGS, ENROLLMENT_NOT_CHECKED);
     return base;
   }
 
   base.nppes = { ...nppes, source: 'NPPES NPI Registry (live)' };
   if (!nppes.checked) flags.push('nppes_not_checked');
-  else if (!nppes.found) flags.push('not_in_nppes');
-  else if (nppes.status && nppes.status !== 'A') flags.push('nppes_inactive');
+  else if (!nppes.found) {
+    flags.push('not_in_nppes');
+    // The registry answers nothing for a deactivated NPI; a current report that lists it says why.
+    if (enrollment?.deactivated.state === 'found') flags.push('nppes_deactivated');
+  } else if (nppes.status && nppes.status !== 'A') flags.push('nppes_inactive');
+
+  const files = enrollmentStates(enrollment);
+  base.medicare_enrollment = { checked: enrollmentComplete(files), note: MEDICARE_NOTE, files };
+  if (!base.medicare_enrollment.checked) flags.push(ENROLLMENT_NOT_CHECKED);
 
   if (!row) {
     flags.push('directory_not_checked', 'exclusions_not_checked');
@@ -352,8 +387,12 @@ export interface RosterSummary {
   flagged: number;
   /** NPIs for which at least one source was not consulted. */
   incomplete: number;
-  /** False whenever any NPI is incomplete: the batch is not a full check. */
+  /** False whenever any NPI is incomplete: the batch is not a full check of the directory, NPPES, exclusions and endpoints. */
   complete: boolean;
+  /** NPIs for which not all six files under `medicare_enrollment` were relied on. */
+  medicare_enrollment_not_checked: number;
+  /** False whenever any NPI's Medicare enrollment was not fully checked. Separate from `complete`. */
+  medicare_enrollment_complete: boolean;
   by_flag: Record<string, number>;
 }
 
@@ -361,6 +400,7 @@ export interface RosterSummary {
 export const ACTION_FLAGS = new Set([
   'invalid_check_digit',
   'not_in_nppes',
+  'nppes_deactivated',
   'nppes_inactive',
   'not_in_ndh',
   'ndh_inactive',
@@ -373,9 +413,11 @@ export function summarize(results: RosterResult[], duplicates: number): RosterSu
   const byFlag: Record<string, number> = {};
   let flagged = 0;
   let incomplete = 0;
+  let enrollmentUnchecked = 0;
   for (const r of results) {
     if (r.flags.some((f) => ACTION_FLAGS.has(f))) flagged++;
     if (r.flags.some((f) => NOT_CHECKED_FLAGS.includes(f))) incomplete++;
+    if (r.flags.includes(ENROLLMENT_NOT_CHECKED)) enrollmentUnchecked++;
     for (const f of r.flags) byFlag[f] = (byFlag[f] ?? 0) + 1;
   }
   return {
@@ -385,13 +427,18 @@ export function summarize(results: RosterResult[], duplicates: number): RosterSu
     flagged,
     incomplete,
     complete: incomplete === 0,
+    medicare_enrollment_not_checked: enrollmentUnchecked,
+    medicare_enrollment_complete: enrollmentUnchecked === 0,
     by_flag: byFlag,
   };
 }
 
 export const DISCLAIMER =
   'Signals from public federal sources, not findings. Absence of a flag is not clearance, and a source marked ' +
-  '"checked: false" was not consulted (summary.complete is false whenever any was not). OIG LEIE and SAM are matched ' +
+  '"checked: false" was not consulted (summary.complete is false whenever the directory, NPPES, exclusion or endpoint check was not consulted for any NPI). OIG LEIE and SAM are matched ' +
   'on the NPI field, which most LEIE records do not carry, so check exclusions by name at the primary source too. A SAM match on the NPI field has a documented false-positive history; ' +
-  'needs_review means the SAM name did not match NPPES, or could not be compared (for example, NPPES did not answer). Verify every flag at the primary source (verify_urls) ' +
-  'before acting on it.';
+  'needs_review means the SAM name did not match NPPES, or could not be compared (for example, NPPES did not answer). ' +
+  'Medicare enrollment facts come from CMS public files, each with its own date; a file not relied on is not_checked, never none, ' +
+  'and is counted in summary.medicare_enrollment_complete and summary.medicare_enrollment_not_checked rather than summary.complete; ' +
+  'medicare_enrollment.checked is false when any one of the six files was not relied on, and each file carries its own status. ' +
+  'Verify every flag at the primary source (verify_urls) before acting on it.';

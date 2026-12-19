@@ -20,7 +20,7 @@ def test_bare_zero_blanks_become_the_sentinels_queries_test():
 
 
 def test_real_values_and_old_format_are_untouched():
-    row = {"NPI": "1801839139", "REINDATE": "00000000", "EXCLDATE": "20081120",
+    row = {"NPI": "1999927126", "REINDATE": "00000000", "EXCLDATE": "20081120",
            "WAIVERDATE": "", "UPIN": "", "DOB": "19600101"}
     assert normalize_row(row) == row
 
@@ -30,14 +30,14 @@ def test_a_real_reinstatement_date_is_kept():
 
 
 def test_control_refuses_the_unnormalized_file_before_any_load():
-    raw = [{"NPI": "0", "REINDATE": "0"}] * 10 + [{"NPI": "1801839139", "REINDATE": "0"}]
+    raw = [{"NPI": "0", "REINDATE": "0"}] * 10 + [{"NPI": "1999927126", "REINDATE": "0"}]
     with pytest.raises(SystemExit):
         check_control(preload_counts(raw))
 
 
 def test_control_passes_the_normalized_file():
     rows = [normalize_row({"NPI": "0", "REINDATE": "0"})] * 10 + [
-        normalize_row({"NPI": "1801839139", "REINDATE": "0"})]
+        normalize_row({"NPI": "1999927126", "REINDATE": "0"})]
     c = preload_counts(rows)
     assert c == {"total": 11, "still_excluded": 11, "with_real_npi": 1}
     check_control(c)

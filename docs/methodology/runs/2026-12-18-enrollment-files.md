@@ -111,6 +111,7 @@ Build `20261219T0322Z` was uploaded on 2026-12-19 from the branch and verified t
 - The digital contact report reads NPPES as of the end of a quarter; an NPI fixed since then stays on it until the next quarter's file.
 - The revalidation list's sub-files (reassignment, clinic and group practice) are not read for profiles.
 - The roster check (`verify_roster`) and an MCP enrollment tool do not use these files yet; that is Part C of the spec.
+  - Note added 2026-12-19: both now read these files. `verify_roster` reports the six files per NPI (with `nppes_deactivated` and a separate `summary.medicare_enrollment_complete`), and the MCP tool `check_medicare_enrollment` reads them for one NPI. The line above records the state on 2026-12-18.
 
 ## Follow-up
 

@@ -63,7 +63,7 @@ Registered in `frontend/src/lib/mcp-server.ts`, each response carrying source, `
 - `get_endpoint_capabilities`: the stored probe result for an endpoint in AINPI's index. A live check (`/metadata`, SMART configuration) only for keyed callers, only for URLs already in the index, 5 s deadline, cached 6 hours. A blocked or failed request is not checked.
 - `get_record_issues`: record-check rows that are Problem, Review or Not checked, each with where the fix is made (NPPES, PECOS, CMS directory, payer).
 - `check_payer_directory_listing`: listed, not listed or not checked in the payer directories `/api/provider-search` already queries.
-- After Part A merges: `check_medicare_enrollment` (the Part A facts) and the deactivated state in `verify_roster` (`nppes_deactivated` instead of `not_in_nppes` when the report lists it).
+- After Part A merges: `check_medicare_enrollment` (the Part A facts) and the deactivated state in `verify_roster` (`nppes_deactivated` beside `not_in_nppes` when the report lists it; changed from "instead of" on 2026-12-19 so callers filtering on `not_in_nppes` keep working).
 
 ## Part D: watch alerts (one PR, ships switched off)
 

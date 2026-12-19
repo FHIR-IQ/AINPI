@@ -32,7 +32,8 @@ master data for credentialing, directories and quality measurement).
 | What a listed FHIR endpoint says about its version, software and SMART support | MCP `get_endpoint_capabilities` (a live read needs an AINPI API key) |
 | One NPI: where the public sources disagree, and where to correct each | MCP `get_record_issues` |
 | One NPI: whether four payers' public provider directories hold it | MCP `check_payer_directory_listing` |
-| A list of NPIs: NDH record, live NPPES status, OIG and SAM exclusions, endpoint reach | MCP `verify_roster` (needs an AINPI API key) |
+| One NPI: six CMS public files (Order and Referring, FISS Attending and Rendering, Opt Out Affidavits, Revalidation Due Date List, NPPES Deactivated NPI Report, missing digital contact), each found, none or not_checked with its date | MCP `check_medicare_enrollment` |
+| A list of NPIs: NDH record, live NPPES status, OIG and SAM exclusions, endpoint reach, the same six CMS files | MCP `verify_roster` (needs an AINPI API key) |
 | Is an NPI in the high-risk cohort | MCP `check_npi_cohort` |
 | One state's audit slice | MCP `get_state_audit` |
 | What findings exist | MCP `list_findings` |
@@ -219,8 +220,14 @@ Check row counts against a published finding before relying on a new query.
 - **"Not checked" is not "not found".** `verify_roster` returns
   `nppes_not_checked` when the live NPPES call failed, which says nothing about
   whether the NPI exists. Report it as unknown.
-- **Medicare enrollment is not checked** by `verify_roster`. Do not read its
-  silence as enrollment status.
+- **Medicare enrollment comes from six CMS public files, each with its own
+  date.** `verify_roster` reports them per NPI under `medicare_enrollment.files`,
+  and `check_medicare_enrollment` for one NPI. A file marked `not_checked` (too
+  old, missing from the build, or not read in time) is unknown, never "not
+  listed". `summary.medicare_enrollment_complete` covers these files;
+  `summary.complete` does not. `nppes_deactivated` means NPPES returned no
+  record and a current NPPES Deactivated NPI Report lists the NPI. No other
+  Medicare enrollment record (PECOS) is read.
 - **Endpoint reach excludes large vendor lists.** A vendor URL listing more
   than 10 NPIs (a practice-wide or brand-wide list) is not counted as reaching
   a specific clinician. `lookup_organization` labels each endpoint `ndh` or

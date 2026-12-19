@@ -47,10 +47,10 @@ def epic_bundle():
             "name": "Allegheny Health Network",
             "identifier": [
                 {"system": "https://open.epic.com/brand-identifier", "value": "898"},
-                {"system": NPI_SID, "value": "1982632311"},
-                {"system": NPI_SID, "value": "1013985126"},
-                {"system": NPI_TERM, "value": "1720056138"},
-                {"system": NPI_SID, "value": "1982632311"},  # duplicate
+                {"system": NPI_SID, "value": "1999932332"},
+                {"system": NPI_SID, "value": "1999904521"},
+                {"system": NPI_TERM, "value": "1999921509"},
+                {"system": NPI_SID, "value": "1999932332"},  # duplicate
             ],
             "endpoint": [{"reference": "urn:uuid:ep-ahn"}]}},
         {"fullUrl": "urn:uuid:ep-ahn", "resource": {
@@ -64,7 +64,7 @@ def epic_bundle():
         {"fullUrl": "urn:uuid:brand-cc", "resource": {
             "resourceType": "Organization", "id": "brand-cc",
             "name": "CommunityCare",
-            "identifier": [{"system": NPI_SID, "value": "1306838065"}],
+            "identifier": [{"system": NPI_SID, "value": "1999912193"}],
             "endpoint": [{"reference": "urn:uuid:ep-ahn"}]}},
         {"fullUrl": "urn:uuid:brand-none", "resource": {
             "resourceType": "Organization", "id": "brand-none",
@@ -81,10 +81,10 @@ def test_parse_bundle_keeps_every_npi_in_source_order():
     url = "https://epicprisfd.ahn.org/prd-fhir/mychart/api/fhir/r4"
     assert names[url] == "Allegheny Health Network"
     assert [n for n, _ in npis[url]] == [
-        "1982632311", "1013985126", "1720056138", "1306838065"]
+        "1999932332", "1999904521", "1999921509", "1999912193"]
     # The NPI keeps the name of the brand that published it.
-    assert dict(npis[url])["1306838065"] == "CommunityCare"
-    assert dict(npis[url])["1013985126"] == "Allegheny Health Network"
+    assert dict(npis[url])["1999912193"] == "CommunityCare"
+    assert dict(npis[url])["1999904521"] == "Allegheny Health Network"
     assert "https://none.example.org/fhir" not in npis
     assert n_orgs == 4 and reach == 4
 
@@ -94,7 +94,7 @@ def test_parse_bundle_reads_the_terminology_npi_system():
     # the URL the NDH switched to in May 2026.
     _, npis, _, _ = h51.parse_bundle(epic_bundle(), brands=True)
     url = "https://epicprisfd.ahn.org/prd-fhir/mychart/api/fhir/r4"
-    assert "1720056138" in [n for n, _ in npis[url]]
+    assert "1999921509" in [n for n, _ in npis[url]]
 
 
 def test_csv_rows_add_rows_without_changing_columns():
@@ -109,7 +109,7 @@ def test_csv_rows_add_rows_without_changing_columns():
     url = "https://epicprisfd.ahn.org/prd-fhir/mychart/api/fhir/r4"
     ahn = [r for r in rows if r[0] == url]
     assert [r[2] for r in ahn] == [
-        "1982632311", "1013985126", "1720056138", "1306838065"]
+        "1999932332", "1999904521", "1999921509", "1999912193"]
     # First row per URL is the NPI the single-NPI file carried.
     assert ahn[0][1] == "Allegheny Health Network"
     assert ahn[3][1] == "CommunityCare"
@@ -210,12 +210,12 @@ def test_csv_rows_are_readable_by_the_ledger_loader(tmp_path, monkeypatch):
     monkeypatch.setattr(sc, "FINDINGS_DIR", tmp_path)
     url_vendor, npi_url, _ = sc.load_vendor_attribution()
     url = "https://epicprisfd.ahn.org/prd-fhir/mychart/api/fhir/r4"
-    for npi in ("1982632311", "1013985126", "1720056138", "1306838065"):
+    for npi in ("1999932332", "1999904521", "1999921509", "1999912193"):
         assert npi_url[npi] == url
     brands = sc.load_vendor_brands()
     # Every brand on the shared endpoint is the NPI's brand.
-    assert brands["1013985126"] == {"Allegheny Health Network", "CommunityCare"}
-    assert brands["1306838065"] == {"Allegheny Health Network", "CommunityCare"}
+    assert brands["1999904521"] == {"Allegheny Health Network", "CommunityCare"}
+    assert brands["1999912193"] == {"Allegheny Health Network", "CommunityCare"}
 
 
 # --------------------------------------------------------------------------
@@ -311,12 +311,12 @@ def test_vendor_brand_conflict_rules():
 def test_jefferson_group_drops_ahn_hospitals_on_vendor_evidence():
     rows = [org(1, "JEFFERSON HEALTH NORTHEAST"),
             org(2, "JEFFERSON UNIVERSITY PHYSICIANS"),
-            org(3, "JEFFERSON REGIONAL MEDICAL CENTER", npi="1013985126",
+            org(3, "JEFFERSON REGIONAL MEDICAL CENTER", npi="1999904521",
                 practitioners=84),
-            org(4, "JEFFERSON HOSPITAL COUNSELING SERVICES", npi="1720056138",
+            org(4, "JEFFERSON HOSPITAL COUNSELING SERVICES", npi="1999921509",
                 practitioners=47)]
-    brands = {"1013985126": {"Allegheny Health Network"},
-              "1720056138": {"Allegheny Health Network"}}
+    brands = {"1999904521": {"Allegheny Health Network"},
+              "1999921509": {"Allegheny Health Network"}}
     before = build_systems(rows)
     assert [s["organizations"] for s in before] == [4]
     vetoed = []
@@ -342,11 +342,11 @@ def test_veto_is_limited_to_known_system_groups():
 
 
 def test_vendor_brand_does_not_override_an_attested_parent():
-    rows = [org(1, "JEFFERSON REGIONAL MEDICAL CENTER", npi="1013985126"),
+    rows = [org(1, "JEFFERSON REGIONAL MEDICAL CENTER", npi="1999904521"),
             org(2, "JEFFERSON HILLS CLINIC", npi="2000000002")]
-    parents = {"1013985126": "JEFFERSON HEALTH", "2000000002": "JEFFERSON HEALTH"}
+    parents = {"1999904521": "JEFFERSON HEALTH", "2000000002": "JEFFERSON HEALTH"}
     systems = build_systems(rows, parent_by_npi=parents,
-                            vendor_brands_by_npi={"1013985126": {"Allegheny Health Network"}})
+                            vendor_brands_by_npi={"1999904521": {"Allegheny Health Network"}})
     assert systems[0]["organizations"] == 2
 
 

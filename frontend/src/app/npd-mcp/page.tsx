@@ -100,7 +100,7 @@ export default async function NpdMcpPage() {
   --header "Authorization: Bearer <your key>"`}
           </pre>
           <p className="measure mt-2 text-sm text-gray-600">
-            Without a key, leave out the header. Tools: <code>search_organizations</code>, <code>lookup_organization</code>, <code>lookup_npi</code>, <code>check_npi_cohort</code>, <code>search_practitioners</code>, <code>check_exclusions</code>, <code>find_clinical_endpoints</code>, <code>get_endpoint_capabilities</code>, <code>get_record_issues</code>, <code>check_payer_directory_listing</code>, <code>verify_roster</code> (key required), <code>report_interaction</code> and <code>get_interaction_report</code> (working-group key required), plus the AINPI findings tools.
+            Without a key, leave out the header. Tools: <code>search_organizations</code>, <code>lookup_organization</code>, <code>lookup_npi</code>, <code>check_npi_cohort</code>, <code>search_practitioners</code>, <code>check_exclusions</code>, <code>find_clinical_endpoints</code>, <code>get_endpoint_capabilities</code>, <code>get_record_issues</code>, <code>check_payer_directory_listing</code>, <code>check_medicare_enrollment</code>, <code>verify_roster</code> (key required), <code>report_interaction</code> and <code>get_interaction_report</code> (working-group key required), plus the AINPI findings tools.
           </p>
           <h3 className="mt-6 font-serif text-lg text-ink">Report an exchange over HTTP</h3>
           <p className="measure mt-2 text-sm text-gray-600">
