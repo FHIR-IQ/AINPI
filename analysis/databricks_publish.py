@@ -287,14 +287,16 @@ def local_parquet(release: str, table: str) -> pathlib.Path:
 
 
 # CMS's 2026-05-08 export carried social security numbers as the whole value
-# of Practitioner.qualification[].identifier[].value (H27). The archive must
-# not republish them, so a JSON "value" that is exactly ###-##-#### is replaced
-# on the way in, and redact_ssn() removes any already loaded. Only the exact
-# form is touched: license numbers such as 2012-01-1234, international phone
-# numbers and longer identifiers that merely contain the digits are kept.
-# One pattern for the load and the UPDATE; Java and Python read it the same.
-SSN_VALUE_PATTERN = r'("value":\s*")\d{3}-\d{2}-\d{4}(")'
-SSN_MATCH_PATTERN = r'"value":\s*"\d{3}-\d{2}-\d{4}"'
+# of Practitioner.qualification[].identifier[].value, and as the start of a few
+# telecom values followed by a second -##-#### group (H27 counts both; 36 and
+# 5 of its 41 rows). The archive must not republish them, so a JSON "value"
+# that is exactly ###-##-####, alone or followed by one -##-#### group, is
+# replaced on the way in, and redact_ssn() removes any already loaded. License
+# numbers such as 2012-01-1234, international phone numbers and longer
+# identifiers that merely contain the digits are kept. One pattern for the
+# load and the UPDATE; Java and Python read it the same.
+SSN_VALUE_PATTERN = r'("value":\s*")\d{3}-\d{2}-\d{4}(?:-\d{2}-\d{4})?(")'
+SSN_MATCH_PATTERN = r'"value":\s*"\d{3}-\d{2}-\d{4}(?:-\d{2}-\d{4})?"'
 SSN_MARKER = "[removed by AINPI]"
 SSN_TABLES = ("practitioner", "organization")
 
@@ -342,7 +344,8 @@ def ssn_control_sql() -> str:
             f"AND {ssn_redacted(repr(lit))} = '{SSN_CONTROL_OUT}'")
 
 
-def redact_ssn(catalog: str, release: str | None = None) -> bool:
+def redact_ssn(catalog: str, release: str | None = None,
+               expect_rows: int | None = None) -> bool:
     """Replace SSN-form values already in the loaded tables, then purge them.
 
     UPDATE on a table with deletion vectors only marks the old rows deleted;
@@ -365,6 +368,10 @@ def redact_ssn(catalog: str, release: str | None = None) -> bool:
             ok = False
             continue
         if int(before) == 0:
+            continue
+        if table == "practitioner" and expect_rows is not None and int(before) != expect_rows:
+            print(f"  {fq}: expected {expect_rows} rows, found {before}; nothing changed")
+            ok = False
             continue
         r = sql(f"UPDATE {fq} SET resource = {ssn_redacted()} "
                 f"WHERE resource RLIKE r'{SSN_MATCH_PATTERN}'{where}")
@@ -756,6 +763,9 @@ def main() -> None:
                     help="replace SSN-form values already loaded, on workspace "
                          "and on the shared R2 copy (--release limits it), then "
                          "REORG PURGE. History sharing and VACUUM stay manual.")
+    ap.add_argument("--expect-rows", type=int,
+                    help="with --redact-ssn: the practitioner match count an "
+                         "independent read found; stop if the warehouse differs")
     ap.add_argument("--table", choices=ALL_TABLES,
                     help="limit --upload/--load/--share to one table. Without it "
                          "every table is touched, and --load with no --release "
@@ -778,9 +788,9 @@ def main() -> None:
         for t in SERIES_TABLES:
             print(f"{t} skipped: whole-series table, run with --table {t} and no --release")
     if a.redact_ssn:
-        ok = redact_ssn(CATALOG, a.release)
+        ok = redact_ssn(CATALOG, a.release, a.expect_rows)
         with with_rw_location():
-            ok = redact_ssn(SHARED_CATALOG, a.release) and ok
+            ok = redact_ssn(SHARED_CATALOG, a.release, a.expect_rows) and ok
         if not ok:
             sys.exit(1)
     if a.upload:
