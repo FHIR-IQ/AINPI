@@ -36,7 +36,8 @@ def pract(**kw):
 
 def test_ssn_locations_and_phone_false_positive(release_dir):
     rows = [
-        pract(identifier=[{"value": "123-45-6789"}]),                       # qualification slot
+        pract(identifier=[{"value": "123-45-6789"}]),                       # identifier
+        pract(qualification=[{"identifier": [{"value": "000-12-3456"}]}]),  # qualification slot
         pract(name=[{"given": ["JO", "123-45-6789"], "family": "X"}]),      # given name
         pract(name=[{"family": "123-45-6789"}]),                            # family name
         pract(telecom=[{"value": "+39-123-45-6789"}], identifier=[{"value": "39-123-45-6789"}]),  # phone
@@ -44,10 +45,43 @@ def test_ssn_locations_and_phone_false_positive(release_dir):
     ]
     m = measure(SsnExposures, release_dir, {"practitioner": rows})
     c = counts(m["detail"])
-    assert (m["numerator"], m["denominator"]) == (3, 5)
-    assert c["in_qualification"] == "1" and c["in_given_name"] == "1" and c["in_family_name"] == "1"
-    assert c["intl_phone_false_positives"] == "1" and c["flagged"] == "4"
+    assert (m["numerator"], m["denominator"]) == (4, 6)
+    assert c["in_identifier"] == "2" and c["in_given_name"] == "1" and c["in_family_name"] == "1"
+    assert c["not_counted"] == "1" and c["flagged"] == "5"
     assert m["status"] == "recorded"
+
+
+def test_ssn_international_fax_in_telecom_is_not_counted(release_dir):
+    # The five 2026-05-08 resources version 1 counted: a fax number ending in
+    # the shape, in telecom, with no dd-ddd-dd-dddd shape anywhere.
+    rows = [
+        pract(telecom=[{"system": "fax", "value": "011-12-3456-78-9012"}]),
+        pract(telecom=[{"system": "phone", "value": "123-45-6789"}]),       # telecom is never read
+        pract(identifier=[{"value": "000-12-3456-01"}]),                    # longer run
+        pract(identifier=[{"value": "MD000-12-3456"}]),                     # license code
+        pract(identifier=[{"value": "2012-01-1234"}]),                      # date-like
+        pract(identifier=[{"value": "SSN 000-12-3456"}]),                   # stands alone inside text
+    ]
+    m = measure(SsnExposures, release_dir, {"practitioner": rows})
+    c = counts(m["detail"])
+    assert m["numerator"] == 1 and c["in_identifier"] == "1"
+    assert m["rule_version"] == 2
+
+
+def test_ssn_archive_marker_counts_as_removed_exposure(release_dir):
+    # The release archive replaced each exposure with this marker; the count
+    # must read the same on the archive as on CMS's original.
+    rows = [
+        pract(qualification=[{"identifier": [{"value": "[removed by AINPI]"}]}]),
+        pract(qualification=[{"identifier": [{"value": "[removed by AINPI]"}]}],
+              telecom=[{"system": "fax", "value": "011-12-3456-78-9012"}]),
+        pract(),
+    ]
+    m = measure(SsnExposures, release_dir, {"practitioner": rows})
+    c = counts(m["detail"])
+    assert m["numerator"] == 2
+    assert c["in_identifier"] == "2" and c["removed_by_ainpi"] == "2"
+    assert c["flagged"] == "1" and c["not_counted"] == "0"
 
 
 def test_ssn_zero_is_reported_only_with_control(release_dir):

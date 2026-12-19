@@ -1,0 +1,12 @@
+{
+  "slug": "pii-exposure-ndh",
+  "release_date": "2026-05-08",
+  "recomputed_at": "2026-12-19",
+  "rule": "ndh_quality ssn-exposures version 2 (analysis/h27_pii_exposure.py ssn_location)",
+  "input": "CMS's original 2026-05-08 Practitioner file (local export; the release archive's copy has the values replaced)",
+  "headline": "36 of 7,441,211 Practitioner resources in the 2026-05-08 NDH bulk export carry a dashed Social Security Number on its own in an identifier value or a name, all 36 in an identifier value. Recomputed on 2026-12-19; first published as 41.",
+  "numerator": 36,
+  "denominator": 7441211,
+  "detail": "flagged=50 in_identifier=36 in_given_name=0 in_family_name=0 not_counted=14 qualification_present=7219138",
+  "notes": "Recomputed with the field rule: the shape counts only when it stands alone in an identifier value, name.given or name.family; telecom is not read. 7,219,138 of 7,441,211 Practitioner resources still carry the qualification array. The 41 first published counted 5 resources whose only match was an international fax number."
+}

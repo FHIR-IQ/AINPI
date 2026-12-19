@@ -103,7 +103,7 @@ RUNNER_RESOURCES = rule_resources()
 PAIRED_MEASURE_DEFINITION = {
     "endpoint-org-linkage": 1,
     "npi-validation-failures": 1,
-    "ssn-exposures": 1,
+    "ssn-exposures": 2,
     "practitioner-phone-reachability": 1,
     "organization-coded-type": 1,
     "role-specialty-agreement": 2,

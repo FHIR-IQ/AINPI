@@ -33,10 +33,13 @@ values with `[removed by AINPI]` and deleted the table's data files that held
 them, so the shared table cannot return them at any version. Nothing else in
 those records changed. No later release's records carry one.
 
-H27 and [/readings](/readings/2026-05-08) count 41 for that release, read before
-this change. The other 5 records hold international fax numbers that contain the
-same digit pattern, and they stay as CMS published them. Run against the archive
-now, the same rule reads 5. The loader applies the same rule to any future load.
+H27 and [/readings](/readings/2026-05-08) count these 36 for that release. Both
+read each `[removed by AINPI]` value as one of the exposures in CMS's file, so the
+archive and CMS's original give the same count. H27 first published 41 for this
+release: its rule counted 5 more records whose only match is an international fax
+number with the same digit pattern. Corrected on 2026-12-19. Those fax numbers
+stay as CMS published them. The loader applies the same removal to any future
+load.
 
 ## What it is for
 
