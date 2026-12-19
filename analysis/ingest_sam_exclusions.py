@@ -13,6 +13,8 @@ Two access paths, in order of preference:
 
 2. Manual CSV drop (fallback for one-off runs without API access)
    - Download a CSV from the SAM.gov UI (sam.gov/data-services/Exclusions/Public V2)
+     or directly, no key needed:
+     https://sam.gov/api/prod/fileextractservices/v1/api/download/Exclusions/Public%20V2/SAM_Exclusions_Public_Extract_V2_<YYDDD>.ZIP?privacy=Public
    - Save it to /tmp/sam_exclusions.csv
    - Re-run this script — it picks up the file automatically.
 
