@@ -103,7 +103,7 @@ Only NPIs, flags and dates are stored. Names in Order and Referring, FISS, the r
 
 ## Upload
 
-Filled after the first upload of a build that carries these sources. Until then the live bucket's manifest has no enrollment source, so every profile shows "Medicare enrollment" as not checked, no opt-out clause, no deactivation date and no digital contact line.
+Build `20261219T0322Z` was uploaded on 2026-12-19 from the branch and verified twice: by the build's own read-back, and separately with the read-only key the site uses. `current.json` names that build; its manifest lists all six new sources beside the seven earlier ones; a sample individual's shard record carries `or`, `ar` and `rv`. Parsed counts: 2,081,385 NPIs on Order and Referring, 364,229 on the deactivation report, 58,766 on the opt-out list, 2,489,223 with a revalidation entry, 4,034,057 on the missing digital contact list. Source dates as read: order and referring 2026-12-10, FISS 2026-12-10, opt-out 2026-12-03 (newest entry), revalidation 2026-12-01, deactivation 2026-12-14, digital contact 2026-09-30. 70,370,162 bytes of shards, largest 19,647 bytes. Cost $0: R2 storage stays inside the free tier and the build reads only free public files.
 
 ## Limits
 
