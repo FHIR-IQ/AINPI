@@ -261,3 +261,14 @@ describe('role_orgs optional keys (2026-12-10 rebuild)', () => {
   });
 });
 
+describe('role_orgs keys written only where they apply', () => {
+  it('keeps org_name_from and unnamed_org when well formed, and drops them when not', async () => {
+    const { parseRoleOrgs } = await load();
+    const base = { org_npi: null, org_name: null, active: true, new_patients: null, period_start: null, parent_npi: null, parent_name: null };
+    const good = [{ ...base, org_name: 'Example Clinic', org_name_from: 'reference' }, { ...base, unnamed_org: 2 }];
+    expect(parseRoleOrgs(JSON.stringify(good))).toEqual(good);
+    const bad = [{ ...base, org_name_from: 'guess' }, { ...base, unnamed_org: 0 }, { ...base, unnamed_org: '1' }, { ...base, unnamed_org: 1.5 }];
+    expect(parseRoleOrgs(JSON.stringify(bad))).toEqual([base, base, base, base]);
+  });
+});
+

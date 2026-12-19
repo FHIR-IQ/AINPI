@@ -80,6 +80,19 @@ describe('applyRemovals on the role parent fields', () => {
     expect(out?.[1] && 'parent_name' in out[1]).toBe(false);
   });
 
+  it('drops the display marker when the display name was only a number', () => {
+    const out = roleOrgs(applyRemovals(sources([entry({ org_npi: null, org_name: '900-12-3456', org_name_from: 'reference' })]), new Set(), new Set()));
+    expect(out?.[0].org_name).toBeNull();
+    expect(out?.[0] && 'org_name_from' in out[0]).toBe(false);
+  });
+
+  it('screens a display-named organization by a removed name', () => {
+    const removedOrg = entry({ org_npi: HIDDEN, org_name: 'Example Health System', parent_npi: null, parent_name: null });
+    const display = entry({ org_npi: null, org_name: 'Example Health System', org_name_from: 'reference', parent_npi: null, parent_name: null });
+    const kept = entry({ parent_name: 'Other Health System' });
+    expect(roleOrgs(applyRemovals(sources([removedOrg, display, kept]), new Set([HIDDEN]), new Set([HIDDEN])))).toEqual([kept]);
+  });
+
   it('withholds every affiliation when the removal list could not be read', () => {
     expect(roleOrgs(applyRemovals(sources([entry()]), new Set(), null))).toBeNull();
   });

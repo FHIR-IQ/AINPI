@@ -341,7 +341,12 @@ function withoutSsnInRow(r: DigestRow): DigestRow {
   const org = <T extends { org_name: string | null }>(o: T): T => ({ ...o, org_name: nameOrNull(o.org_name) });
   // A missing parent_name stays missing (unknown). A name that was nothing but a
   // number becomes null, which reads as no parent, as a withheld one does.
-  const role = (o: DigestRoleOrg): DigestRoleOrg => (o.parent_name ? { ...org(o), parent_name: nameOrNull(o.parent_name) } : org(o));
+  const role = (o: DigestRoleOrg): DigestRoleOrg => {
+    const out = o.parent_name ? { ...org(o), parent_name: nameOrNull(o.parent_name) } : org(o);
+    // A display name cleaned away leaves the entry as if the reference had named nothing.
+    if (out.org_name_from && !out.org_name) delete out.org_name_from;
+    return out;
+  };
   return {
     ...r,
     names: r.names?.map((n) => ({ ...n, family: nameOrNull(n.family), given: n.given.map(withoutSsn).filter(Boolean) })).filter((n) => n.family || n.given.length) ?? null,

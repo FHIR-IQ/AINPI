@@ -129,6 +129,8 @@ def named_rows(rows) -> list[dict]:
     out = []
     for r in rows:
         r = {**r, "org_name": without_ssn(r["org_name"]) or None} if r.get("org_name") else r
+        if "org_name_from" in r and not r.get("org_name"):
+            r = {k: v for k, v in r.items() if k != "org_name_from"}
         if r.get("parent_name"):
             r = {**r, "parent_name": without_ssn(r["parent_name"]) or None}
         out.append(r)
@@ -167,12 +169,39 @@ def role_entry(r: dict) -> dict:
     newer keys are always written, null when the record has no value, so a
     rebuilt release never reads as unknown. A parent name that is nothing
     but a social security number is cleaned to null by `named_rows`, which
-    reads as no parent; that is deliberate, as for org_name."""
+    reads as no parent; that is deliberate, as for org_name.
+
+    Two keys are written only where they apply, so absent is their true value:
+    `org_name_from: "reference"` when the role names its organization by the
+    reference's `display` alone (no reference, so no NPI to check it against),
+    and `unnamed_org` (set by `digest_practitioner`) on an entry whose
+    organization reference gives neither a name nor an NPI in the release."""
     out = {k: r.get(k) for k in ROLE_KEYS}
     out["period_start"] = iso_date_of(r.get("period_start"))
     for k in ("parent_npi", "parent_name"):
         if not isinstance(out[k], str) or not out[k]:
             out[k] = None
+    display = r.get("ref_display")
+    if out["org_npi"] is None and out["org_name"] is None and isinstance(display, str):
+        display = without_ssn(display.strip()) or None
+        if display:
+            out["org_name"] = display
+            out["org_name_from"] = "reference"
+    return out
+
+
+def with_unnamed_orgs(entries: list[tuple[str, dict, str | None]]) -> list[dict]:
+    """Number the distinct organization references that gave neither a name
+    nor an NPI, 1..n in reference order, so a reader counts organizations, not
+    roles. The reference itself is never written: it can hold an NPI under a
+    key the removal pass does not check. Input is (role id, entry, reference)."""
+    refs = sorted({ref for _, _, ref in entries if isinstance(ref, str) and ref})
+    number = {ref: i + 1 for i, ref in enumerate(refs)}
+    out = []
+    for _, e, ref in sorted(entries, key=lambda p: (p[0], _dumps(p[1]), p[2] or "")):
+        if ref in number:
+            e = {**e, "unnamed_org": number[ref]}
+        out.append(e)
     return out
 
 
@@ -317,8 +346,7 @@ def digest_practitioner(resource, release_date, roles, role_codes, lat, lng, dac
     state, city, zip5 = _place(resource)
     # Sorted by role id, then by content for a repeated id, so a rebuild is
     # byte-stable whatever order duckdb aggregated in.
-    keyed = [(r.get("id") or "", role_entry(r)) for r in roles or []]
-    role_orgs = [e for _, e in sorted(keyed, key=lambda p: (p[0], _dumps(p[1])))]
+    role_orgs = with_unnamed_orgs([(r.get("id") or "", role_entry(r), r.get("unnamed_ref")) for r in roles or []])
     # Active roles only: an inactive role must not make a provider accepting.
     flags = [r.get("new_patients") for r in role_orgs
              if r.get("active") is True and r.get("new_patients") is not None]
@@ -451,7 +479,11 @@ WITH roles AS (
                'new_patients': CASE WHEN r.npcode IS NULL THEN NULL ELSE r.npcode = 'newpt' END,
                'period_start': CASE WHEN json_type(r.pstart) = 'VARCHAR'
                                     THEN json_extract_string(r.pstart, '$') END,
-               'parent_npi': o.parent_npi, 'parent_name': o.parent_name}})
+               'parent_npi': o.parent_npi, 'parent_name': o.parent_name,
+               'ref_display': CASE WHEN r._org_id IS NULL AND json_type(r.jx[3], '$.display') = 'VARCHAR'
+                                   THEN json_extract_string(r.jx[3], '$.display') END,
+               'unnamed_ref': CASE WHEN r._org_id IS NOT NULL AND o.org_npi IS NULL AND o.org_name IS NULL
+                                   THEN r._org_id END}})
            FILTER (WHERE r.has_org) AS roles,
          list(r.npcode = 'newpt')
            FILTER (WHERE NOT r.has_org AND r._active AND r.npcode IS NOT NULL) AS network_flags,
@@ -663,6 +695,9 @@ def main(argv=None):
     ap.add_argument("--allow-no-parent", action="store_true",
                     help="build even when the partOf read finds no parent (only for a release "
                          "measured to carry none)")
+    ap.add_argument("--allow-org-without-reference", action="store_true",
+                    help="build even when more than 1%% of role entries name an organization with "
+                         "no reference (only after measuring what those roles are)")
     args = ap.parse_args(argv)
 
     parquet_dir = args.parquet_dir or PARQUET_ROOT / args.release
@@ -678,7 +713,8 @@ def main(argv=None):
         build_batches(parquet_dir, args.release, dac_path, args.temp_dir, stats,
                       allow_no_parent=args.allow_no_parent),
         out, active, stats=stats, allow_no_period_start=args.allow_no_period_start,
-        allow_no_parent=args.allow_no_parent)
+        allow_no_parent=args.allow_no_parent,
+        allow_org_without_reference=args.allow_org_without_reference)
     print(f"rows={total:,} individuals={individuals:,} practitioners={active:,} "
           f"with_medicare_groups={with_groups:,} stats={stats} seconds={time.time() - t0:.0f}")
     if stats.get("orgs_with_part_of") and not stats.get("part_of_resolved"):
@@ -691,10 +727,17 @@ def main(argv=None):
 # 2026-12-10 sample: 83.3% of active and 27.0% of inactive roles with an
 # organization carry period.start (63.7% together).
 PERIOD_START_WARN_SHARE = 0.5
+# Above this share of role entries naming an organization with no reference
+# the build is refused. Measured on the R2 archive (2026-12-19), 2026-12-10:
+# 9,751,607 roles carry an organization element with a reference, 13,926,549
+# carry no organization element at all, and none carries one without a
+# reference. A share above this means the network-only drop stopped working.
+ORG_WITHOUT_REFERENCE_MAX_SHARE = 0.01
 
 
 def write_digest(batches, out: pathlib.Path, active_count: int, stats: dict | None = None,
-                 allow_no_period_start: bool = False, allow_no_parent: bool = False):
+                 allow_no_period_start: bool = False, allow_no_parent: bool = False,
+                 allow_org_without_reference: bool = False):
     """Write batches to `<out>.tmp`, run the guards, then replace `out`.
 
     The final path only ever holds a complete, guarded file: a crash or a failed
@@ -702,7 +745,8 @@ def write_digest(batches, out: pathlib.Path, active_count: int, stats: dict | No
     `stats` is the dict `build_batches` fills. Given, a build is refused when
     role entries exist and none carries a period_start, or when organizations
     resolve a parent and no role entry carries one, because on a rebuilt row
-    null reads as "the record states none". Each has its override.
+    null reads as "the record states none", or when more than 1% of entries
+    name an organization with no reference. Each has its override.
     """
     tmp = out.with_name(out.name + ".tmp")
     total = individuals = with_groups = with_roles = 0
@@ -731,7 +775,9 @@ def write_digest(batches, out: pathlib.Path, active_count: int, stats: dict | No
         if entries:
             share = stats.get("with_period_start", 0) / entries
             print(f"role_entries={entries:,} with_period_start={stats.get('with_period_start', 0):,} "
-                  f"({share:.1%}) with_parent={stats.get('with_parent', 0):,}")
+                  f"({share:.1%}) with_parent={stats.get('with_parent', 0):,} "
+                  f"network_only_roles_dropped={stats.get('network_only_roles_dropped', 0):,} "
+                  f"org_without_reference={stats.get('org_without_reference', 0):,}")
             if not stats.get("with_period_start") and not allow_no_period_start:
                 raise SystemExit(
                     f"guard failed: none of {entries:,} role entries has a period_start "
@@ -740,6 +786,14 @@ def write_digest(batches, out: pathlib.Path, active_count: int, stats: dict | No
             if share < PERIOD_START_WARN_SHARE:
                 print(f"WARNING: only {share:.1%} of role entries have a period_start "
                       f"(below {PERIOD_START_WARN_SHARE:.0%}); check PractitionerRole.period")
+            no_ref = stats.get("org_without_reference", 0)
+            if no_ref / entries > ORG_WITHOUT_REFERENCE_MAX_SHARE and not allow_org_without_reference:
+                raise SystemExit(
+                    f"guard failed: {no_ref:,} of {entries:,} role entries ({no_ref / entries:.1%}) name an "
+                    "organization with no reference (above "
+                    f"{ORG_WITHOUT_REFERENCE_MAX_SHARE:.0%}; at 2026-12-10 there were none, and network-only "
+                    "roles carry no organization element), so network memberships may be kept as practices; "
+                    "refusing to publish the digest. Pass --allow-org-without-reference after measuring them")
             if stats.get("part_of_resolved") and not stats.get("with_parent") and not allow_no_parent:
                 raise SystemExit(
                     f"guard failed: {stats['part_of_resolved']:,} organizations resolve a parent and no "

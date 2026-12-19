@@ -646,4 +646,86 @@ def test_organization_without_reference(tmp_path, organization, kept, no_ref):
     assert stats["org_without_reference"] == no_ref
     assert stats["network_only_roles_dropped"] == (0 if kept else 1)
     if kept:
-        assert (entries[1]["org_npi"], entries[1]["org_name"], entries[1]["period_start"]) == (None, None, "2012-05-01")
+        e = entries[1]
+        assert (e["org_npi"], e["period_start"]) == (None, "2012-05-01")
+        assert "unnamed_org" not in e  # no reference, so nothing to number
+        if "display" in organization:
+            assert (e["org_name"], e["org_name_from"]) == ("Example Clinic", "reference")
+        else:
+            assert e["org_name"] is None and "org_name_from" not in e
+
+
+def test_display_is_not_used_beside_a_reference(tmp_path):
+    """An unresolved reference keeps a null name even with a display: its NPI could not be checked against a name."""
+    r = role_with(org_ref="Organization/Organization-missing", period={"start": "2012"})
+    r["organization"]["display"] = "Example Clinic"
+    d = make_dir(tmp_path, [prac()], [r], [org()], name="refdisp")
+    e = role_orgs_of(build(d, "2026-12-10", None))[0]
+    assert e["org_name"] is None and "org_name_from" not in e and e["unnamed_org"] == 1
+
+
+def test_display_name_cleaned_of_a_number():
+    roles = [{"id": "r1", "org_npi": None, "org_name": None, "active": True, "new_patients": None,
+              "ref_display": "900-12-3456"},
+             {"id": "r2", "org_npi": None, "org_name": None, "active": True, "new_patients": None,
+              "ref_display": "CLINIC 900123456"}]
+    row = digest_practitioner(prac(), None, roles, None, None, None, Dac(None))
+    e1, e2 = json.loads(row["role_orgs_json"])
+    assert e1["org_name"] is None and "org_name_from" not in e1
+    assert (e2["org_name"], e2["org_name_from"]) == ("CLINIC", "reference")
+    assert "900" not in row["role_orgs_json"]
+
+
+def test_unnamed_orgs_numbered_by_distinct_reference(tmp_path):
+    roles = [role_with(rid="PractitionerRole-a", org_ref="Organization/Organization-zz", period={"start": "2012"}),
+             role_with(rid="PractitionerRole-b", org_ref="Organization/Organization-aa"),
+             role_with(rid="PractitionerRole-c", org_ref="Organization/Organization-zz", active=False),
+             role_with(rid="PractitionerRole-d")]
+    d = make_dir(tmp_path, [prac()], roles, [org()], name="unnamed")
+    t = build(d, "2026-12-10", None)
+    entries = role_orgs_of(t)
+    assert [e.get("unnamed_org") for e in entries] == [2, 1, 2, None]
+    raw = rows_by_npi(t)[IND]["role_orgs_json"]
+    assert "Organization-zz" not in raw and "Organization-aa" not in raw  # the reference is never written
+
+
+def _noref_dir(tmp_path, name, n_noref):
+    roles = [role_with(rid=f"PractitionerRole-{i}", period={"start": "2012"}) for i in range(3)]
+    for i in range(n_noref):
+        r = role_with(rid=f"PractitionerRole-x{i}", org_ref=None)
+        r["organization"] = {"display": "Some Plan"}
+        roles.append(r)
+    return make_dir(tmp_path, [prac()], roles, [org()], name=name)
+
+
+def test_guard_org_without_reference(tmp_path):
+    d = _noref_dir(tmp_path, "noref1", 1)  # 1 of 4 entries, above 1%
+    out = tmp_path / "out.parquet"
+    stats = {}
+    with pytest.raises(SystemExit, match="no reference"):
+        write_digest(build_batches(d, "2026-12-10", None, stats=stats), out, 1, stats=stats)
+    assert not out.exists() and stats["org_without_reference"] == 1
+    stats = {}
+    write_digest(build_batches(d, "2026-12-10", None, stats=stats), out, 1, stats=stats,
+                 allow_org_without_reference=True)
+    assert out.exists()
+
+
+def test_guard_org_without_reference_passes_at_zero(tmp_path, capsys):
+    d = _noref_dir(tmp_path, "noref0", 0)
+    stats = {}
+    write_digest(build_batches(d, "2026-12-10", None, stats=stats), tmp_path / "o.parquet", 1, stats=stats)
+    assert stats["org_without_reference"] == 0
+    assert "network_only_roles_dropped=0 org_without_reference=0" in capsys.readouterr().out
+
+
+def test_cli_org_without_reference_override(tmp_path):
+    d = _noref_dir(tmp_path, "nocli", 1)
+    out = tmp_path / "nocli.parquet"
+    args = ["--release", "2026-12-10", "--parquet-dir", str(d), "--dac", str(_empty_dac(tmp_path)),
+            "--out", str(out)]
+    with pytest.raises(SystemExit, match="no reference"):
+        digest_main(args)
+    assert not out.exists()
+    digest_main(args + ["--allow-org-without-reference"])
+    assert out.exists()

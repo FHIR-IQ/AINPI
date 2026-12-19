@@ -56,6 +56,19 @@ export interface DigestRoleOrg {
   period_start?: string | null;
   parent_npi?: string | null;
   parent_name?: string | null;
+  /**
+   * Written only where it applies (absent everywhere else, on every release):
+   * 'reference' when `org_name` is the role reference's own `display`, for a
+   * role that names its organization with no reference and so no NPI.
+   */
+  org_name_from?: 'reference';
+  /**
+   * Written only where it applies: on an entry whose organization reference
+   * gives neither a name nor an NPI in the release, the number (1..n, per row)
+   * of that distinct reference, so a reader counts organizations, not roles.
+   * The reference itself is never stored.
+   */
+  unnamed_org?: number;
 }
 
 const ROLE_ORG_OPTIONAL = ['period_start', 'parent_npi', 'parent_name'] as const;
@@ -70,9 +83,13 @@ export function parseRoleOrgs(v: unknown): DigestRoleOrg[] | null {
   if (!list) return null;
   return list.map((o) => {
     if (!o || typeof o !== 'object' || Array.isArray(o)) return o;
-    if (!ROLE_ORG_OPTIONAL.some((k) => k in o && o[k] !== null && typeof o[k] !== 'string')) return o;
+    const badFrom = 'org_name_from' in o && o.org_name_from !== 'reference';
+    const badNo = 'unnamed_org' in o && !(Number.isInteger(o.unnamed_org) && (o.unnamed_org as number) > 0);
+    if (!badFrom && !badNo && !ROLE_ORG_OPTIONAL.some((k) => k in o && o[k] !== null && typeof o[k] !== 'string')) return o;
     const out: DigestRoleOrg = { ...o };
     for (const k of ROLE_ORG_OPTIONAL) if (k in out && out[k] !== null && typeof out[k] !== 'string') delete out[k];
+    if (badFrom) delete out.org_name_from;
+    if (badNo) delete out.unnamed_org;
     return out;
   });
 }
