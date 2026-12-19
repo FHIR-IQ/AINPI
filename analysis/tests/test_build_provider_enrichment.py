@@ -419,7 +419,59 @@ def test_parsed_sizes_count_what_was_parsed():
                      "hpsa_primary_care_fips": 2, "hpsa_mental_health_fips": 0, "hpsa_dental_fips": 1}
 
 
-def _fake_sources(tmp_path, monkeypatch, hpsa_date="11/02/2026", aff_col=AFF_COL):
+def _xlsx_zip(path, rows, extra_members=()):
+    """A zip holding one workbook whose first sheet has these rows."""
+    import io
+    import zipfile
+
+    openpyxl = pytest.importorskip("openpyxl")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "DeactivatedNPIs"
+    for r in rows:
+        ws.append(list(r))
+    buf = io.BytesIO()
+    wb.save(buf)
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("NPPES Deactivated NPI Report 20261214.xlsx", buf.getvalue())
+        for name in extra_members:
+            zf.writestr(name, b"x")
+    return path
+
+
+DEACT_ROWS = [("NPPES Deactivated Records as of Dec 14 2026", None),
+              ("NPI", "NPPES Deactivation Date"),
+              ("1234567893", "12/01/2026")]
+
+
+def _enrollment_files(raw, w, or_cols=None, deact_rows=None, opt_updated="12/03/2026"):
+    """The six enrollment sources for run_build, with synthetic NPIs."""
+    or_row = {"NPI": "1234567893", "LAST_NAME": "SECRETNAME", "FIRST_NAME": "SECRET",
+              "PARTB": "Y", "DME": "N", "HHA": "Y", "PMD": "N", "HOSPICE": "N"}
+    if or_cols is not None:
+        or_row = {or_cols.get(k, k): v for k, v in or_row.items()}
+    return {
+        "order_referring": w("order_referring.csv", [or_row]),
+        "fiss_attending": w("fiss_attending.csv", [{"NPI": "1234567893", "LAST_NAME": "SECRETNAME"}]),
+        "opt_out": w("opt_out.csv", [
+            {"First Name": "SECRET", "Last Name": "SECRETNAME", "NPI": "2000000002",
+             "Specialty": "Psychiatry", "Optout Effective Date": "01/01/2026",
+             "Optout End Date": "01/01/2028", "First Line Street Address": "1 SECRET STREET",
+             "City Name": "Town", "State Code": "PA", "Zip code": "15213",
+             "Eligible to Order and Refer": "Y", "Last Updated": opt_updated}]),
+        "revalidation": w("revalidation.csv", [
+            {"Enrollment ID": "I1", "National Provider Identifier": "1234567893",
+             "First Name": "SECRET", "Last Name": "SECRETNAME", "Organization Name": "",
+             "Enrollment State Code": "PA", "Enrollment Type": "3",
+             "Provider Type Text": "Non-DME Part B", "Enrollment Specialty": "Internal Medicine",
+             "Revalidation Due Date": "", "Adjusted Due Date": "",
+             "Individual Total Reassign To": "1", "Receiving Benefits Reassignment": ""}]),
+        "no_digital_contact": w("no_digital_contact.csv", [{"NPI": "1234567893", " Provider Name": "SECRET"}]),
+        "deactivated": _xlsx_zip(raw / "deactivated.zip", deact_rows or DEACT_ROWS),
+    }
+
+
+def _fake_sources(tmp_path, monkeypatch, hpsa_date="11/02/2026", aff_col=AFF_COL, enrollment=None):
     """run_build over tiny local files: no network, no catalog."""
     import csv
     import analysis.build_provider_enrichment as b
@@ -458,11 +510,16 @@ def _fake_sources(tmp_path, monkeypatch, hpsa_date="11/02/2026", aff_col=AFF_COL
              "Common State County FIPS Code": "46102", "Data Warehouse Record Create Date": hpsa_date}])
     cross = w("crosswalk.csv", [{"npi": "2000000002", "ccn": "10001", "owner": "Test Holdings LLC",
                                  "owner_role": "DIRECT", "percentage": ""}])
+    files.update(_enrollment_files(raw, w, **(enrollment or {})))
     by_name = {p.name: p for p in files.values()}
-    monkeypatch.setattr(b, "resolve_sources", lambda: {
+    resolved = {
         k: {"url": f"https://example.invalid/{k}.csv", "as_of": "2026-12-01", "year": 2024}
         for k in ("facility_affiliation", "hospital_general", "medicare_by_provider",
-                  "hospital_owners", "hospital_enrollments")})
+                  "hospital_owners", "hospital_enrollments")}
+    for k in b.ENROLLMENT_TITLES:
+        resolved[k] = {"url": f"https://example.invalid/{k}.csv", "as_of": "2026-12-10"}
+    resolved["deactivated"] = {"url": "https://example.invalid/deactivated.zip", "as_of": "2026-12-14"}
+    monkeypatch.setattr(b, "resolve_sources", lambda: resolved)
     monkeypatch.setattr(b, "_curl", lambda url, dest, ua: by_name[pathlib.Path(dest).name])
     monkeypatch.setattr(b, "CROSSWALK", cross)
     monkeypatch.setattr(b, "FLOORS", {})
@@ -483,6 +540,72 @@ def test_run_build_end_to_end_offline(tmp_path, monkeypatch):
     assert areas["57770"]["hpsa"] == {"primary_care": "whole", "mental_health": "whole", "dental": "whole"}
     assert manifest["sources"]["hpsa"]["as_of"] == "2026-11-02"
     assert manifest["ccn_in_hgi_share"] == 1.0
+
+    shard = json.loads(gzip.decompress(
+        (base / "npi" / f"{1234567893 % NPI_BUCKETS}.json.gz").read_bytes()))
+    rec = shard["1234567893"]
+    assert rec["or"] == {"b": True, "d": False, "h": True, "p": False, "s": False}
+    assert rec["ar"] == 1 and rec["ndc"] == 1
+    assert rec["rv"] == [{"due": "TBD", "state": "PA", "type": "Non-DME Part B"}]
+    assert rec["dx"] == "2026-12-01"
+    assert rec["aff"] == ["010001"] and "mc" in rec
+    oo = json.loads(gzip.decompress(
+        (base / "npi" / f"{2000000002 % NPI_BUCKETS}.json.gz").read_bytes()))["2000000002"]
+    assert oo["oo"] == {"start": "2026-01-01", "end": "2028-01-01", "order_refer": True}
+    # Names and the opt-out street address never reach any shard.
+    every = b"".join(gzip.decompress(f.read_bytes()) for f in (base / "npi").iterdir())
+    assert b"SECRET" not in every
+
+    srcs = manifest["sources"]
+    for key in ("order_referring", "fiss_attending", "opt_out", "revalidation",
+                "deactivated", "no_digital_contact"):
+        assert set(srcs[key]) == {"as_of", "rows", "url"}, key
+        assert srcs[key]["rows"] == 1
+    # Opt-out and the deactivation report are dated from inside the file.
+    assert srcs["opt_out"]["as_of"] == "2026-12-03"
+    assert srcs["deactivated"]["as_of"] == "2026-12-14"
+    assert srcs["order_referring"]["as_of"] == "2026-12-10"
+    assert manifest["parsed"]["npis_with_or"] == 1 and manifest["parsed"]["npis_with_oo"] == 1
+    assert manifest["revalidation_bad_due"] == 0
+    assert manifest["npis"] == 2
+
+
+def test_run_build_enrollment_missing_column_raises_before_writing(tmp_path, monkeypatch):
+    b = _fake_sources(tmp_path, monkeypatch, enrollment={"or_cols": {"PARTB": "PART_B"}})
+    with pytest.raises(RuntimeError, match="order_referring: missing column 'PARTB'"):
+        b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
+    assert not (tmp_path / "out").exists()
+
+
+def test_run_build_enrollment_floor_raises_before_writing(tmp_path, monkeypatch):
+    b = _fake_sources(tmp_path, monkeypatch)
+    monkeypatch.setattr(b, "FLOORS", {"no_digital_contact": 5})
+    with pytest.raises(RuntimeError, match="no_digital_contact: 1 rows, floor 5"):
+        b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
+    assert not (tmp_path / "out").exists()
+
+
+def test_run_build_enrollment_parsed_floor_raises_before_writing(tmp_path, monkeypatch):
+    b = _fake_sources(tmp_path, monkeypatch)
+    monkeypatch.setattr(b, "PARSED_FLOORS", {**b.PARSED_FLOORS, "npis_with_rv": 5})
+    with pytest.raises(RuntimeError, match="npis_with_rv"):
+        b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
+    assert not (tmp_path / "out").exists()
+
+
+def test_run_build_raises_without_an_opt_out_date(tmp_path, monkeypatch):
+    b = _fake_sources(tmp_path, monkeypatch, enrollment={"opt_updated": ""})
+    with pytest.raises(RuntimeError, match="opt_out: no Last Updated date"):
+        b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
+    assert not (tmp_path / "out").exists()
+
+
+def test_run_build_raises_without_a_deactivation_report_date(tmp_path, monkeypatch):
+    rows = [("NPI", "NPPES Deactivation Date"), ("1234567893", "12/01/2026")]
+    b = _fake_sources(tmp_path, monkeypatch, enrollment={"deact_rows": rows})
+    with pytest.raises(RuntimeError, match="deactivated: no report date"):
+        b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
+    assert not (tmp_path / "out").exists()
 
 
 def test_run_build_raises_without_an_hpsa_date_and_writes_nothing(tmp_path, monkeypatch):
@@ -505,3 +628,221 @@ def test_run_build_parsed_floor_raises_before_writing(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="npis_with_mc"):
         b.run_build(tmp_path / "out", raw_dir=tmp_path / "raw")
     assert not (tmp_path / "out").exists()
+
+
+# ---------------------------------------------------------------------------
+# Medicare enrollment files
+# ---------------------------------------------------------------------------
+
+def _csv(tmp_path, name, text, encoding="utf-8"):
+    p = tmp_path / name
+    p.write_bytes(text.encode(encoding))
+    return p
+
+
+def test_stream_csv_checks_header_before_any_row(tmp_path):
+    from analysis.build_provider_enrichment import stream_csv
+    p = _csv(tmp_path, "ndc.csv", "NPI, Provider Name\n1234567893,SOMEONE\n")
+    assert list(stream_csv("no_digital_contact", p, ("NPI",))) == [
+        {"NPI": "1234567893", "Provider Name": "SOMEONE"}]
+    with pytest.raises(RuntimeError, match="opt_out: missing column 'Last Updated'"):
+        stream_csv("opt_out", p, ("NPI", "Last Updated"))
+    empty = _csv(tmp_path, "empty.csv", "")
+    with pytest.raises(RuntimeError, match="fiss_attending: no rows read"):
+        stream_csv("fiss_attending", empty, ("NPI",))
+
+
+def test_stream_csv_latin1_and_bom(tmp_path):
+    from analysis.build_provider_enrichment import detect_encoding, stream_csv
+    lat = tmp_path / "lat.csv"
+    lat.write_bytes(b"NPI,Name\n1234567893,caf\xe9\n")
+    assert detect_encoding(lat) == "latin-1"
+    assert list(stream_csv("x", lat, ("NPI",)))[0]["Name"] == "caf\u00e9"
+    bom = _csv(tmp_path, "bom.csv", "NPI,Name\n1234567893,a\n", "utf-8-sig")
+    assert detect_encoding(bom) == "utf-8-sig"
+    assert list(stream_csv("x", bom, ("NPI",))) == [{"NPI": "1234567893", "Name": "a"}]
+
+
+def test_counted_counts_rows_passed():
+    from analysis.build_provider_enrichment import Counted
+    c = Counted(iter([{"a": 1}, {"a": 2}]))
+    assert list(c) == [{"a": 1}, {"a": 2}] and c.n == 2
+
+
+def test_iso_date_forms():
+    from datetime import datetime
+    from analysis.build_provider_enrichment import iso_date
+    assert iso_date("2026-12-10") == "2026-12-10"
+    assert iso_date("12/01/2026") == "2026-12-01"
+    assert iso_date(datetime(2026, 12, 14, 0, 0)) == "2026-12-14"
+    assert iso_date("") is None and iso_date("soon") is None and iso_date(None) is None
+
+
+def test_order_referring_mask_keeps_every_y_and_all_n_rows():
+    from analysis.build_provider_enrichment import or_value, parse_order_referring
+    def r(npi, **flags):
+        base = {"NPI": npi, "LAST_NAME": "SECRETNAME", "FIRST_NAME": "SECRET",
+                "PARTB": "N", "DME": "N", "HHA": "N", "PMD": "N", "HOSPICE": "N"}
+        return {**base, **flags}
+    out = parse_order_referring([
+        r("1234567893", PARTB="Y"), r("1234567893", HOSPICE="Y"),
+        r("2000000002"), r("not-an-npi", PARTB="Y")])
+    assert set(out) == {"1234567893", "2000000002"}
+    assert or_value(out["1234567893"]) == {"b": True, "d": False, "h": False, "p": False, "s": True}
+    assert or_value(out["2000000002"]) == {"b": False, "d": False, "h": False, "p": False, "s": False}
+    assert "SECRET" not in json.dumps({k: or_value(v) for k, v in out.items()})
+
+
+def test_npi_set_skips_invalid():
+    from analysis.build_provider_enrichment import parse_npi_set
+    rows = [{"NPI": "1234567893"}, {"NPI": "1234567893"}, {"NPI": ""}, {"NPI": "12345"}]
+    assert parse_npi_set(rows) == {"1234567893"}
+
+
+def test_opt_out_latest_affidavit_and_no_address():
+    from analysis.build_provider_enrichment import parse_opt_out
+    def r(start, end, flag="Y", updated="11/01/2026"):
+        return {"NPI": "1234567893", "First Name": "SECRET", "Last Name": "SECRETNAME",
+                "First Line Street Address": "1 SECRET STREET",
+                "Optout Effective Date": start, "Optout End Date": end,
+                "Eligible to Order and Refer": flag, "Last Updated": updated}
+    out, newest = parse_opt_out([
+        r("01/01/2024", "01/01/2026"),
+        r("01/01/2026", "01/01/2028", "N", "12/03/2026"),
+        r("01/01/2026", "06/01/2027", "Y", "10/01/2026"),
+        {**r("02/01/2026", "02/01/2028", "?"), "NPI": "2000000002"},
+    ])
+    assert out["1234567893"] == {"start": "2026-01-01", "end": "2028-01-01", "order_refer": False}
+    assert out["2000000002"]["order_refer"] is None
+    assert newest == "2026-12-03"
+    assert "SECRET" not in json.dumps(out)
+
+
+def test_revalidation_tbd_dedupe_sort_and_bad_dates():
+    from analysis.build_provider_enrichment import parse_revalidation
+    def r(npi, due, state="PA", ptype="Non-DME Part B"):
+        return {"National Provider Identifier": npi, "Enrollment State Code": state,
+                "Provider Type Text": ptype, "Revalidation Due Date": due,
+                "First Name": "SECRET", "Organization Name": "SECRET ORG"}
+    out, bad = parse_revalidation([
+        r("1234567893", "05/31/2027", "PA"),
+        r("1234567893", "05/31/2027", "PA"),          # repeated enrollment row
+        r("1234567893", "", "NJ"),                    # blank: TBD
+        r("1234567893", "03/01/2027", "NJ", "DME"),
+        r("1234567893", "someday", "OH"),             # unreadable: skipped, counted
+        r("", "05/31/2027"),
+    ])
+    assert out == {"1234567893": [
+        {"due": "2027-03-01", "state": "NJ", "type": "DME"},
+        {"due": "TBD", "state": "NJ", "type": "Non-DME Part B"},
+        {"due": "2027-05-31", "state": "PA", "type": "Non-DME Part B"},
+    ]}
+    assert bad == 1
+    assert "SECRET" not in json.dumps(out)
+
+
+def test_deactivated_title_date_and_rows():
+    from datetime import datetime
+    from analysis.build_provider_enrichment import parse_deactivated
+    rows = [("NPPES Deactivated Records as of Dec 14 2026", None),
+            ("NPI", "NPPES Deactivation Date"),
+            ("1234567893", "12/01/2026"),
+            (2000000002, datetime(2026, 11, 3)),
+            ("bad", "12/01/2026"),
+            ()]
+    out, as_of, n = parse_deactivated(rows)
+    assert out == {"1234567893": "2026-12-01", "2000000002": "2026-11-03"}
+    assert as_of == "2026-12-14"
+    assert n == 4
+
+
+def test_deactivated_without_header_raises():
+    from analysis.build_provider_enrichment import parse_deactivated
+    with pytest.raises(RuntimeError, match="deactivated: missing column 'NPI'"):
+        parse_deactivated([("as of Dec 14 2026",), ("Npi", "Deactivated On"), ("1234567893", "12/01/2026")])
+
+
+def test_deactivated_xlsx_in_zip(tmp_path):
+    from analysis.build_provider_enrichment import iter_xlsx_rows, parse_deactivated
+    z = _xlsx_zip(tmp_path / "d.zip", DEACT_ROWS)
+    out, as_of, n = parse_deactivated(iter_xlsx_rows(z))
+    assert out == {"1234567893": "2026-12-01"} and as_of == "2026-12-14" and n == 1
+    two = _xlsx_zip(tmp_path / "two.zip", DEACT_ROWS, extra_members=("other.xlsx",))
+    with pytest.raises(RuntimeError, match="expected one .xlsx"):
+        list(iter_xlsx_rows(two))
+
+
+def test_add_to_shards_sets_dicts_and_pairs():
+    from analysis.build_provider_enrichment import add_to_shards
+    shards = shard_rows({}, {}, {})
+    add_to_shards(shards, "ndc", {"1234567893"})
+    add_to_shards(shards, "dx", {"1234567893": "2026-12-01", "2000000002": None})
+    add_to_shards(shards, "or", iter([("2000000002", {"b": True})]))
+    assert shards[1234567893 % NPI_BUCKETS]["1234567893"] == {"ndc": 1, "dx": "2026-12-01"}
+    assert shards[2000000002 % NPI_BUCKETS]["2000000002"] == {"or": {"b": True}}
+
+
+def test_date_in_file_name():
+    from analysis.build_provider_enrichment import date_in_file_name
+    assert date_in_file_name("https://x/OrderReferring_20261210.csv") == "2026-12-10"
+    assert date_in_file_name("https://x/FISS_AR_20261210.csv") == "2026-12-10"
+    assert date_in_file_name(
+        "https://x/Q3_2026_Providers%20without%20Endpoints%20-30Sep2026%2003-01-16.csv") == "2026-09-30"
+    assert date_in_file_name("https://x/revalidation_base.csv") is None
+    assert date_in_file_name("https://x/Opt_Out_List_October2026_v2.csv") is None
+
+
+def _ds(title, url, temporal=None):
+    d = {"title": title, "distribution": [{"downloadURL": url, "mediaType": "text/csv"}]}
+    if temporal:
+        d["temporal"] = temporal
+    return d
+
+
+def test_resolve_enrollment_picks_newest_and_skips_decoys():
+    from analysis.build_provider_enrichment import resolve_enrollment
+    ds = [
+        _ds("Order and Referring : 2026-11-11", "https://x/OrderReferring_20261110.csv"),
+        _ds("Order and Referring : 2026-12-11", "https://x/OrderReferring_20261210.csv"),
+        _ds("Fiscal Intermediary Shared System Attending and Rendering : 2026-12-11",
+            "https://x/FISS_AR_20261210.csv"),
+        _ds("Opt Out Affidavits : 2026-10-02", "https://x/Opt_Out_List_October2026_v2.csv"),
+        _ds("Revalidation Due Date List : 2026-12-01", "https://x/revalidation_base.csv"),
+        _ds("Revalidation Due Date List : 2024-04-01a1", "https://x/old_a1.csv"),
+        _ds("Revalidation Reassignment List : 2026-12-15", "https://x/reassign.csv"),
+        _ds("Revalidation Clinic Group Practice Reassignment : 2026-12-15", "https://x/group.csv"),
+        _ds("Public Reporting of Missing Digital Contact Information : 2026-09-01",
+            "https://x/Q3_2026_Providers%20without%20Endpoints%20-30Sep2026%2003-01-16.csv",
+            [{"startDate": "2026-07-01", "endDate": "2026-09-30"}]),
+    ]
+    out = resolve_enrollment(ds)
+    assert out["order_referring"] == {"url": "https://x/OrderReferring_20261210.csv", "as_of": "2026-12-10"}
+    assert out["fiss_attending"]["as_of"] == "2026-12-10"
+    assert out["opt_out"]["as_of"] == "2026-10-02"  # replaced by Last Updated once read
+    assert out["revalidation"] == {"url": "https://x/revalidation_base.csv", "as_of": "2026-12-01"}
+    assert out["no_digital_contact"]["as_of"] == "2026-09-30"
+
+
+def test_resolve_enrollment_digital_contact_falls_back_to_period_end():
+    from analysis.build_provider_enrichment import ENROLLMENT_TITLES, resolve_enrollment
+    ds = [_ds(f"{base} : 2026-12-01", f"https://x/{k}.csv") for k, base in ENROLLMENT_TITLES.items()
+          if k != "no_digital_contact"]
+    ds.append(_ds("Public Reporting of Missing Digital Contact Information : 2026-09-01",
+                  "https://x/q3.csv", [{"startDate": "2026-07-01", "endDate": "2026-09-30"}]))
+    out = resolve_enrollment(ds)
+    assert out["no_digital_contact"]["as_of"] == "2026-09-30"
+    assert out["order_referring"]["as_of"] == "2026-12-01"  # no date in the name: the title's
+
+
+def test_pick_deactivated_newest_by_date_and_v2():
+    from analysis.build_provider_enrichment import pick_deactivated
+    html = """
+      <a href='./NPPES_Deactivated_NPI_Report_121426.zip'>Dec</a>
+      <a href='./NPPES_Deactivated_NPI_Report_121426_V2.zip'>Dec V2</a>
+      <a href="NPPES_Deactivated_NPI_Report_011126_V2.zip">Jan</a>
+    """
+    out = pick_deactivated(html)
+    assert out == {"url": "https://download.cms.gov/nppes/NPPES_Deactivated_NPI_Report_121426_V2.zip",
+                   "as_of": "2026-12-14"}
+    with pytest.raises(RuntimeError, match="no report named"):
+        pick_deactivated("<html></html>")
