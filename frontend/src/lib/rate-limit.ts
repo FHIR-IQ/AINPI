@@ -353,6 +353,52 @@ export async function bump(id: string, units: number, ttlMs: number): Promise<nu
   }
 }
 
+/** Reads a counter without changing it. 0 when the bucket does not exist; null when the table cannot be read. */
+export async function peekBucket(id: string): Promise<number | null> {
+  try {
+    const rows = await prisma.$queryRaw<{ units: number }[]>`
+      SELECT units FROM rate_limit_buckets WHERE id = ${id} AND expires_at > ${new Date()}
+    `;
+    return rows[0]?.units ?? 0;
+  } catch {
+    return null;
+  }
+}
+
+/** Rows deleted per statement, so one purge never holds a long lock on the table. */
+export const PURGE_BATCH = 50_000;
+
+/**
+ * Deletes counters past their expiry. bump() sets expires_at on every insert
+ * (the only insert into this table), and every bucket id carries its own
+ * minute, hour or day, with an expiry past the end of it, so no later request
+ * touches an expired row. Purging only stops rows piling up and keeps the ids
+ * they carry from outliving their use. Run from a daily cron.
+ *
+ * Deletes in batches of PURGE_BATCH until a batch comes back short or the
+ * deadline passes (what is left goes on the next run). Returns rows deleted,
+ * or null on error (rows already deleted stay deleted).
+ */
+export async function purgeExpiredBuckets(
+  now: Date = new Date(),
+  o: { deadlineMs?: number; clock?: () => number } = {},
+): Promise<number | null> {
+  const clock = o.clock ?? Date.now;
+  const until = clock() + (o.deadlineMs ?? 10_000);
+  let total = 0;
+  try {
+    for (;;) {
+      const n = await prisma.$executeRaw`
+        DELETE FROM rate_limit_buckets
+        WHERE id IN (SELECT id FROM rate_limit_buckets WHERE expires_at < ${now} LIMIT ${PURGE_BATCH})`;
+      total += n;
+      if (n < PURGE_BATCH || clock() >= until) return total;
+    }
+  } catch {
+    return null;
+  }
+}
+
 export async function recordSpend(
   utcDay: string,
   units: number,

@@ -669,3 +669,66 @@ export async function sendProfileQueryCeilingAlert(ceiling: number): Promise<voi
     tag: 'profile-query-ceiling',
   });
 }
+
+// ---------------------------------------------------------------------------
+// Watch alerts (/watch)
+// ---------------------------------------------------------------------------
+
+/**
+ * One watch email (confirmation or alert) from the no-reply address, plain
+ * text, no Reply-To. Returns false on any failure. Logs an error name only,
+ * never the address or an NPI.
+ */
+export async function sendWatchEmail(e: {
+  to: string;
+  subject: string;
+  text: string;
+  headers?: Record<string, string>;
+}): Promise<boolean> {
+  const resend = getResend();
+  if (!resend) return false;
+  try {
+    const { error } = await resend.emails.send({
+      from: process.env.REMOVAL_FROM_ADDRESS || 'AINPI <no-reply@ainpi.dev>',
+      to: e.to,
+      subject: e.subject,
+      text: e.text,
+      ...(e.headers ? { headers: e.headers } : {}),
+    });
+    if (error) {
+      console.error('[watch-email] resend error:', error.name);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('[watch-email] send failed:', err instanceof Error ? err.name : 'unknown');
+    return false;
+  }
+}
+
+const WATCH_CAP_TEXT: Record<'addresses' | 'npis' | 'emails' | 'signups', string> = {
+  addresses:
+    'Watch alerts reached the cap of active addresses. New sign-ups are refused with "watch is full" until addresses unsubscribe or the cap (MAX_ACTIVE_ADDRESSES in src/lib/watch.ts) is raised.',
+  npis:
+    'Watch alerts reached the cap of watched NPIs. Confirmations that would add NPIs are refused until watches are removed or the cap (MAX_WATCHED_NPIS in src/lib/watch.ts) is raised.',
+  emails:
+    'Watch alerts reached the daily cap of emails. Confirmation emails are paused and queued alerts wait for tomorrow. The cap is MAX_EMAILS_PER_DAY in src/lib/watch.ts.',
+  signups:
+    'Watch alerts reached the daily ceiling of new sign-ups (WATCH_DAILY_CEILING). Further new addresses today are told the form is paused. Raise the ceiling in Vercel if this is real demand.',
+};
+
+/** One alert a UTC day per cap; the caller claims the day. Counts only, never an address or NPI. */
+export async function sendWatchCapAlert(cap: 'addresses' | 'npis' | 'emails' | 'signups', limit: number): Promise<void> {
+  const text = `${WATCH_CAP_TEXT[cap]} Limit: ${limit}.`;
+  await sendOnce({
+    subject: `[AINPI admin] Watch alerts: ${cap} cap reached`,
+    text,
+    html: `<p>${esc(text)}</p>`,
+    tag: `watch-cap-${cap}`,
+  });
+}
+
+/** A watch-run alert (positive control, digest release). Counts and source names only. */
+export async function sendWatchAdminAlert(text: string): Promise<void> {
+  await sendOnce({ subject: '[AINPI admin] Watch alerts: check the sources', text, html: `<p>${esc(text)}</p>`, tag: 'watch-run' });
+}

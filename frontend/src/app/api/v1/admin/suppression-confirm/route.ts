@@ -20,6 +20,8 @@
  * no Reply-To; the body says replies are not read. At most
  * DEFAULT_CONFIRM_CAP per run; the rest wait for the next day.
  *
+ * Last, it deletes expired rate_limit_buckets rows (purgeExpiredBuckets).
+ *
  * Auth: `Authorization: Bearer ${CRON_SECRET}`, as the other admin crons.
  * Env: CRON_SECRET, RESEND_API_KEY, POSTGRES_PRISMA_URL, optional
  * REMOVAL_FROM_ADDRESS, SITE_URL.
@@ -43,6 +45,7 @@ import {
 } from '@/lib/suppression-intake';
 import { invalidateSuppressionCache } from '@/lib/suppression';
 import { sendSuppressionOverdueAlert } from '@/lib/admin-email';
+import { purgeExpiredBuckets } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -92,10 +95,16 @@ export async function GET(req: NextRequest) {
     },
   });
 
+  // Daily housekeeping for every flow that counts in rate_limit_buckets
+  // (search, removals, trials, watch): expired counters are deleted.
+  const purgedBuckets = await purgeExpiredBuckets();
+  if (purgedBuckets === null) result.errors.push('purge-buckets');
+
   return NextResponse.json(
     {
       ok: result.errors.length === 0,
       ...result,
+      purgedBuckets,
       ...(resend ? {} : { skipped: 'RESEND_API_KEY unset: confirmations not sent' }),
     },
     // A failing step (most likely the table not created yet) is a 500 so the

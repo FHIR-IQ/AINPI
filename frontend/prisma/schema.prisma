@@ -697,3 +697,75 @@ model NpiSuppression {
   @@index([status])
   @@map("npi_suppressions")
 }
+
+// Watch alerts (/watch). Created by prisma/sql/watch.sql, never by `db push`:
+// RLS on, no API-role grants. An address is stored only to send the
+// confirmation and the alerts and is deleted on unsubscribe; watch rows exist
+// only after the confirmation link is clicked. Off unless WATCH_ENABLED=1.
+model WatchSubscription {
+  id                   String       @id @default(uuid())
+  email                String
+  emailNorm            String       @unique @map("email_norm")
+  confirmTokenHash     String?      @unique @map("confirm_token_hash")
+  /// NPIs asked for and not yet confirmed (JSON array of strings).
+  pendingNpis          Json?        @map("pending_npis")
+  confirmSentAt        DateTime?    @map("confirm_sent_at")
+  confirmedAt          DateTime?    @map("confirmed_at")
+  unsubscribeTokenHash String       @map("unsubscribe_token_hash")
+  lastSentAt           DateTime?    @map("last_sent_at")
+  /// Taken before an alert is sent; expires after 15 minutes.
+  sendClaimedAt        DateTime?    @map("send_claimed_at")
+  createdAt            DateTime     @default(now()) @map("created_at")
+  watches              WatchNpi[]
+
+  @@index([confirmedAt])
+  @@map("watch_subscriptions")
+}
+
+model WatchNpi {
+  id             String            @id @default(uuid())
+  subscriptionId String            @map("subscription_id")
+  npi            String
+  addedAt        DateTime          @default(now()) @map("added_at")
+  subscription   WatchSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  pending        WatchPending[]
+
+  @@unique([subscriptionId, npi])
+  @@index([npi])
+  @@map("watch_npis")
+}
+
+/// What the cheap sources said about one watched NPI at its last check. No address.
+model WatchSnapshot {
+  npi       String   @id
+  snapshot  Json
+  takenAt   DateTime @default(now()) @map("taken_at")
+  checkedAt DateTime @default(now()) @map("checked_at")
+
+  @@index([checkedAt])
+  @@map("watch_snapshots")
+}
+
+/// Change lines found for one watch and not yet emailed.
+model WatchPending {
+  id         String   @id @default(uuid())
+  watchId    String   @map("watch_id")
+  npi        String
+  lines      Json
+  detectedAt DateTime @default(now()) @map("detected_at")
+  watch      WatchNpi @relation(fields: [watchId], references: [id], onDelete: Cascade)
+
+  @@index([watchId])
+  @@map("watch_pending")
+}
+
+/// Counts from each daily watch run: NPIs checked and per-source reads. No address, no NPI.
+model WatchRun {
+  id      String   @id @default(uuid())
+  ranAt   DateTime @map("ran_at")
+  checked Int
+  read    Json
+
+  @@index([ranAt])
+  @@map("watch_runs")
+}

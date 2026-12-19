@@ -26,6 +26,10 @@
     {
       "path": "/api/v1/admin/trial-reminders",
       "schedule": "23 15 * * *"
+    },
+    {
+      "path": "/api/v1/admin/watch-check",
+      "schedule": "37 6 * * *"
     }
   ]
 }
