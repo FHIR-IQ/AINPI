@@ -12,22 +12,22 @@ Follows `2026-12-15-provider-lookup-parity.md`, which listed what CMS's provider
 
 **Medicare codes.** Details on the record gains three rows, all left out when the enrichment store is not set up:
 
-- "Medicare specialty code" (a person): each taxonomy code the page lists, run through CMS's Medicare Provider and Supplier Taxonomy Crosswalk, printed as "06 Physician/Cardiovascular Disease (Cardiology), derived from taxonomy 207RC0000X through CMS's crosswalk", with the note "Derived by AINPI from the taxonomy codes, through CMS's crosswalk of 2026-08-01. CMS does not state these codes for this provider." The code is derived; it is never presented as CMS's statement about the provider.
+- "Medicare specialty code" (a person): each taxonomy code the page lists, run through CMS's Medicare Provider and Supplier Taxonomy Crosswalk, printed as "06 Physician/Cardiovascular Disease (Cardiology), from CMS's taxonomy crosswalk for taxonomy 207RC0000X", with the note "Derived by AINPI from the taxonomy codes listed, through CMS's taxonomy crosswalk of 2026-08-01; not read from this provider's record. Each code is printed as the crosswalk gives it." The code and description are the crosswalk's `MEDICARE SPECIALTY CODE` and `MEDICARE PROVIDER/SUPPLIER TYPE DESCRIPTION` columns as published. The crosswalk has no provider-type column (its four columns are those two, `PROVIDER TAXONOMY CODE` and the taxonomy description), so no prefix such as `14-` is added, although CMS's own page wrote "14-06" on the page compared.
 - "Medicare enrolled type" (a person): the provider type of each Medicare enrollment, as PPEF lists it: "14-08 PRACTITIONER - FAMILY PRACTICE, as CMS's enrollment file of 2026-09-29 lists it".
 - "Medicare provider type" (an organization): "12-70 PART B SUPPLIER - CLINIC/GROUP PRACTICE, per CMS's enrollment file of 2026-09-29".
 
-Each row has three states. Not in the file: "Not in CMS's enrollment file of <date>". A copy past its age limit: "Not checked: AINPI's copy of CMS's enrollment file is dated <date>, and a copy more than 130 days old is not relied on" (400 days for the crosswalk). A build without the file, or a failed read: "Could not be read just now".
+Each row has three states. Not in the file: "Not in CMS's enrollment file of <date>". A copy past its age limit: "Not checked: AINPI's copy of CMS's enrollment file is dated <date>, and a copy more than 160 days old is not relied on" (400 days for the crosswalk). A build without the file: "Not checked: AINPI's current build does not carry this file yet". A failed read: "Could not be read just now".
 
-**Previously listed affiliations** (a person). The organizations that earlier releases of CMS's file name and the current record does not, from the archived digest rows the profile already reads, so no new query: "Listed in CMS's files from 2026-05-08 to 2026-08-20". The section says this is not CMS's list of former affiliations and that the dates are those of CMS's files, not of the work. It shows 20 and then "and N more". It reads "Could not be checked just now" unless the archive and every current role were read. Roles that name no organization are skipped: since 2026-12-10 most of them are insurance-network memberships. Removals apply by NPI and by name.
+**Previously listed affiliations** (a person). The organizations that earlier releases of CMS's file name and the current record does not, from the archived digest rows the profile already reads, so no new query: "Listed in CMS's files from 2026-05-08 to 2026-08-20". The section says this is not CMS's list of former affiliations and that the dates are those of CMS's files, not of the work. The page shows 20 and then "and N more"; the verify sheet shows all. It reads "Could not be checked just now" unless the archive and every current role were read, and when any earlier row's role list cannot be read. An organization the current record gives by NPI alone counts as current. Removals apply by NPI and by name.
 
 **Role start date and parent organization.** `DigestRoleOrg` may carry `period_start`, `parent_npi` and `parent_name`, which only releases rebuilt after this change carry (the 2026-12-10 release is the one approved for rebuilding). A missing key means unknown. When present, an affiliation shows "since <date>" and "part of <parent> (NPI <n>), per CMS's file of <release>". A parent removed on request is dropped by NPI, or by name when an earlier release files the removed NPI under that name.
 
 **Reader-only fixes.**
 
-- FHIR endpoints of each affiliated organization: up to 5 per organization from AINPI's endpoint index (the H50 crosswalk of an earlier release and the H51 vendor files), with the count. A vendor address listed for more than 10 NPIs is labelled inferred.
+- FHIR endpoints of each affiliated organization: up to 5 per organization from AINPI's endpoint index (the H50 crosswalk of an earlier release and the H51 vendor files), with the count. A vendor address listed for more than 10 NPIs is labelled inferred. The organization's name is the CMS record's or the archive's; the index's name is used only when neither names it, labelled "name from the endpoint index", because a vendor's practice-wide list can name a sibling department, and it passes the same removal name screen as every other name on the page.
 - A location shows the start date of the role that lists it.
 - A phone or fax value with more digits than a phone number is shown as written with "as written, more digits than a phone number, perhaps with an extension run on".
-- An archived role with neither an organization NPI nor a name is no longer counted as an unnamed affiliation.
+- An archived role entry with neither an organization NPI nor a name is never dropped. On a row rebuilt with #262 (it carries `period_start`), network-only roles are no longer in the row, so such an entry is an organization the release does not name, counted once per `unnamed_org`. On an older row it counts the same way, one per entry, because that row cannot tell an unresolved organization from a network membership. Both read "N practices in the <release> release have no name there, so they are not shown".
 
 **`PARITY_GAPS`.** Removed: "Medicare specialty codes" and "Supplier type and its code". Reworded: former affiliations, managing organization, end dates of a location, endpoints of an affiliated organization, and billing affiliations ("CMS's page builds them from its own records; the Medicare enrollment and reassignment files this page could read list different organizations and people, so they are not shown here.").
 
@@ -40,7 +40,9 @@ Each row has three states. Not in the file: "Not in CMS's enrollment file of <da
 - Not valid UTF-8; read as latin-1 under the repo's rule.
 - Codes are not all `14-`: 2,425,742 rows carry a `14-` practitioner code, 170,292 a `33-` "ORDER AND REFERRING ONLY" code, and others `12-`, `30-`, `00-` and `53-`. Of the 321 pairs, 102 are `14-`, 95 `33-`, 79 `30-`, 24 `12-`, 18 `00-` and 3 `53-`. Individuals carry `33-` codes too, so the page prints the code as the file writes it.
 - The catalog keeps older dated titles (2026-07-01, file 2026-07-17; 2026-01-02, file 2026-04-01). The newest exact title wins; the file name's date is the data date, never the title's.
-- Age limit 130 days. Between the 2026-04-01 and 2026-07-17 files the gap was 107 days, and between 2026-07-17 and 2026-09-29 it was 74. 130 covers the longest gap plus CMS's publish lag and up to 7 days of build lag. A quarter later than that reads as not checked, never "not listed".
+- Age limit 160 days. Between the 2026-04-01 and 2026-07-17 files the gap was 107 days, and between 2026-07-17 and 2026-09-29 it was 74. The 2026-04-01 file was uploaded on 2026-05-11, 40 days after its date (HTTP `Last-Modified`); the 2026-07-17 and 2026-09-29 files went up within 4 days and 1 day. 107 + 40 + up to 7 days of build lag is 154, so 160. A quarter later than that reads as not checked, never "not listed".
+- A PPEF file with no date in its name is refused: the catalog title's date is the start of a period, and the 2026-01-02 title held the 2026-04-01 extract.
+- Shards carry `pt` as indexes into a type table written once in the manifest (`sources.ppef.types`), not as the code and description per NPI. An index the table cannot answer reads as not checked.
 
 **Taxonomy crosswalk** (title "Medicare Provider and Supplier Taxonomy Crosswalk : 2026-08-01", file `..._August_2026.csv`):
 
@@ -54,9 +56,11 @@ Each row has three states. Not in the file: "Not in CMS's enrollment file of <da
 
 ## Cost and latency
 
-$0. No BigQuery query was added. A person's lookup with at least one taxonomy code may read one more R2 object, the 4 KB crosswalk, in parallel with the shard and ZIP file and cached for 6 hours. A failed crosswalk read marks only the crosswalk not checked. Each enrollment shard grows by one short list per NPI in PPEF.
+$0. No BigQuery query was added. A person's lookup with at least one taxonomy code may read one more R2 object, the 4 KB crosswalk, in parallel with the shard and ZIP file and cached for 6 hours. A failed crosswalk read, or one slower than 2 s (`CROSSWALK_READ_MS`), marks only the crosswalk not checked. Each enrollment shard grows by a list of small integers per NPI in PPEF; the size and peak memory of a full build with PPEF have not been measured yet.
 
 ## Open
 
-- The live profile shows the three Medicare rows as "Could not be read just now" until a build carrying PPEF and the crosswalk is uploaded.
+- The live profile shows the three Medicare rows as "Not checked: AINPI's current build does not carry this file yet" until a build carrying PPEF and the crosswalk is uploaded.
+- Shard size and peak build memory with PPEF are estimated, not measured: about 2.58 million NPIs gain a `pt` entry. Record both from the first full build.
+- Parents show only once the 2026-12-10 digest rebuild (#262) has run; until then the managing organization gap line holds, and no parent is shown.
 - Roster verification and `check_medicare_enrollment` still answer for the same six files; PPEF is shown on the profile only.
