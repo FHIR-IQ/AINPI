@@ -97,7 +97,7 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
       {a.no_org_roles > 0 && a.archived_release && (
         <p className="text-xs text-gray-600 mt-2">
           {a.no_org_roles} {a.no_org_roles === 1 ? 'role' : 'roles'} in the {a.archived_release} release{' '}
-          {a.no_org_roles === 1 ? 'names' : 'name'} no organization.
+          {a.no_org_roles === 1 ? 'names' : 'name'} no organization that release resolves.
         </p>
       )}
       {a.unnamed_roles > 0 && (

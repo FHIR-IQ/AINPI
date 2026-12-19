@@ -24,7 +24,7 @@ describe('an archived profile: roles that name no organization', () => {
     expect([v.affiliations.unnamed_roles, v.affiliations.unread_orgs, v.affiliations.no_org_roles]).toEqual([0, 0, 2]);
     expect(v.affiliations.complete).toBe(false);
     const text = sectionText(show(p), 'affiliations-title');
-    expect(text).toContain('2 roles in the 2026-12-10 release name no organization.');
+    expect(text).toContain('2 roles in the 2026-12-10 release name no organization that release resolves.');
     expect(text).not.toMatch(/practices? in the/);
     expect(text).not.toContain('No practice or group');
   });
@@ -32,7 +32,7 @@ describe('an archived profile: roles that name no organization', () => {
   it('on a row built before 2026-12-19 with only such entries, never says no practice is named', async () => {
     const p = await buildProfile(CMS_DOWN, digest(digestRow({ role_orgs: [archived(null, null)] })));
     const text = sectionText(show(p), 'affiliations-title');
-    expect(text).toContain('1 role in the 2026-12-10 release names no organization.');
+    expect(text).toContain('1 role in the 2026-12-10 release names no organization that release resolves.');
     expect(text).not.toContain('No practice or group');
   });
 
