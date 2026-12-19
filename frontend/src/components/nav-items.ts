@@ -31,4 +31,5 @@ export const MORE_NAV: NavItem[] = [
   { href: '/for-state-medicaid', label: 'For States' },
   { href: '/primer', label: 'Primer' },
   { href: '/methodology', label: 'Methodology' },
+  { href: '/readings', label: 'Readings' },
 ];

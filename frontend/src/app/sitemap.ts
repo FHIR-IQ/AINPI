@@ -6,6 +6,8 @@ import { allStateCodes } from '@/data/states';
 import { allConnectivityStates } from '@/lib/load-api-v1';
 import { REPORTS } from '@/data/reports';
 import { publishedCohortNpis } from '@/lib/load-npi-cohort';
+import { loadDirectoryReadings } from '@/lib/load-directory-readings';
+import { releaseHref } from '@/lib/directory-readings';
 
 const BASE = 'https://ainpi.dev';
 
@@ -72,6 +74,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: '/terms', priority: 0.2 },
     { path: '/data-license', priority: 0.3 },
     { path: '/archive', priority: 0.7 },
+    // Directory Readings: every rule against every archived release.
+    { path: '/readings', priority: 0.8 },
     { path: '/security', priority: 0.2 },
   ];
 
@@ -81,6 +85,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: 'weekly',
     priority: p.priority,
   }));
+
+  // One citable page per archived release in the live readings.
+  for (const r of loadDirectoryReadings()?.releases ?? []) {
+    entries.push({
+      url: `${BASE}${releaseHref(r.release)}`,
+      lastModified: now,
+      changeFrequency: 'monthly',
+      priority: 0.6,
+    });
+  }
 
   for (const slug of allSlugs()) {
     entries.push({
