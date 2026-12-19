@@ -323,36 +323,64 @@ def select_from_parquet(release: str, table: str) -> str:
     return f"SELECT *{add_release} FROM {src}"
 
 
+def _scalar(r: dict):
+    if r.get("status", {}).get("state") != "SUCCEEDED":
+        return None
+    return (r.get("result", {}).get("data_array") or [[None]])[0][0]
+
+
+# A synthetic value the warehouse must read exactly as the Python tests do. If
+# Spark parsed the raw literal differently, the UPDATE would touch nothing and a
+# recount with the same pattern would also read 0, so this is checked first.
+SSN_CONTROL_IN = '{"value": "000-12-3456"}'
+SSN_CONTROL_OUT = '{"value": "' + SSN_MARKER + '"}'
+
+
+def ssn_control_sql() -> str:
+    lit = SSN_CONTROL_IN.replace("'", "")
+    return (f"SELECT '{lit}' RLIKE r'{SSN_MATCH_PATTERN}' "
+            f"AND {ssn_redacted(repr(lit))} = '{SSN_CONTROL_OUT}'")
+
+
 def redact_ssn(catalog: str, release: str | None = None) -> bool:
     """Replace SSN-form values already in the loaded tables, then purge them.
 
     UPDATE on a table with deletion vectors only marks the old rows deleted;
     the old parquet files still hold the values, so REORG ... APPLY (PURGE)
     rewrites them. The replaced files stay on storage until VACUUM, and stay
-    readable to a recipient through history sharing until that is turned off
-    on the share, which this function does not do.
+    readable to a recipient at older versions through history sharing; neither
+    is done here.
     """
+    if str(_scalar(sql(ssn_control_sql()))).lower() != "true":
+        print("  SSN pattern control failed on the warehouse: nothing changed")
+        return False
     ok = True
     where = f" AND release_date = '{release}'" if release else ""
+    part = f" WHERE release_date = '{release}'" if release else ""
     for table in SSN_TABLES:
         fq = f"{catalog}.{SCHEMA}.{table}"
+        before = _scalar(sql(f"SELECT count(*) FROM {fq} WHERE resource RLIKE r'{SSN_MATCH_PATTERN}'{where}"))
+        print(f"  {fq}: {before} rows match before")
+        if before is None:
+            ok = False
+            continue
+        if int(before) == 0:
+            continue
         r = sql(f"UPDATE {fq} SET resource = {ssn_redacted()} "
                 f"WHERE resource RLIKE r'{SSN_MATCH_PATTERN}'{where}")
         if r.get("status", {}).get("state") != "SUCCEEDED":
             print(f"  {fq}: UPDATE failed {json.dumps(r.get('status'))[:300]}")
             ok = False
             continue
-        rows = (r.get("result", {}).get("data_array") or [[None]])[0][0]
-        print(f"  {fq}: {rows} rows redacted")
-        r = sql(f"REORG TABLE {fq} APPLY (PURGE)")
+        r = sql(f"REORG TABLE {fq}{part} APPLY (PURGE)")
         if r.get("status", {}).get("state") != "SUCCEEDED":
             print(f"  {fq}: REORG failed {json.dumps(r.get('status'))[:300]}")
             ok = False
             continue
-        r = sql(f"SELECT count(*) FROM {fq} WHERE resource RLIKE r'{SSN_MATCH_PATTERN}'")
-        left = (r.get("result", {}).get("data_array") or [[None]])[0][0]
-        print(f"  {fq}: {left} rows still match")
-        if str(left) != "0":
+        left = _scalar(sql(f"SELECT count(*) FROM {fq} WHERE resource RLIKE r'{SSN_MATCH_PATTERN}'"))
+        marked = _scalar(sql(f"SELECT count(*) FROM {fq} WHERE contains(resource, '{SSN_MARKER}'){where}"))
+        print(f"  {fq}: {left} rows still match, {marked} rows carry the marker")
+        if str(left) != "0" or marked is None or int(marked) < int(before):
             ok = False
     return ok
 

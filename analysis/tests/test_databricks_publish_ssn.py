@@ -72,3 +72,10 @@ def test_sql_expression_uses_raw_literal():
     assert expr == ("regexp_replace(resource, r'" + dp.SSN_VALUE_PATTERN + "', '$1"
                     + dp.SSN_MARKER + "$2')")
     assert "'" not in dp.SSN_VALUE_PATTERN and "'" not in dp.SSN_MARKER
+
+
+def test_warehouse_control_expects_what_python_produces():
+    assert redact(dp.SSN_CONTROL_IN) == dp.SSN_CONTROL_OUT
+    sql = dp.ssn_control_sql()
+    assert sql.startswith("SELECT '" + dp.SSN_CONTROL_IN + "' RLIKE r'")
+    assert sql.endswith("= '" + dp.SSN_CONTROL_OUT + "'")
