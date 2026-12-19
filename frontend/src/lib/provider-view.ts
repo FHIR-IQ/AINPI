@@ -326,11 +326,11 @@ function parentsByOrg(rows: DigestRow[]): Map<string, string> {
  * Organizations listed in the archived releases and not among `current`.
  * `rows` are oldest first and have been through the removal list.
  */
-function previousAffiliations(rows: DigestRow[], current: Set<string>): Extract<PreviousAffiliations, { checked: true }> {
+function previousAffiliations(rows: DigestRow[], current: Set<string>): Extract<PreviousAffiliations, { checked: true }> | null {
   const seen = new Map<string, PreviousAffiliation>();
   const releases: string[] = [];
   for (const r of rows) {
-    if (!r.role_orgs) continue; // withheld or malformed on this row: it says nothing
+    if (!r.role_orgs) return null; // a row whose role list could not be read: the list cannot be told
     releases.push(r.release_date);
     for (const o of r.role_orgs) {
       const key = orgKey(o.org_npi, o.org_name);
@@ -356,7 +356,8 @@ function previousAffiliations(rows: DigestRow[], current: Set<string>): Extract<
     }
   }
   const all = [...seen.values()].sort((a, b) => b.last_release.localeCompare(a.last_release) || (a.name ?? '').localeCompare(b.name ?? ''));
-  return { checked: true, items: all.slice(0, PREVIOUS_MAX), total: all.length, releases: [...new Set(releases)].sort() };
+  // Every item: the page shows the first PREVIOUS_MAX, the verify sheet all of them.
+  return { checked: true, items: all, total: all.length, releases: [...new Set(releases)].sort() };
 }
 
 export function buildProfileView(profile: ProviderProfile): ProfileView {
@@ -619,7 +620,11 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
   let previous: PreviousAffiliations | null = null;
   if (individual) {
     // Only against a current list read in full, or an organization still listed would read as a former one.
-    const currentWhole = person ? person.roles_read === 'whole' && unreadOrgs.size === 0 : !!archive?.role_orgs;
+    // An archived entry with only an NPI is still current, by that NPI; one with neither cannot be matched to anything.
+    const unreadNpis = [...unreadOrgs].filter((k) => /^\d{10}$/.test(k));
+    const currentWhole = person
+      ? person.roles_read === 'whole' && unreadOrgs.size === 0
+      : !!archive?.role_orgs && unreadNpis.length === unreadOrgs.size;
     if (!profile.digest.checked || profile.affiliations_withheld || !currentWhole) previous = { checked: false };
     else {
       const current = new Set<string>();
@@ -627,8 +632,13 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
         if (i.source !== 'CMS directory role') continue;
         for (const k of [orgKey(i.npi, null), orgKey(null, i.name)]) if (k) current.add(k);
       }
+      // Organizations the current record gives by NPI alone are current too.
+      for (const n of [...unreadNpis, ...(person?.roles ?? []).map((r) => refNpi(r.organization))]) {
+        const k = n && orgKey(n, null);
+        if (k) current.add(k);
+      }
       // An archived profile's current list is its newest release; it is not "previous".
-      previous = previousAffiliations(archive ? digestRows.filter((r) => r.release_date !== archive.release_date) : digestRows, current);
+      previous = previousAffiliations(archive ? digestRows.filter((r) => r.release_date !== archive.release_date) : digestRows, current) ?? { checked: false };
     }
   }
 

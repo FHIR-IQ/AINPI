@@ -18,19 +18,28 @@ const sectionText = (c: HTMLElement, id: string) => c.querySelector(`#${id}`)!.c
 const CMS_DOWN = { checked: false as const, fetched_at: NOW, reason: 'timeout' as const };
 
 describe('an archived profile: roles that name no organization', () => {
-  it('are not counted as affiliations, and the page does not mention them', async () => {
-    const networkOnly = archived(null, null);
-    const p = await buildProfile(CMS_DOWN, digest(digestRow({ role_orgs: [archived(ORG, 'EXAMPLE CLINIC'), networkOnly, networkOnly, networkOnly] })));
+  it('on a row built before 2026-12-19, an entry with neither name nor NPI reads as a practice the release does not name', async () => {
+    const p = await buildProfile(CMS_DOWN, digest(digestRow({ role_orgs: [archived(ORG, 'EXAMPLE CLINIC'), archived(null, null), archived(null, null)] })));
     const v = buildProfileView(p);
     expect(v.affiliations.unnamed_roles).toBe(0);
-    expect(v.affiliations.unread_orgs).toBe(0);
-    expect(v.affiliations.items.map((i) => i.name)).toEqual(['Example Clinic']);
+    expect(v.affiliations.unread_orgs).toBe(2);
+    expect(v.affiliations.complete).toBe(true);
     const text = sectionText(show(p), 'affiliations-title');
+    expect(text).toContain('2 practices in the 2026-12-10 release have no name there');
     expect(text).not.toMatch(/names? no\s+organization/);
+    expect(text).not.toContain('No practice or group');
+  });
+
+  it('on a rebuilt row, counts distinct unnamed organizations once each', async () => {
+    const rebuilt = (o: ReturnType<typeof archived>, n?: number) => ({ ...o, period_start: null, parent_npi: null, parent_name: null, ...(n ? { unnamed_org: n } : {}) });
+    const p = await buildProfile(CMS_DOWN, digest(digestRow({ role_orgs: [rebuilt(archived(null, null), 1), rebuilt(archived(null, null), 1)] })));
+    const text = sectionText(show(p), 'affiliations-title');
+    expect(buildProfileView(p).affiliations.unread_orgs).toBe(1);
+    expect(text).toContain('1 practice in the 2026-12-10 release has no name there');
   });
 
   it('still reports a role whose organization has an NPI and no name', async () => {
-    const p = await buildProfile(CMS_DOWN, digest(digestRow({ role_orgs: [archived(ORG_B, null), archived(null, null)] })));
+    const p = await buildProfile(CMS_DOWN, digest(digestRow({ role_orgs: [archived(ORG_B, null)] })));
     const v = buildProfileView(p);
     expect(v.affiliations.unread_orgs).toBe(1);
     expect(v.affiliations.unnamed_roles).toBe(0);
@@ -114,6 +123,35 @@ describe('a person: FHIR endpoints of each affiliated organization', () => {
     expect(list.items.map((o) => o.org_npi)).toEqual([ORG]);
     const down = await buildProfile(live(), { ...indexWith({ [ORG]: seven }), ...screenDown });
     expect(down.affiliation_endpoints).toEqual({ checked: false });
+  });
+
+  it('prefers the record\'s name; an index name is a labelled fallback', async () => {
+    const p = await buildProfile(live(), indexWith({ [ORG]: seven, [ORG_B]: seven }));
+    const list = p.affiliation_endpoints;
+    if (!list || !list.checked) throw new Error('unchecked');
+    expect(list.items.map((o) => [o.name, o.name_from])).toEqual([['EXAMPLE CLINIC', 'record'], [`INDEX NAME ${ORG_B}`, 'endpoint_index']]);
+    const text = sectionText(show(p), 'endpoints-title');
+    expect(text).toContain('(name from the endpoint index; the CMS record names none, and a vendor list can name a sibling department)');
+  });
+
+  it('never prints an index name that is a removed person\'s name', async () => {
+    // A role points to the removed NPI, which the record names; the index files another organization under that name.
+    const person = cmsPerson({
+      roles: [role(REMOVED), role(ORG_B)],
+      organizations: [{ resourceType: 'Organization', id: REMOVED, name: 'ROE SAM', identifier: [npiId(REMOVED)] }],
+    });
+    const index = {
+      lookupOrg: ((_i: unknown, npi: string) => ({
+        npi, found: true, names: [{ name: npi === ORG_B ? 'Roe, Sam' : 'OTHER', source: 'vendor_file' }], state: null, states: [],
+        release_date: '2026-10-07', notes: '', endpoints: seven,
+      })) as never,
+    };
+    const p = await buildProfile(person, { ...index, ...removal(REMOVED) });
+    const list = p.affiliation_endpoints;
+    if (!list || !list.checked) throw new Error('unchecked');
+    expect(list.items.map((o) => [o.org_npi, o.name])).toEqual([[ORG_B, null]]);
+    const page = show(p).textContent!;
+    expect(page).not.toMatch(/roe/i);
   });
 
   it('is null for an organization, whose own endpoints are the list', async () => {
@@ -205,14 +243,45 @@ describe('a person: previously listed affiliations', () => {
     expect(sectionText(show(await buildProfile(live({ roles_read: 'part' }), hist)), 'affiliations-title')).toContain('Could not be checked just now');
   });
 
-  it('shows 20 and says how many more', async () => {
+  it('the page shows 20 and says how many more; the verify sheet shows all', async () => {
     const many = Array.from({ length: 23 }, (_, i) => archived(null, `PRACTICE ${String(i).padStart(2, '0')}`));
     const p = await buildProfile(live(), rows(['2026-05-08', many], ['2026-12-10', [archived(ORG, 'EXAMPLE CLINIC')]]));
     const prev = buildProfileView(p).previous_affiliations;
     if (!prev || !prev.checked) throw new Error('unchecked');
-    expect(prev.items).toHaveLength(20);
+    expect(prev.items).toHaveLength(23);
     expect(prev.total).toBe(23);
-    expect(sectionText(show(p), 'affiliations-title')).toContain('and 3 more');
+    const page = sectionText(show(p), 'affiliations-title');
+    expect(page).toContain('and 3 more');
+    expect(page).not.toContain('Practice 22');
+    const sheet = sectionText(show(p, 'sheet'), 'affiliations-title');
+    expect(sheet).toContain('Practice 22');
+    expect(sheet).not.toContain('and 3 more');
+  });
+
+  it('a row whose role list cannot be read leaves the list not checked, never "none"', async () => {
+    const p = await buildProfile(live(), rows(['2026-05-08', null as never], ['2026-12-10', [archived(ORG, 'EXAMPLE CLINIC')]]));
+    expect(buildProfileView(p).previous_affiliations).toEqual({ checked: false });
+  });
+
+  it('an organization the current record gives by NPI alone is not previously listed', async () => {
+    const person = cmsPerson({
+      roles: [role(ORG), role(null, { organization: { identifier: npiId(ORG_B) } })],
+      organizations: [{ resourceType: 'Organization', id: ORG, name: 'EXAMPLE CLINIC', identifier: [npiId(ORG)] }],
+    });
+    const p = await buildProfile(person, rows(['2026-05-08', [archived(ORG_B, 'OTHER PRACTICE')]], ['2026-12-10', [archived(ORG, 'EXAMPLE CLINIC')]]));
+    const prev = buildProfileView(p).previous_affiliations;
+    if (!prev || !prev.checked) throw new Error('unchecked');
+    expect(prev.items).toEqual([]);
+  });
+
+  it('an archived profile: an organization the newest release gives by NPI alone is not previously listed', async () => {
+    const p = await buildProfile(CMS_DOWN, rows(['2026-05-08', [archived(ORG_B, 'OTHER PRACTICE')]], ['2026-12-10', [archived(ORG_B, null)]]));
+    const prev = buildProfileView(p).previous_affiliations;
+    if (!prev || !prev.checked) throw new Error('unchecked');
+    expect(prev.items).toEqual([]);
+    // One it cannot match to anything makes the current list unknown.
+    const q = await buildProfile(CMS_DOWN, rows(['2026-05-08', [archived(ORG_B, 'OTHER PRACTICE')]], ['2026-12-10', [archived(null, null)]]));
+    expect(buildProfileView(q).previous_affiliations).toEqual({ checked: false });
   });
 
   it('for an archived profile, the newest release is the current list, not a previous one', async () => {

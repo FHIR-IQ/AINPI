@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import type { ProviderProfile } from '@/lib/provider-profile';
-import { npiPath, safeHttpsUrl, type PlaceFact, type ProfileView } from '@/lib/provider-view';
+import { npiPath, PREVIOUS_MAX, safeHttpsUrl, type PlaceFact, type ProfileView } from '@/lib/provider-view';
 import { placeText } from '@/lib/provider-details';
 import { readableName } from '@/lib/readable-name';
 import { ENDPOINT_SOURCE_WORDS } from '@/lib/record-check';
@@ -100,7 +100,7 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
           organization&apos;s NPI and no name, so {a.unnamed_roles === 1 ? 'it is' : 'they are'} not shown as an affiliation.
         </p>
       )}
-      <PreviousAffiliationsList list={view.previous_affiliations} />
+      <PreviousAffiliationsList list={view.previous_affiliations} variant={variant} />
     </Section>
   );
 }
@@ -108,7 +108,7 @@ export function AffiliationsSection({ view, variant }: { view: ProfileView; vari
 const capitalFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Organizations the archived releases name and the current record does not. Not CMS's former affiliations. */
-function PreviousAffiliationsList({ list }: { list: ProfileView['previous_affiliations'] }) {
+function PreviousAffiliationsList({ list, variant }: { list: ProfileView['previous_affiliations']; variant: Variant }) {
   if (!list) return null;
   const head = <h3 className="text-sm font-semibold text-gray-900 mt-4">Previously listed affiliations</h3>;
   if (!list.checked) {
@@ -122,6 +122,7 @@ function PreviousAffiliationsList({ list }: { list: ProfileView['previous_affili
     );
   }
   const [first, last] = [list.releases[0], list.releases[list.releases.length - 1]];
+  const shown = firstOf(list.items, variant, PREVIOUS_MAX);
   const span = !first ? null : first === last ? `the ${first} release` : `the releases from ${first} to ${last}`;
   return (
     <>
@@ -135,7 +136,7 @@ function PreviousAffiliationsList({ list }: { list: ProfileView['previous_affili
       {list.items.length > 0 ? (
         <>
           <ul className="divide-y divide-gray-200">
-            {list.items.map((o) => {
+            {shown.map((o) => {
               const href = o.npi ? npiPath('/provider/', o.npi) : null;
               const when = o.first_release === o.last_release
                 ? `listed in CMS's file of ${o.first_release}`
@@ -161,11 +162,11 @@ function PreviousAffiliationsList({ list }: { list: ProfileView['previous_affili
               );
             })}
           </ul>
-          <More total={list.total} shown={list.items.length} />
+          <More total={list.total} shown={shown.length} />
         </>
       ) : (
         <p className="text-sm text-gray-700">
-          {span ? 'Every organization the archived releases name is in the current record.' : 'No archived release holds a role list for this provider.'}
+          {span ? 'Every organization the archived releases name is in the current record.' : "No earlier release of CMS's file is in AINPI's archive for this provider."}
         </p>
       )}
     </>
@@ -351,7 +352,9 @@ function AffiliationEndpointsList({ list }: { list: ProviderProfile['affiliation
     return (
       <>
         <h3 className="text-sm font-semibold text-gray-900 mt-4">FHIR endpoints of each affiliated organization</h3>
-        <p className="text-sm text-gray-700">Could not be checked just now.</p>
+        <p className="text-sm text-gray-700">
+          {list.reason === 'no_roles' ? 'No role list was read for this provider.' : 'Could not be checked just now.'}
+        </p>
       </>
     );
   }
@@ -371,6 +374,12 @@ function AffiliationEndpointsList({ list }: { list: ProviderProfile['affiliation
           return (
             <li key={o.org_npi} className="py-2 text-sm text-gray-800">
               <span className="font-semibold text-gray-900">{o.name ? readableName(o.name, 'organization') : 'Organization'}</span>
+              {o.name && o.name_from === 'endpoint_index' && (
+                <span className="text-xs text-gray-600">
+                  {' '}
+                  (name from the endpoint index; the CMS record names none, and a vendor list can name a sibling department)
+                </span>
+              )}
               {href && (
                 <span className="text-xs text-gray-600">
                   {' '}

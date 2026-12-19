@@ -13,9 +13,10 @@ async function affiliations(role_orgs: DigestRoleOrg[]) {
 }
 
 describe('archived role entries with no organization name or NPI', () => {
-  it('on an old-release row, count as roles that name no organization', async () => {
+  it('on an old-release row, read as an organization the release does not name, never vanish', async () => {
+    // A row built before 2026-12-19 cannot tell an unresolved organization from a network membership.
     const a = await affiliations([old('2000000002', 'Example Clinic'), old(null, null)]);
-    expect([a.unnamed_roles, a.unread_orgs]).toEqual([1, 0]);
+    expect([a.unnamed_roles, a.unread_orgs]).toEqual([0, 1]);
   });
 
   it('on a rebuilt row, count distinct organizations the file does not name (network roles are not in it)', async () => {
