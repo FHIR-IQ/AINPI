@@ -13,7 +13,7 @@ import { pickedName } from '@/lib/picked-name';
 import { crossCheck, headlineName, type NdhName } from '@/lib/nppes-crosscheck';
 import { fmtPhone, NUCC, taxonomyText } from '@/lib/provider-format';
 import {
-  addressKey, buildDetails, fmtAddress, mergePlaces, NOT_HELD, NOT_READ, specialtyText,
+  addressKey, buildDetails, fmtAddress, mergePlaces, NOT_HELD, NOT_READ, numberText, specialtyText,
   type DetailRow, type SourcedPlace, type SpecialtyFact,
 } from '@/lib/provider-details';
 
@@ -61,6 +61,12 @@ export interface PlaceFact {
   active: boolean;
   /** As the record states it; null when it does not. */
   status: string | null;
+  /**
+   * Start dates of the roles that list this location (active roles when any
+   * is active), oldest first. CMS's public records give a location no dates
+   * of its own; CMS's page dates a location with its role's dates.
+   */
+  role_since: string[];
 }
 export interface AffiliationFact {
   name: string;
@@ -145,7 +151,7 @@ const sameText = (a: string | null, b: string): boolean =>
 
 /** The numbers of a kind on a role, a location or a record, once each. */
 function numbersOf(r: Res, system: 'phone' | 'fax'): string[] {
-  const values = arr(r.telecom).filter(isRes).filter((t) => t.system === system).map((t) => fmtPhone(str(t.value)));
+  const values = arr(r.telecom).filter(isRes).filter((t) => t.system === system).map((t) => numberText(str(t.value)));
   return [...new Set(values.filter((v): v is string => !!v))];
 }
 
@@ -201,6 +207,7 @@ export function placeFact(l: Res): PlaceFact {
     fax: numbersOf(l, 'fax').join(', ') || null,
     active: l.status !== 'inactive' && l.status !== 'suspended',
     status: str(l.status),
+    role_since: [],
   };
 }
 
@@ -218,7 +225,17 @@ function organizationType(resource: Res): string | null {
   return null;
 }
 
-const addressOnly = (a: Res): PlaceFact => ({ name: null, address: fmtAddress(a) ?? '', phone: null, other_phones: [], fax: null, active: true, status: null });
+const addressOnly = (a: Res): PlaceFact => ({ name: null, address: fmtAddress(a) ?? '', phone: null, other_phones: [], fax: null, active: true, status: null, role_since: [] });
+
+/** Start dates of the roles that list a location: of its active roles when it has any, else of all of them. */
+function roleStarts(l: Res, roles: Res[]): string[] {
+  const there = roles.filter((r) => refIds(r.location).includes(String(l.id)));
+  const active = there.filter((r) => r.active !== false);
+  const days = (active.length ? active : there)
+    .map((r) => (isRes(r.period) ? str(r.period.start)?.slice(0, 10) : null))
+    .filter((d): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d));
+  return [...new Set(days)].sort();
+}
 
 /** Which phone goes beside the location shown, and what to call it. */
 const PHONE_LABEL: Record<string, string> = {
@@ -336,7 +353,9 @@ export function buildProfileView(profile: ProviderProfile): ProfileView {
     const there = (person?.roles ?? []).filter((r) => refIds(r.location).includes(String(l.id)));
     return !there.length || there.some((r) => r.active !== false);
   };
-  const roleLocations = activeFirst((person?.locations ?? []).map((l) => ({ ...placeFact(l), on_active_role: onActiveRole(l) })).filter((p) => p.address));
+  const roleLocations = activeFirst(
+    (person?.locations ?? []).map((l) => ({ ...placeFact(l), role_since: roleStarts(l, person?.roles ?? []), on_active_role: onActiveRole(l) })).filter((p) => p.address),
+  );
   /** Addresses `locations` or the header already show, so "other addresses" does not repeat them. */
   const listed = new Set<string>(person?.locations.map((l) => (isRes(l.address) ? addressKey(l.address) : '')));
   let shown: PlaceFact | null = roleLocations.find((p) => p.active && p.on_active_role) ?? null;

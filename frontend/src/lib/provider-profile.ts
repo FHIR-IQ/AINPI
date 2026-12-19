@@ -34,6 +34,32 @@ export interface DirectAddress {
   active: boolean;
 }
 
+/** FHIR base URLs AINPI's endpoint index lists for one organization a person has an active role with. */
+export interface AffiliationEndpoints {
+  org_npi: string;
+  /** As the CMS record, the archived release or the index names it; null when none does. */
+  name: string | null;
+  /** Distinct base URLs the index lists for this organization. */
+  total: number;
+  /** The first `ENDPOINTS_PER_AFFILIATION`, direct links first. */
+  items: { url: string; source: string; tier: EndpointTier }[];
+}
+
+/**
+ * Per affiliated organization, for a person. `checked: false` when the roles,
+ * the index or the removal list could not be read: never an empty list.
+ * `index_release` is the CMS release the index's own endpoints come from.
+ */
+export type AffiliationEndpointList =
+  | { checked: false }
+  | {
+      checked: true; index_release: string | null; items: AffiliationEndpoints[];
+      /** false when some roles could not be turned into an organization, so the list may be short. */
+      complete: boolean;
+    };
+
+export const ENDPOINTS_PER_AFFILIATION = 5;
+
 export interface ProviderProfile {
   npi: string;
   kind: 'individual' | 'organization';
@@ -59,6 +85,8 @@ export interface ProviderProfile {
   endpoints: { url: string; source: string; tier: string }[];
   /** Direct (secure messaging) addresses on the person's CMS roles. */
   direct_addresses: DirectAddress[];
+  /** A person's: the endpoints of each organization of an active role. null for an organization. */
+  affiliation_endpoints: AffiliationEndpointList | null;
   /** True when the org-suppression list could not be read, so no affiliation is shown. */
   affiliations_withheld: boolean;
   /**
@@ -122,9 +150,9 @@ export const PARITY_GAPS: Record<'individual' | 'organization', string[]> = {
     'Full name of a credential: shown only when the public record gives it.',
     `Board certifications: ${NOT_PUBLIC}`,
     `License dates and federal license portability: ${NOT_PUBLIC}`,
-    `Location dates: ${NOT_PUBLIC}`,
+    "End dates of a location: not in CMS's public records. A location shows the start date of the role that lists it.",
     `Attestation status and the names of data networks: ${NOT_PUBLIC}`,
-    'FHIR endpoints of an affiliated organization: its public record can point to thousands, and they are not read here.',
+    "FHIR endpoints of an affiliated organization: this page shows up to 5 for each, from AINPI's endpoint index of an earlier CMS release and EHR vendors' lists, not from CMS's live record.",
     'Some license states and numbers, Medicare specialties, languages, dates and specialties of affiliations, addresses, location status and phone numbers: they are on the CMS page and not in the public record.',
   ],
   organization: [
@@ -262,10 +290,34 @@ function cmsAddresses(cms: CmsRecord): CmsAddresses {
 
 interface Reach {
   endpoints: ProviderProfile['endpoints'];
+  by_affiliation: AffiliationEndpointList | null;
   direct_addresses: DirectAddress[];
   reach: RecordCheckInput['reach'];
   direct: RecordCheckInput['direct'];
   addresses_unread: boolean;
+}
+
+/** Organization NPI to its name, as the live record or the newest archived release writes it. */
+function affiliationNames(cms: CmsRecord, digest: DigestLookup): Map<string, string> {
+  const out = new Map<string, string>();
+  if (cms.checked && cms.found && cms.kind === 'individual') {
+    for (const o of cms.organizations) {
+      const name = text(o.name);
+      if (name) for (const n of [...orgKeys(o.id), ...resourceNpis(o)]) if (/^\d{10}$/.test(n) && !out.has(n)) out.set(n, name);
+    }
+    for (const r of cms.roles) {
+      const org = isRes(r.organization) ? r.organization : null;
+      const npi = orgNpiOfRef(org?.reference);
+      const name = text(org?.display);
+      if (npi && name && !out.has(npi)) out.set(npi, name);
+    }
+  }
+  if (digest.checked && digest.rows.length) {
+    for (const r of digest.rows[digest.rows.length - 1].role_orgs ?? []) {
+      if (r.org_npi && r.org_name && !out.has(r.org_npi)) out.set(r.org_npi, r.org_name);
+    }
+  }
+  return out;
 }
 
 async function endpointsAndReach(
@@ -283,12 +335,14 @@ async function endpointsAndReach(
   const byUrl = new Map<string, { url: string; source: string; tier: EndpointTier }>();
   for (const url of onRecord.fhir) byUrl.set(url, { url, source: 'ndh', tier: 'deterministic' });
   let asOf: string | null = byUrl.size ? asOfNow : null;
+  let byAffiliation: AffiliationEndpointList = { checked: false };
 
   const answer = (reach: RecordCheckInput['reach']): Reach => {
     const endpoints = [...byUrl.values()].sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
     const best = endpoints[0];
     return {
       endpoints,
+      by_affiliation: kind === 'organization' ? null : byAffiliation,
       direct_addresses: onRecord.direct,
       direct,
       addresses_unread: onRecord.unread,
@@ -303,17 +357,26 @@ async function endpointsAndReach(
   if (!hidden) return answer({ checked: false, cause: 'no_affiliations' }); // fail closed: show no organization we could not screen
   try {
     const fromIndex = new Map(byUrl);
+    const names = kind === 'individual' ? affiliationNames(cms, digest) : new Map<string, string>();
+    const perOrg: AffiliationEndpoints[] = [];
     for (const org of found.npis) {
       if (hidden.has(org)) continue;
       const res = d.lookupOrg(loaded.index, org);
       asOf = asOf ?? (res.release_date || null);
+      const own: AffiliationEndpoints['items'] = [];
       for (const e of res.endpoints) {
         const tier = tierOf(e);
+        own.push({ url: e.base_url, source: e.source, tier });
         const cur = fromIndex.get(e.base_url);
         if (!cur || TIER_RANK[tier] < TIER_RANK[cur.tier]) fromIndex.set(e.base_url, { url: e.base_url, source: e.source, tier });
       }
+      // Stable: within a tier, the index's own order.
+      own.sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
+      perOrg.push({ org_npi: org, name: names.get(org) ?? res.names[0]?.name ?? null, total: own.length, items: own.slice(0, ENDPOINTS_PER_AFFILIATION) });
     }
     for (const [url, e] of fromIndex) byUrl.set(url, e);
+    // Over roles that were not all read, a list here is not the whole of them, and says so.
+    byAffiliation = { checked: true, index_release: loaded.index.h50?.release_date ?? null, items: perOrg, complete: !found.incomplete };
   } catch {
     return answer({ checked: false, cause: 'index' });
   }
@@ -424,7 +487,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
 
   const kind = decideKind(cms, nppes, latest);
   // After the removal check and the three record sources, so a suppressed NPI never reaches it.
-  const [enrichment, { endpoints, direct_addresses, reach, direct, addresses_unread }] = await Promise.all([
+  const [enrichment, { endpoints, by_affiliation, direct_addresses, reach, direct, addresses_unread }] = await Promise.all([
     settle<EnrichmentLookup>(
       () => d.lookupEnrichment(npi, candidateZips(cms, nppes, digest)),
       LIMIT_MS.enrichment,
@@ -463,6 +526,7 @@ export async function getProviderProfile(npi: string, deps: Partial<ProfileDeps>
       record_check,
       endpoints,
       direct_addresses,
+      affiliation_endpoints: by_affiliation,
       affiliations_withheld: hidden === null,
       addresses_unread,
       parity_gaps: PARITY_GAPS[kind],

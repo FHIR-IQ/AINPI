@@ -112,13 +112,27 @@ export function mergePlaces(lists: { source: string; addresses: (Res | NppesAddr
   return [...out.values()];
 }
 
+/**
+ * A value with more digits than a phone number (a country code aside) often has
+ * an extension run on. It is printed whole, as written, and labelled; never cut.
+ * The label holds no digit, so a digit match against the text still works.
+ */
+export const LONG_NUMBER_NOTE = 'as written, more digits than a phone number, perhaps with an extension run on';
+export function numberText(v: string | null | undefined): string | null {
+  const text = fmtPhone(v?.trim());
+  if (!text) return null;
+  const d = text.replace(/\D/g, '');
+  const long = d.length > 11 || (d.length === 11 && !d.startsWith('1'));
+  return long ? `${text} (${LONG_NUMBER_NOTE})` : text;
+}
+
 /** Phone or fax numbers once each, with their sources. */
 function numbers(lists: { source: string; values: (string | null | undefined)[] }[], skip: string | null = null): string[] {
   const digits = (v: string) => v.replace(/\D/g, '');
   const out = new Map<string, { text: string; sources: string[] }>();
   for (const { source, values } of lists) {
     for (const v of values) {
-      const text = fmtPhone(v?.trim());
+      const text = numberText(v);
       if (!text || !digits(text) || (skip && digits(text) === digits(skip))) continue;
       const seen = out.get(digits(text)) ?? { text, sources: [] };
       if (!seen.sources.includes(source)) seen.sources.push(source);

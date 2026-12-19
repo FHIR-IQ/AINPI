@@ -129,6 +129,13 @@ export function LocationsSection({ view, variant }: { view: ProfileView; variant
                 {l.phone && <span className="text-gray-600"> · {[l.phone, ...l.other_phones].join(', ')}</span>}
                 {l.fax && <span className="text-gray-600"> · fax {l.fax}</span>}
                 <span className="text-xs text-gray-600">{placeStatus(l)}</span>
+                {l.role_since.length > 0 && (
+                  <span className="block text-xs text-gray-600">
+                    {l.role_since.length === 1
+                      ? `Listed by a role since ${l.role_since[0]}, the role's start date in the CMS record`
+                      : `Listed by roles since ${l.role_since.join(' and ')}, the roles' start dates in the CMS record`}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -241,7 +248,85 @@ export function EndpointsSection({ profile }: { profile: ProviderProfile }) {
           </ul>
         </>
       )}
+      <AffiliationEndpointsList list={profile.affiliation_endpoints} />
       {ndc && <p className="text-sm text-gray-800 mt-4">{ndc.line}</p>}
     </Section>
+  );
+}
+
+function EndpointLine({ e }: { e: { url: string; source: string; tier: string } }) {
+  const href = safeHttpsUrl(e.url);
+  return (
+    <li className="text-sm text-gray-800">
+      <span className="font-mono break-all">
+        {href ? (
+          <a href={href} className="underline" target="_blank" rel="noopener noreferrer">
+            {e.url}
+          </a>
+        ) : (
+          e.url
+        )}
+      </span>
+      <span className="text-xs text-gray-600">
+        {' '}
+        · {e.tier === 'deterministic' ? 'Direct link' : 'Inferred link'} · {ENDPOINT_SOURCE_WORDS[e.source] ?? e.source}
+      </span>
+    </li>
+  );
+}
+
+/** A person's: per organization of an active role, how many FHIR endpoints the index lists and the first few. */
+function AffiliationEndpointsList({ list }: { list: ProviderProfile['affiliation_endpoints'] }) {
+  if (!list) return null;
+  if (!list.checked) {
+    return (
+      <>
+        <h3 className="text-sm font-semibold text-gray-900 mt-4">FHIR endpoints of each affiliated organization</h3>
+        <p className="text-sm text-gray-700">Could not be checked just now.</p>
+      </>
+    );
+  }
+  if (!list.items.length) return null;
+  return (
+    <>
+      <h3 className="text-sm font-semibold text-gray-900 mt-4">FHIR endpoints of each affiliated organization</h3>
+      <p className="text-xs text-gray-600 mb-1">
+        From AINPI&apos;s endpoint index: the endpoints the CMS file
+        {list.index_release ? ` of ${list.index_release}` : ''} ties to each organization, and the lists EHR vendors
+        publish. A vendor address listed for more than 10 NPIs is an inferred link.
+        {list.complete ? '' : ' Some roles could not be matched to an organization, so this list may be short.'}
+      </p>
+      <ul className="divide-y divide-gray-200">
+        {list.items.map((o) => {
+          const href = npiPath('/provider/', o.org_npi);
+          return (
+            <li key={o.org_npi} className="py-2 text-sm text-gray-800">
+              <span className="font-semibold text-gray-900">{o.name ? readableName(o.name, 'organization') : 'Organization'}</span>
+              {href && (
+                <span className="text-xs text-gray-600">
+                  {' '}
+                  NPI{' '}
+                  <Link href={href} prefetch={false} className="font-mono underline">
+                    {o.org_npi}
+                  </Link>
+                </span>
+              )}
+              <span className="block text-xs text-gray-600">
+                {o.total === 0
+                  ? 'None in the index. The CMS file ties few endpoints to an organization, so this is weak evidence that it has none.'
+                  : `${o.total} in the index${o.total > o.items.length ? `, the first ${o.items.length} shown` : ''}.`}
+              </span>
+              {o.items.length > 0 && (
+                <ul className="mt-1 space-y-1">
+                  {o.items.map((e) => (
+                    <EndpointLine key={e.url} e={e} />
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
