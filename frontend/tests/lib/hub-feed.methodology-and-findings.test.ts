@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import matter from 'gray-matter';
 import { loadHubFeed, methodologyToTimelineEntries } from '@/lib/hub-feed';
 import { FINDINGS } from '@/data/findings';
 
@@ -16,11 +19,17 @@ describe('loadHubFeed - methodology + finding entries', () => {
     }
   });
 
-  it('latest methodology entry has the full title format', () => {
+  it('latest methodology entry is the version index.md declares', () => {
+    // The version log's contract: its top entry moves whenever index.md's
+    // version does. Reading index.md here catches an entry that never reached
+    // the frontmatter list (0.7.3-draft sat outside it for four months).
+    const index = matter(
+      fs.readFileSync(path.join(process.cwd(), '..', 'docs', 'methodology', 'index.md'), 'utf8'),
+    );
     const latest = methodologyToTimelineEntries().sort((a, b) =>
       b.date.localeCompare(a.date),
     )[0];
-    expect(latest.title).toBe('Methodology v0.7.2-draft');
+    expect(latest.title).toBe(`Methodology v${index.data.version}`);
   });
 
   it('timeline stays within its cap and is sorted by date desc', () => {
