@@ -8,7 +8,7 @@
  */
 import { resourceNpis, UNREAD_LIST, type CmsIndividual, type CmsOrganization, type CmsPerson, type CmsRecord } from '@/lib/cms-fhir';
 import type { NppesAddress, NppesDetail, NppesName } from '@/lib/nppes-crosscheck';
-import type { DigestLookup, DigestRow } from '@/lib/provider-digest';
+import type { DigestLookup, DigestRoleOrg, DigestRow } from '@/lib/provider-digest';
 import { npisIn } from '@/lib/suppression';
 import { hasDashedSsn, withoutSsn } from '@/lib/ssn';
 
@@ -339,10 +339,12 @@ function withoutSsnInNppes(n: NppesDetail): NppesDetail {
 /** The history of changes is built from these rows, so it is clean too. */
 function withoutSsnInRow(r: DigestRow): DigestRow {
   const org = <T extends { org_name: string | null }>(o: T): T => ({ ...o, org_name: nameOrNull(o.org_name) });
+  // A missing parent_name stays missing: it is unknown, and null would say "none".
+  const role = (o: DigestRoleOrg): DigestRoleOrg => (o.parent_name ? { ...org(o), parent_name: nameOrNull(o.parent_name) } : org(o));
   return {
     ...r,
     names: r.names?.map((n) => ({ ...n, family: nameOrNull(n.family), given: n.given.map(withoutSsn).filter(Boolean) })).filter((n) => n.family || n.given.length) ?? null,
-    role_orgs: r.role_orgs?.map(org) ?? null,
+    role_orgs: r.role_orgs?.map(role) ?? null,
     medicare_groups: r.medicare_groups?.map(org) ?? null,
   };
 }
@@ -495,7 +497,10 @@ export function applyRemovals(sources: ProfileSources, removed: Set<string>, hid
       ...[...(live?.locations ?? []), ...(live?.endpoints ?? [])].map((r) => r.managingOrganization),
     ];
     hiddenDisplays(links, hidden, ids).forEach(add);
-    for (const o of rows.flatMap((r) => r.role_orgs ?? [])) if (o.org_npi && hidden.has(o.org_npi)) add(o.org_name);
+    for (const o of rows.flatMap((r) => r.role_orgs ?? [])) {
+      if (o.org_npi && hidden.has(o.org_npi)) add(o.org_name);
+      if (o.parent_npi && hidden.has(o.parent_npi)) add(o.parent_name);
+    }
   }
   const screen = screenFor([...names].map(filedName));
   const { named } = screen;
@@ -550,12 +555,23 @@ function scrubNppes(n: NppesDetail, { named, line }: Screen): NppesDetail {
   return out;
 }
 
+/**
+ * An affiliation whose parent organization is hidden or carries a removed name
+ * keeps the affiliation and loses both parent keys, so the parent reads as
+ * unknown, never as "no parent".
+ */
+function withoutHiddenParent(o: DigestRoleOrg, hidden: Set<string>, named: Screen['named']): DigestRoleOrg {
+  if (!((o.parent_npi && hidden.has(o.parent_npi)) || named(o.parent_name))) return o;
+  const { parent_npi: _n, parent_name: _m, ...rest } = o;
+  return rest;
+}
+
 /** Both lists name organizations. null is "withheld or not read", never "none". Addresses lose the lines that are a name. */
 function scrubRows(rows: DigestRow[], hidden: Set<string> | null, { named, line }: Screen): DigestRow[] {
   return rows.map((r) => ({
     ...r,
     addresses: r.addresses?.map((a) => ({ ...a, line: a.line.map(line).filter((l): l is string => l !== null) })) ?? null,
-    role_orgs: (hidden && r.role_orgs?.filter((o) => !(o.org_npi && hidden.has(o.org_npi)) && !named(o.org_name))) ?? null,
+    role_orgs: (hidden && r.role_orgs?.filter((o) => !(o.org_npi && hidden.has(o.org_npi)) && !named(o.org_name)).map((o) => withoutHiddenParent(o, hidden, named))) ?? null,
     medicare_groups: (hidden && r.medicare_groups?.filter((g) => !named(g.org_name))) ?? null,
   }));
 }

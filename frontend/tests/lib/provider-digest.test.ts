@@ -227,3 +227,37 @@ describe('the ceiling check inside the time limit', () => {
     }
   });
 });
+
+describe('role_orgs optional keys (2026-12-10 rebuild)', () => {
+  const oldEntry = { org_npi: '2000000002', org_name: 'Example Clinic', active: true, new_patients: true };
+
+  it('an old-release row without the keys parses unchanged', async () => {
+    const { parseDigestRow } = await load();
+    const row = parseDigestRow(raw());
+    expect(row.role_orgs).toEqual([oldEntry]);
+    const entry = row.role_orgs![0];
+    expect('period_start' in entry).toBe(false);
+    expect('parent_npi' in entry).toBe(false);
+    expect('parent_name' in entry).toBe(false);
+  });
+
+  it('a rebuilt row keeps the keys, null included', async () => {
+    const { parseDigestRow } = await load();
+    const entries = [
+      { ...oldEntry, period_start: '2012-05-01', parent_npi: null, parent_name: 'Example Health System' },
+      { ...oldEntry, org_npi: '1999936853', period_start: null, parent_npi: null, parent_name: null },
+    ];
+    const row = parseDigestRow(raw({ release_date: { value: '2026-12-10' }, role_orgs_json: JSON.stringify(entries) }));
+    expect(row.role_orgs).toEqual(entries);
+    expect(row.role_orgs![1].period_start).toBeNull();
+  });
+
+  it('a malformed optional value is dropped (unknown), never turned into null', async () => {
+    const { parseRoleOrgs } = await load();
+    const out = parseRoleOrgs(JSON.stringify([{ ...oldEntry, period_start: 2012, parent_npi: { a: 1 }, parent_name: 'X' }]));
+    expect(out).toEqual([{ ...oldEntry, parent_name: 'X' }]);
+    expect(parseRoleOrgs('{"a":1}')).toBeNull();
+    expect(parseRoleOrgs(JSON.stringify([null, 'x']))).toEqual([null, 'x']);
+  });
+});
+

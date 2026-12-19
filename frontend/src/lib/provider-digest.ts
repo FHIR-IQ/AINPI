@@ -37,7 +37,43 @@ export interface DigestAddress {
   use: string | null; type: string | null; line: string[];
   city: string | null; state: string | null; postal_code: string | null;
 }
-export interface DigestRoleOrg { org_npi: string | null; org_name: string | null; active: boolean | null; new_patients: boolean | null }
+export interface DigestRoleOrg {
+  org_npi: string | null;
+  org_name: string | null;
+  active: boolean | null;
+  new_patients: boolean | null;
+  /**
+   * The next three are in rows built since 2026-12-19, which is the 2026-12-10
+   * release only; older releases were not rebuilt. A missing key is unknown,
+   * never "none". null is "the record states none" (no `period.start`, no
+   * `partOf`, or a `partOf` that names nothing in the same release).
+   * `period_start` is `PractitionerRole.period.start` as an ISO date
+   * (YYYY, YYYY-MM or YYYY-MM-DD). `parent_npi` and `parent_name` are the
+   * organization the role's organization names in `Organization.partOf`.
+   */
+  period_start?: string | null;
+  parent_npi?: string | null;
+  parent_name?: string | null;
+}
+
+const ROLE_ORG_OPTIONAL = ['period_start', 'parent_npi', 'parent_name'] as const;
+
+/**
+ * Entries as stored, except that an optional key holding anything but a
+ * string or null is dropped: a malformed value is unknown, not "none". A row
+ * from a release built before these keys existed comes back unchanged.
+ */
+export function parseRoleOrgs(v: unknown): DigestRoleOrg[] | null {
+  const list = parseJsonArray<DigestRoleOrg>(v);
+  if (!list) return null;
+  return list.map((o) => {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return o;
+    if (!ROLE_ORG_OPTIONAL.some((k) => k in o && o[k] !== null && typeof o[k] !== 'string')) return o;
+    const out: DigestRoleOrg = { ...o };
+    for (const k of ROLE_ORG_OPTIONAL) if (k in out && out[k] !== null && typeof out[k] !== 'string') delete out[k];
+    return out;
+  });
+}
 export interface DigestMedicareGroup {
   org_pac_id: string | null; org_name: string | null; city: string | null;
   state: string | null; zip: string | null; specialty: string | null;
@@ -123,7 +159,7 @@ export function parseDigestRow(r: Record<string, unknown>): DigestRow {
     names: parseJsonArray<DigestName>(r.names_json),
     addresses: parseJsonArray<DigestAddress>(r.addresses_json),
     taxonomy_codes: strList(r.taxonomy_codes),
-    role_orgs: parseJsonArray<DigestRoleOrg>(r.role_orgs_json),
+    role_orgs: parseRoleOrgs(r.role_orgs_json),
     new_patients: bool(r.new_patients),
     identity_verified: bool(r.identity_verified),
     medicare_enrolled: bool(r.medicare_enrolled),

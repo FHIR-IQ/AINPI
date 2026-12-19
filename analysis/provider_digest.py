@@ -125,8 +125,53 @@ def without_ssn_names(raw):
 
 
 def named_rows(rows) -> list[dict]:
-    """Copies with a clean org_name."""
-    return [{**r, "org_name": without_ssn(r["org_name"]) or None} if r.get("org_name") else r for r in rows]
+    """Copies with a clean org_name, and a clean parent_name where the row has one."""
+    out = []
+    for r in rows:
+        r = {**r, "org_name": without_ssn(r["org_name"]) or None} if r.get("org_name") else r
+        if r.get("parent_name"):
+            r = {**r, "parent_name": without_ssn(r["parent_name"]) or None}
+        out.append(r)
+    return out
+
+
+# A FHIR date or the date part of a dateTime: YYYY, YYYY-MM or YYYY-MM-DD.
+ISO_DATE_RE = re.compile(r"^[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?(?=$|T)")
+
+
+def iso_date_of(value) -> str | None:
+    """The ISO date at the start of `value`, else None. Never raises: a number,
+    an object, an impossible date such as 2026-02-30 or free text is None."""
+    if not isinstance(value, str):
+        return None
+    m = ISO_DATE_RE.match(value)
+    if not m:
+        return None
+    out = m.group(0)
+    if len(out) == 10:
+        try:
+            dt.date.fromisoformat(out)
+        except ValueError:
+            return None
+    return out
+
+
+# Keys of one role_orgs entry, in output order. Releases built before
+# 2026-12-19 carry only the first four; a reader treats a missing key as
+# unknown, never as "none".
+ROLE_KEYS = ("org_npi", "org_name", "active", "new_patients", "period_start", "parent_npi", "parent_name")
+
+
+def role_entry(r: dict) -> dict:
+    """One role_orgs entry from a role row of PRACTITIONER_SQL. The three
+    newer keys are always written, null when the record has no value, so a
+    rebuilt release never reads as unknown."""
+    out = {k: r.get(k) for k in ROLE_KEYS}
+    out["period_start"] = iso_date_of(r.get("period_start"))
+    for k in ("parent_npi", "parent_name"):
+        if not isinstance(out[k], str) or not out[k]:
+            out[k] = None
+    return out
 
 
 def names_of(raw) -> list[dict]:
@@ -253,7 +298,12 @@ def _new_patients_flag(code):
     return code == "newpt"
 
 
-def digest_practitioner(resource, release_date, roles, role_codes, lat, lng, dac):
+def digest_practitioner(resource, release_date, roles, role_codes, lat, lng, dac, network_flags=None):
+    """`roles` are the roles that name an organization. A role with no
+    organization (an insurance-network membership in 2026-12-10, 13.9M of
+    23.7M roles) is not an affiliation and is never a role_orgs entry; its
+    new-patient flag still counts, through `network_flags` (the flags of the
+    active ones), so the column means what it meant before."""
     npi = extract_npi(resource.get("identifier"))
     if not npi:
         return None
@@ -263,13 +313,14 @@ def digest_practitioner(resource, release_date, roles, role_codes, lat, lng, dac
     given = picked.get("given")
     first_given = given[0] if isinstance(given, list) and given and isinstance(given[0], str) else None
     state, city, zip5 = _place(resource)
-    # Sorted by role id so a rebuild is byte-stable whatever order duckdb
-    # aggregated in.
-    role_orgs = [{k: v for k, v in r.items() if k != "id"}
-                 for r in sorted(roles or [], key=lambda r: r.get("id") or "")]
+    # Sorted by role id, then by content for a repeated id, so a rebuild is
+    # byte-stable whatever order duckdb aggregated in.
+    keyed = [(r.get("id") or "", role_entry(r)) for r in roles or []]
+    role_orgs = [e for _, e in sorted(keyed, key=lambda p: (p[0], _dumps(p[1])))]
     # Active roles only: an inactive role must not make a provider accepting.
     flags = [r.get("new_patients") for r in role_orgs
              if r.get("active") is True and r.get("new_patients") is not None]
+    flags += [f for f in network_flags or [] if isinstance(f, bool)]
     new_patients = True if any(flags) else (False if flags else None)
     taxonomy = _dedupe(taxonomy_of_practitioner(resource)
                        + [c for c in (role_codes or "").split("|") if c])
@@ -353,23 +404,54 @@ _NP_EXPR = (
     " '$.extension[0].valueCodeableConcept.coding[0].code')"
 )
 
+# One row per organization reference, built once before the partition loop so
+# the organization table (and its resource JSON, read here for partOf only) is
+# scanned once, not once per partition. The parent is the organization that
+# partOf names in the same release, matched as 'Organization/' || _id, which
+# holds for both id formats ('Organization/Organization-<NPI>' before
+# 2026-12-10, 'Organization/<NPI>' or a UUID since). parent_npi is only ever
+# the parent's extracted _npi: the 2026-12-10 parents are tax-level `ein`
+# records whose other identifiers are never read. One row per ref, picked
+# deterministically, so the role join cannot fan out.
+ORG_LOOKUP_SQL = """
+CREATE OR REPLACE TEMP TABLE org_lookup AS
+WITH o AS (
+  SELECT _id, _npi, _name, _active,
+         NULLIF(regexp_extract(CASE WHEN json_valid(resource)
+                                    THEN json_extract_string(resource, '$.partOf.reference') END,
+                               '(Organization/[^/?#]+)$', 1), '') AS parent_ref
+  FROM organization WHERE _id IS NOT NULL
+  QUALIFY row_number() OVER (PARTITION BY _id ORDER BY _active DESC NULLS LAST, _npi, _name) = 1)
+SELECT 'Organization/' || o._id AS ref, o._npi AS org_npi, o._name AS org_name,
+       p._npi AS parent_npi, p._name AS parent_name
+FROM o LEFT JOIN o p ON o.parent_ref = 'Organization/' || p._id
+"""
+
 PRACTITIONER_SQL = f"""
 WITH roles AS (
   SELECT r._practitioner_id AS pref,
-         list({{'id': r._id, 'org_npi': o._npi, 'org_name': o._name, 'active': r._active,
-               'new_patients': CASE WHEN r.npcode IS NULL THEN NULL ELSE r.npcode = 'newpt' END}}) AS roles,
+         list({{'id': r._id, 'org_npi': o.org_npi, 'org_name': o.org_name, 'active': r._active,
+               'new_patients': CASE WHEN r.npcode IS NULL THEN NULL ELSE r.npcode = 'newpt' END,
+               'period_start': CASE WHEN json_type(r.pstart) = 'VARCHAR'
+                                    THEN json_extract_string(r.pstart, '$') END,
+               'parent_npi': o.parent_npi, 'parent_name': o.parent_name}})
+           FILTER (WHERE r._org_id IS NOT NULL) AS roles,
+         list(r.npcode = 'newpt')
+           FILTER (WHERE r._org_id IS NULL AND r._active AND r.npcode IS NOT NULL) AS network_flags,
+         count(*) FILTER (WHERE r._org_id IS NULL) AS network_only,
          string_agg(r._specialty_codes, '|') AS codes,
          arg_min(l.lat, r._id) FILTER (WHERE l.lat IS NOT NULL AND l.lng IS NOT NULL) AS lat,
          arg_min(l.lng, r._id) FILTER (WHERE l.lat IS NOT NULL AND l.lng IS NOT NULL) AS lng
-  FROM (SELECT r.*, {_NP_EXPR} AS npcode, split_part(r._location_ids, '|', 1) AS loc1
+  FROM (SELECT r.*, {_NP_EXPR} AS npcode, split_part(r._location_ids, '|', 1) AS loc1,
+               json_extract(r.resource, '$.period.start') AS pstart
         FROM practitioner_role r WHERE r._practitioner_id IS NOT NULL
           AND hash(r._practitioner_id) % __PARTS__ = __PART__) r
-  LEFT JOIN organization o ON r._org_id = 'Organization/' || o._id
+  LEFT JOIN org_lookup o ON r._org_id = o.ref
   LEFT JOIN (SELECT _id, TRY_CAST(_position_lat AS DOUBLE) AS lat,
                     TRY_CAST(_position_lng AS DOUBLE) AS lng FROM location) l
          ON r.loc1 = 'Location/' || l._id
   GROUP BY r._practitioner_id)
-SELECT p.resource, ro.roles, ro.codes, ro.lat, ro.lng
+SELECT p.resource, ro.roles, ro.network_flags, ro.network_only, ro.codes, ro.lat, ro.lng
 FROM practitioner p LEFT JOIN roles ro ON ro.pref = 'Practitioner/' || p._id
 WHERE (p._npi IS NULL OR p._id IN (
         SELECT _id FROM (SELECT _id, row_number() OVER (PARTITION BY _npi ORDER BY _active DESC, _id) AS rn
@@ -428,24 +510,29 @@ def build_batches(parquet_dir: pathlib.Path, release: str, dac_path: pathlib.Pat
                          "an empty digest (an empty export reads as a plausible release)")
     dac = Dac(dac_path)
     seen: set[str] = set()
-    stats.update(practitioner_rows=n_prac, duplicate_npis=0, no_npi=0)
+    # network_only_roles_dropped is the positive control for the drop: roles
+    # with no organization, left out of role_orgs. role_entries,
+    # with_period_start and with_parent count what was written.
+    stats.update(practitioner_rows=n_prac, duplicate_npis=0, no_npi=0, network_only_roles_dropped=0,
+                 role_entries=0, with_period_start=0, with_parent=0)
 
     def emit(rows):
         return _to_table(rows) if rows else None
 
+    con.execute(ORG_LOOKUP_SQL)
     rows: list[dict] = []
     for part in range(PARTS):
         # Hash partitions keep the role aggregation inside the memory limit.
         sql = PRACTITIONER_SQL.replace("__PARTS__", str(PARTS)).replace("__PART__", str(part))
         for batch in con.execute(sql).to_arrow_reader(BATCH):
-            cols = (batch.column(i).to_pylist() for i in range(5))
-            for resource, roles, codes, lat, lng in zip(*cols):
+            cols = (batch.column(i).to_pylist() for i in range(7))
+            for resource, roles, network_flags, network_only, codes, lat, lng in zip(*cols):
                 try:
                     res = json.loads(resource)
                 except (TypeError, ValueError):
                     stats["no_npi"] += 1
                     continue
-                row = digest_practitioner(res, release_date, roles, codes, lat, lng, dac)
+                row = digest_practitioner(res, release_date, roles, codes, lat, lng, dac, network_flags)
                 if row is None:
                     stats["no_npi"] += 1
                 elif row["npi"] in seen:
@@ -453,6 +540,11 @@ def build_batches(parquet_dir: pathlib.Path, release: str, dac_path: pathlib.Pat
                 else:
                     seen.add(row["npi"])
                     rows.append(row)
+                    stats["network_only_roles_dropped"] += network_only or 0
+                    for r in roles or []:
+                        stats["role_entries"] += 1
+                        stats["with_period_start"] += iso_date_of(r.get("period_start")) is not None
+                        stats["with_parent"] += bool(r.get("parent_npi") or r.get("parent_name"))
             if len(rows) >= BATCH:
                 yield emit(rows)
                 rows = []
@@ -523,6 +615,11 @@ def main(argv=None):
         build_batches(parquet_dir, args.release, dac_path, args.temp_dir, stats), out, active)
     print(f"rows={total:,} individuals={individuals:,} practitioners={active:,} "
           f"with_medicare_groups={with_groups:,} stats={stats} seconds={time.time() - t0:.0f}")
+    if stats.get("role_entries") and not stats.get("with_period_start"):
+        # 83% of active 2026-12-10 roles with an organization carry period.start.
+        # Zero is a path or shape change, not a fact about the release.
+        print("WARNING: no role_orgs entry has a period_start; check PractitionerRole.period "
+              "before loading this digest")
     print(f"wrote {out}")
 
 
