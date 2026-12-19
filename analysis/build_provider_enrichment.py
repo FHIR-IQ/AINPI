@@ -462,7 +462,7 @@ def parse_ppef(rows) -> dict[str, list[list[str]]]:
     PPEF lists them: one row per enrollment, so an NPI enrolled more than once
     can carry several. Duplicates are removed and the pairs sorted by code.
     Name columns are never read. Each pair is one shared list: there are about
-    200 of them across 2.5 million NPIs."""
+    321 of them across 2.6 million NPIs."""
     pairs: dict[tuple[str, str], list[str]] = {}
     out: dict[str, list[list[str]]] = {}
     for r in rows:

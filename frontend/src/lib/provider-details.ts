@@ -262,11 +262,13 @@ function derivedSpecialtyRow(f: RecordFacts): DetailRow {
     return { ...base, items: [], empty: NOT_READ };
   }
   const codes = [...new Set(f.specialties.map((s) => s.code.toUpperCase()))];
-  const items = codes.flatMap((tax) => (x.by_taxonomy[tax] ?? []).map((t) => `${typeText(t)}, derived from taxonomy ${tax} through CMS's crosswalk`));
+  // A listed code the lookup did not ask about was not checked, which is not "maps none".
+  const asked = codes.filter((tax) => Object.prototype.hasOwnProperty.call(x.by_taxonomy, tax));
+  const items = asked.flatMap((tax) => x.by_taxonomy[tax].map((t) => `${typeText(t)}, derived from taxonomy ${tax} through CMS's crosswalk`));
   return {
     ...base,
     items,
-    empty: codes.length ? "CMS's crosswalk maps none of the taxonomy codes listed" : 'No taxonomy code to look up',
+    empty: !codes.length ? 'No taxonomy code to look up' : asked.length < codes.length ? NOT_READ : "CMS's crosswalk maps none of the taxonomy codes listed",
     note: items.length ? `Derived by AINPI from the taxonomy codes, through CMS's crosswalk of ${x.as_of}. CMS does not state these codes for this provider.` : null,
   };
 }

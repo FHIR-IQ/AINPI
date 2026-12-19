@@ -112,15 +112,16 @@ describe('the reader and the crosswalk file', () => {
   });
 
   it('never fetches it when the manifest has no current copy, or no code is named', async () => {
-    for (const [sources, codes] of [
-      [{}, ['207Q00000X']],
-      [{ taxonomy_crosswalk: S('2025-01-01') }, ['207Q00000X']],
-      [{ taxonomy_crosswalk: S('2026-08-01') }, []],
-    ] as [Record<string, EnrichmentSource>, string[]][]) {
+    for (const [sources, codes, state] of [
+      [{}, ['207Q00000X'], 'not_checked'],
+      [{ taxonomy_crosswalk: S('2025-01-01') }, ['207Q00000X'], 'not_checked'],
+      // A current copy and nothing to look up: answered, with no entry, and no read.
+      [{ taxonomy_crosswalk: S('2026-08-01') }, [], 'checked'],
+    ] as [Record<string, EnrichmentSource>, string[], string][]) {
       const { fn, calls } = fake(files(sources, gz(XW)));
       const r = await createEnrichmentReader({ env: ENV, fetch: fn, now })(NPI, [], codes);
       if (!r.configured || !r.checked) throw new Error('unchecked');
-      expect(r.crosswalk?.state).toBe('not_checked');
+      expect(r.crosswalk?.state).toBe(state);
       expect(calls).not.toContain(`${P}/taxonomy-medicare.json.gz`);
     }
   });
@@ -159,6 +160,9 @@ describe('Medicare codes in Details on the record', () => {
     expect(rowOf(none.details, 'Medicare enrolled type')!.empty).toBe("Not in CMS's enrollment file of 2026-09-29");
     const unmapped = buildProfileView(await person(lookup({ rec: {}, crosswalk: crosswalkAnswer({}, { taxonomy_crosswalk: S('2026-08-01') }, ['207RC0000X'], T) })));
     expect(rowOf(unmapped.details, 'Medicare specialty code')).toMatchObject({ items: [], empty: "CMS's crosswalk maps none of the taxonomy codes listed" });
+    // A listed code the lookup never asked about is not checked, never "maps none".
+    const unasked = buildProfileView(await person(lookup({ rec: {}, crosswalk: checked([]) })));
+    expect(rowOf(unasked.details, 'Medicare specialty code')).toMatchObject({ items: [], empty: 'Could not be read just now' });
     const old = buildProfileView(await person(lookup({ rec: { pt: PT }, ppef: '2026-08-01' })));
     expect(rowOf(old.details, 'Medicare enrolled type')).toMatchObject({
       items: [], empty: "Not checked: AINPI's copy of CMS's enrollment file is dated 2026-08-01, and a copy more than 120 days old is not relied on",

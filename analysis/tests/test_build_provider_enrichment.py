@@ -289,14 +289,16 @@ def test_upload_order(tmp_path):
     from analysis.build_provider_enrichment import upload_build
     build = "20261218T0000Z"
     manifest = {"build": build, "counts": {"rucc": 3}}
-    write_build(tmp_path, build, {}, {}, {}, manifest)
+    write_build(tmp_path, build, {}, {}, {}, manifest, {"207Q00000X": [["08", "Physician/Family Practice"]]})
     client = _FakeClient()
     upload_build(tmp_path, build, client, "bkt")
     keys = client.puts
     assert keys[-1] == "enrichment/current.json"
     assert keys[-2] == f"enrichment/{build}/manifest.json"
     assert all(k.startswith(f"enrichment/{build}/") for k in keys[:-1])
-    assert len(keys) == NPI_BUCKETS + 2 + 1 + 1
+    # The crosswalk goes up with the data files, before the manifest that names it.
+    assert f"enrichment/{build}/taxonomy-medicare.json.gz" in keys[:-2]
+    assert len(keys) == NPI_BUCKETS + 3 + 1 + 1
 
 
 def test_upload_keeps_newest_three(tmp_path):

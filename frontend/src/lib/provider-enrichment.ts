@@ -412,7 +412,8 @@ export function createEnrichmentReader(o: {
     const at = now();
     const pre = crosswalkAnswer({}, sources, [], at);
     if (pre.state === 'not_checked') return pre;
-    if (!taxonomies.length) return { state: 'not_checked', reason: 'unread', as_of: pre.as_of };
+    // Nothing to look up: answered without reading the file.
+    if (!taxonomies.length) return pre;
     try {
       return crosswalkAnswer(await get(`${base}/taxonomy-medicare.json.gz`, TTL_REF, true, cfg), sources, taxonomies, at);
     } catch {

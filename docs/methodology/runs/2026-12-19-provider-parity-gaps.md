@@ -35,10 +35,10 @@ Each row has three states. Not in the file: "Not in CMS's enrollment file of <da
 
 **PPEF** (data.json title "Medicare Fee-For-Service Public Provider Enrollment : 2026-10-01", file `PPEF_Enrollment_Extract_2026.09.29.csv`, catalog period 2026-10-01 to 2026-12-31):
 
-- 3,030,022 data rows, 2,576,755 distinct NPIs. Floors: 2,727,019 rows and 2,319,079 NPIs with a type (90%).
+- 3,030,022 data rows, 2,576,755 distinct NPIs. Floors: 2,727,019 rows and 2,319,079 NPIs with a type (90%). `parse_ppef` run on the real file on 2026-12-19 gave the same two counts: 321 distinct code and description pairs, 54,665 NPIs with more than one type (at most 6), and a peak of 495 MB RSS for the parse alone, on top of the build's other sources. The copy was deleted after the run.
 - Header: `NPI, MULTIPLE_NPI_FLAG, PECOS_ASCT_CNTL_ID, ENRLMT_ID, PROVIDER_TYPE_CD, PROVIDER_TYPE_DESC, STATE_CD, FIRST_NAME, MDL_NAME, LAST_NAME, ORG_NAME`. The build reads only the first, fifth and sixth.
 - Not valid UTF-8; read as latin-1 under the repo's rule.
-- Codes are not all `14-`: 2,425,742 rows carry a `14-` practitioner code, 170,292 a `33-` "ORDER AND REFERRING ONLY" code, and others `12-`, `30-`, `00-` and `53-`. Individuals carry `33-` codes too, so the page prints the code as the file writes it.
+- Codes are not all `14-`: 2,425,742 rows carry a `14-` practitioner code, 170,292 a `33-` "ORDER AND REFERRING ONLY" code, and others `12-`, `30-`, `00-` and `53-`. Of the 321 pairs, 102 are `14-`, 95 `33-`, 79 `30-`, 24 `12-`, 18 `00-` and 3 `53-`. Individuals carry `33-` codes too, so the page prints the code as the file writes it.
 - The catalog keeps older dated titles (2026-07-01, file 2026-07-17; 2026-01-02, file 2026-04-01). The newest exact title wins; the file name's date is the data date, never the title's.
 - Age limit 120 days. Between the 2026-04-01 and 2026-07-17 files the gap was 107 days, so with publish and build lag a late quarter can read as not checked for some days. That is the intended failure: not checked, never "not listed".
 
@@ -50,7 +50,7 @@ Each row has three states. Not in the file: "Not in CMS's enrollment file of <da
 
 ## Cost and latency
 
-$0. No BigQuery query was added. A person's lookup may read one more R2 object, the 4 KB crosswalk, in parallel with the shard and ZIP file and cached for 6 hours. A failed crosswalk read marks only the crosswalk not checked. Each enrollment shard grows by one short list per NPI in PPEF.
+$0. No BigQuery query was added. A person's lookup with at least one taxonomy code may read one more R2 object, the 4 KB crosswalk, in parallel with the shard and ZIP file and cached for 6 hours. A failed crosswalk read marks only the crosswalk not checked. Each enrollment shard grows by one short list per NPI in PPEF.
 
 ## Open
 
