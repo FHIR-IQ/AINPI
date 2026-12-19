@@ -264,7 +264,7 @@ The writable `/api/v1/` endpoints (`subscribe`, `download-report`) are Next.js r
 
 ## Pre-registration workflow (H1–H52)
 
-Each hypothesis in the check catalog is registered **before** numbers drop. Current range: **H1–H54** (40 findings; some bundle multiple H numbers). H41, H44 and H45 are registered but unpublished; H53 is the organization-to-endpoint resolver that feeds the connectivity ledger rather than a standalone finding page, and H55 is taken by `analysis/h55_new_resource_types.py`, so **H56 is the next free number** — check `FINDINGS` before assuming.
+Each hypothesis in the check catalog is registered **before** numbers drop. Current range: **H1–H59** (some findings bundle multiple H numbers). H41, H44 and H45 are registered but unpublished; H53 is the organization-to-endpoint resolver that feeds the connectivity ledger rather than a standalone finding page, H55 is taken by `analysis/h55_new_resource_types.py`, H56 is the payer seed (`payer-seed-coverage`), and H57 (NPPES record agreement), H58 (staleness check) and H59 (unresolved references) were registered on 2026-12-18 for the release measures program, so **H60 is the next free number**. Check `FINDINGS` before assuming.
 
 - H1–H28 — original directory-side audit (NDH-side checks).
 - H29–H36 — claims-side cross-audit (Medicaid spending, Medicare Part B/D, Open Payments, DMEPOS, nursing-home ownership, NDH completeness).

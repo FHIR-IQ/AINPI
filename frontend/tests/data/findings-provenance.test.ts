@@ -24,6 +24,7 @@ const NON_NDH_SLUGS = [
   'payer-affiliation-gap',
   'role-gap-composition',
   'payer-seed-coverage',
+  'nppes-record-agreement',
 ];
 
 describe('finding provenance (schema.org isBasedOn)', () => {

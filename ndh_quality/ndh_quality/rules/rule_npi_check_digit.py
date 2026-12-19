@@ -1,5 +1,5 @@
 """NPI structural validity (H9): ten digits, first digit 1 or 2, Luhn check digit. CC0 1.0."""
-from ndh_quality.base import NdhRule, parquet_source
+from ndh_quality.base import NdhRule, source
 
 
 class NpiCheckDigit(NdhRule):
@@ -14,8 +14,8 @@ class NpiCheckDigit(NdhRule):
 
     @classmethod
     def measure_sql(cls, settings) -> str:
-        pr = parquet_source(settings["release_dir"], "practitioner")
-        org = parquet_source(settings["release_dir"], "organization")
+        pr = source(settings, "practitioner")
+        org = source(settings, "organization")
         return f"""
 with n as (
   select cast(_npi as varchar) npi from {pr} where _npi is not null

@@ -16,6 +16,20 @@ def parquet_source(release_dir: str | Path, resource: str) -> str:
     return f"read_parquet('{path}')"
 
 
+def source(settings, resource: str) -> str:
+    """The SQL a rule reads for one resource.
+
+    settings["sources"] (a {resource: sql} map, e.g. from r2.R2Archive) wins;
+    otherwise settings["release_dir"] names a directory of parquet files.
+    """
+    srcs = (settings or {}).get("sources")
+    if srcs is not None:
+        if resource not in srcs:
+            raise KeyError(f"no source for resource {resource!r}")
+        return srcs[resource]
+    return parquet_source(settings["release_dir"], resource)
+
+
 def assert_not_dataless(paths: Iterable[Path]) -> None:
     """Fail loudly on macOS iCloud placeholder files, which read as empty or hang."""
     for p in paths:

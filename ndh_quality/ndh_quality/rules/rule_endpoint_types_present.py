@@ -1,5 +1,5 @@
 """Control: both expected endpoint connection types are in the export. CC0 1.0."""
-from ndh_quality.base import NdhRule, parquet_source
+from ndh_quality.base import NdhRule, source
 
 
 class EndpointTypesPresent(NdhRule):
@@ -15,7 +15,7 @@ class EndpointTypesPresent(NdhRule):
 
     @classmethod
     def measure_sql(cls, settings) -> str:
-        src = parquet_source(settings["release_dir"], "endpoint")
+        src = source(settings, "endpoint")
         return f"""
 select (count(*) filter (where _connection_type = 'hl7-fhir-rest') > 0)::int
      + (count(*) filter (where _connection_type = 'direct-project') > 0)::int as numerator,

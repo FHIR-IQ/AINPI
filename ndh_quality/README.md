@@ -1,13 +1,16 @@
 # ndh-quality
 
-Five data-quality rules over parquet exports of the CMS National Directory of Healthcare (NDH) bulk files. Released under CC0 1.0.
+Twelve data-quality rules over the CMS National Directory of Healthcare (NDH) bulk files, read from parquet exports or from the AINPI Delta archive. Released under CC0 1.0.
 
 ## Install and run
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e .
-.venv/bin/ndh-quality run --release-dir /path/to/release [--previous-dir /path/to/earlier-release] [--json]
+.venv/bin/ndh-quality run --release-dir /path/to/release [--previous-dir /path/to/earlier-release] [--json] \
+    [--insurance-plan FILE | --no-insurance-plan] [--previous-insurance-plan FILE | --previous-no-insurance-plan]
 ```
+
+The InsurancePlan options feed `payer-directory-endpoints` (see the rule table). Each release gets its own: the `--previous-*` options apply only to the previous release's control.
 
 `python -m ndh_quality run ...` does the same. The command prints one line per rule. With `--json` it prints the rows as a JSON list. It exits 1 if any `pipeline` rule is not `pass`, otherwise 0.
 
@@ -20,6 +23,13 @@ python -m venv .venv && .venv/bin/pip install -e .
 | `endpoint-types-present` | pipeline | Control. Both `hl7-fhir-rest` and `direct-project` endpoint types appear in the export. |
 | `fhir-rest-endpoint-share` | monitor | Share of Endpoint resources that are `hl7-fhir-rest`, the subset an integrator can GET (H28). |
 | `endpoint-org-linkage` | monitor | Share of `hl7-fhir-rest` endpoints whose managing organization is present in the Organization file (H50). |
+| `ssn-exposures` | monitor | Practitioner records holding a dashed SSN-shaped value in `qualification[].identifier[].value` or in a name, with international phone numbers excluded (H27). Counts only; matched values are never selected. Control: records that carry a `qualification` array. |
+| `practitioner-phone-reachability` | monitor | Share of active practitioners with a phone on the Practitioner record, an active PractitionerRole, or a Location that role references (H43). |
+| `organization-coded-type` | monitor | Share of Organization records whose first `type` carries a coded value, against text-only and untyped records. |
+| `role-specialty-agreement` | monitor | Share of Practitioner-to-PractitionerRole specialty pairs where the role's code is among the practitioner's qualification taxonomy codes (H13). Only pairs whose role code is shaped like a NUCC taxonomy code (ten characters, the last an X) are counted; pairs with any other code, such as a Medicare specialty code, are excluded and counted in the detail. Control: the NUCC-shaped pairs, so a release coded only in Medicare specialty codes reads `control_failed`. |
+| `payer-directory-endpoints` | monitor | `hl7-fhir-rest` endpoints whose address is a payer provider-directory address, by host, path, contract ID or payer name (H49). Needs the release's InsurancePlan file for contract IDs; without it the rule measures only when no address carries a contract-shaped token, and is an `error` otherwise. |
+| `payer-directory-path-signal` | monitor | The same endpoints counted by URL path keyword alone, the narrower count an earlier update published. |
+| `unresolved-references` | expect | For eight reference fields (PractitionerRole organization, location, endpoint; OrganizationAffiliation organization, participatingOrganization, location, endpoint; Endpoint managingOrganization) the share of present references that resolve to a record of the expected type in the same release (H59). Expectation: at least 99% for each referring type (PractitionerRole, OrganizationAffiliation, Endpoint) separately; the row's value is the worst type's. Presence and resolution are reported separately per field, and network references are reported without being scored. Control: role organization references present, and the role and affiliation records whose stored JSON organization reference matches the flattened one, so an unread JSON column reads `control_failed` rather than zero references. |
 
 Every row also carries a control: a count that must be nonzero, and must not fall below half of the previous release's count when `--previous-dir` is given. A rule whose control fails reports `control_failed` instead of a result, because an empty or truncated field would otherwise read as a plausible number.
 
@@ -39,16 +49,20 @@ Every row also carries a control: a count that must be nonzero, and must not fal
 
 ## Input
 
-The rules read `<release_dir>/<resource>.parquet` and nothing else. They use only these flattened columns:
+The rules read one table per resource, six resources in all, either `<release_dir>/<resource>.parquet` or a Delta table (see (d) below). They read these flattened columns and the stored `resource` JSON column:
 
 | File | Columns |
 | --- | --- |
-| `practitioner.parquet` | `_id`, `_npi` |
-| `organization.parquet` | `_id`, `_npi` |
-| `practitioner_role.parquet` | `_practitioner_id`, `_org_id` |
-| `endpoint.parquet` | `_connection_type`, `_managing_org_id` |
+| `practitioner.parquet` | `_id`, `_npi`, `_active`, `resource` |
+| `organization.parquet` | `_id`, `_npi`, `resource` |
+| `location.parquet` | `_id`, `resource` |
+| `practitioner_role.parquet` | `_practitioner_id`, `_org_id`, `_location_ids`, `_specialty_codes`, `_active`, `resource` |
+| `organization_affiliation.parquet` | `_org_id`, `_participating_org_id`, `resource` |
+| `endpoint.parquet` | `_id`, `_connection_type`, `_managing_org_id`, `_address` |
 
-`_id` is the bare resource id. The two `_*_id` reference columns hold full references such as `Practitioner/Practitioner-1234567890`; the rules compare them to `'Practitioner/' || _id`.
+A missing file or column makes the rules that read it `error` rows; the other rules still run.
+
+`_id` is the resource id as the release stores it. The `_*_id` reference columns hold full references such as `Practitioner/Practitioner-1234567890` (through 2026-11-03) or `Practitioner/1234567890` (2026-12-10); the rules compare them to `'Practitioner/' || _id` inside one release, so either form works. Do not join ids across releases: compare releases on the NPI.
 
 ### (a) AINPI parquet export
 
@@ -66,7 +80,8 @@ profile = "ainpi.share"
 release = "2026-10-07"
 out = f"releases/{release}"
 os.makedirs(out, exist_ok=True)
-for resource in ["practitioner", "practitioner_role", "organization", "endpoint"]:
+for resource in ["practitioner", "practitioner_role", "organization", "organization_affiliation",
+                 "location", "endpoint"]:
     url = f"{profile}#ainpi-ndh-archive.ainpi.{resource}"
     df = delta_sharing.load_as_pandas(
         url, jsonPredicateHints='{"op":"equal","children":[{"op":"column","name":"release_date","valueType":"string"},{"op":"literal","value":"%s","valueType":"string"}]}' % release)
@@ -79,6 +94,10 @@ Then run `ndh-quality run --release-dir releases/2026-10-07`. The partition pred
 ### (c) Only the latest release exists at CMS
 
 CMS serves only the current export; earlier releases are removed when a new one lands. To compare releases with `--previous-dir`, you need a copy of the earlier release, either your own archive or the OpenSharing archive above.
+
+### (d) The AINPI Delta archive on object storage
+
+`ndh_quality.r2.R2Archive` reads the archive's Delta tables directly with duckdb's `delta` and `httpfs` extensions, one release at a time through the `release_date` partition. It takes the endpoint and a read-only key from four environment variables (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_RO_ACCESS_KEY_ID`, `R2_RO_SECRET_ACCESS_KEY`) and never prints them; error text is redacted before it is shown. Tables are found by listing Delta logs and matched to resources by their column signature, not by path. A resource that matches no table or more than one, or a release with zero rows in a resource, stops the run before any rule reads. This path is for the archive's operator; outside users read the archive through OpenSharing as in (b).
 
 ## Notes
 

@@ -6,6 +6,7 @@ ndh_quality package needs duckdb, which CI's analysis job does not install.
 import copy
 import json
 import os
+import sys
 import types
 
 import pyarrow as pa
@@ -48,13 +49,106 @@ def test_merge_keeps_unrun_releases():
     assert len(out["rows"]) == 2
 
 
-def test_merge_replaces_on_same_fingerprint():
+def test_merge_replaces_identical_rerun():
+    old = row("2026-10-07")
+    new = row("2026-10-07", run_at="2026-11-04T00:00:00Z", git_sha="def")
+    out = D.merge_results(doc([old]), [new])
+    assert len(out["rows"]) == 1
+    assert out["rows"][0]["run_at"] == "2026-11-04T00:00:00Z"
+    assert out["rows"][0]["superseded_by"] is None
+
+
+def test_merge_same_fingerprint_different_content_supersedes():
     old = row("2026-10-07", value=0.1)
     new = row("2026-10-07", value=0.2, run_at="2026-11-04T00:00:00Z")
     out = D.merge_results(doc([old]), [new])
-    assert len(out["rows"]) == 1
-    assert out["rows"][0]["value"] == 0.2
-    assert out["rows"][0]["superseded_by"] is None
+    assert len(out["rows"]) == 2
+    sup = [r for r in out["rows"] if r["superseded_by"]]
+    assert sup[0]["value"] == 0.1 and sup[0]["superseded_by"] == "1@2026-11-04T00:00:00Z"
+    live = [r for r in out["rows"] if not r["superseded_by"]]
+    assert live[0]["value"] == 0.2
+
+
+def test_merge_error_never_replaces_good_row():
+    good = row("2026-10-07")
+    err = row("2026-10-07", status="error", numerator=None, denominator=None, value=None,
+              detail="OSError: could not resolve hostname", run_at="2026-11-04T00:00:00Z")
+    out = D.merge_results(doc([good]), [err])
+    live = [r for r in out["rows"] if not r["superseded_by"]]
+    assert len(live) == 1 and live[0]["status"] == "recorded" and live[0]["run_at"] == good["run_at"]
+    stored = [r for r in out["rows"] if r["superseded_by"]]
+    assert stored[0]["status"] == "error" and stored[0]["superseded_by"] == "1@2026-11-03T00:00:00Z"
+
+
+def test_merge_error_with_changed_fingerprint_still_keeps_good_row():
+    good = row("2026-10-07")
+    err = row("2026-10-07", fp={"endpoint": {"rows": 99}}, status="error", numerator=None,
+              run_at="2026-11-04T00:00:00Z")
+    out = D.merge_results(doc([good]), [err])
+    live = [r for r in out["rows"] if not r["superseded_by"]]
+    assert [r["status"] for r in live] == ["recorded"]
+
+
+def test_merge_good_row_replaces_error_and_keeps_it():
+    err = row("2026-10-07", status="error", numerator=None, detail="x")
+    good = row("2026-10-07", run_at="2026-11-04T00:00:00Z")
+    out = D.merge_results(doc([err]), [good])
+    live = [r for r in out["rows"] if not r["superseded_by"]]
+    assert [r["status"] for r in live] == ["recorded"]
+    assert [r["status"] for r in out["rows"] if r["superseded_by"]] == ["error"]
+
+
+def test_merge_error_onto_error_is_live():
+    e1 = row("2026-10-07", status="error", numerator=None, detail="a")
+    e2 = row("2026-10-07", status="error", numerator=None, detail="b", run_at="2026-11-04T00:00:00Z")
+    out = D.merge_results(doc([e1]), [e2])
+    live = [r for r in out["rows"] if not r["superseded_by"]]
+    assert len(live) == 1 and live[0]["detail"] == "b"
+
+
+def test_merge_new_version_supersedes_old_version():
+    v1 = row("2026-10-07", version=1)
+    v2 = row("2026-10-07", version=2, run_at="2026-11-04T00:00:00Z")
+    out = D.merge_results(doc([v1]), [v2])
+    live = [r for r in out["rows"] if not r["superseded_by"]]
+    assert [r["rule_version"] for r in live] == [2]
+    assert [r["superseded_by"] for r in out["rows"] if r["rule_version"] == 1] == ["2@2026-11-04T00:00:00Z"]
+
+
+def test_merge_new_version_error_leaves_old_version_live():
+    v1 = row("2026-10-07", version=1)
+    v2 = row("2026-10-07", version=2, status="error", numerator=None, run_at="2026-11-04T00:00:00Z")
+    out = D.merge_results(doc([v1]), [v2])
+    live = sorted(r["rule_version"] for r in out["rows"] if not r["superseded_by"])
+    assert live == [1, 2]
+
+
+def test_merge_changed_insurance_plan_supersedes_payer_row():
+    base = D.r2_fingerprint({"endpoint": 5}, ["endpoint"], {"endpoint": 3}, "c0de")
+    fp1 = dict(base, insurance_plan={"bytes": 10, "sha256": "aa"})
+    fp2 = dict(base, insurance_plan={"bytes": 10, "sha256": "bb"})
+    old = row("2026-12-10", "payer-directory-endpoints", fp=fp1)
+    new = row("2026-12-10", "payer-directory-endpoints", fp=fp2, run_at="2026-11-04T00:00:00Z")
+    out = D.merge_results(doc([old]), [new])
+    assert len(out["rows"]) == 2
+    assert [r["input_fingerprint"]["insurance_plan"]["sha256"] for r in out["rows"]
+            if not r["superseded_by"]] == ["bb"]
+
+
+def test_merge_changed_delta_version_supersedes():
+    fp1 = D.r2_fingerprint({"endpoint": 5}, ["endpoint"], {"endpoint": 3}, "c0de")
+    fp2 = D.r2_fingerprint({"endpoint": 5}, ["endpoint"], {"endpoint": 4}, "c0de")
+    out = D.merge_results(doc([row("2026-12-10", fp=fp1)]),
+                          [row("2026-12-10", fp=fp2, run_at="2026-11-04T00:00:00Z")])
+    assert len(out["rows"]) == 2 and sum(1 for r in out["rows"] if r["superseded_by"]) == 1
+
+
+def test_merge_changed_rule_code_supersedes():
+    fp1 = D.r2_fingerprint({"endpoint": 5}, ["endpoint"], {"endpoint": 3}, "c0de")
+    fp2 = D.r2_fingerprint({"endpoint": 5}, ["endpoint"], {"endpoint": 3}, "beef")
+    out = D.merge_results(doc([row("2026-12-10", fp=fp1)]),
+                          [row("2026-12-10", fp=fp2, run_at="2026-11-04T00:00:00Z")])
+    assert sum(1 for r in out["rows"] if r["superseded_by"]) == 1
 
 
 def test_merge_supersedes_on_changed_fingerprint():
@@ -272,3 +366,139 @@ def test_cli_refuses_missing_resource_file(tmp_path, monkeypatch, capsys):
     assert code == 1
     assert "practitioner_role.parquet" in capsys.readouterr().err
     assert not (tmp_path / "dq-results.json").exists()
+
+
+# ---- --source r2 (pure parts; no network) ------------------------------------
+
+ARCHIVE = ["2026-05-08", "2026-08-20", "2026-10-07", "2026-11-03", "2026-12-10"]
+
+
+def test_r2_plan_orders_and_pairs_previous():
+    assert D.r2_plan(["2026-12-10", "2026-05-08"], ARCHIVE, False) == [
+        ("2026-05-08", None), ("2026-12-10", "2026-11-03")]
+
+
+def test_r2_plan_no_previous():
+    assert D.r2_plan(["2026-10-07"], ARCHIVE, True) == [("2026-10-07", None)]
+
+
+def test_r2_plan_refuses_release_not_in_archive():
+    with pytest.raises(ValueError, match="2026-04-09"):
+        D.r2_plan(["2026-04-09"], ARCHIVE, False)
+
+
+def test_r2_fingerprint_has_counts_versions_code_and_no_paths():
+    fp = D.r2_fingerprint({"endpoint": 5, "location": 7}, ["endpoint", "location", "practitioner"],
+                          {"endpoint": 3, "location": 9}, "c0de")
+    assert fp == {"source": "r2-delta",
+                  "endpoint": {"rows": 5, "delta_version": 3},
+                  "location": {"rows": 7, "delta_version": 9},
+                  "practitioner": {"rows": None, "delta_version": None},
+                  "rules_sha256": "c0de"}
+    assert "s3://" not in json.dumps(fp)
+
+
+def test_row_fingerprint_adds_plan_file_for_payer_rule_only(tmp_path):
+    plan = tmp_path / "plan.zst"
+    plan.write_bytes(b"abc")
+    base = {"source": "r2-delta"}
+    fp = D.row_fingerprint(base, "payer-directory-endpoints", "2026-12-10", {"2026-12-10": str(plan)})
+    assert fp["insurance_plan"] == {"bytes": 3, "sha256":
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}
+    assert "insurance_plan" not in D.row_fingerprint(base, "ssn-exposures", "2026-12-10",
+                                                     {"2026-12-10": str(plan)})
+    assert D.row_fingerprint(base, "payer-directory-endpoints", "2026-05-08", {})["insurance_plan"] \
+        == "none_in_release"
+    assert D.row_fingerprint(base, "payer-directory-endpoints", "2026-08-20", {})["insurance_plan"] is None
+    assert "insurance_plan" not in base
+
+
+def test_rules_code_sha256_changes_with_code(tmp_path):
+    pkg = tmp_path / "pkg"
+    (pkg / "rules").mkdir(parents=True)
+    (pkg / "a.py").write_text("x = 1\n")
+    (pkg / "rules" / "b.py").write_text("y = 2\n")
+    h1 = D.rules_code_sha256(pkg)
+    assert h1 == D.rules_code_sha256(pkg)
+    (pkg / "rules" / "b.py").write_text("y = 3\n")
+    assert D.rules_code_sha256(pkg) != h1
+
+
+def test_payer_settings_three_states():
+    read = lambda p: {"H1234": "o1"}  # noqa: E731
+    assert D.payer_settings("2026-10-07", {"2026-10-07": "x.zst"}, read) == {
+        "payer_contracts": {"H1234": "o1"}, "payer_plans_present": True}
+    assert D.payer_settings("2026-05-08", {}, read) == {
+        "payer_contracts": {}, "payer_plans_present": False}
+    assert D.payer_settings("2026-12-10", {}, read) == {}
+
+
+def test_parse_plan_files():
+    assert D.parse_plan_files(["2026-10-07=/a/b.zst"]) == {"2026-10-07": "/a/b.zst"}
+    with pytest.raises(ValueError):
+        D.parse_plan_files(["2026-10-07"])
+
+
+def test_previous_controls_skip_superseded_and_errors():
+    rows = [row("2026-10-07", "a", control_count=5),
+            row("2026-10-07", "b", control_count=None, status="error"),
+            row("2026-10-07", "c", control_count=9, superseded_by="1@x")]
+    assert D.previous_controls_from(rows) == {("2026-10-07", "a", 1): 5}
+
+
+@pytest.mark.parametrize("slug,version", [
+    ("ssn-exposures", 1), ("practitioner-phone-reachability", 1), ("organization-coded-type", 1),
+    ("role-specialty-agreement", 2), ("payer-directory-endpoints", 1)])
+def test_ported_measures_are_paired(slug, version):
+    m = {"measures": [{"slug": slug, "series": [
+        {"release": "2026-10-07", "numerator": 3, "denominator": 9, "value": 1 / 3,
+         "definition_version": version}]}]}
+    r = row("2026-10-07", measure=slug, numerator=3, denominator=9)
+    assert D.pair_measure(r, m)["measure_agrees"] == "true"
+    m["measures"][0]["series"][0]["definition_version"] = version + 1
+    assert D.pair_measure(r, m)["measure_agrees"] == "definition_mismatch"
+
+
+def test_network_failures_and_replace_rows():
+    def is_network_error(text):
+        return "resolve hostname" in (text or "")
+    rows = [{"rule_id": "a", "status": "recorded", "detail": ""},
+            {"rule_id": "b", "status": "error",
+             "detail": "OperationalError: IO Error: Could not resolve hostname error for HTTP GET"},
+            {"rule_id": "c", "status": "error", "detail": "BinderException: column x not found"}]
+    assert D.network_failures(rows, is_network_error) == {"b"}
+    again = [{"rule_id": "b", "status": "recorded", "detail": "ok"}]
+    out = D.replace_rows(rows, again)
+    assert [r["rule_id"] for r in out] == ["a", "b", "c"]
+    assert out[1]["status"] == "recorded" and out[2]["status"] == "error"
+
+
+# ---- RUNNER_RESOURCES comes from the rules -------------------------------------
+
+def test_runner_resources_cover_every_rule_resource():
+    assert D.RUNNER_RESOURCES == ("endpoint", "location", "organization",
+                                  "organization_affiliation", "practitioner", "practitioner_role")
+
+
+def test_runner_resources_match_the_registry():
+    pytest.importorskip("inlaw")
+    pytest.importorskip("duckdb")
+    sys.path.insert(0, str(D.ROOT / "ndh_quality"))
+    from ndh_quality.registry import all_rules
+    assert set(D.RUNNER_RESOURCES) == {res for r in all_rules() for res in r.resources}
+
+
+def test_rule_resources_reads_new_rule_and_refuses_non_literal(tmp_path):
+    (tmp_path / "rule_a.py").write_text("class A:\n    resources = ['endpoint', 'location']\n")
+    (tmp_path / "rule_b.py").write_text("class B:\n    resources = ['insurance_plan']\n")
+    assert D.rule_resources(tmp_path) == ("endpoint", "insurance_plan", "location")
+    (tmp_path / "rule_c.py").write_text("X = ['a']\nclass C:\n    resources = X\n")
+    with pytest.raises(ValueError):
+        D.rule_resources(tmp_path)
+
+
+def test_missing_location_file_refuses_before_import(tmp_path):
+    d = _tiny_release(tmp_path, "2026-10-07")
+    (d / "location.parquet").unlink()
+    missing = D.missing_inputs([("2026-10-07", d, None)])
+    assert missing == [str(d / "location.parquet")]
