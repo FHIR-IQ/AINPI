@@ -554,6 +554,97 @@ export const FINDINGS: Finding[] = [
     ],
   },
   {
+    slug: 'nppes-record-agreement',
+    hypotheses: ['H57'],
+    basedOn: [
+      {
+        name: 'CMS National Provider Directory public use files',
+        url: 'https://directory.cms.gov/',
+      },
+      {
+        name: 'NPPES monthly full replacement file (NPI Registry downloadable file)',
+        url: 'https://download.cms.gov/nppes/NPI_Files.html',
+      },
+    ],
+    title: 'Does the directory agree with NPPES, fact by fact?',
+    summary:
+      'Most of what the National Provider Directory says about a provider starts in NPPES, the federal register of NPIs. H57 asks, for each release, how often the two still say the same thing about the same NPI, one fact at a time: the name, the practice state, the taxonomy code (counted as agreeing when the directory’s code appears in any of the 15 NPPES taxonomy slots), and whether the NPI is active. It is the record check on each provider profile page, added up across the whole release. Each fact is reported on its own, with its own count of records where both sides state it, because a missing value and a different value are separate problems.',
+    nullHypothesis:
+      'For each of the four facts (name, practice state, taxonomy in any slot, active status), the directory and the NPPES monthly file agree on at least 99% of the records where both state the fact.',
+    denominator:
+      'Practitioner and Organization records in each archived release whose NPI is in the NPPES monthly file closest to that release. Counted separately per fact, over the records where both the directory and NPPES carry a value for it. Records whose NPI is not in the NPPES file are counted and reported, not dropped.',
+    dataSource:
+      'The AINPI release archive (every release since 2026-05-08, read directly from the archive files), joined on NPI to the NPPES monthly full replacement file loaded by analysis/nppes_monthly.py, with that file’s own freshness check. Before any release is compared, the NPPES file’s newest enumeration date is checked against the release date, so a stale reference file cannot turn into false disagreement.',
+    status: 'pre-registered',
+    updated: '2026-12-18',
+    implications: [
+      {
+        audience: 'Everyone using NDH',
+        takeaway:
+          'Where the two disagree, neither side is assumed right. The count says how often a reader of the directory would get a different answer from NPPES, and which fact moves.',
+      },
+      {
+        audience: 'Methodology readers',
+        takeaway:
+          'A monthly NPPES file is a snapshot too. A provider who changed a field between the NPPES file date and the release date reads as a disagreement, so the gap between the two dates is published with every point.',
+      },
+    ],
+  },
+  {
+    slug: 'record-staleness',
+    hypotheses: ['H58'],
+    title: 'Can staleness be measured from the directory files?',
+    summary:
+      'A directory that is kept current should carry fewer stale records over time. To measure that from outside, each record needs a date that says when its content last changed. The only candidate in the files is meta.lastUpdated. H58 first checks whether that date varies inside a release, record by record, or is stamped on every record when the file is exported. Only if it carries real edit dates does a staleness measure follow. If it is an export stamp, this registration records that staleness cannot be measured from these files, and no staleness number is published.',
+    nullHypothesis:
+      'meta.lastUpdated is stamped at export: within each release and resource type, nearly every record carries the same date, on or just before the release date, so it says nothing about when a record last changed.',
+    denominator:
+      'Every record of the six resource types in each archived release: Practitioner, PractitionerRole, Organization, OrganizationAffiliation, Location and Endpoint. Records with no meta.lastUpdated are counted separately.',
+    dataSource:
+      'The AINPI release archive, every release since 2026-05-08, read directly from the archive files. The check counts distinct lastUpdated values and their spread per release and resource type. It extends H18, which found an export stamp in one release.',
+    status: 'pre-registered',
+    updated: '2026-12-18',
+    implications: [
+      {
+        audience: 'Regulators',
+        takeaway:
+          'If the date is an export stamp, a claim that the directory is getting fresher cannot be checked from the public files alone, by anyone. That is itself the finding.',
+      },
+      {
+        audience: 'Methodology readers',
+        takeaway:
+          'No proxy is substituted. A record that is unchanged between two releases is not the same as a record that was checked and found current, so release-to-release diffs are not reported as staleness.',
+      },
+    ],
+  },
+  {
+    slug: 'unresolved-references',
+    hypotheses: ['H59'],
+    title: 'References that point at nothing',
+    summary:
+      'Directory records point at each other: a role names the organization and the places where a clinician works and the endpoints used to reach them, an affiliation names two organizations, and an endpoint names the organization that manages it. A pointer is only useful if the record it names is in the same release. H59 counts, per release, the organization, location and endpoint references in PractitionerRole, OrganizationAffiliation and Endpoint, and how many of them name a record the release does not contain. Presence and resolution are counted separately, as H50 does, because a missing pointer and a pointer to nothing are different problems with different fixes. It extends the role-references check, which covers the practitioner and organization pointers on roles only.',
+    nullHypothesis:
+      'In every release, at least 99% of the organization, location and endpoint references that are present resolve to a record in the same release, for each of the three referring resource types.',
+    denominator:
+      'Each reference present in PractitionerRole (organization, location, endpoint), OrganizationAffiliation (organization, participatingOrganization, location, endpoint) and Endpoint (managingOrganization), counted per field and per release. A list counts once per entry. Records with no reference in a field are counted as absent, not as unresolved.',
+    dataSource:
+      'The AINPI release archive, every release since 2026-05-08, read directly from the archive files. Rule unresolved-references in the open ndh_quality package (CC0), run by analysis/dq_run.py.',
+    status: 'pre-registered',
+    updated: '2026-12-18',
+    implications: [
+      {
+        audience: 'FHIR implementers',
+        takeaway:
+          'A client walking from a role to its location or endpoint needs to know how often that step returns nothing. The count is per field, so a resolver can be built around the weak ones.',
+      },
+      {
+        audience: 'CMS publishing the data',
+        takeaway:
+          'An unresolved reference is a defect inside one release that a build-time check can catch. The per-field counts say where.',
+      },
+    ],
+  },
+  {
     slug: 'endpoint-org-linkage',
     hypotheses: ['H50'],
     title: 'Endpoint-to-organization linkage',
