@@ -32,10 +32,19 @@ def _inputs(release_dir) -> list[Path]:
     return [p for p in (Path(release_dir) / f"{n}.parquet" for n in names) if p.exists()]
 
 
+MSG_LIMIT = 200
+
+
 def _msg(exc: Exception, redact=None) -> str:
-    first = (str(exc).splitlines() or [""])[0][:200]
-    out = f"{type(exc).__name__}: {first}"
-    return redact(out) if redact else out
+    """First line of the error, redacted whole before it is cut to MSG_LIMIT.
+
+    Redacting after the cut would leave a fragment of a secret that straddles
+    the limit, because the fragment no longer matches the full value.
+    """
+    full = f"{type(exc).__name__}: {exc}"
+    if redact:
+        full = redact(full)
+    return (full.splitlines() or [""])[0][:MSG_LIMIT]
 
 
 def _error_row(rule: type[NdhRule], exc: Exception, note: str = "", redact=None) -> dict:
@@ -85,10 +94,12 @@ def run_rules(engine, settings, previous_settings=None, previous_controls=None,
     return rows
 
 
-def run_release(release_dir, previous_dir=None, extra=None) -> list[dict]:
+def run_release(release_dir, previous_dir=None, extra=None, previous_extra=None) -> list[dict]:
     """Run every rule on a parquet release directory.
 
-    extra: settings merged into both releases' settings, e.g. payer_contracts.
+    extra: settings for this release, e.g. payer_contracts from its InsurancePlan
+    file. previous_extra: the same for the previous release. Each release gets
+    its own: one release's plans are never applied to another.
     """
     release_dir = Path(release_dir)
     assert_not_dataless(_inputs(release_dir))
@@ -96,5 +107,6 @@ def run_release(release_dir, previous_dir=None, extra=None) -> list[dict]:
         previous_dir = Path(previous_dir)
         assert_not_dataless(_inputs(previous_dir))
     extra = dict(extra or {})
-    prev = {"release_dir": str(previous_dir), **extra} if previous_dir is not None else None
+    prev = ({"release_dir": str(previous_dir), **dict(previous_extra or {})}
+            if previous_dir is not None else None)
     return run_rules(open_engine(), {"release_dir": str(release_dir), **extra}, prev)

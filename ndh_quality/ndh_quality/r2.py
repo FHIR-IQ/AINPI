@@ -90,10 +90,29 @@ def delta_source(path: str, release: str) -> str:
 
 
 def table_root(log_file: str) -> str:
-    """Table root from the path of its first Delta log file."""
+    """Table root from the path of any file in its Delta log."""
     if "/_delta_log/" not in log_file:
         raise ValueError("not a Delta log path")
     return log_file.split("/_delta_log/", 1)[0]
+
+
+_COMMIT = re.compile(r"/_delta_log/(\d{20})\.json$")
+
+
+def table_versions(log_files: Iterable[str]) -> dict[str, int]:
+    """{table root: newest commit version} from a listing of Delta log files.
+
+    Any log file marks a table, so a table whose version-0 commit was cleaned
+    up after a checkpoint is still found. Files that are not commits
+    (checkpoints, .crc, _last_checkpoint) count toward finding the table but
+    not toward its version; a table with no commit file left reads -1.
+    """
+    out: dict[str, int] = {}
+    for f in log_files:
+        root = table_root(f)
+        m = _COMMIT.search(f)
+        out[root] = max(out.get(root, -1), int(m.group(1)) if m else -1)
+    return out
 
 
 def redact(text: str, env: Mapping[str, str] | None = None) -> str:
@@ -105,6 +124,11 @@ def redact(text: str, env: Mapping[str, str] | None = None) -> str:
         if v and len(v) >= 4:
             out = out.replace(v, f"<{name}>")
     out = re.sub(r"__unitystorage/[^'\" )]*", "<table>", out)
+    # Belt and braces: any R2 host or s3 bucket left after the exact
+    # replacements (a value the error text altered, for example) is masked too.
+    out = re.sub(r"[A-Za-z0-9_-]+\.r2\.cloudflarestorage\.com", "<R2_ACCOUNT_ID>.r2.cloudflarestorage.com", out)
+    out = re.sub(r"s3://[^/\s'\"]+", "s3://<R2_BUCKET>", out)
+    out = re.sub(r"(r2\.cloudflarestorage\.com/)[^/\s'\"?]+", r"\1<R2_BUCKET>", out)
     return out
 
 
@@ -176,6 +200,7 @@ class R2Archive:
                 cur.execute(s)
             cur.close()
 
+        self.versions: dict[str, int] = {}
         self.tables = self._discover()
         self._counts: dict[tuple, int] = {}
 
@@ -197,15 +222,17 @@ class R2Archive:
     def _discover(self) -> dict[str, str]:
         bucket = _quote(self._env["R2_BUCKET"])
         logs = [r[0] for r in self._sql(
-            f"SELECT file FROM glob('s3://{bucket}/**/_delta_log/00000000000000000000.json')")]
-        if not logs:
+            f"SELECT file FROM glob('s3://{bucket}/**/_delta_log/*')")]
+        versions = table_versions(logs)
+        if not versions:
             raise ArchiveError("no Delta tables found in the archive bucket")
         cols = {}
-        for f in logs:
-            root = table_root(f)
+        for root in versions:
             cols[root] = [r[0] for r in self._sql(
                 f"DESCRIBE SELECT * FROM delta_scan('{_quote(root)}')")]
-        return map_tables(cols)
+        tables = map_tables(cols)
+        self.versions = {res: versions[root] for res, root in tables.items()}
+        return tables
 
     def source(self, resource: str, release: str) -> str:
         return delta_source(self.tables[resource], release)

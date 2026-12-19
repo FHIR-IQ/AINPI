@@ -8,6 +8,15 @@ import sys
 from ndh_quality.registry import run_release
 
 
+def _plan_settings(path, none_in_release) -> dict:
+    if path:
+        from ndh_quality.payer_directory import contracts_from_ndjson
+        return {"payer_contracts": contracts_from_ndjson(path), "payer_plans_present": True}
+    if none_in_release:
+        return {"payer_contracts": {}, "payer_plans_present": False}
+    return {}
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="ndh-quality")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -21,16 +30,16 @@ def main(argv=None) -> int:
                             "contract-ID signal of payer-directory-endpoints")
     plans.add_argument("--no-insurance-plan", action="store_true",
                        help="the release has no InsurancePlan file; the contract-ID signal is empty")
+    prev_plans = r.add_mutually_exclusive_group()
+    prev_plans.add_argument("--previous-insurance-plan", default=None, metavar="FILE",
+                            help="the previous release's InsurancePlan NDJSON, used for its control")
+    prev_plans.add_argument("--previous-no-insurance-plan", action="store_true",
+                            help="the previous release has no InsurancePlan file")
     args = p.parse_args(argv)
 
-    extra = {}
-    if args.insurance_plan:
-        from ndh_quality.payer_directory import contracts_from_ndjson
-        extra = {"payer_contracts": contracts_from_ndjson(args.insurance_plan),
-                 "payer_plans_present": True}
-    elif args.no_insurance_plan:
-        extra = {"payer_contracts": {}, "payer_plans_present": False}
-    rows = run_release(args.release_dir, args.previous_dir, extra)
+    rows = run_release(args.release_dir, args.previous_dir,
+                       _plan_settings(args.insurance_plan, args.no_insurance_plan),
+                       _plan_settings(args.previous_insurance_plan, args.previous_no_insurance_plan))
     if args.json:
         print(json.dumps(rows, indent=2, default=str))
     else:

@@ -572,7 +572,7 @@ export const FINDINGS: Finding[] = [
     nullHypothesis:
       'For each of the four facts (name, practice state, taxonomy in any slot, active status), the directory and the NPPES monthly file agree on at least 99% of the records where both state the fact.',
     denominator:
-      'Practitioner and Organization records in each archived release whose NPI is in the NPPES monthly file closest to that release. Counted separately per fact, over the records where both the directory and NPPES carry a value for it. Records whose NPI is not in the NPPES file are counted and reported, not dropped.',
+      'Practitioner and Organization records in each archived release whose NPI is in the one NPPES monthly file loaded, the November 2026 file. CMS keeps only the current monthly file, so every release, May 2026 included, is compared with that same file, and each point states the number of days between the NPPES file date and the release date. Counted separately per fact, over the records where both the directory and NPPES carry a value for it. Records whose NPI is not in the NPPES file are counted and reported, not dropped.',
     dataSource:
       'The AINPI release archive (every release since 2026-05-08, read directly from the archive files), joined on NPI to the NPPES monthly full replacement file loaded by analysis/nppes_monthly.py, with that file’s own freshness check. Before any release is compared, the NPPES file’s newest enumeration date is checked against the release date, so a stale reference file cannot turn into false disagreement.',
     status: 'pre-registered',

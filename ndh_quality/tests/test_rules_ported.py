@@ -136,7 +136,23 @@ def test_specialty_medicare_coded_release_fails_control(release_dir):
     prs = [{"_id": "p1", "_npi": "1", "resource": J({"qualification": [qual("207R00000X")]})}]
     roles = [{"_practitioner_id": "Practitioner/p1", "_specialty_codes": "14-50"}]
     m = measure(RoleSpecialtyAgreement, release_dir, {"practitioner": prs, "practitioner_role": roles})
-    assert m["status"] == "control_failed" and m["numerator"] == 0
+    assert m["status"] == "control_failed" and m["numerator"] == 0 and m["denominator"] == 0
+    assert counts(m["detail"])["excluded_non_nucc"] == "1"
+
+
+def test_specialty_mixed_codes_divide_by_nucc_shaped_only(release_dir):
+    prs = [{"_id": "p1", "_npi": "1", "resource": J({"qualification": [qual("207R00000X")]})},
+           {"_id": "p2", "_npi": "2", "resource": J({"qualification": [qual("208D00000X")]})}]
+    roles = [{"_practitioner_id": "Practitioner/p1", "_specialty_codes": "207R00000X|14-50"},
+             {"_practitioner_id": "Practitioner/p2", "_specialty_codes": "14-08|11"},
+             {"_practitioner_id": "Practitioner/p2", "_specialty_codes": "207Q00000X"}]
+    m = measure(RoleSpecialtyAgreement, release_dir, {"practitioner": prs, "practitioner_role": roles})
+    # NUCC-shaped pairs: p1 207R (agrees), p2 207Q (does not). Three Medicare codes excluded.
+    assert (m["numerator"], m["denominator"]) == (1, 2)
+    c = counts(m["detail"])
+    assert c["excluded_non_nucc"] == "3" and c["nucc_shaped_role_codes"] == "2"
+    assert c["distinct_practitioners"] == "2"
+    assert m["control_count"] == 2 and m["status"] == "recorded" and m["rule_version"] == 2
 
 
 # ---- payer-directory-endpoints (H49) ---------------------------------------------
@@ -183,42 +199,138 @@ def test_payer_path_signal(release_dir):
 
 # ---- unresolved-references (H59) -------------------------------------------------
 
+NET = "http://hl7.org/fhir/us/ndh/StructureDefinition/base-ext-network-reference"
+
+
+def org_json(ref, **kw):
+    """Stored JSON whose organization.reference matches the flattened _org_id."""
+    r = {"organization": {"reference": ref}} if ref else {}
+    r.update(kw)
+    return J(r)
+
+
+def h59_tables(roles=None, affs=None, eps=None, orgs=None, locs=None):
+    return {
+        "organization": orgs or [{"_id": "o1"}, {"_id": "o2"}],
+        "location": locs or [{"_id": "l1"}],
+        "endpoint": eps or [{"_id": "e1", "_managing_org_id": "Organization/o1"}],
+        "practitioner_role": roles or [
+            {"_org_id": "Organization/o1", "_location_ids": "Location/l1",
+             "resource": org_json("Organization/o1")}],
+        "organization_affiliation": affs or [
+            {"_org_id": "Organization/o1", "_participating_org_id": "Organization/o2",
+             "resource": org_json("Organization/o1")}],
+    }
+
+
 def test_unresolved_references_presence_and_resolution(release_dir):
-    tables = {
-        "organization": [{"_id": "o1"}, {"_id": "o2"}],
-        "location": [{"_id": "l1"}],
-        "endpoint": [{"_id": "e1", "_managing_org_id": "Organization/o1"},
-                     {"_id": "e2", "_managing_org_id": "Organization/gone"},
-                     {"_id": "e3", "_managing_org_id": None}],
-        "practitioner_role": [
+    tables = h59_tables(
+        eps=[{"_id": "e1", "_managing_org_id": "Organization/o1"},
+             {"_id": "e2", "_managing_org_id": "Organization/gone"},
+             {"_id": "e3", "_managing_org_id": None}],
+        roles=[
             {"_org_id": "Organization/o1", "_location_ids": "Location/l1|Location/l9",
-             "resource": J({"endpoint": [{"reference": "Endpoint/e1"}]})},
+             "resource": org_json("Organization/o1", endpoint=[{"reference": "Endpoint/e1"}])},
             {"_org_id": None, "_location_ids": None, "resource": J({})},
         ],
-        "organization_affiliation": [
+        affs=[
             {"_org_id": "Organization/o1", "_participating_org_id": "Organization/o2",
-             "resource": J({"location": [{"reference": "Location/l1"}],
-                            "endpoint": [{"reference": "Endpoint/e9"}]})},
-        ],
-    }
+             "resource": org_json("Organization/o1", location=[{"reference": "Location/l1"}],
+                                  endpoint=[{"reference": "Endpoint/e9"}])},
+        ])
     m = measure(UnresolvedReferences, release_dir, tables)
-    # present: role org 1, role loc 2, role ep 1, aff org 1, aff part 1, aff loc 1, aff ep 1, ep mgr 2 = 10
-    # unresolved: role loc l9, aff ep e9, ep mgr gone = 3
-    assert (m["denominator"], m["numerator"]) == (10, 7)
+    # role: org 1, loc 2 (l9 unresolved), ep 1 -> 3/4. affiliation: org, part, loc, ep (e9) -> 3/4.
+    # endpoint: 2 present, 1 unresolved -> 1/2, the worst type.
+    assert (m["numerator"], m["denominator"]) == (1, 2)
+    assert "worst=endpoint" in m["detail"]
+    assert "role=3/4 affiliation=3/4 endpoint=1/2" in m["detail"]
     assert "role.location=2/1/1" in m["detail"]
     assert "endpoint.managingOrganization=2/1/2" in m["detail"]
     assert "affiliation.endpoint=1/1/1" in m["detail"]
-    assert m["status"] == "fail" and m["control_count"] == 1
+    c = counts(m["detail"])
+    assert c["role.no_organization"] == "1" and c["role.no_organization_with_endpoint"] == "0"
+    assert c["role_json_organization"] == "1" and c["affiliation_json_organization"] == "1"
+    assert m["status"] == "fail" and m["control_count"] == 1 and m["rule_version"] == 2
+
+
+def test_unresolved_references_one_type_fails_while_pooled_passes(release_dir):
+    # 200 role references all resolve; the one affiliation has 1 of 2 unresolved.
+    roles = [{"_org_id": "Organization/o1", "_location_ids": None, "resource": org_json("Organization/o1")}
+             for _ in range(200)]
+    affs = [{"_org_id": "Organization/o1", "_participating_org_id": "Organization/gone",
+             "resource": org_json("Organization/o1")}]
+    m = measure(UnresolvedReferences, release_dir, h59_tables(roles=roles, affs=affs))
+    # Pooled would be 202/203 = 0.995, a pass. Per type, affiliation is 1/2.
+    assert "worst=affiliation" in m["detail"]
+    assert (m["numerator"], m["denominator"]) == (1, 2) and m["status"] == "fail"
+
+
+def test_unresolved_references_all_types_pass(release_dir):
+    m = measure(UnresolvedReferences, release_dir, h59_tables())
+    assert m["status"] == "pass" and m["value"] == 1.0
 
 
 def test_unresolved_references_wrong_type_does_not_resolve(release_dir):
-    tables = {
-        "organization": [{"_id": "x1"}], "location": [{"_id": "l1"}],
-        "endpoint": [{"_id": "e1", "_managing_org_id": "Location/l1"}],
-        "practitioner_role": [{"_org_id": "Organization/x1", "_location_ids": None, "resource": J({})}],
-        "organization_affiliation": [{"_org_id": "Organization/x1", "_participating_org_id": None,
-                                      "resource": J({})}],
-    }
+    tables = h59_tables(
+        orgs=[{"_id": "x1"}],
+        eps=[{"_id": "e1", "_managing_org_id": "Location/l1"}],
+        roles=[{"_org_id": "Organization/x1", "_location_ids": None, "resource": org_json("Organization/x1")}],
+        affs=[{"_org_id": "Organization/x1", "_participating_org_id": None,
+               "resource": org_json("Organization/x1")}])
     m = measure(UnresolvedReferences, release_dir, tables)
     # Location/l1 exists, but a managing organization must be an Organization.
     assert "endpoint.managingOrganization=1/1/1" in m["detail"]
+
+
+def test_unresolved_references_affiliation_json_unread_fails_control(release_dir):
+    # The affiliation JSON carries no organization.reference: the JSON fields
+    # would read zero, so the row must not pass.
+    affs = [{"_org_id": "Organization/o1", "_participating_org_id": "Organization/o2", "resource": J({})}]
+    m = measure(UnresolvedReferences, release_dir, h59_tables(affs=affs))
+    assert m["control_count"] == 0 and m["status"] == "control_failed"
+    assert "affiliation_json_organization=0" in m["detail"]
+
+
+def test_unresolved_references_role_json_unread_fails_control(release_dir):
+    roles = [{"_org_id": "Organization/o1", "_location_ids": None, "resource": J({"x": 1})}]
+    m = measure(UnresolvedReferences, release_dir, h59_tables(roles=roles))
+    assert m["status"] == "control_failed"
+    assert "role_json_organization=0" in m["detail"]
+
+
+def test_unresolved_references_empty_string_is_absent(release_dir):
+    roles = [{"_org_id": "Organization/o1", "_location_ids": None, "resource": org_json("Organization/o1")},
+             {"_org_id": "", "_location_ids": None, "resource": J({})}]
+    eps = [{"_id": "e1", "_managing_org_id": "Organization/o1"}, {"_id": "e2", "_managing_org_id": " "}]
+    m = measure(UnresolvedReferences, release_dir, h59_tables(roles=roles, eps=eps))
+    assert "role.organization=1/0/1" in m["detail"]
+    assert "endpoint.managingOrganization=1/0/1" in m["detail"]
+    assert counts(m["detail"])["role.no_organization"] == "1"
+    assert m["status"] == "pass"
+
+
+def test_unresolved_references_bare_ids_and_network(release_dir):
+    # 2026-12-10 shape: bare `_id`s, references keep the type prefix; roles with
+    # no organization carry a network extension, some list an endpoint.
+    orgs = [{"_id": "1508191552"}, {"_id": "b3773b6d"}, {"_id": "net1"}]
+    roles = [
+        {"_org_id": "Organization/1508191552", "_location_ids": "Location/9f1c",
+         "resource": org_json("Organization/1508191552")},
+        {"_org_id": None, "_location_ids": None,
+         "resource": J({"extension": [{"url": NET, "valueReference": {"reference": "Organization/net1"}}],
+                        "endpoint": [{"reference": "Endpoint/ab12"}]})},
+        {"_org_id": None, "_location_ids": None,
+         "resource": J({"extension": [{"url": NET, "valueReference": {"reference": "Organization/gone"}},
+                                      {"url": "http://x/other", "valueBoolean": True}]})},
+    ]
+    affs = [{"_org_id": "Organization/b3773b6d", "_participating_org_id": "Organization/1508191552",
+             "resource": org_json("Organization/b3773b6d", network=[{"reference": "Organization/net1"}])}]
+    m = measure(UnresolvedReferences, release_dir, h59_tables(
+        orgs=orgs, locs=[{"_id": "9f1c"}], roles=roles, affs=affs,
+        eps=[{"_id": "ab12", "_managing_org_id": "Organization/b3773b6d"}]))
+    c = counts(m["detail"])
+    assert c["role.network"] == "2/1/2" and c["role.network.targets"] == "2"
+    assert c["affiliation.network"] == "1/0/1" and c["affiliation.network.targets"] == "1"
+    assert c["role.no_organization"] == "2" and c["role.no_organization_with_endpoint"] == "1"
+    # Network references are not scored: the unresolved one does not fail the row.
+    assert m["status"] == "pass" and "role=3/3" in m["detail"]

@@ -51,3 +51,17 @@ def test_dangling_org_alone(release_dir):
     assert "dangling_practitioner=0" in m["detail"]
     assert (m["numerator"], m["denominator"]) == (3, 4)
     assert m["status"] == "fail"
+
+
+def test_empty_or_blank_org_is_absent_not_dangling(release_dir):
+    m = run(release_dir, [role("Practitioner/p1", ""), role("Practitioner/p2", "  ")])
+    assert "dangling_org=0" in m["detail"]
+    assert (m["numerator"], m["denominator"]) == (2, 2)
+    assert m["rule_version"] == 2
+
+
+def test_bare_ids_2026_12_10_style(release_dir):
+    # From 2026-12-10 `_id` is bare (the NPI for a practitioner); references keep the type prefix.
+    m = run(release_dir, [role("Practitioner/1234567893", "Organization/o1")],
+            practitioners=[{"_id": "1234567893"}])
+    assert m["status"] == "pass" and (m["numerator"], m["denominator"]) == (2, 2)

@@ -25,6 +25,11 @@ import pathlib
 import sys
 import time
 
+try:
+    from analysis.atomic_io import atomic_write_text, locked
+except ImportError:  # run as a script from analysis/
+    from atomic_io import atomic_write_text, locked  # type: ignore[no-redef]
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "methodology" / "runs" / "2026-12-18-h58-lastupdated.json"
 
@@ -111,7 +116,8 @@ def main(argv=None) -> int:
                   f"modal={s['modal_day']} share={s['modal_day_share']:.4f} "
                   f"early={s['more_than_one_day_before_release']:,} ({time.time() - t0:.0f}s)",
                   flush=True)
-    pathlib.Path(args.out).write_text(json.dumps(out, indent=2) + "\n")
+    with locked("h58-lastupdated"):
+        atomic_write_text(args.out, json.dumps(out, indent=2) + "\n")
     print(f"wrote {args.out}")
     return 0
 

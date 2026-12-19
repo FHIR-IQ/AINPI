@@ -7,11 +7,15 @@ provider-taxonomy system. Each entry of each role's pipe-joined
 `_specialty_codes` is one pair; a pair agrees when its code is one of the
 practitioner's taxonomy codes. No active filter, as in the original.
 
-Definition 2 compares NUCC with NUCC. Through 2026-05-08 roles carried CMS
-Medicare specialty codes, so a direct match is near zero by construction
-there. The control is the number of pairs whose role code is NUCC-shaped
-(nine characters ending in X): it is zero for a Medicare-coded release, which
-then reports control_failed rather than a misleading agreement share.
+Definition 2 compares NUCC with NUCC, so the denominator holds only pairs
+whose role code is NUCC-shaped (nine characters ending in X). Pairs with any
+other code (CMS Medicare specialty codes such as 14-50, which 2026-05-08 still
+mixes in) are left out and counted in the detail as excluded_non_nucc. The
+control is the number of NUCC-shaped pairs: it is zero for a release coded
+only in Medicare codes, which then reports control_failed.
+
+Version 2 (2026-12-19): version 1 divided by every pair, Medicare-coded ones
+included, so a mixed release read as a low agreement share.
 """
 from ndh_quality.base import NdhRule, source
 
@@ -24,7 +28,7 @@ TAXONOMY_SYSTEMS = (
 
 class RoleSpecialtyAgreement(NdhRule):
     rule_id = "role-specialty-agreement"
-    rule_version = 1
+    rule_version = 2
     hypotheses = ["H13"]
     relation = "implements"
     measure_name = "role-specialty-agreement"
@@ -55,13 +59,15 @@ roles as (
   from {role} where _specialty_codes is not null
 ),
 j as (
-  select q._id, r.role_code, coalesce(list_contains(q.codes, r.role_code), false) direct_match
+  select q._id, r.role_code, coalesce(list_contains(q.codes, r.role_code), false) direct_match,
+         regexp_full_match(r.role_code, '[0-9A-Z]{{9}}X') nucc
   from quals q join roles r on r._practitioner_id = 'Practitioner/' || q._id
 )
-select count(*) filter (where direct_match) as numerator,
-       count(*) as denominator,
-       count(*) filter (where regexp_full_match(role_code, '[0-9A-Z]{{9}}X')) as control_count,
-       'distinct_practitioners=' || count(distinct _id)
-       || ' nucc_shaped_role_codes=' || count(*) filter (where regexp_full_match(role_code, '[0-9A-Z]{{9}}X')) as detail
+select count(*) filter (where nucc and direct_match) as numerator,
+       count(*) filter (where nucc) as denominator,
+       count(*) filter (where nucc) as control_count,
+       'distinct_practitioners=' || count(distinct _id) filter (where nucc)
+       || ' nucc_shaped_role_codes=' || count(*) filter (where nucc)
+       || ' excluded_non_nucc=' || count(*) filter (where not nucc) as detail
 from j
 """

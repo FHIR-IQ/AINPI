@@ -2,7 +2,7 @@
 
 A copy of AINPI's analysis/payer_directory.py (H49, FHI-71), carried inside
 this package so the rules need nothing outside it. The two must not drift:
-analysis/tests/test_ndh_quality_payer_directory_pin.py fails when a constant
+analysis/tests/test_ndh_quality_pins.py fails when a constant
 or a classification differs. Change both together.
 
 The module docstring of the original explains each signal (URL path, CMS

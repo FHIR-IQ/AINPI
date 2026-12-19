@@ -112,6 +112,7 @@ class _FakeArchive(r2.R2Archive):
         self._env = dict(ENV)
         self.tables = {r: f"s3://b/{r}" for r in r2.RESOURCES}
         self._counts = dict(counts)
+        self.versions = {r: 3 for r in r2.RESOURCES}
 
 
 def test_require_raises_on_zero_rows():
@@ -137,3 +138,39 @@ def test_is_network_error():
     assert is_network_error("DeltaKernel ObjectStoreError (8): Error performing GET")
     assert not is_network_error("BinderException: column _npi not found")
     assert not is_network_error(None)
+
+
+def test_error_text_redacted_before_truncation():
+    """A secret straddling the 200-character cut must not leave a fragment."""
+    from ndh_quality.r2 import redact
+    from ndh_quality.registry import MSG_LIMIT, _msg
+    acct = "0123456789abcdef0123456789abcdef"
+    env = {"R2_ACCOUNT_ID": acct, "R2_BUCKET": "bucket-name",
+           "R2_RO_ACCESS_KEY_ID": "AKIDEXAMPLE1", "R2_RO_SECRET_ACCESS_KEY": "s3cr3tvalue"}
+    for offset in range(150, 215):
+        prefix = "IO Error: DeltaKernel ObjectStoreError (8): " + "x" * offset
+        exc = OSError(f"{prefix} https://{acct}.r2.cloudflarestorage.com/bucket-name/t")
+        out = _msg(exc, lambda t: redact(t, env))
+        assert len(out) <= MSG_LIMIT
+        for i in range(len(acct) - 5):
+            assert acct[i:i + 6] not in out, (offset, out[-40:])
+        assert "bucket-name" not in out
+
+
+def test_redact_masks_unknown_r2_host_and_bucket():
+    from ndh_quality.r2 import redact
+    text = "GET https://deadbeef99.r2.cloudflarestorage.com/other-bucket/x and s3://other-bucket/y"
+    out = redact(text, {})
+    assert "deadbeef99" not in out and "other-bucket" not in out
+
+
+def test_table_versions_newest_commit_and_no_version_zero():
+    logs = [
+        "s3://b/t/a/_delta_log/00000000000000000000.json",
+        "s3://b/t/a/_delta_log/00000000000000000007.json",
+        "s3://b/t/a/_delta_log/00000000000000000005.checkpoint.parquet",
+        "s3://b/t/b/_delta_log/00000000000000000012.json",   # version 0 cleaned up
+        "s3://b/t/b/_delta_log/_last_checkpoint",
+        "s3://b/t/c/_delta_log/00000000000000000003.checkpoint.parquet",
+    ]
+    assert r2.table_versions(logs) == {"s3://b/t/a": 7, "s3://b/t/b": 12, "s3://b/t/c": -1}

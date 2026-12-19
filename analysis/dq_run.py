@@ -24,7 +24,8 @@ contract-ID signal (--insurance-plan); without it the row is an error, never a
 count missing that signal. 2026-05-08 had no InsurancePlan file.
 
 Exit codes: 0 clean, 1 if a `pipeline` row for a requested release is not
-`pass`, or an input is a macOS iCloud placeholder. Results are written before
+`pass`, or an input is a macOS iCloud placeholder, 3 if any row written is
+an `error` (after the network retries). Results are written before
 the pipeline exit, so a failure is published, not withheld.
 
 ndh_quality is imported only inside main(): CI runs analysis/tests without
@@ -43,6 +44,11 @@ from datetime import datetime, timezone
 
 import pyarrow.parquet as pq
 
+try:
+    from analysis.atomic_io import atomic_write_text, locked
+except ImportError:  # run as a script from analysis/
+    from atomic_io import atomic_write_text, locked  # type: ignore[no-redef]
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PARQUET_ROOT = ROOT / "frontend" / "data" / "parquet-export"
 RESULTS = ROOT / "frontend" / "public" / "api" / "v1" / "dq-results.json"
@@ -55,9 +61,39 @@ SF_DATALESS = 0x40000000
 # is never a "previous" release.
 RUN_RELEASES = ("2026-05-08", "2026-08-20", "2026-10-07")
 
-# Every resource any registered rule reads. Used to check for placeholders
-# before ndh_quality is imported; the registry re-checks its own inputs.
-RUNNER_RESOURCES = ("endpoint", "organization", "practitioner", "practitioner_role")
+RULES_DIR = ROOT / "ndh_quality" / "ndh_quality" / "rules"
+
+
+def rule_resources(rules_dir=None) -> tuple[str, ...]:
+    """Every resource any rule in ndh_quality reads, from the rule files' source.
+
+    Read with ast rather than by importing ndh_quality, so that the inputs can be
+    checked (missing or iCloud placeholder) before its dependencies load, and
+    so CI, which lacks them, can test it. A `resources` that is not a literal
+    list of strings raises rather than being skipped.
+    """
+    import ast
+    found: set[str] = set()
+    for path in sorted(pathlib.Path(rules_dir or RULES_DIR).glob("rule_*.py")):
+        for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            for stmt in node.body:
+                if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                        and isinstance(stmt.targets[0], ast.Name)
+                        and stmt.targets[0].id == "resources"):
+                    value = ast.literal_eval(stmt.value)
+                    if not isinstance(value, (list, tuple)) or not all(isinstance(v, str) for v in value):
+                        raise ValueError(f"{path.name}: resources is not a list of names")
+                    found.update(value)
+    if not found:
+        raise ValueError(f"no rule resources found under {rules_dir or RULES_DIR}")
+    return tuple(sorted(found))
+
+
+# Every resource any registered rule reads. Used to check for missing files and
+# placeholders before ndh_quality is imported; the registry re-checks its own inputs.
+RUNNER_RESOURCES = rule_resources()
 
 # Which measures.json definition_version each rule's measure implements. A
 # rule is only compared with a point written under the same definition;
@@ -118,22 +154,60 @@ def _key(r: dict) -> tuple:
     return (r["release_date"], r["rule_id"], r["rule_version"])
 
 
+# Fields that say how and when a row was made, not what it measured.
+PROVENANCE_FIELDS = frozenset({"run_at", "git_sha", "engine", "superseded_by", "input_fingerprint"})
+
+
+def _content(r: dict) -> dict:
+    return {k: v for k, v in r.items() if k not in PROVENANCE_FIELDS}
+
+
+def _stamp(r: dict) -> str:
+    return f"{r['rule_version']}@{r['run_at']}"
+
+
 def merge_results(existing: dict, new_rows: list[dict]) -> dict:
-    """Merge new rows into an existing results document. Pure; inputs untouched."""
+    """Merge new rows into an existing results document. Pure; inputs untouched.
+
+    For each new row, against the live (not superseded) rows of the same
+    release and rule:
+    - An error never replaces a row that is not an error. The good row stays
+      live; the error row is stored already marked superseded by it.
+    - A live row with the same version, the same input fingerprint and the
+      same content is replaced: nothing it said is lost.
+    - Any other live row of the same version (different input or different
+      content) is kept and marked superseded by the new row.
+    - A live row of a lower rule_version is kept and marked superseded, unless
+      the new row is an error.
+    """
     rows = [copy.deepcopy(r) for r in existing.get("rows", [])]
     for new in new_rows:
         new = copy.deepcopy(new)
-        keep = []
-        for old in rows:
-            if _key(old) != _key(new) or old.get("superseded_by"):
-                keep.append(old)
+        same_rule = [o for o in rows if not o.get("superseded_by")
+                     and o["release_date"] == new["release_date"]
+                     and o["rule_id"] == new["rule_id"]]
+        same_key = [o for o in same_rule if o["rule_version"] == new["rule_version"]]
+        if new.get("status") == "error":
+            good = next((o for o in same_key if o.get("status") != "error"), None)
+            if good is not None:
+                new["superseded_by"] = _stamp(good)
+                rows.append(new)
                 continue
-            if old.get("input_fingerprint") != new.get("input_fingerprint"):
-                old["superseded_by"] = f"{new['rule_version']}@{new['run_at']}"
-                keep.append(old)
-            # same key and same fingerprint: the old row is replaced
-        keep.append(new)
-        rows = keep
+        drop = []
+        for old in same_rule:
+            if old["rule_version"] > new["rule_version"]:
+                continue
+            if old["rule_version"] < new["rule_version"]:
+                if new.get("status") != "error":
+                    old["superseded_by"] = _stamp(new)
+                continue
+            if (old.get("input_fingerprint") == new.get("input_fingerprint")
+                    and _content(old) == _content(new)):
+                drop.append(id(old))
+            else:
+                old["superseded_by"] = _stamp(new)
+        rows = [r for r in rows if id(r) not in drop]
+        rows.append(new)
     rows.sort(key=lambda r: (r["release_date"], r["rule_id"], r["rule_version"],
                              0 if r.get("superseded_by") else 1, r.get("run_at") or ""))
     stamps = [r["run_at"] for r in new_rows if r.get("run_at")]
@@ -176,11 +250,52 @@ def pair_measure(row: dict, measures: dict) -> dict:
     return out
 
 
-def r2_fingerprint(counts: dict, resources) -> dict:
-    """Input fingerprint for an archive read: row counts per resource, no paths."""
-    fp = {"source": "r2-delta"}
+def rules_code_sha256(root=None) -> str:
+    """sha256 over every .py file of the ndh_quality package, path and bytes, sorted."""
+    import hashlib
+    pkg = pathlib.Path(root or ROOT / "ndh_quality" / "ndh_quality")
+    h = hashlib.sha256()
+    for f in sorted(pkg.rglob("*.py")):
+        h.update(str(f.relative_to(pkg)).encode() + b"\0" + f.read_bytes() + b"\0")
+    return h.hexdigest()
+
+
+def file_identity(path) -> dict:
+    """Size and sha256 of one input file."""
+    import hashlib
+    data = pathlib.Path(path).read_bytes()
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+# Rules whose result depends on the release's InsurancePlan file.
+PLAN_RULES = frozenset({"payer-directory-endpoints"})
+
+
+def r2_fingerprint(counts: dict, resources, versions: dict | None = None,
+                   code_sha256: str | None = None) -> dict:
+    """Input fingerprint for an archive read, no paths.
+
+    Row counts alone do not identify an input: a re-export or re-clone with
+    the same counts would read as unchanged. So each resource also carries its
+    Delta table version, and the row carries the rule code's hash.
+    """
+    fp: dict = {"source": "r2-delta"}
     for r in resources:
-        fp[r] = {"rows": counts.get(r)}
+        fp[r] = {"rows": counts.get(r), "delta_version": (versions or {}).get(r)}
+    fp["rules_sha256"] = code_sha256
+    return fp
+
+
+def row_fingerprint(base: dict, rule_id: str, release: str, plan_files: dict) -> dict:
+    """The release fingerprint, plus the InsurancePlan file for rules that read it."""
+    fp = dict(base)
+    if rule_id in PLAN_RULES:
+        if release in plan_files:
+            fp["insurance_plan"] = file_identity(plan_files[release])
+        elif release in RELEASES_WITHOUT_INSURANCE_PLAN:
+            fp["insurance_plan"] = "none_in_release"
+        else:
+            fp["insurance_plan"] = None
     return fp
 
 
@@ -273,15 +388,26 @@ def _git_sha() -> str | None:
 
 
 def write_results(new_rows: list[dict], label: str) -> int:
-    existing = json.loads(RESULTS.read_text()) if RESULTS.exists() else {"rows": []}
-    out = merge_results(existing, new_rows)
-    RESULTS.write_text(json.dumps(out, indent=2, sort_keys=False) + "\n")
+    """Merge and write under a lock, atomically.
+
+    Exit code: 1 if a `pipeline` row is not `pass`, else 3 if any row written
+    is an `error` (a scheduled run must not read as clean), else 0.
+    """
+    with locked("dq-results"):
+        existing = json.loads(RESULTS.read_text()) if RESULTS.exists() else {"rows": []}
+        out = merge_results(existing, new_rows)
+        atomic_write_text(RESULTS, json.dumps(out, indent=2, sort_keys=False) + "\n")
     print(f"dq_run: wrote {len(new_rows)} rows for {label} to {RESULTS}")
     failed = [r for r in new_rows if r["severity"] == "pipeline" and r["status"] != "pass"]
     for r in failed:
         print(f"dq_run: pipeline rule {r['rule_id']} {r['release_date']}: {r['status']}",
               file=sys.stderr)
-    return 1 if failed else 0
+    if failed:
+        return 1
+    errors = [r for r in new_rows if r["status"] == "error"]
+    for r in errors:
+        print(f"dq_run: {r['rule_id']} {r['release_date']}: error", file=sys.stderr)
+    return 3 if errors else 0
 
 
 NETWORK_RETRIES, NETWORK_WAIT_S = 5, 60
@@ -328,6 +454,7 @@ def main_r2(args, plan_files: dict) -> int:
     existing = json.loads(RESULTS.read_text()) if RESULTS.exists() else {"rows": []}
     known = previous_controls_from(existing.get("rows", []))
     engine, sha, run_at = f"duckdb {duckdb.__version__}", _git_sha(), utc_now()
+    code_sha = rules_code_sha256()
 
     new_rows: list[dict] = []
     for rel, prev in plan:
@@ -358,9 +485,11 @@ def main_r2(args, plan_files: dict) -> int:
                               rules=[r for r in rules if r.rule_id in failed],
                               redact=archive.redact, reset=archive.reset)
             rows = replace_rows(rows, again)
-        fp = r2_fingerprint(counts[rel], resources)
+        fp = r2_fingerprint(counts[rel], resources, archive.versions, code_sha)
         for r in rows:
-            r.update({"release_date": rel, "input_fingerprint": fp, "engine": engine,
+            r.update({"release_date": rel,
+                      "input_fingerprint": row_fingerprint(fp, r["rule_id"], rel, plan_files),
+                      "engine": engine,
                       "git_sha": sha, "run_at": run_at, "superseded_by": None})
             r.update(pair_measure(r, measures))
             if r["status"] != "error":
@@ -424,18 +553,21 @@ def main(argv=None) -> int:
     resources = sorted({res for r in all_rules() for res in r.resources})
     measures = json.loads(MEASURES.read_text()) if MEASURES.exists() else {"measures": []}
     engine, sha, run_at = f"duckdb {duckdb.__version__}", _git_sha(), utc_now()
+    code_sha = rules_code_sha256()
 
     new_rows: list[dict] = []
     for rel, rdir, pdir in plan:
         try:
-            fp = input_fingerprint(rdir, resources)
-            rows = run_release(rdir, pdir, payer_settings(rel, plan_files))
+            fp = {**input_fingerprint(rdir, resources), "rules_sha256": code_sha}
+            prev_settings = payer_settings(pdir.name, plan_files) if pdir is not None else None
+            rows = run_release(rdir, pdir, payer_settings(rel, plan_files), prev_settings)
         except RuntimeError as exc:
             print(f"dq_run: {exc}", file=sys.stderr)
             return 1
         for r in rows:
-            r.update({"release_date": rel, "input_fingerprint": fp, "engine": engine,
-                      "git_sha": sha, "run_at": run_at, "superseded_by": None})
+            r.update({"release_date": rel,
+                      "input_fingerprint": row_fingerprint(fp, r["rule_id"], rel, plan_files),
+                      "engine": engine, "git_sha": sha, "run_at": run_at, "superseded_by": None})
             r.update(pair_measure(r, measures))
             new_rows.append(r)
 
