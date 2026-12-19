@@ -302,3 +302,37 @@ describe('profileSummary: hospital clause', () => {
     expect((await first({ configured: false })).join(' ')).not.toContain('affiliated with');
   });
 });
+
+describe('profileSummary: organization hospital clause', () => {
+  const S = (as_of = '2026-11-05') => ({ as_of, rows: 1, url: 'https://x.test' });
+  const fact = (ccn: string, o: Record<string, unknown> = {}) =>
+    ({ known: true, ccn, name: 'TEST GENERAL', city: 'TESTVILLE', state: 'PA', type: 'Acute Care Hospitals', ownership: null, rating: null, owners: [], individual_owners: 0, ...o });
+  const enr = (hospital_facts: ReturnType<typeof fact>[], sources: Record<string, ReturnType<typeof S>> = { hospital_ownership: S(), hospital_general: S() }) =>
+    ({ configured: true, checked: true, build: 'b', sources, hospitals: [], medicare: null, hospital_facts, areas: {} }) as never;
+  const own = { type: 'physical', use: 'work', line: ['1 Org St'], city: 'Orgtown', state: 'PA', postalCode: '19000' };
+  async function first(e: unknown) {
+    const p = await buildProfile(cmsOrg({}, { address: [own], type: [{ coding: [{ display: 'Healthcare Provider' }] }] }), {
+      fetchNppes: async () => nppesOrg(),
+      lookupEnrichment: async () => e as never,
+    });
+    return profileSummary(p, buildProfileView(p));
+  }
+  it('one hospital: named, with its source and month', async () => {
+    expect((await first(enr([fact('010001')])))[0]).toBe(
+      "Healthcare Provider organization in Orgtown, PA, per the CMS directory, enrolled in Medicare for the hospital TEST GENERAL, TESTVILLE, PA, per CMS's hospital enrollment files (November 2026).",
+    );
+  });
+  it('several hospitals: a count', async () => {
+    expect((await first(enr([fact('010001'), fact('010002')])))[0]).toContain('enrolled in Medicare for 2 hospitals, per');
+  });
+  it('one CCN not in Hospital General Information: a count, no name', async () => {
+    const u = fact('888888', { known: false, name: null, city: null, state: null, type: null, owners: null, individual_owners: null });
+    expect((await first(enr([u])))[0]).toContain('enrolled in Medicare for 1 hospital, per');
+  });
+  it('nothing when no hospital, a source unread, or the lookup down', async () => {
+    expect((await first(enr([]))).join(' ')).not.toContain('enrolled in Medicare');
+    expect((await first(enr([fact('010001')], { hospital_ownership: S() }))).join(' ')).not.toContain('enrolled in Medicare');
+    expect((await first({ configured: true, checked: false })).join(' ')).not.toContain('enrolled in Medicare');
+    expect((await first({ configured: false })).join(' ')).not.toContain('enrolled in Medicare');
+  });
+});

@@ -194,29 +194,54 @@ describe('enrichmentView', () => {
       expect((await ind(lookup({ hospital_facts: [f()] }))).hospital_facts).toBeNull();
       expect((await org(lookup())).hospital_facts).toBeNull();
     });
-    it('found: hospital line, owners, individuals', async () => {
+    it('found: hospital line, owner groups, individuals counted', async () => {
       const v = (await org(lookup({ hospital_facts: [f()] }))).hospital_facts!;
       expect(v.groups).toEqual([[
         'Test General, Testville, PA. Acute Care Hospitals; Voluntary non-profit; overall rating 4 of 5.',
-        'Owners that are organizations: Parent Health (5% or greater direct ownership, 100%); and 2 individuals listed with an ownership or control role.',
+        'Direct owners (5% or more): Parent Health, 100%.',
+        'Also listed: 2 individuals with an ownership or control role.',
       ]]);
+      expect(v.facts![0].owners).toEqual([{ label: 'Direct owners (5% or more)', items: ['Parent Health, 100%'] }]);
       expect(v.source).toBe('Hospital General Information, November 2026; CMS hospital ownership files, September 2026.');
     });
-    it('singular individual; first 10 then and N more', async () => {
-      const owners = Array.from({ length: 12 }, (_, i) => ({ name: `O${i}`, role: 'r', pct: null }));
-      const v = (await org(lookup({ hospital_facts: [f({ owners, individual_owners: 1 })] }))).hospital_facts!;
-      const line = v.groups![0][1];
-      expect(line).toContain('O9 (r)');
-      expect(line).not.toContain('O10');
-      expect(line).toContain('and 2 more');
-      expect(line).toContain('and 1 individual listed with an ownership or control role');
+    it('groups CMS roles in a fixed order; INDIRECT never read as DIRECT; highest share first', async () => {
+      const owners = [
+        { name: 'Ctl Co', role: 'OPERATIONAL/MANAGERIAL CONTROL', pct: '' },
+        { name: 'B Indirect', role: '5% OR GREATER INDIRECT OWNERSHIP INTEREST', pct: '20' },
+        { name: 'A Indirect', role: '5% OR GREATER INDIRECT OWNERSHIP INTEREST', pct: '80' },
+        { name: 'Direct Co', role: '5% OR GREATER DIRECT OWNERSHIP INTEREST', pct: '100' },
+        { name: 'LP Co', role: 'LIMITED PARTNERSHIP INTEREST', pct: '10' },
+        { name: 'Misc Co', role: 'OTHER', pct: null },
+      ];
+      const v = (await org(lookup({ hospital_facts: [f({ owners, individual_owners: 0 })] }))).hospital_facts!;
+      expect(v.facts![0].owners).toEqual([
+        { label: 'Direct owners (5% or more)', items: ['Direct Co, 100%'] },
+        { label: 'Indirect owners (5% or more)', items: ['A Indirect, 80%', 'B Indirect, 20%'] },
+        { label: 'Operational or managerial control', items: ['Ctl Co'] },
+        { label: 'Other roles', items: ['LP Co, 10% (limited partnership interest)', 'Misc Co (other role)'] },
+      ]);
+      expect(v.facts![0].individuals).toBeNull();
     });
-    it('a blank percentage prints the role alone, never "%"', async () => {
+    it('singular individual; first 8 of a group then and N more', async () => {
+      const owners = Array.from({ length: 10 }, (_, i) => ({ name: `O${i}`, role: 'OPERATIONAL/MANAGERIAL CONTROL', pct: null }));
+      const v = (await org(lookup({ hospital_facts: [f({ owners, individual_owners: 1 })] }))).hospital_facts!;
+      const items = v.facts![0].owners[0].items;
+      expect(items).toHaveLength(9);
+      expect(items).toContain('O7');
+      expect(items).not.toContain('O8');
+      expect(items[8]).toBe('and 2 more');
+      expect(v.facts![0].individuals).toBe('Also listed: 1 individual with an ownership or control role.');
+    });
+    it('a blank percentage prints the name alone, never "%"', async () => {
       for (const pct of [null, '']) {
-        const owners = [{ name: 'Parent Health', role: 'OPERATIONAL/MANAGERIAL CONTROL', pct }];
+        const owners = [{ name: 'Parent Health', role: '5% OR GREATER DIRECT OWNERSHIP INTEREST', pct }];
         const v = (await org(lookup({ hospital_facts: [f({ owners, individual_owners: 0 })] }))).hospital_facts!;
-        expect(v.groups![0][1]).toBe('Owners that are organizations: Parent Health (OPERATIONAL/MANAGERIAL CONTROL).');
+        expect(v.groups![0][1]).toBe('Direct owners (5% or more): Parent Health.');
       }
+    });
+    it('owners listed as none: says so, and still counts individuals', async () => {
+      const v = (await org(lookup({ hospital_facts: [f({ owners: [], individual_owners: 3 })] }))).hospital_facts!;
+      expect(v.groups![0].slice(1)).toEqual(['No organizations listed as owners.', 'Also listed: 3 individuals with an ownership or control role.']);
     });
     it('unknown owned CCN: only the not-in-file line', async () => {
       const u = f({ ccn: '888888', known: false, name: null, city: null, state: null, type: null, ownership: null, rating: null, owners: null, individual_owners: null });
@@ -225,12 +250,12 @@ describe('enrichmentView', () => {
     });
     it('owners null: not listed, no individuals clause', async () => {
       const v = (await org(lookup({ hospital_facts: [f({ owners: null, individual_owners: 3 })] }))).hospital_facts!;
-      expect(v.groups![0][1]).toBe('Owners: not listed in the CMS hospital ownership files.');
+      expect(v.groups![0].slice(1)).toEqual(['Owners: not listed in the CMS hospital ownership files.']);
     });
     it('individual_owners null or 0 adds nothing', async () => {
       for (const n of [null, 0]) {
         const v = (await org(lookup({ hospital_facts: [f({ individual_owners: n })] }))).hospital_facts!;
-        expect(v.groups![0][1]).not.toContain('individual');
+        expect(v.groups![0].join(' ')).not.toContain('individual');
       }
     });
     it('not checked when ownership source is missing', async () => {

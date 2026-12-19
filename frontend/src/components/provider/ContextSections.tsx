@@ -59,14 +59,23 @@ export function AreaSection({ s }: { s: ContextSection }) {
 export function HospitalFactsSection({ s }: { s: ContextSection }) {
   return (
     <Section id="hospital-facts-title" title="Hospital facts">
-      {s.state === 'found' && s.groups ? (
+      {s.state === 'found' && s.facts ? (
         <ul className="divide-y divide-gray-200">
-          {s.groups.map((g, i) => (
-            <li key={i} className="py-2 text-sm text-gray-800">
-              <span className="block font-semibold text-gray-900">{g[0]}</span>
-              {g.slice(1).map((l, k) => (
-                <span key={k} className="block">{l}</span>
+          {s.facts.map((f, i) => (
+            <li key={i} className="py-3 text-sm text-gray-800">
+              <span className="block font-semibold text-gray-900">{f.head}</span>
+              {f.owners.map((g) => (
+                <div key={g.label} className="mt-2">
+                  <span className="block text-xs font-semibold text-gray-700">{g.label}</span>
+                  <ul className="mt-1 space-y-0.5">
+                    {g.items.map((item, k) => (
+                      <li key={k}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
               ))}
+              {f.missing && <span className="block mt-2">{f.missing}</span>}
+              {f.individuals && <span className="block mt-2 text-gray-700">{f.individuals}</span>}
             </li>
           ))}
         </ul>

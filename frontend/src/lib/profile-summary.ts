@@ -73,6 +73,22 @@ export function profileSummary(profile: ProviderProfile, view: ProfileView): str
     }
   }
 
+  if (profile.kind === 'organization') {
+    // Hospital facts are "found" only when the ownership and general files were both read.
+    const facts = enrichmentView(profile, view)?.hospital_facts;
+    const src = profile.enrichment.configured && profile.enrichment.checked ? profile.enrichment.sources.hospital_ownership : undefined;
+    const e = profile.enrichment.configured && profile.enrichment.checked ? profile.enrichment.hospital_facts : [];
+    if (facts?.state === 'found' && src && e.length) {
+      const one = e.length === 1 && e[0].known && e[0].name ? e[0] : null;
+      const what = one
+        ? `the hospital ${[one.name, one.city, one.state].filter(Boolean).join(', ')}`
+        : `${e.length} ${e.length === 1 ? 'hospital' : 'hospitals'}`;
+      const clause = `enrolled in Medicare for ${what}, per CMS's hospital enrollment files (${monthYear(src.as_of)})`;
+      if (out.length) out[0] = `${out[0].replace(/\.$/, '')}, ${clause}.`;
+      else out.push(`Organization ${clause}.`);
+    }
+  }
+
   for (const fact of ['identity', 'exclusions'] as const) {
     const row = rows.find((r) => r.fact === fact);
     if (row) out.push(sentence(row.summary));
