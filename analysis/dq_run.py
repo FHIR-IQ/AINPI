@@ -6,7 +6,9 @@ rule_version) and merged into what is already committed, never regenerated,
 so a release this run did not touch keeps its rows byte for byte. When a rule
 is re-run against an input that has changed (different row counts, byte size
 or export sha), the old row is kept and marked superseded rather than
-overwritten, the same pattern as `restated` in measures.json.
+overwritten, the same pattern as `restated` in measures.json. A rerun identical
+in input and values keeps the stored row and adds nothing. A row of a lower
+rule version than a live one is stored already superseded.
 
 Run (owner-run, after export_parquet.py; needs duckdb via ndh_quality/.venv):
     ndh_quality/.venv/bin/python analysis/dq_run.py --release 2026-10-07
@@ -171,46 +173,61 @@ def merge_results(existing: dict, new_rows: list[dict]) -> dict:
 
     For each new row, against the live (not superseded) rows of the same
     release and rule:
+    - A live row of the same version with the same input fingerprint and the
+      same content is kept as it is, with its own git_sha and run_at, and the
+      new row is dropped: nothing it said is lost, and no superseded_by stamp
+      that names the kept row can be left pointing at a row that is gone.
+    - A row of a lower rule_version than a live row that is not an error (one
+      run later from an old checkout, say) is stored already marked superseded
+      by the highest such row. It never becomes live beside it. A higher live
+      row that is an error does not block it, because an error never demotes
+      a measurement.
     - An error never replaces a row that is not an error. The good row stays
       live; the error row is stored already marked superseded by it.
-    - A live row with the same version, the same input fingerprint and the
-      same content is replaced: nothing it said is lost.
     - Any other live row of the same version (different input or different
       content) is kept and marked superseded by the new row.
     - A live row of a lower rule_version is kept and marked superseded, unless
       the new row is an error.
+
+    generated_at moves only when a row is stored, so a rerun that changes
+    nothing leaves the document as it was.
     """
     rows = [copy.deepcopy(r) for r in existing.get("rows", [])]
+    stored: list[dict] = []
     for new in new_rows:
         new = copy.deepcopy(new)
         same_rule = [o for o in rows if not o.get("superseded_by")
                      and o["release_date"] == new["release_date"]
                      and o["rule_id"] == new["rule_id"]]
         same_key = [o for o in same_rule if o["rule_version"] == new["rule_version"]]
+        if any(o.get("input_fingerprint") == new.get("input_fingerprint")
+               and _content(o) == _content(new) for o in same_key):
+            continue
+        higher = [o for o in same_rule if o["rule_version"] > new["rule_version"]
+                  and o.get("status") != "error"]
+        if higher:
+            new["superseded_by"] = _stamp(max(higher, key=lambda o: o["rule_version"]))
+            rows.append(new)
+            stored.append(new)
+            continue
         if new.get("status") == "error":
             good = next((o for o in same_key if o.get("status") != "error"), None)
             if good is not None:
                 new["superseded_by"] = _stamp(good)
                 rows.append(new)
+                stored.append(new)
                 continue
-        drop = []
         for old in same_rule:
             if old["rule_version"] > new["rule_version"]:
                 continue
-            if old["rule_version"] < new["rule_version"]:
-                if new.get("status") != "error":
-                    old["superseded_by"] = _stamp(new)
+            if old["rule_version"] < new["rule_version"] and new.get("status") == "error":
                 continue
-            if (old.get("input_fingerprint") == new.get("input_fingerprint")
-                    and _content(old) == _content(new)):
-                drop.append(id(old))
-            else:
-                old["superseded_by"] = _stamp(new)
-        rows = [r for r in rows if id(r) not in drop]
+            old["superseded_by"] = _stamp(new)
         rows.append(new)
+        stored.append(new)
     rows.sort(key=lambda r: (r["release_date"], r["rule_id"], r["rule_version"],
                              0 if r.get("superseded_by") else 1, r.get("run_at") or ""))
-    stamps = [r["run_at"] for r in new_rows if r.get("run_at")]
+    stamps = [r["run_at"] for r in stored if r.get("run_at")]
     generated = max(stamps) if stamps else existing.get("generated_at") or utc_now()
     return {"schema_version": SCHEMA_VERSION, "generated_at": generated, "rows": rows}
 

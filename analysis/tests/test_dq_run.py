@@ -49,12 +49,13 @@ def test_merge_keeps_unrun_releases():
     assert len(out["rows"]) == 2
 
 
-def test_merge_replaces_identical_rerun():
+def test_merge_identical_rerun_keeps_existing_row():
     old = row("2026-10-07")
     new = row("2026-10-07", run_at="2026-11-04T00:00:00Z", git_sha="def")
     out = D.merge_results(doc([old]), [new])
     assert len(out["rows"]) == 1
-    assert out["rows"][0]["run_at"] == "2026-11-04T00:00:00Z"
+    assert out["rows"][0]["run_at"] == "2026-11-03T00:00:00Z"
+    assert out["rows"][0]["git_sha"] == "abc"
     assert out["rows"][0]["superseded_by"] is None
 
 
@@ -502,3 +503,100 @@ def test_missing_location_file_refuses_before_import(tmp_path):
     (d / "location.parquet").unlink()
     missing = D.missing_inputs([("2026-10-07", d, None)])
     assert missing == [str(d / "location.parquet")]
+
+
+# ---- supersede bookkeeping (review of PR #268) ---------------------------------
+
+def dangling(rows):
+    """superseded_by stamps that name no row of the same release and rule."""
+    stamps = {(r["release_date"], r["rule_id"], D._stamp(r)) for r in rows}
+    return [r for r in rows if r.get("superseded_by")
+            and (r["release_date"], r["rule_id"], r["superseded_by"]) not in stamps]
+
+
+def live(rows):
+    return [r for r in rows if not r.get("superseded_by")]
+
+
+def test_identical_rerun_leaves_no_dangling_stamp():
+    a = row("2026-10-07", value=0.1)
+    b = row("2026-10-07", value=0.2, run_at="2026-11-04T00:00:00Z")
+    once = D.merge_results(doc([a]), [b])
+    b_again = row("2026-10-07", value=0.2, run_at="2026-11-05T00:00:00Z", git_sha="def")
+    out = D.merge_results(once, [b_again])
+    assert dangling(out["rows"]) == []
+    assert len(out["rows"]) == 2
+
+
+def test_identical_rerun_of_good_row_keeps_error_stamp_valid():
+    good = row("2026-10-07")
+    err = row("2026-10-07", status="error", numerator=None, detail="x",
+              run_at="2026-11-04T00:00:00Z")
+    once = D.merge_results(doc([good]), [err])
+    out = D.merge_results(once, [row("2026-10-07", run_at="2026-11-05T00:00:00Z")])
+    assert dangling(out["rows"]) == []
+
+
+def test_identical_rerun_twice_in_one_merge_leaves_no_dangling_stamp():
+    a = row("2026-10-07", value=0.1)
+    b1 = row("2026-10-07", value=0.2, run_at="2026-11-04T00:00:00Z")
+    b2 = row("2026-10-07", value=0.2, run_at="2026-11-05T00:00:00Z")
+    out = D.merge_results(doc([a]), [b1, b2])
+    assert dangling(out["rows"]) == []
+    assert [r["run_at"] for r in live(out["rows"])] == ["2026-11-04T00:00:00Z"]
+
+
+def test_identical_rerun_does_not_change_the_document():
+    existing = doc([row("2026-10-07")])
+    out = D.merge_results(existing, [row("2026-10-07", run_at="2026-11-05T00:00:00Z")])
+    assert out == existing
+
+
+def test_lower_version_run_later_is_stored_superseded():
+    v2 = row("2026-10-07", version=2)
+    v1 = row("2026-10-07", version=1, run_at="2026-11-04T00:00:00Z")
+    out = D.merge_results(doc([v2]), [v1])
+    assert [(r["rule_version"], r["run_at"]) for r in live(out["rows"])] == [
+        (2, "2026-11-03T00:00:00Z")]
+    stored = [r for r in out["rows"] if r["rule_version"] == 1]
+    assert len(stored) == 1 and stored[0]["superseded_by"] == "2@2026-11-03T00:00:00Z"
+    assert dangling(out["rows"]) == []
+
+
+def test_lower_version_error_run_later_is_stored_superseded():
+    v2 = row("2026-10-07", version=2)
+    v1e = row("2026-10-07", version=1, status="error", numerator=None,
+              run_at="2026-11-04T00:00:00Z")
+    out = D.merge_results(doc([v2]), [v1e])
+    assert [r["rule_version"] for r in live(out["rows"])] == [2]
+
+
+def test_lower_version_points_at_highest_good_row():
+    v3e = row("2026-10-07", version=3, status="error", numerator=None,
+              run_at="2026-11-02T00:00:00Z")
+    v2 = row("2026-10-07", version=2)
+    v1 = row("2026-10-07", version=1, run_at="2026-11-04T00:00:00Z")
+    out = D.merge_results(doc([v2, v3e]), [v1])
+    stored = [r for r in out["rows"] if r["rule_version"] == 1]
+    assert stored[0]["superseded_by"] == "2@2026-11-03T00:00:00Z"
+
+
+def test_higher_version_error_does_not_block_lower_good_row():
+    # v1 good and v2 error both live is a legal state: an error never demotes a
+    # good measurement, so a v1 rerun with new content still replaces v1.
+    v1 = row("2026-10-07", version=1, value=0.1)
+    v2e = row("2026-10-07", version=2, status="error", numerator=None,
+              run_at="2026-11-04T00:00:00Z")
+    state = D.merge_results(doc([v1]), [v2e])
+    v1b = row("2026-10-07", version=1, value=0.2, run_at="2026-11-05T00:00:00Z")
+    out = D.merge_results(state, [v1b])
+    assert sorted((r["rule_version"], r["value"]) for r in live(out["rows"])
+                  if r["status"] != "error") == [(1, 0.2)]
+    assert dangling(out["rows"]) == []
+
+
+def test_committed_results_round_trip_byte_identical():
+    text = D.RESULTS.read_text()
+    out = D.merge_results(json.loads(text), [])
+    assert json.dumps(out, indent=2, sort_keys=False) + "\n" == text
+    assert dangling(out["rows"]) == []
