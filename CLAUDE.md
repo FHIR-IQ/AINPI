@@ -850,6 +850,8 @@ If the stricter rules return in the future (merge queue, required signatures, co
 - **GitHub Actions secrets** (e.g. `GCP_SERVICE_ACCOUNT_KEY`) go via `gh secret set NAME < file.json` or the repo Settings UI.
 - `google-github-actions/auth@v2.1.11+` writes the credential file to `$RUNNER_TEMP` (outside the workspace). A prior leak happened when `git add -A` scooped an earlier version's workspace file; `gha-creds-*.json` is now also `.gitignore`d as defense-in-depth.
 - `.github/gitleaks-baseline.json` accepts known historical leaks in the repo history (all rotated). Regenerate via `gitleaks detect --report-format json --report-path .github/gitleaks-baseline.json` after any intentional new allowlist, then commit.
+- **This repo is public.** Nothing that serves only the operator goes in a tracked file: account, billing, budget, warehouse, project or team identifiers live in the gitignored `CLAUDE.local.md` (Claude Code loads it beside this file), and code reads them from env. The Supabase project ref and the Marketplace provider ID stay, because both are public by design. `scan-anti-patterns.sh` rules 8 to 10 fail a change that interpolates untrusted event text into a workflow script, adds an operator identifier, or commits an env or credential file.
+- **A removed commit is not a removed secret.** GitHub keeps serving a commit by its SHA after the branch that held it is gone, so the only fix for a leaked credential is to revoke it. Audit of 2026-12-20: both open secret-scanning alerts were dead (the Supabase project of the 2025-10-24 `.env.local` no longer exists; the 2026-04-21 `gha-creds` key ID is gone from the service account), and were closed as revoked.
 
 ## Companion docs
 
