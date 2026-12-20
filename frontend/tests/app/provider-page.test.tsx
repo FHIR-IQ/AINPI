@@ -501,6 +501,7 @@ describe('organization profile', () => {
     // The gap note names the Medicare files CMS's billing affiliations differ from; no section shows a Medicare fact.
     const outsideNote = container.cloneNode(true) as HTMLElement;
     outsideNote.querySelector('#parity-title')?.closest('section')?.remove();
+    outsideNote.querySelector('#profile-data')?.remove(); // the download's JSON, not shown
     expect(outsideNote.textContent?.match(/Accepting new patients|License|Medicare|Telehealth/)).toBeNull();
     expect(screen.queryByText('Request removal of this page')).toBeNull();
     expect(section(container, 'Record check').querySelectorAll('ul > li')).toHaveLength(5);

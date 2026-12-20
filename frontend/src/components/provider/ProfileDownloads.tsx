@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useDismiss } from '../useDismiss';
-import { exportFileName, profileJson, recordCheckCsv } from '@/lib/profile-export';
+import { exportFileName, PROFILE_DATA_ID, profileJsonFromScript, recordCheckCsv } from '@/lib/profile-export';
 import type { ProviderProfile } from '@/lib/provider-profile';
 
 const BTN = 'border border-gray-400 bg-white px-3 py-1 text-xs font-semibold text-gray-900 hover:bg-gray-100';
@@ -23,10 +23,17 @@ function saveText(text: string, type: string, name: string, bom = false) {
 
 /**
  * Download menu: a disclosure (button, aria-expanded, aria-controls), not an
- * ARIA menu, like the Navbar's More. Both files are built from the profile
- * already on the page, never by a second request.
+ * ARIA menu, like the Navbar's More. Both files are built from data already
+ * on the page, never by a second request: the CSV from the record check passed
+ * in, the JSON from the profile's script element (ProfileDataScript).
  */
-export default function ProfileDownloads({ profile, sheetHref }: { profile: ProviderProfile; sheetHref: string | null }) {
+export default function ProfileDownloads({
+  profile,
+  sheetHref,
+}: {
+  profile: Pick<ProviderProfile, 'npi' | 'record_check'>;
+  sheetHref: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -77,7 +84,8 @@ export default function ProfileDownloads({ profile, sheetHref }: { profile: Prov
               type="button"
               className={ITEM}
               onClick={() => {
-                saveText(profileJson(profile), 'application/json', exportFileName(profile, 'json'));
+                const text = document.getElementById(PROFILE_DATA_ID)?.textContent;
+                if (text) saveText(profileJsonFromScript(text), 'application/json', exportFileName(profile, 'json'));
                 done();
               }}
             >

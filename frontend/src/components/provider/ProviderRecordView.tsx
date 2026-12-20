@@ -16,6 +16,7 @@ import ProfileBreadcrumb from './ProfileBreadcrumb';
 import ProfileSummary from './ProfileSummary';
 import FixCard from './FixCard';
 import CommonQuestions from './CommonQuestions';
+import ProfileDataScript from './ProfileDataScript';
 import ProfileDownloads from './ProfileDownloads';
 import ProfileSectionNav, { type NavSection } from './ProfileSectionNav';
 import ContextSections, { contextNav } from './ContextSections';
@@ -218,7 +219,8 @@ export default function ProviderRecordView({
           </div>
         </div>
         <div>
-          <ProfileHeader profile={profile} view={view} actions={<ProfileDownloads profile={profile} sheetHref={npiPath('/provider/', profile.npi)} />} />
+          <ProfileHeader profile={profile} view={view} actions={<ProfileDownloads profile={{ npi: profile.npi, record_check: profile.record_check }} sheetHref={npiPath('/provider/', profile.npi)} />} />
+          <ProfileDataScript profile={profile} />
           <ProfileSummary profile={profile} view={view} />
           <FactChips check={profile.record_check} />
           <FixCard check={profile.record_check} extra={extraFixes.map((x) => x.label)} />

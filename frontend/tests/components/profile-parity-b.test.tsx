@@ -116,7 +116,7 @@ describe('a person: details on the record', () => {
 
   it('source text is rendered as text', async () => {
     const c = show(await buildProfile(cmsPerson({}, { gender: '<img src=x>', name: [{ use: 'official', family: 'EXAMPLE', given: ['JANE'] }, { family: '<script>1</script>', given: ['A'] }] })));
-    expect(c.querySelector('img, script')).toBeNull();
+    expect(c.querySelector('img, script:not(#profile-data)')).toBeNull();
     expect(c.textContent).toContain('<script>1</script>');
   });
 });

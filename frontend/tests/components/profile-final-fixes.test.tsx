@@ -46,7 +46,10 @@ describe('the exclusion lists, each with its own date', () => {
   it('the date the file was built is never shown as the date of a list', async () => {
     const built = { ...lists([], { leie: OLD_LEIE, sam: { as_of: null, current: false } }), generated_at: '2026-12-13T00:00:00Z' };
     const c = show(await buildProfile(cmsPerson(), { lookupExclusions: async () => built }));
-    expect(c.textContent).not.toContain('2026-12-13');
+    // The JSON block the download reads carries the build date; it is not shown.
+    const shown = c.cloneNode(true) as HTMLElement;
+    shown.querySelector('#profile-data')?.remove();
+    expect(shown.textContent).not.toContain('2026-12-13');
     expect(sourceOf(c, 'SAM exclusions')).toContain('Our copy has no date');
   });
 

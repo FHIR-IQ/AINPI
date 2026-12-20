@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exportFileName, profileJson, recordCheckCsv } from '@/lib/profile-export';
+import { exportFileName, profileJson, profileJsonFromScript, profileScriptText, recordCheckCsv } from '@/lib/profile-export';
 import { badgeFor, FACT_LABEL } from '@/lib/record-check-labels';
 import { FIX_LINKS } from '@/lib/fix-links';
 import { buildProfile, cmsOrg, cmsPerson, screenDown, NPI, ORG } from '../profile-fixtures';
@@ -123,6 +123,22 @@ describe('profileJson', () => {
     expect(p.npi).toBe(ORG);
     expect(p.affiliations_withheld).toBe(true);
     expect(JSON.parse(profileJson(p))).toEqual({ type: 'provider_profile', data: JSON.parse(JSON.stringify(p)) });
+  });
+});
+
+describe('profileScriptText', () => {
+  it('reads back to the same file profileJson writes', async () => {
+    for (const p of [await buildProfile(cmsPerson()), await buildProfile(cmsOrg(), screenDown)]) {
+      expect(profileJsonFromScript(profileScriptText(p))).toBe(profileJson(p));
+    }
+  });
+  it('cannot close its script element, and the value survives', async () => {
+    const p = await buildProfile(cmsPerson());
+    const odd = '</script><script>alert(1)</script><!-- & \u2028';
+    const q = { ...p, cms_page_url: odd };
+    const text = profileScriptText(q);
+    expect(text).not.toContain('<');
+    expect(JSON.parse(profileJsonFromScript(text)).data.cms_page_url).toBe(odd);
   });
 });
 

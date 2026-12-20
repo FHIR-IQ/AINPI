@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import ProfileDataScript from '@/components/provider/ProfileDataScript';
 import ProfileDownloads from '@/components/provider/ProfileDownloads';
 import { exportFileName, profileJson, recordCheckCsv } from '@/lib/profile-export';
 import type { ProviderProfile } from '@/lib/provider-profile';
@@ -82,7 +83,14 @@ describe('ProfileDownloads', () => {
   });
 
   it('builds the JSON in the browser with no request', async () => {
-    render(<ProfileDownloads profile={profile} sheetHref={SHEET} />);
+    // The page passes the menu only the NPI and record check; the profile is
+    // read from its script element, as on /provider/<npi>.
+    render(
+      <>
+        <ProfileDownloads profile={{ npi: profile.npi, record_check: profile.record_check }} sheetHref={SHEET} />
+        <ProfileDataScript profile={profile} />
+      </>,
+    );
     fireEvent.click(screen.getByRole('button', { name: /download/i }));
     vi.useFakeTimers();
     fireEvent.click(screen.getByRole('button', { name: 'Full record (JSON)' }));
@@ -95,6 +103,14 @@ describe('ProfileDownloads', () => {
     expect(blob.type).toBe('application/json');
     expect(await readBlob(blob)).toBe(profileJson(profile));
     expect(clicked).toEqual([{ download: exportFileName(profile, 'json'), href: 'blob:test' }]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing when the page has no profile element', () => {
+    render(<ProfileDownloads profile={profile} sheetHref={SHEET} />);
+    fireEvent.click(screen.getByRole('button', { name: /download/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Full record (JSON)' }));
+    expect(createUrl).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
