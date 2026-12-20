@@ -358,13 +358,12 @@ export function buildMcpHandler() {
         annotations: annotationsFor('get_state_audit'),
       },
       async ({ state }) => {
-        const code = state.toUpperCase();
+        // allStateCodes() and the published file names are lowercase.
+        const code = state.toLowerCase();
         if (!allStateCodes().includes(code)) {
           return text(`Unknown state "${state}". Use a two-letter US state code or DC.`);
         }
-        const data = await fetchJson(
-          `${BASE}/api/v1/states/${code.toLowerCase()}.json`,
-        );
+        const data = await fetchJson(`${BASE}/api/v1/states/${code}.json`);
         return text(JSON.stringify(data, null, 1));
       },
     );
