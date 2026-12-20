@@ -20,6 +20,8 @@ export interface ShownList<T> {
   /** One sentence: how many there are and how many are shown, or why there is no list. */
   summary: string;
   items: T[];
+  /** The page shows part of a list it read: CMS lists more, or more were read than are shown. */
+  cut?: boolean;
 }
 
 const NOT_READ = 'This list could not be read just now, so it is not shown.';
@@ -41,11 +43,11 @@ function show<In, Out>(
   const shown = firstShown(items.length, words.one, words.many);
   if (!list.complete) {
     const listed = list.total === null ? `CMS lists more ${words.entries} here than could be read in full` : `CMS lists ${count(list.total)} ${words.entries} here`;
-    return { summary: `${listed}; ${shown}.`, items };
+    return { summary: `${listed}; ${shown}.`, items, cut: true };
   }
   if (items.length === 0) return { summary: words.none, items };
   const rest = list.items.length > items.length ? ` The first ${SHOWN_MAX} are shown.` : '';
-  return { summary: `${words.total(list.items.length)}.${rest}`, items };
+  return { summary: `${words.total(list.items.length)}.${rest}`, items, cut: list.items.length > items.length };
 }
 
 export function buildOrganizationLists(cms: CmsRecord): { staff: ShownList<StaffFact>; locations: ShownList<PlaceFact> } {

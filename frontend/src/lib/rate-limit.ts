@@ -107,6 +107,9 @@ export const ROUTE_COST: Record<string, number> = {
   // 8,416,570 and 8,427,677 bytes; real runs billed 10,485,760 (the 10 MB
   // minimum) and 0. About $0.00005 at most, so 1 unit.
   'provider/profile': 1,
+  // include=cms on a profile: units per 256 KB of CMS's raw records, charged
+  // after the build (profile-api.ts rawCmsUnits); this entry is the per-unit rate.
+  'provider/profile:cms': 1,
   // MCP provider tools that reach no warehouse (2026-12-18). check_exclusions
   // reads the exclusions index from the CDN, cached in memory, plus live
   // NPPES for NPIs with a SAM entry: 1 unit per NPI, charged as units. The

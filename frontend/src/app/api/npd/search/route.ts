@@ -8,7 +8,8 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { getBigQueryClient } from '@/lib/bigquery';
-import { enforceRateLimit, withRateLimitHeaders } from '@/lib/rate-limit';
+import { enforceForCaller, enforceRateLimit, withRateLimitHeaders } from '@/lib/rate-limit';
+import { apiProfile, INCLUDE_CMS_NEEDS_KEY, rawCmsUnits, wantsRawCms } from '@/lib/profile-api';
 import { CURRENT_RELEASE } from '@/lib/release';
 import { env } from '@/lib/env';
 import { filterSuppressed, getOrgSuppressedNpis, getSuppressedNpis } from '@/lib/suppression';
@@ -192,10 +193,19 @@ async function providerSearchResponse(req: NextRequest, sp: URLSearchParams): Pr
  * The profile the /provider/<NPI> page shows, from the same builder. The
  * builder checks the suppression list before any outbound call, and a removed
  * NPI answers exactly as an NPI found nowhere (one shared body, same status).
+ * CMS's raw FHIR records are counted, not returned, unless a keyed caller
+ * asks with include=cms (profile-api.ts).
  */
 async function profileResponse(req: NextRequest, npi: string): Promise<Response> {
   const limit = await enforceRateLimit(req, { shape: 'provider/profile' });
   if (!limit.ok) return limit.response!;
+  const includeRawCms = wantsRawCms(new URL(req.url).searchParams.get('include'));
+  if (includeRawCms && !limit.caller.keyId) {
+    return withRateLimitHeaders(
+      NextResponse.json({ error: INCLUDE_CMS_NEEDS_KEY, docs: 'https://ainpi.dev/developer#rate-limits' }, { status: 401 }),
+      limit,
+    );
+  }
   const outcome = await getProviderProfile(npi);
   if (outcome.status === 'invalid') {
     return withRateLimitHeaders(
@@ -207,7 +217,17 @@ async function profileResponse(req: NextRequest, npi: string): Promise<Response>
     );
   }
   if (outcome.status === 'ok') {
-    return withRateLimitHeaders(NextResponse.json({ type: 'provider_profile', data: outcome.profile }), limit);
+    if (includeRawCms) {
+      const units = rawCmsUnits(outcome.profile.cms);
+      if (units > 0) {
+        const raw = await enforceForCaller(limit.caller, { shape: 'provider/profile:cms', units });
+        if (!raw.ok) return raw.response!;
+      }
+    }
+    return withRateLimitHeaders(
+      NextResponse.json({ type: 'provider_profile', data: apiProfile(outcome.profile, includeRawCms) }),
+      limit,
+    );
   }
   // suppressed and not_found
   return withRateLimitHeaders(NextResponse.json(PROVIDER_NOT_FOUND_BODY), limit);

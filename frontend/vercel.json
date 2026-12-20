@@ -3,6 +3,7 @@
   "outputDirectory": ".next",
   "devCommand": "npm run dev",
   "installCommand": "npm install",
+  "ignoreCommand": "bash scripts/vercel-ignore-build.sh",
   "framework": "nextjs",
   "rewrites": [
     {

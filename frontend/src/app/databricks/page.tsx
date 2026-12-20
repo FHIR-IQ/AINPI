@@ -187,7 +187,7 @@ export default function DatabricksPage() {
           </p>
         </section>
 
-        <section className="mt-12">
+        <section id="get" className="scroll-mt-20 mt-12">
           <h2 className="text-2xl mb-2">Get it</h2>
           <p className="measure text-ink/80 mb-5">
             Two ways in, and the second needs no Databricks account at all.

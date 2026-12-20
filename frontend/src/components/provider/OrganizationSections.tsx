@@ -4,6 +4,28 @@ import { buildOrganizationLists } from '@/lib/organization-view';
 import { npiPath } from '@/lib/provider-view';
 import { Section } from './ProfileSections';
 
+/**
+ * Where a whole list is, when the page shows part of one. The page reads at
+ * most 100 entries from CMS and shows 50; a full list for a large organization
+ * comes from the release archive, which costs AINPI nothing per read, not from
+ * the page.
+ */
+function FullList({ what }: { what: string }) {
+  return (
+    <p className="text-xs text-gray-600 mt-1 print:hidden">
+      The full list of {what} is in the{' '}
+      <Link href="/databricks#get" prefetch={false} className="text-primary-600 underline underline-offset-2">
+        AINPI release archive
+      </Link>{' '}
+      (free to read: filter its practitioner_role and location tables by this organization), or on{' '}
+      <a href="https://directory.cms.gov/" className="text-primary-600 underline underline-offset-2">
+        CMS&apos;s own directory
+      </a>
+      .
+    </p>
+  );
+}
+
 /** The people with a role at an organization, and the locations it manages. */
 export default function OrganizationSections({ profile }: { profile: ProviderProfile }) {
   const { staff, locations } = buildOrganizationLists(profile.cms);
@@ -11,6 +33,7 @@ export default function OrganizationSections({ profile }: { profile: ProviderPro
     <>
       <Section id="people-title" title="People who work here, according to the CMS file">
         <p className="text-sm text-gray-700">{staff.summary}</p>
+        {staff.cut && <FullList what="people with a role here" />}
         <p className="text-xs text-gray-600 mt-1">
           The CMS file lists roles, not employment. A person is named here because a role in the file names this
           organization.
@@ -40,6 +63,7 @@ export default function OrganizationSections({ profile }: { profile: ProviderPro
       </Section>
       <Section id="locations-title" title="Locations this organization manages">
         <p className="text-sm text-gray-700">{locations.summary}</p>
+        {locations.cut && <FullList what="locations" />}
         {locations.items.length > 0 && (
           <ul className="divide-y divide-gray-200 mt-2">
             {locations.items.map((l, i) => (
