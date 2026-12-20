@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-AINPI is an experimental exploration of the CMS National Provider Directory (NPD) public use files. The warehouse holds the 2026-10-07 release (`CURRENT_RELEASE` in `analysis/release.py`); 2026-05-08 and 2026-08-20 are kept in the Databricks archive. It ingests the 24.8M-record FHIR R4 dataset from directory.cms.gov into Google BigQuery, serves interactive exploration via a Next.js 14 app on Vercel, and backs the app with Supabase Postgres for session-scoped state.
+AINPI is an experimental exploration of the CMS National Provider Directory (NPD) public use files. The warehouse holds the 2026-10-07 release (`CURRENT_RELEASE` in `analysis/release.py`); 2026-05-08 and 2026-08-20 are kept in the Databricks archive. It ingests the 24.8M-record FHIR R4 dataset from directory.cms.gov into Google BigQuery, serves interactive exploration via a Next.js 15 app on Vercel, and backs the app with Supabase Postgres for session-scoped state.
 
 Live: <https://ainpi.dev>
 
@@ -14,7 +14,7 @@ Live: <https://ainpi.dev>
 
 ```text
 AINPI/
-├── frontend/                 Primary active app (Next.js 14 App Router)
+├── frontend/                 Primary active app (Next.js 15 App Router)
 │   ├── src/
 │   │   ├── app/              Routes (pages + API, including /api/v1/*)
 │   │   ├── components/       Shared UI (Navbar, WipBanner, Footer, charts/)
@@ -43,7 +43,7 @@ AINPI/
 
 ## Stack
 
-- **Frontend**: Next.js 14 App Router, React 18, TypeScript, Tailwind. **The design system is deliberate, not scaffold defaults** — `frontend/tailwind.config.ts` defines a warm archival-paper neutral ramp (`paper` `#faf8f5`, `ink` `#171310`, `signal` `#a8321c`, `primary.600` `#08519c` matching the map ramp), a serif/sans/mono trio wired as CSS variables from `next/font/google`, a tightened type scale with negative letter-spacing, 2-3px radii, and hairlines in place of shadows. `globals.css` carries the tokens plus `.eyebrow`, `.lede`, `.measure` (68ch), `.stat*` and `.rise`. New UI should use these rather than reintroducing default Tailwind blue-gray, rounded-lg and drop-shadows. Chart ramps must stay colorblind- and greyscale-safe (the treemap ramp was changed off red-green for this reason)
+- **Frontend**: Next.js 15.5 App Router, React 19.2, TypeScript, Tailwind (versions pinned exactly in `frontend/package.json`; upgraded from 14.2 on 2026-12-20 because every Next.js advisory was fixed only on 15.5 or later). Next 15 rules that tests alone will not catch: `params`, `searchParams`, `cookies()` and `headers()` are Promises (await them; tests pass `params: Promise.resolve(...)`); `next/dynamic` with `ssr: false` only works in a client component, so a server page imports a `'use client'` wrapper (see `states/[state]/connectivity/connectivity-charts.tsx`); a GET route handler and `fetch` are uncached unless told otherwise, so a GET handler that should build once needs `dynamic = 'force-static'`; internal links use `next/link`, because the lint rule now fails the build on `<a href="/...">`; `notFound()` throws digest `NEXT_HTTP_ERROR_FALLBACK;404`. After any framework change, diff the `next build` route table against main's: no route may move between static and dynamic. **The design system is deliberate, not scaffold defaults** — `frontend/tailwind.config.ts` defines a warm archival-paper neutral ramp (`paper` `#faf8f5`, `ink` `#171310`, `signal` `#a8321c`, `primary.600` `#08519c` matching the map ramp), a serif/sans/mono trio wired as CSS variables from `next/font/google`, a tightened type scale with negative letter-spacing, 2-3px radii, and hairlines in place of shadows. `globals.css` carries the tokens plus `.eyebrow`, `.lede`, `.measure` (68ch), `.stat*` and `.rise`. New UI should use these rather than reintroducing default Tailwind blue-gray, rounded-lg and drop-shadows. Chart ramps must stay colorblind- and greyscale-safe (the treemap ramp was changed off red-green for this reason)
 - **Data warehouse**: Google BigQuery (`thematic-fort-453901-t7.cms_npd`) — holds 21.7M FHIR resources (May 2026-05-08 release; April 2026-04-09 also archived)
 - **App database**: Supabase Postgres (project `hspqvcoinujtfodreqaf`, pooler region `aws-1-us-east-2`) — holds pre-aggregated NPD metrics, user auth, magic-scan results, subscribers, report downloads
 - **ORM**: Prisma (against Supabase only; BigQuery is accessed via `@google-cloud/bigquery` SDK)

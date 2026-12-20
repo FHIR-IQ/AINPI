@@ -92,7 +92,7 @@ findings live in [`examples/duckdb/`](./examples/duckdb).
 ## What is in this repo
 
 ```text
-frontend/          Next.js 14 app: routes, API, charts, tests
+frontend/          Next.js 15 app: routes, API, charts, tests
 analysis/          Python compute scripts, one per finding, output to /api/v1
 crawler/           FHIR endpoint liveness crawler
 docs/methodology/  Versioned methodology, rendered at /methodology

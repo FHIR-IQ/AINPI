@@ -62,7 +62,7 @@ Complete synchronization history:
 
 ## 🏗️ Tech Stack
 
-- **Framework**: Next.js 14 (App Router, React 18)
+- **Framework**: Next.js 15 (App Router, React 19)
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS
 - **Database**: Vercel Postgres
@@ -552,4 +552,4 @@ MIT
 
 ---
 
-**Built with ❤️ by the FHIR-IQ team using Next.js 14, Prisma, and FHIR R4 standards**
+**Built with ❤️ by the FHIR-IQ team using Next.js 15, Prisma, and FHIR R4 standards**
