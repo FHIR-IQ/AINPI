@@ -7,6 +7,8 @@
  * pre-registration contract.
  */
 
+import Link from 'next/link';
+
 interface ComingSoonBannerProps {
   note?: string;
 }
@@ -23,12 +25,12 @@ export default function ComingSoonBanner({ note }: ComingSoonBannerProps) {
           v1.0.0 audit. Results may be incomplete or unreliable.{' '}
           {note && <span className="font-medium">{note}</span>}
         </p>
-        <a
+        <Link
           href="/findings"
           className="text-sm font-medium text-amber-900 hover:text-amber-700 underline shrink-0"
         >
           See published findings →
-        </a>
+        </Link>
       </div>
     </div>
   );

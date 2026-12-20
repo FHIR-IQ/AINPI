@@ -28,9 +28,10 @@ export function generateStaticParams() {
   return data.releases.map((r) => ({ release: r.release }));
 }
 
-type Props = { params: { release: string } };
+type Props = { params: Promise<{ release: string }> };
 
-export function generateMetadata({ params }: Props): Metadata {
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const params = await props.params;
   const release = params.release;
   const description = `Directory Readings for the CMS National Provider Directory release ${release}: each open data-quality rule's value, numerator, denominator, status and change from the previous archived release.`;
   return {
@@ -46,7 +47,8 @@ export function generateMetadata({ params }: Props): Metadata {
   };
 }
 
-export default function ReleaseReadingsPage({ params }: Props) {
+export default async function ReleaseReadingsPage(props: Props) {
+  const params = await props.params;
   const data = loadDirectoryReadings();
   const release = params.release;
   if (!isReleaseDate(release)) notFound();

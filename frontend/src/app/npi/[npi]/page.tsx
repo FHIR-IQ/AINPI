@@ -23,7 +23,8 @@ export async function generateStaticParams(): Promise<{ npi: string }[]> {
   return (await publishedCohortNpis()).map((npi) => ({ npi }));
 }
 
-export async function generateMetadata({ params }: { params: { npi: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ npi: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const row = await getPublishedCohortRow(params.npi);
   if (!row) return { title: 'NPI report card' };
   const title = `${row.name} (NPI ${row.npi}): federal directory data-quality report: AINPI`;
@@ -105,7 +106,8 @@ const SIGNALS: SignalDef[] = [
   },
 ];
 
-export default async function NpiReportCardPage({ params }: { params: { npi: string } }) {
+export default async function NpiReportCardPage(props: { params: Promise<{ npi: string }> }) {
+  const params = await props.params;
   const row = await getPublishedCohortRow(params.npi);
   if (!row) notFound();
   const prov = cohortProvenance();

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Navbar from '@/components/Navbar';
 import AuthorByline from '@/components/AuthorByline';
+import Link from 'next/link';
 import {
   ARCHIVED_RELEASES,
   CURRENT_RELEASE,
@@ -295,9 +296,9 @@ export default function RealHealthProvidersPage() {
                     : ''}
                   . The
                   in-development{' '}
-                  <a href="/#landscape" className="underline">
+                  <Link href="/#landscape" className="underline">
                     landscape view
-                  </a>{' '}
+                  </Link>{' '}
                   shows median{' '}
                   <code>meta.lastUpdated</code> age per state × specialty
                   cell. This is a proxy, not a compliance test: § 6220
@@ -305,9 +306,9 @@ export default function RealHealthProvidersPage() {
                   is not a plan directory. In the 2026-10-07 release every
                   practitioner record carries the same{' '}
                   <code>meta.lastUpdated</code> value (see{' '}
-                  <a href="/findings/temporal-staleness" className="underline">
+                  <Link href="/findings/temporal-staleness" className="underline">
                     H18
-                  </a>
+                  </Link>
                   ), so the proxy cannot yet separate records.
                 </td>
               </tr>
@@ -320,9 +321,9 @@ export default function RealHealthProvidersPage() {
                   practitioner across NDH releases. NPIs disappearing from
                   one source while persisting in a plan&apos;s directory are
                   the audit signal. The{' '}
-                  <a href="/findings/temporal-staleness" className="underline">
+                  <Link href="/findings/temporal-staleness" className="underline">
                     H18 temporal-staleness finding
-                  </a>{' '}
+                  </Link>{' '}
                   is the public methodology.
                 </td>
               </tr>
@@ -332,13 +333,13 @@ export default function RealHealthProvidersPage() {
                 </td>
                 <td className="py-3 px-3 text-gray-700">
                   AINPI&apos;s{' '}
-                  <a href="/findings/referential-integrity" className="underline">
+                  <Link href="/findings/referential-integrity" className="underline">
                     H6-H8
-                  </a>{' '}
+                  </Link>{' '}
                   and{' '}
-                  <a href="/findings/npi-taxonomy-correctness" className="underline">
+                  <Link href="/findings/npi-taxonomy-correctness" className="underline">
                     H9-H13
-                  </a>{' '}
+                  </Link>{' '}
                   measure presence and validity of name, NPI, specialty
                   taxonomy, and address fields. New-patient acceptance, ADA
                   accommodations, cultural / linguistic, and telehealth fields
@@ -619,9 +620,9 @@ export default function RealHealthProvidersPage() {
               AINPI methodology
             </a>
             {' · '}
-            <a href="/#landscape" className="underline">
+            <Link href="/#landscape" className="underline">
               Provider data landscape
-            </a>
+            </Link>
             {' · '}
             <a href="/smd-revalidation" className="underline">
               State Medicaid revalidation companion brief

@@ -104,35 +104,35 @@ const nextConfig = {
     });
     return config;
   },
-  experimental: {
-    // undici is loaded from node_modules rather than bundled, so the endpoint
-    // probe (src/lib/endpoint-capabilities.ts) runs the same undici Agent and
-    // fetch the tests exercise. The tracer copies the package into the lambda.
-    serverComponentsExternalPackages: ['undici'],
-    // public/api/v1/** is served as static CDN assets by Vercel, never read from
-    // inside a lambda at runtime — the loaders only touch them during `next build`
-    // for static page generation. Tracer is over-inclusive and bundles them into
-    // every serverless function, blowing past Vercel's 250 MB limit once the
-    // per-state H37/H38/H39 CSVs and the 508K-row PECOS detail files landed.
-    outputFileTracingExcludes: {
-      '*': [
-        'public/api/v1/findings/**',
-        'public/api/v1/states/**',
-        // The explorer payload is 51 state files of county and ZIP detail.
-        // A new directory under public/api/v1/ is NOT covered by the two
-        // entries above, and the tracer would bundle the whole thing into
-        // every serverless function. Safe to exclude for the same reason as
-        // the others: the loaders read these at build time for static pages,
-        // and at runtime Vercel's CDN serves the JSON without touching a
-        // lambda. If a route ever needs one of these at request time, this
-        // needs rethinking rather than deleting.
-        'public/api/v1/explorer/**',
-        // Same reasoning for the exploratory payloads. The worked-example
-        // file behind /exploratory/specialty-by-organization is read at
-        // build time only.
-        'public/api/v1/exploratory/**',
-      ],
-    },
+  // Both keys below sat under `experimental` until Next 15 made them top level.
+  //
+  // undici is loaded from node_modules rather than bundled, so the endpoint
+  // probe (src/lib/endpoint-capabilities.ts) runs the same undici Agent and
+  // fetch the tests exercise. The tracer copies the package into the lambda.
+  serverExternalPackages: ['undici'],
+  // public/api/v1/** is served as static CDN assets by Vercel, never read from
+  // inside a lambda at runtime — the loaders only touch them during `next build`
+  // for static page generation. Tracer is over-inclusive and bundles them into
+  // every serverless function, blowing past Vercel's 250 MB limit once the
+  // per-state H37/H38/H39 CSVs and the 508K-row PECOS detail files landed.
+  outputFileTracingExcludes: {
+    '*': [
+      'public/api/v1/findings/**',
+      'public/api/v1/states/**',
+      // The explorer payload is 51 state files of county and ZIP detail.
+      // A new directory under public/api/v1/ is NOT covered by the two
+      // entries above, and the tracer would bundle the whole thing into
+      // every serverless function. Safe to exclude for the same reason as
+      // the others: the loaders read these at build time for static pages,
+      // and at runtime Vercel's CDN serves the JSON without touching a
+      // lambda. If a route ever needs one of these at request time, this
+      // needs rethinking rather than deleting.
+      'public/api/v1/explorer/**',
+      // Same reasoning for the exploratory payloads. The worked-example
+      // file behind /exploratory/specialty-by-organization is read at
+      // build time only.
+      'public/api/v1/exploratory/**',
+    ],
   },
 }
 

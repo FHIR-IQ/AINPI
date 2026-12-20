@@ -18,11 +18,12 @@ export function generateStaticParams() {
   return allStateCodes().map((state) => ({ state }));
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { state: string };
-}): Promise<Metadata> {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ state: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
   const entry = findStateByCode(params.state);
   if (!entry) return { title: 'State not found' };
 
@@ -89,9 +90,9 @@ function McoExposurePanel() {
       </h2>
       <p className="text-sm text-gray-600 mb-4">
         H26 (methodology demo). {finding.headline}{' '}
-        <a href="/findings/mco-exposure-va" className="underline">
+        <Link href="/findings/mco-exposure-va" className="underline">
           See the full finding →
-        </a>
+        </Link>
       </p>
 
       <div className="space-y-2 mb-6">
@@ -145,7 +146,8 @@ function McoExposurePanel() {
   );
 }
 
-export default function StatePage({ params }: { params: { state: string } }) {
+export default async function StatePage(props: { params: Promise<{ state: string }> }) {
+  const params = await props.params;
   const entry = findStateByCode(params.state);
   if (!entry) notFound();
 
@@ -159,9 +161,9 @@ export default function StatePage({ params }: { params: { state: string } }) {
       <Navbar />
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <nav aria-label="breadcrumb" className="mb-4 text-sm text-gray-500">
-          <a href="/states" className="hover:text-primary-600">
+          <Link href="/states" className="hover:text-primary-600">
             States
-          </a>
+          </Link>
           <span className="mx-2">/</span>
           <span className="text-gray-900">{entry.name}</span>
         </nav>
@@ -613,17 +615,17 @@ export default function StatePage({ params }: { params: { state: string } }) {
           </p>
           <p>
             Related:{' '}
-            <a href="/findings" className="underline">
+            <Link href="/findings" className="underline">
               all findings
-            </a>{' '}
+            </Link>{' '}
             ·{' '}
             <a href="/methodology" className="underline">
               methodology
             </a>{' '}
             ·{' '}
-            <a href="/states" className="underline">
+            <Link href="/states" className="underline">
               other states
-            </a>
+            </Link>
           </p>
         </footer>
 

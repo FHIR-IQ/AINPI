@@ -28,7 +28,7 @@ import NpiReportCardPage from '@/app/npi/[npi]/page';
 
 describe('/npi/[npi] page', () => {
   it('links to the removal form with the NPI prefilled', async () => {
-    render(await NpiReportCardPage({ params: { npi: '1234567893' } }));
+    render(await NpiReportCardPage({ params: Promise.resolve({ npi: '1234567893' }) }));
     const a = screen.getByRole('link', { name: 'Request removal of this page' });
     expect(a.getAttribute('href')).toBe('/privacy/remove?npi=1234567893');
   });

@@ -189,7 +189,7 @@ export default function StatesIndex() {
           <p>
             Methodology: <a href="/methodology" className="underline">/methodology</a>
             {' · '}
-            All findings: <a href="/findings" className="underline">/findings</a>
+            All findings: <Link href="/findings" className="underline">/findings</Link>
             {' · '}
             API contract:{' '}
             <a

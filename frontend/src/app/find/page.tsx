@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 
 import Navbar from '@/components/Navbar';
 import FindNearby from '@/components/find/FindNearby';
+import Link from 'next/link';
 
 export const dynamic = 'force-static';
 
@@ -61,9 +62,9 @@ export default function FindPage() {
               Search by name or NPI
             </a>
             . Want the numbers behind your county?{' '}
-            <a href="/explorer" className="text-primary-600 hover:underline">
+            <Link href="/explorer" className="text-primary-600 hover:underline">
               Open the explorer
-            </a>
+            </Link>
             .
           </p>
         </div>

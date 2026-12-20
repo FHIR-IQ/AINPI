@@ -36,9 +36,9 @@ describe('/watch page', () => {
     expect(metadata.robots).toEqual({ index: false, follow: false });
     const before = process.env.WATCH_ENABLED;
     delete process.env.WATCH_ENABLED;
-    await expect(WatchPage({ searchParams: {} })).rejects.toThrow();
+    await expect(WatchPage({ searchParams: Promise.resolve({}) })).rejects.toThrow();
     process.env.WATCH_ENABLED = '1';
-    await expect(WatchPage({ searchParams: { npi: '1234567893' } })).resolves.toBeTruthy();
+    await expect(WatchPage({ searchParams: Promise.resolve({ npi: '1234567893' }) })).resolves.toBeTruthy();
     if (before === undefined) delete process.env.WATCH_ENABLED; else process.env.WATCH_ENABLED = before;
   });
 });

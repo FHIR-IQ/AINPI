@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import FindingChart from '@/components/FindingChart';
 import { findBySlug, allSlugs } from '@/data/findings';
@@ -13,11 +14,12 @@ export function generateStaticParams() {
   return allSlugs().map((slug) => ({ slug }));
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { slug: string };
-}): Promise<Metadata> {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ slug: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
   const finding = findBySlug(params.slug);
   if (!finding) return { title: 'Finding not found' };
 
@@ -72,7 +74,8 @@ function fmt(n: number): string {
   return n.toLocaleString();
 }
 
-export default function FindingPage({ params }: { params: { slug: string } }) {
+export default async function FindingPage(props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const finding = findBySlug(params.slug);
   if (!finding) notFound();
 
@@ -108,9 +111,9 @@ export default function FindingPage({ params }: { params: { slug: string } }) {
       <Navbar />
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <nav aria-label="breadcrumb" className="mb-4 text-sm text-gray-500">
-          <a href="/findings" className="hover:text-primary-600">
+          <Link href="/findings" className="hover:text-primary-600">
             Findings
-          </a>
+          </Link>
           <span className="mx-2">/</span>
           <span className="text-gray-900">{finding.slug}</span>
         </nav>
