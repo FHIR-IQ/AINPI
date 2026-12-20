@@ -92,6 +92,18 @@ retries and was stored as an error row; a second run recorded it.
 On the archive the 36 read as `[removed by AINPI]`, so only the 14 uncounted
 records still carry the shape. The version 1 rows are superseded.
 
+## Databricks `measures` table
+
+Reloaded on 2026-12-19 with the owner's approval: `measures_parquet.py`, then
+`databricks_publish.py --upload --load --table measures` into
+`workspace.ainpi`, then a DEEP CLONE of that one table into `ainpi_r2.ainpi`
+under the read-write key (swapped back to the read-only key afterward), then
+`--share --table measures`. Both copies hold 29 rows, and a read through the
+open-sharing credential returns 36 for `ssn-exposures` at 2026-05-08, with
+`as_published_numerator` 41. The documented publish command alone would not
+have reached recipients: the share serves `ainpi_r2`, and `--load` writes only
+`workspace.ainpi`.
+
 ## Not changed
 
 - Dated publications keep the numbers they printed: the 2026-05-08 and
@@ -100,7 +112,5 @@ records still carry the shape. The version 1 rows are superseded.
   carry a dated correction note at the top. The April count of 63 in
   `docs/reports/2026-05-update.md` also counted undashed numbers and is a
   different measure. A short correction goes in the next regular newsletter.
-- The shared Databricks `measures` table still holds 41 for 2026-05-08.
-  Reloading it wakes the SQL warehouse, so it waits for approval.
 - The 4 identifier values of shape `x###-###-##-####` in 2026-05-08 count under
   neither rule.
