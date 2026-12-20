@@ -28,13 +28,13 @@
  */
 import type { InstallNotice } from '@/lib/marketplace-install';
 import { welcomeOnce, type SendResult } from '@/lib/marketplace-install-claim';
+import { looksLikeEmail } from '@/lib/email-shape';
 
 export const DEFAULT_LOOKBACK_DAYS = 30;
 export const MAX_LOOKBACK_DAYS = 90;
 export const DEFAULT_SEND_CAP = 20;
 /** Rows are one per distinct address after aggregation, so this is a cap on installers, not events. */
 const ROW_LIMIT = 5000;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // ---------------------------------------------------------------------------
 // Config
@@ -148,7 +148,7 @@ export function toInstallEvents(records: RowRecord[]): InstallEvent[] {
   for (const r of records) {
     if (r.event_type !== 'GET_DATA') continue;
     const email = clean(r.consumer_email)?.toLowerCase();
-    if (!email || !EMAIL_RE.test(email)) continue;
+    if (!looksLikeEmail(email)) continue;
     out.push({
       email,
       name: clean(r.consumer_name),

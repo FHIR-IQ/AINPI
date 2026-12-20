@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sendSubscriptionAlert } from '@/lib/admin-email';
+import { looksLikeEmail } from '@/lib/email-shape';
 
 export const dynamic = 'force-dynamic';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VALID_SOURCES = new Set([
   'subscribe_page',
   'hero',
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
 
   const { email, source } = (body ?? {}) as { email?: string; source?: string };
 
-  if (!email || typeof email !== 'string' || !EMAIL_RE.test(email)) {
+  if (!looksLikeEmail(email)) {
     return NextResponse.json({ error: 'valid email required' }, { status: 400 });
   }
 

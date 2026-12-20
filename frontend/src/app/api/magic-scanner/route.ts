@@ -142,7 +142,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.log('[Magic Scanner] Step 1: Scanning for NPI:', npi, 'Last Name:', last_name);
+    // No request values in logs: they are user input (CodeQL js/log-injection)
+    // and an NPI with a name identifies a person.
+    console.log('[Magic Scanner] Step 1: scanning');
 
     // STEP 1: Search NPPES database directly (this is a real API call)
     let nppesResult: ScanResult | null = null;
@@ -196,9 +198,9 @@ export async function POST(request: NextRequest) {
           }
         }
 
-        console.log('[Magic Scanner] NPPES data found for NPI:', provider.number);
+        console.log('[Magic Scanner] NPPES data found');
       } else {
-        console.log('[Magic Scanner] No NPPES data found for NPI:', npi);
+        console.log('[Magic Scanner] No NPPES data found');
       }
     } catch (nppesError) {
       console.error('[Magic Scanner] NPPES API error:', nppesError);

@@ -22,10 +22,10 @@ import {
   HCS_MUST_SUPPORT_FIELDS,
   HCS_ROLE_TYPES,
 } from '@/data/healthcare-service-survey';
+import { looksLikeEmail } from '@/lib/email-shape';
 
 export const dynamic = 'force-dynamic';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_TEXT = 4000;
 
 function cleanText(v: unknown, max: number = MAX_TEXT): string | null {
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   }
 
   const email = cleanText(body.email, 200);
-  if (email && !EMAIL_RE.test(email)) {
+  if (email && !looksLikeEmail(email)) {
     return NextResponse.json({ error: 'invalid email format' }, { status: 400 });
   }
 

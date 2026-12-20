@@ -16,6 +16,7 @@
  * Conversion is manual for now: Gene runs scripts/trial.ts convert.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { looksLikeEmail } from '@/lib/email-shape';
 
 export const TRIAL_DAYS = 14;
 export const REMINDER_DAYS_BEFORE = 3;
@@ -29,7 +30,6 @@ export const MAX_CONTACT_NAME = 200;
 export const MAX_EMAIL = 254;
 export const MAX_ROLE = 120;
 export const MAX_USE_CASE = 2000;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export interface TrialInput {
   organization: string;
@@ -80,7 +80,7 @@ export function parseTrial(body: unknown): ParseResult {
   }
   const email = text(b.email);
   if (!email) return { ok: false, error: 'Please enter your work email address.' };
-  if (email.length > MAX_EMAIL || !EMAIL_RE.test(email)) {
+  if (email.length > MAX_EMAIL || !looksLikeEmail(email)) {
     return { ok: false, error: 'Please enter a valid email address.' };
   }
   if (b.acceptTerms !== true) {

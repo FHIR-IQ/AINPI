@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
+import { looksLikeEmail } from '@/lib/email-shape';
 
 interface ProviderData {
   npi: string;
@@ -47,7 +49,7 @@ function validateProviderData(data: ProviderData): { valid: boolean; errors: str
     errors.push('NPI must be 10 digits');
   }
   if (!data.email?.trim()) errors.push('Email is required');
-  if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
+  if (data.email && !looksLikeEmail(data.email)) {
     errors.push('Invalid email format');
   }
 
@@ -95,7 +97,7 @@ export async function POST(request: NextRequest) {
 
     // Generate a temporary password hash for providers added via form
     // They will need to reset password via email to login
-    const tempPassword = Math.random().toString(36).slice(-12);
+    const tempPassword = randomBytes(18).toString('base64url');
     const passwordHash = await bcrypt.hash(tempPassword, 10);
 
     const practitioner = await prisma.practitioner.create({

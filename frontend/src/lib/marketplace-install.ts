@@ -31,17 +31,31 @@ export interface InstallNotice {
 const SITE = 'https://ainpi.dev';
 const LISTING_NAME_HINT = 'Release Archive';
 
+/**
+ * Plain text from the notice's HTML, for field parsing only: the result is
+ * never rendered as HTML (the welcome email escapes what it reuses). Tags are
+ * stripped until none remain, so a split tag such as `<scr<x>ipt>` cannot
+ * reassemble, and `&amp;` is decoded last, so `&amp;lt;` reads as the text
+ * `&lt;` rather than `<` (CodeQL js/incomplete-multi-character-sanitization,
+ * js/double-escaping).
+ */
 function htmlToText(html: string): string {
-  return html
+  let s = html
     .replace(/<\/(td|th|p|div|tr|li|h\d)>/gi, (m) => (/tr/i.test(m) ? '\n' : '\t'))
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
+    .replace(/<br\s*\/?>/gi, '\n');
+  let prev: string;
+  do {
+    prev = s;
+    s = s.replace(/<[^<>]*>/g, '');
+  } while (s !== prev);
+  return s
+    .replace(/[<>]/g, '')
     .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
 }
 
 /** Value after a label on the same line. Separator may be ":", tab, or both. */
