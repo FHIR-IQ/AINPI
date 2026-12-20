@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-19T23:45:31Z",
+  "generated_at": "2026-12-20T02:24:25Z",
   "rows": [
     {
       "rule_id": "endpoint-org-linkage",
@@ -4120,6 +4120,64 @@
       "engine": "duckdb 2.0.0",
       "git_sha": "f499e8a2e49437883a2f799752e10cca68308679",
       "run_at": "2026-12-19T16:54:39Z",
+      "superseded_by": "2@2026-12-20T02:24:25Z",
+      "measure_value": null,
+      "measure_agrees": "not_paired"
+    },
+    {
+      "rule_id": "unresolved-references",
+      "rule_version": 2,
+      "hypotheses": [
+        "H59"
+      ],
+      "relation": "implements",
+      "measure": null,
+      "severity": "expect",
+      "threshold": {
+        "op": ">=",
+        "value": 0.99,
+        "source_text": "At least 99% of the organization, location and endpoint references that are present resolve in the same release, for each of the three referring resource types."
+      },
+      "numerator": 123273,
+      "denominator": 124203,
+      "value": 0.9925122581580155,
+      "control_count": 9751607,
+      "control_previous": 9717538,
+      "control_passed": true,
+      "status": "pass",
+      "detail": "worst=endpoint resolved/present by type: role=35926917/35926917 affiliation=12548146/12548146 endpoint=123273/124203 | present/unresolved/records: role.organization=9751607/0/9751607 role.location=24662688/0/8918692 role.endpoint=1512622/0/1481627 affiliation.organization=6274073/0/6274073 affiliation.participatingOrganization=6274073/0/6274073 affiliation.location=0/0/0 affiliation.endpoint=0/0/0 endpoint.managingOrganization=124203/930/124203 | not scored: role.network=12847286/0/12847286 affiliation.network=5783302/0/5783302 role.network.targets=1038 affiliation.network.targets=2218 role.no_organization=13926549 role.no_organization_with_endpoint=1079263 | controls: role_json_organization=9751607 affiliation_json_organization=6274073",
+      "release_date": "2026-12-10",
+      "input_fingerprint": {
+        "source": "r2-delta",
+        "endpoint": {
+          "rows": 1280629,
+          "delta_version": 4
+        },
+        "location": {
+          "rows": 2685422,
+          "delta_version": 4
+        },
+        "organization": {
+          "rows": 2088890,
+          "delta_version": 4
+        },
+        "organization_affiliation": {
+          "rows": 6274073,
+          "delta_version": 4
+        },
+        "practitioner": {
+          "rows": 7578182,
+          "delta_version": 13
+        },
+        "practitioner_role": {
+          "rows": 23678156,
+          "delta_version": 4
+        },
+        "rules_sha256": "d4d2f1fe2c68334c45fd5323bda73243eee53cb1efd23d7a6195d87e88b4ea87"
+      },
+      "engine": "duckdb 2.0.0",
+      "git_sha": "e7b7b33f0cec51855c6c9695cd7127173c6d19e5",
+      "run_at": "2026-12-20T02:24:25Z",
       "superseded_by": null,
       "measure_value": null,
       "measure_agrees": "not_paired"

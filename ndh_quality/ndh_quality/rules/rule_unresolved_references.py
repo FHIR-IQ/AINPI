@@ -25,7 +25,7 @@ Network references (the PractitionerRole extension base-ext-network-reference
 and OrganizationAffiliation.network) are reported in the detail, with their
 distinct targets, and are not scored: the registration does not list them.
 The detail also counts roles with no organization, and those of them that list
-an endpoint.
+an endpoint by reference (an endpoint entry with no reference does not count).
 
 Controls. role.organization present; and, because the location and endpoint
 fields are read from the stored JSON, two JSON reads: the PractitionerRole and
@@ -107,7 +107,7 @@ role_rows as (
   select row_number() over () rid,
          _org_id is not null and json_extract_string(resource, '$.organization.reference') = _org_id j_ok,
          {no_org} no_org,
-         len({role_eps}) > 0 has_ep,
+         len(list_filter({role_eps}, lambda x: x is not null and trim(x) <> '')) > 0 has_ep,
          [{{'f': 'role.organization', 'ref': _org_id}}]
          || {tagged('role.location', "case when _location_ids is null then [] else string_split(_location_ids, '|') end")}
          || {tagged('role.endpoint', role_eps)}

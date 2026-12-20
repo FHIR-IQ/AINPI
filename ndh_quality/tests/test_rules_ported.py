@@ -370,6 +370,21 @@ def test_unresolved_references_bare_ids_and_network(release_dir):
     assert m["status"] == "pass" and "role=3/3" in m["detail"]
 
 
+def test_unresolved_references_endpoint_without_reference_is_not_an_endpoint(release_dir):
+    # A role with no organization whose endpoint entries carry no reference
+    # (or an empty one) does not list an endpoint.
+    roles = [
+        {"_org_id": "Organization/o1", "_location_ids": None, "resource": org_json("Organization/o1")},
+        {"_org_id": None, "_location_ids": None, "resource": J({"endpoint": [{"display": "x"}]})},
+        {"_org_id": None, "_location_ids": None, "resource": J({"endpoint": [{"reference": " "}]})},
+        {"_org_id": None, "_location_ids": None,
+         "resource": J({"endpoint": [{"display": "x"}, {"reference": "Endpoint/e1"}]})},
+    ]
+    m = measure(UnresolvedReferences, release_dir, h59_tables(roles=roles))
+    c = counts(m["detail"])
+    assert c["role.no_organization"] == "3" and c["role.no_organization_with_endpoint"] == "1"
+
+
 def test_unresolved_references_affiliation_file_halving_keeps_control(tmp_path_factory, release_dir):
     # 2026-05-08 to 2026-08-20: affiliations fell by more than half. That is
     # data, not an unread field, so the control must still pass.
