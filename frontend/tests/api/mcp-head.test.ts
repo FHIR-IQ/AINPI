@@ -30,7 +30,7 @@ describe('HEAD on the MCP endpoints', () => {
     it(`${name} answers 405 with an Allow header and no body`, async () => {
       const res = route.HEAD();
       expect(res.status).toBe(405);
-      expect(res.headers.get('allow')).toBe('GET, POST, DELETE');
+      expect(res.headers.get('allow')).toBe('POST');
       expect(await res.text()).toBe('');
     });
   }
