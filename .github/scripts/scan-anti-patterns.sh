@@ -248,6 +248,24 @@ while IFS= read -r f; do
 done < <(echo "$CHANGED_FILES" | grep -E '(^|/)\.env($|\.[A-Za-z0-9_.-]+$)|(^|/)gha-creds-[^/]*\.json$|\.(pem|p12|pfx)$|(^|/)id_(rsa|ed25519)$')
 
 # ---------------------------------------------------------------------------
+# RULE 11 — Third-party action not pinned to a commit
+#
+# A tag such as @v4 can be moved by whoever controls the action's repo, and
+# the next run executes the new code with this repo's token and secrets.
+# Pin to the full 40-character commit and keep the version as a comment
+# (owner/repo@<sha> # v1.2.3); Dependabot updates both.
+# ---------------------------------------------------------------------------
+echo "→ Rule 11: actions not pinned to a commit"
+for f in $(filter_files '^\.github/workflows/.*\.ya?ml$'); do
+  while IFS= read -r match; do
+    line="${match#*:}"
+    echo "$line" | grep -qE 'uses:[[:space:]]*["'"'"']?(\./|docker://)' && continue
+    echo "$line" | grep -qE 'uses:[[:space:]]*["'"'"']?[^@[:space:]]+@[0-9a-f]{40}([[:space:]"'"'"']|$)' && continue
+    record "$f: $match  [Rule 11: pin the action to its full commit SHA, e.g. owner/repo@<40-hex sha> # v1.2.3]"
+  done < <(grep_in 'uses:[[:space:]]*[^[:space:]]' "$f")
+done
+
+# ---------------------------------------------------------------------------
 # Report
 # ---------------------------------------------------------------------------
 if [ ${#ERRORS[@]} -gt 0 ]; then
