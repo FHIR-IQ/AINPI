@@ -30,7 +30,7 @@
  *   claude mcp add --transport http ainpi https://ainpi.dev/api/mcp
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
 import { createMcpHandler } from 'mcp-handler';
 import { bump, enforceForCaller, enforceRateLimit, type Caller, type LimitResult } from '@/lib/rate-limit';
 import { prisma } from '@/lib/prisma';
@@ -272,29 +272,33 @@ export const TOOL_ANNOTATIONS: Record<string, Annotations> = {
   check_medicare_enrollment: { title: 'Read six CMS public files on Medicare enrollment and NPPES for an NPI', readOnlyHint: true, openWorldHint: false },
 };
 
-type Annotatable = { update(u: { annotations?: Annotations }): void };
-
-function applyToolAnnotations(server: unknown): void {
-  // McpServer keeps registered tools in a private map; mcp-handler 1.1 passes
-  // the server through unchanged. tests/api/mcp-tool-annotations.test.ts
-  // fails if this stops reaching the tools/list response.
-  const registered = (server as { _registeredTools?: Record<string, Annotatable> })._registeredTools ?? {};
-  for (const [name, tool] of Object.entries(registered)) {
-    const a = TOOL_ANNOTATIONS[name];
-    if (!a) throw new Error(`MCP tool "${name}" has no entry in TOOL_ANNOTATIONS`);
-    tool.update({ annotations: a });
-  }
+/**
+ * Every tool is registered with its annotations from TOOL_ANNOTATIONS. A
+ * tool name with no entry throws while the server is built, so a new tool
+ * cannot ship unannotated.
+ */
+function annotationsFor(name: string): Annotations {
+  const a = TOOL_ANNOTATIONS[name];
+  if (!a) throw new Error(`MCP tool "${name}" has no entry in TOOL_ANNOTATIONS`);
+  return a;
 }
 
-/** The MCP handler, mounted at `${basePath}/mcp`. */
-export function buildMcpHandler(basePath: string) {
+/**
+ * The MCP handler. mcp-handler 2 does not read the request path, so each
+ * route that mounts it (/api/mcp, /api/account/mcp) is the endpoint.
+ */
+export function buildMcpHandler() {
   return createMcpHandler(
   (server) => {
-    server.tool(
+    server.registerTool(
       'list_findings',
-      'List every AINPI finding: slug, title, hypothesis numbers, and publication status. ' +
-        'Use get_finding with a slug for the measured numbers.',
-      {},
+      {
+        description:
+          'List every AINPI finding: slug, title, hypothesis numbers, and publication status. ' +
+          'Use get_finding with a slug for the measured numbers.',
+        inputSchema: {},
+        annotations: annotationsFor('list_findings'),
+      },
       async () => {
         const rows = FINDINGS.map((f) => ({
           slug: f.slug,
@@ -307,11 +311,15 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'get_finding',
-      'Read a published AINPI finding: headline, numerator/denominator, chart data, and ' +
-        'methodology notes. Slugs come from list_findings.',
-      { slug: z.string().describe('Finding slug, e.g. "endpoint-liveness"') },
+      {
+        description:
+          'Read a published AINPI finding: headline, numerator/denominator, chart data, and ' +
+          'methodology notes. Slugs come from list_findings.',
+        inputSchema: { slug: z.string().describe('Finding slug, e.g. "endpoint-liveness"') },
+        annotations: annotationsFor('get_finding'),
+      },
       async ({ slug }) => {
         if (!allSlugs().includes(slug)) {
           return text(
@@ -340,11 +348,15 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'get_state_audit',
-      'Read the state-scoped audit slice for a US state: denominators, state-vs-national ' +
-        'finding rates, and sample NPIs with primary-source verify URLs.',
-      { state: z.string().length(2).describe('Two-letter state code, e.g. "VA"') },
+      {
+        description:
+          'Read the state-scoped audit slice for a US state: denominators, state-vs-national ' +
+          'finding rates, and sample NPIs with primary-source verify URLs.',
+        inputSchema: { state: z.string().length(2).describe('Two-letter state code, e.g. "VA"') },
+        annotations: annotationsFor('get_state_audit'),
+      },
       async ({ state }) => {
         const code = state.toUpperCase();
         if (!allStateCodes().includes(code)) {
@@ -357,12 +369,16 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'check_npi_cohort',
-      'Check whether an NPI appears in the AINPI high-risk cohort (federal exclusion and ' +
-        'registry cross-checks) and return its signals, dates, and report-card URL. ' +
-        DISCLAIMER,
-      { npi: z.string().regex(/^\d{10}$/).describe('10-digit NPI') },
+      {
+        description:
+          'Check whether an NPI appears in the AINPI high-risk cohort (federal exclusion and ' +
+          'registry cross-checks) and return its signals, dates, and report-card URL. ' +
+          DISCLAIMER,
+        inputSchema: { npi: z.string().regex(/^\d{10}$/).describe('10-digit NPI') },
+        annotations: annotationsFor('check_npi_cohort'),
+      },
       async ({ npi }) => {
         // A suppressed NPI (removal request) answers exactly as one that is
         // not in the cohort, even if a stale CDN copy of the CSV still has it.
@@ -408,29 +424,33 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'lookup_npi',
-      'Look up a provider by 10-digit NPI and return the same profile the ainpi.dev ' +
-        '/provider/<NPI> page shows. record_check is a list of rows (identity, name, ' +
-        'practice_location, specialty, license, exclusions, medicare, reachable, new_patients ' +
-        'for an individual; fewer for an organization). Each row has a verdict, a plain summary, ' +
-        'and the sources it compared with their dates, so each verdict is traceable to where it ' +
-        'came from: the CMS National Provider Directory FHIR API, the live NPPES registry, the ' +
-        'OIG LEIE and SAM exclusion files, the CMS Medicare clinician file, and the endpoint files. ' +
-        'Every source is in one of three states: found, not found, or not checked (a timeout or ' +
-        'outage). "not_checked" means no answer was obtained; it must not be read as a clean ' +
-        'result. The two exclusion lists are matched by NPI only and each carries the date of our copy; ' +
-        'when a copy is more than 45 days old and holds no hit, the exclusions row is not_checked. ' +
-        'The check is a comparison of public sources, not a CMS score. record_source says ' +
-        'whether the CMS record was read live or came from an archived release. history_summary ' +
-        'counts releases and changes since the record first appeared. endpoints lists FHIR ' +
-        'endpoints with their attribution tier; direct_addresses lists the Direct secure messaging ' +
-        'addresses on the CMS record, each with its organization and whether it is active, and is not ' +
-        'a list of FHIR endpoints; profile_url is the full page. An NPI that is ' +
-        'removed on request, or that every source was checked for and none holds, returns ' +
-        'found: false. A failed or rate-limited read is a tool error, never "not found". ' +
-        'Wraps the public /api/npd/search route.',
-      { npi: z.string().regex(/^\d{10}$/).describe('10-digit NPI') },
+      {
+        description:
+          'Look up a provider by 10-digit NPI and return the same profile the ainpi.dev ' +
+          '/provider/<NPI> page shows. record_check is a list of rows (identity, name, ' +
+          'practice_location, specialty, license, exclusions, medicare, reachable, new_patients ' +
+          'for an individual; fewer for an organization). Each row has a verdict, a plain summary, ' +
+          'and the sources it compared with their dates, so each verdict is traceable to where it ' +
+          'came from: the CMS National Provider Directory FHIR API, the live NPPES registry, the ' +
+          'OIG LEIE and SAM exclusion files, the CMS Medicare clinician file, and the endpoint files. ' +
+          'Every source is in one of three states: found, not found, or not checked (a timeout or ' +
+          'outage). "not_checked" means no answer was obtained; it must not be read as a clean ' +
+          'result. The two exclusion lists are matched by NPI only and each carries the date of our copy; ' +
+          'when a copy is more than 45 days old and holds no hit, the exclusions row is not_checked. ' +
+          'The check is a comparison of public sources, not a CMS score. record_source says ' +
+          'whether the CMS record was read live or came from an archived release. history_summary ' +
+          'counts releases and changes since the record first appeared. endpoints lists FHIR ' +
+          'endpoints with their attribution tier; direct_addresses lists the Direct secure messaging ' +
+          'addresses on the CMS record, each with its organization and whether it is active, and is not ' +
+          'a list of FHIR endpoints; profile_url is the full page. An NPI that is ' +
+          'removed on request, or that every source was checked for and none holds, returns ' +
+          'found: false. A failed or rate-limited read is a tool error, never "not found". ' +
+          'Wraps the public /api/npd/search route.',
+        inputSchema: { npi: z.string().regex(/^\d{10}$/).describe('10-digit NPI') },
+        annotations: annotationsFor('lookup_npi'),
+      },
       async ({ npi }) => {
         // Same message /api/npd/search returns for an NPI not in the sources.
         const { profile } = await profileForTool(npi);
@@ -454,18 +474,22 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'lookup_organization',
-      'Find the FHIR endpoints attributed to an organization NPI, with the organization ' +
-        'name(s), state and EHR vendor. Two sources, labelled per endpoint: "ndh" is the ' +
-        'NDH Endpoint resource naming this organization as its managingOrganization (CMS ' +
-        'data); "vendor_file" is an EHR vendor\'s own published endpoint list naming it, ' +
-        'which is the vendor\'s claim and not CMS data. Each vendor_file claim carries ' +
-        'npis_on_url, how many NPIs the vendor lists beside that URL; above 10 ' +
-        '(practice_wide_list: true) it is a practice-wide or brand-wide list, so the URL ' +
-        'is not shown to serve this organization in particular. An NPI in neither source returns ' +
-        'an explicit not-found result. Reads two published CSVs; no live database query.',
-      { npi: z.string().regex(/^\d{10}$/).describe('10-digit organization NPI') },
+      {
+        description:
+          'Find the FHIR endpoints attributed to an organization NPI, with the organization ' +
+          'name(s), state and EHR vendor. Two sources, labelled per endpoint: "ndh" is the ' +
+          'NDH Endpoint resource naming this organization as its managingOrganization (CMS ' +
+          'data); "vendor_file" is an EHR vendor\'s own published endpoint list naming it, ' +
+          'which is the vendor\'s claim and not CMS data. Each vendor_file claim carries ' +
+          'npis_on_url, how many NPIs the vendor lists beside that URL; above 10 ' +
+          '(practice_wide_list: true) it is a practice-wide or brand-wide list, so the URL ' +
+          'is not shown to serve this organization in particular. An NPI in neither source returns ' +
+          'an explicit not-found result. Reads two published CSVs; no live database query.',
+        inputSchema: { npi: z.string().regex(/^\d{10}$/).describe('10-digit organization NPI') },
+        annotations: annotationsFor('lookup_organization'),
+      },
       async ({ npi }) => {
         try {
           const { index, stale } = await loadOrgIndex();
@@ -495,14 +519,18 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'search_organizations',
-      'Find organizations in the NDH bulk export by name, optionally within one state. ' +
-        'Returns NPI, name, type, state and city for up to 20 matches; pass an NPI to ' +
-        'lookup_organization for its endpoints. Wraps the public /api/npd/search route.',
       {
-        name: z.string().min(3).max(100).describe('Part of the organization name, e.g. "Geisinger"'),
-        state: z.string().length(2).optional().describe('Two-letter state code, e.g. "PA"'),
+        description:
+          'Find organizations in the NDH bulk export by name, optionally within one state. ' +
+          'Returns NPI, name, type, state and city for up to 20 matches; pass an NPI to ' +
+          'lookup_organization for its endpoints. Wraps the public /api/npd/search route.',
+        inputSchema: {
+          name: z.string().min(3).max(100).describe('Part of the organization name, e.g. "Geisinger"'),
+          state: z.string().length(2).optional().describe('Two-letter state code, e.g. "PA"'),
+        },
+        annotations: annotationsFor('search_organizations'),
       },
       async ({ name, state }) => {
         const qs = new URLSearchParams({ org: name, type: 'organization', limit: '20' });
@@ -512,23 +540,27 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'verify_roster',
-      'Verify a list of NPIs against the public federal sources in one call: the CMS National ' +
-        'Provider Directory (record, active flag, active roles), the live NPPES registry (status, ' +
-        'type, primary taxonomy), OIG LEIE and SAM.gov exclusions, and whether a FHIR endpoint is ' +
-        'reachable through the NPI\'s organizations. Returns per-NPI results with flags, each ' +
-        'source and its date, and primary-source verify URLs, plus a summary. Needs an AINPI API ' +
-        'key (a 14-day trial is free at https://ainpi.dev/trial); up to 25 NPIs per call on a ' +
-        'trial or free key, 200 on partner, 500 on enterprise. Flags are signals, not findings: a source marked ' +
-        '"checked: false" was not consulted, and sam_excluded_needs_review means the SAM name ' +
-        'did not match NPPES or could not be compared. Medicare enrollment: six CMS public files (order and ' +
-        'referring, attending and rendering, opt-out, revalidation, NPPES deactivation, missing digital contact) from ' +
-        'AINPI\'s weekly copy, each found, none or not_checked with its date; nppes_deactivated means NPPES returned no ' +
-        'record and a current NPPES Deactivated NPI Report lists the NPI. summary.complete covers the directory, NPPES, ' +
-        'exclusion and endpoint checks; summary.medicare_enrollment_complete covers the enrollment files.',
       {
-        npis: z.array(z.string()).min(1).max(500).describe('10-digit NPIs, practitioners or organizations'),
+        description:
+          'Verify a list of NPIs against the public federal sources in one call: the CMS National ' +
+          'Provider Directory (record, active flag, active roles), the live NPPES registry (status, ' +
+          'type, primary taxonomy), OIG LEIE and SAM.gov exclusions, and whether a FHIR endpoint is ' +
+          'reachable through the NPI\'s organizations. Returns per-NPI results with flags, each ' +
+          'source and its date, and primary-source verify URLs, plus a summary. Needs an AINPI API ' +
+          'key (a 14-day trial is free at https://ainpi.dev/trial); up to 25 NPIs per call on a ' +
+          'trial or free key, 200 on partner, 500 on enterprise. Flags are signals, not findings: a source marked ' +
+          '"checked: false" was not consulted, and sam_excluded_needs_review means the SAM name ' +
+          'did not match NPPES or could not be compared. Medicare enrollment: six CMS public files (order and ' +
+          'referring, attending and rendering, opt-out, revalidation, NPPES deactivation, missing digital contact) from ' +
+          'AINPI\'s weekly copy, each found, none or not_checked with its date; nppes_deactivated means NPPES returned no ' +
+          'record and a current NPPES Deactivated NPI Report lists the NPI. summary.complete covers the directory, NPPES, ' +
+          'exclusion and endpoint checks; summary.medicare_enrollment_complete covers the enrollment files.',
+        inputSchema: {
+          npis: z.array(z.string()).min(1).max(500).describe('10-digit NPIs, practitioners or organizations'),
+        },
+        annotations: annotationsFor('verify_roster'),
       },
       async ({ npis }) => {
         const ctx = requestCaller.getStore();
@@ -543,26 +575,30 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'report_interaction',
-      'Report how an exchange with another organization went, to the AINPI sandbox of the ' +
-        'proposed NPD Endpoint Feedback API (v0.2). This is a test service, not an NPD API: ' +
-        'reports are private to the reporting organization and deleted after 90 days. Requires ' +
-        'an API key issued to an NPD MCP working group participant (https://ainpi.dev/npd-mcp), ' +
-        'sent on the MCP connection as Authorization: Bearer <key>. The reporter is the key\'s ' +
-        'organization, never a field in the report. Generate a new UUID v4 reportId per report ' +
-        'and reuse it on retry. Never include patient data, secrets, tokens or raw payloads. ' +
-        'Issue vocabulary (stage: codes): ' + VOCABULARY_TEXT + '. Code "other" is allowed with ' +
-        'any stage and then needs a description.',
       {
-        report: z
-          .record(z.string(), z.unknown())
-          .describe(
-            'The report body exactly as POST /api/v1/interaction-reports takes it: schemaVersion "1.0", ' +
-              'reportId, reporterRole, optional counterpartyReference / counterpartyFpi / endpointReference, ' +
-              'interaction {startedAt, endedAt, optional fhirVersion, operation, resourceType, httpMethod, ' +
-              'httpStatus}, outcome, optional rating 1-5, issues[].',
-          ),
+        description:
+          'Report how an exchange with another organization went, to the AINPI sandbox of the ' +
+          'proposed NPD Endpoint Feedback API (v0.2). This is a test service, not an NPD API: ' +
+          'reports are private to the reporting organization and deleted after 90 days. Requires ' +
+          'an API key issued to an NPD MCP working group participant (https://ainpi.dev/npd-mcp), ' +
+          'sent on the MCP connection as Authorization: Bearer <key>. The reporter is the key\'s ' +
+          'organization, never a field in the report. Generate a new UUID v4 reportId per report ' +
+          'and reuse it on retry. Never include patient data, secrets, tokens or raw payloads. ' +
+          'Issue vocabulary (stage: codes): ' + VOCABULARY_TEXT + '. Code "other" is allowed with ' +
+          'any stage and then needs a description.',
+        inputSchema: {
+          report: z
+            .record(z.string(), z.unknown())
+            .describe(
+              'The report body exactly as POST /api/v1/interaction-reports takes it: schemaVersion "1.0", ' +
+                'reportId, reporterRole, optional counterpartyReference / counterpartyFpi / endpointReference, ' +
+                'interaction {startedAt, endedAt, optional fhirVersion, operation, resourceType, httpMethod, ' +
+                'httpStatus}, outcome, optional rating 1-5, issues[].',
+            ),
+        },
+        annotations: annotationsFor('report_interaction'),
       },
       async ({ report }) => {
         const r = await reporterOrError();
@@ -574,12 +610,16 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'get_interaction_report',
-      'Read the receipt of an interaction report your own organization submitted to the AINPI ' +
-        'sandbox, by reportId. Another organization\'s report returns not found. Requires the same ' +
-        'API key as report_interaction.',
-      { reportId: z.string().describe('The UUID v4 reportId you submitted') },
+      {
+        description:
+          'Read the receipt of an interaction report your own organization submitted to the AINPI ' +
+          'sandbox, by reportId. Another organization\'s report returns not found. Requires the same ' +
+          'API key as report_interaction.',
+        inputSchema: { reportId: z.string().describe('The UUID v4 reportId you submitted') },
+        annotations: annotationsFor('get_interaction_report'),
+      },
       async ({ reportId }) => {
         const r = await reporterOrError();
         if ('error' in r) return r.error!;
@@ -587,30 +627,34 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'search_practitioners',
-      'Find individual providers (people, not organizations) by name, specialty, credential, gender ' +
-        'and place, the same search as ainpi.dev/npd. Every search needs a state or a ZIP code. ' +
-        'Returns up to 50 hits, each with NPI, name, specialty, city, state and a profile URL; pass an ' +
-        'NPI to lookup_npi for the full record. Each source is found, none or not_checked with its ' +
-        'date: the AINPI index built from the CMS National Provider Directory bulk file, the live CMS ' +
-        'FHIR API, and the two exclusion lists used to label hits. A search that cannot run returns ' +
-        'the reason and a code (needs_place, needs_more, unknown_zip, ...). Wraps the public ' +
-        '/api/npd/search route. ' + INDEPENDENT_RESEARCH,
       {
-        q: z.string().max(200).optional().describe('Free text: a name, optionally with a specialty or place, e.g. "Smith cardiology Pittsburgh PA"'),
-        family: z.string().max(100).optional().describe('Last name'),
-        given: z.string().max(100).optional().describe('First name'),
-        specialty: z.string().max(100).optional().describe('Specialty name or NUCC taxonomy code'),
-        credential: z.string().max(20).optional().describe('Credential, e.g. "MD", "NP"'),
-        gender: z.enum(['female', 'male']).optional(),
-        city: z.string().max(100).optional(),
-        state: z.string().length(2).optional().describe('Two-letter state code'),
-        zip: z.string().regex(/^\d{5}$/).optional().describe('5-digit ZIP code'),
-        near_zip: z.string().regex(/^\d{5}$/).optional().describe('Search around this ZIP code'),
-        miles: z.number().int().min(1).max(50).optional().describe('Distance from near_zip, 1 to 50 miles (the route default is 10)'),
-        new_patients: z.boolean().optional().describe('Only providers whose record says they accept new patients'),
-        limit: z.number().int().min(1).max(50).optional(),
+        description:
+          'Find individual providers (people, not organizations) by name, specialty, credential, gender ' +
+          'and place, the same search as ainpi.dev/npd. Every search needs a state or a ZIP code. ' +
+          'Returns up to 50 hits, each with NPI, name, specialty, city, state and a profile URL; pass an ' +
+          'NPI to lookup_npi for the full record. Each source is found, none or not_checked with its ' +
+          'date: the AINPI index built from the CMS National Provider Directory bulk file, the live CMS ' +
+          'FHIR API, and the two exclusion lists used to label hits. A search that cannot run returns ' +
+          'the reason and a code (needs_place, needs_more, unknown_zip, ...). Wraps the public ' +
+          '/api/npd/search route. ' + INDEPENDENT_RESEARCH,
+        inputSchema: {
+          q: z.string().max(200).optional().describe('Free text: a name, optionally with a specialty or place, e.g. "Smith cardiology Pittsburgh PA"'),
+          family: z.string().max(100).optional().describe('Last name'),
+          given: z.string().max(100).optional().describe('First name'),
+          specialty: z.string().max(100).optional().describe('Specialty name or NUCC taxonomy code'),
+          credential: z.string().max(20).optional().describe('Credential, e.g. "MD", "NP"'),
+          gender: z.enum(['female', 'male']).optional(),
+          city: z.string().max(100).optional(),
+          state: z.string().length(2).optional().describe('Two-letter state code'),
+          zip: z.string().regex(/^\d{5}$/).optional().describe('5-digit ZIP code'),
+          near_zip: z.string().regex(/^\d{5}$/).optional().describe('Search around this ZIP code'),
+          miles: z.number().int().min(1).max(50).optional().describe('Distance from near_zip, 1 to 50 miles (the route default is 10)'),
+          new_patients: z.boolean().optional().describe('Only providers whose record says they accept new patients'),
+          limit: z.number().int().min(1).max(50).optional(),
+        },
+        annotations: annotationsFor('search_practitioners'),
       },
       async (args) => {
         const npi = npiInSearch(args);
@@ -632,16 +676,20 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'check_exclusions',
-      'Look up up to 25 NPIs in AINPI\'s copies of the OIG LEIE and the SAM.gov exclusions extract. ' +
-        'For each NPI and list: found (with the listed date, and for SAM the name on the list and whether ' +
-        'it matches NPPES), none, or not_checked with a reason. Each list carries the date of our copy; ' +
-        'a copy more than 45 days old, or undated, does not count when it holds no match. Matching is by ' +
-        'NPI only and most list entries carry no NPI, so the answer includes links to search both lists ' +
-        'by name. A SAM match is needs_review unless its name matches the live NPPES record, read only for ' +
-        'NPIs with a SAM match. Costs 1 unit per NPI. ' + INDEPENDENT_RESEARCH,
-      { npis: z.array(z.string()).min(1).max(25).describe('10-digit NPIs, individuals or organizations') },
+      {
+        description:
+          'Look up up to 25 NPIs in AINPI\'s copies of the OIG LEIE and the SAM.gov exclusions extract. ' +
+          'For each NPI and list: found (with the listed date, and for SAM the name on the list and whether ' +
+          'it matches NPPES), none, or not_checked with a reason. Each list carries the date of our copy; ' +
+          'a copy more than 45 days old, or undated, does not count when it holds no match. Matching is by ' +
+          'NPI only and most list entries carry no NPI, so the answer includes links to search both lists ' +
+          'by name. A SAM match is needs_review unless its name matches the live NPPES record, read only for ' +
+          'NPIs with a SAM match. Costs 1 unit per NPI. ' + INDEPENDENT_RESEARCH,
+        inputSchema: { npis: z.array(z.string()).min(1).max(25).describe('10-digit NPIs, individuals or organizations') },
+        annotations: annotationsFor('check_exclusions'),
+      },
       async ({ npis }) => {
         const parsed = parseNpiBatch(npis);
         if (!parsed.ok) return json({ error: parsed.error }, true);
@@ -660,15 +708,19 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'find_clinical_endpoints',
-      'List the FHIR endpoints and Direct secure messaging addresses AINPI attributes to an NPI, from the ' +
-        'same profile lookup_npi reads. Each FHIR endpoint has a tier: deterministic (a source names this ' +
-        'provider or its organization for the URL) or inferred (the URL comes through a list naming many ' +
-        'providers). Direct addresses are messaging addresses, not FHIR endpoints. Each of the two is found, ' +
-        'none or not_checked with a reason and a date. get_endpoint_capabilities reads a URL from here only when it is also in AINPI\'s endpoint index. ' +
-        INDEPENDENT_RESEARCH,
-      { npi: NPI_ARG },
+      {
+        description:
+          'List the FHIR endpoints and Direct secure messaging addresses AINPI attributes to an NPI, from the ' +
+          'same profile lookup_npi reads. Each FHIR endpoint has a tier: deterministic (a source names this ' +
+          'provider or its organization for the URL) or inferred (the URL comes through a list naming many ' +
+          'providers). Direct addresses are messaging addresses, not FHIR endpoints. Each of the two is found, ' +
+          'none or not_checked with a reason and a date. get_endpoint_capabilities reads a URL from here only when it is also in AINPI\'s endpoint index. ' +
+          INDEPENDENT_RESEARCH,
+        inputSchema: { npi: NPI_ARG },
+        annotations: annotationsFor('find_clinical_endpoints'),
+      },
       async ({ npi }) => {
         const { profile } = await profileForTool(npi);
         if (!profile) return profileNotFound(npi);
@@ -676,15 +728,19 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'get_record_issues',
-      'List what needs attention on an NPI\'s public record: the rows of the lookup_npi record check where ' +
-        'the sources disagree (problem), need a person to look (review), or could not be read (not_checked), ' +
-        'each with its sources and dates and where the record is corrected (NPPES, PECOS, CMS, the state ' +
-        'board). Rows where the sources agree are left out. status is found when any problem or review row ' +
-        'is present, not_checked when only unread rows are, none when nothing needs attention. ' +
-        INDEPENDENT_RESEARCH,
-      { npi: NPI_ARG },
+      {
+        description:
+          'List what needs attention on an NPI\'s public record: the rows of the lookup_npi record check where ' +
+          'the sources disagree (problem), need a person to look (review), or could not be read (not_checked), ' +
+          'each with its sources and dates and where the record is corrected (NPPES, PECOS, CMS, the state ' +
+          'board). Rows where the sources agree are left out. status is found when any problem or review row ' +
+          'is present, not_checked when only unread rows are, none when nothing needs attention. ' +
+          INDEPENDENT_RESEARCH,
+        inputSchema: { npi: NPI_ARG },
+        annotations: annotationsFor('get_record_issues'),
+      },
       async ({ npi }) => {
         const { profile } = await profileForTool(npi);
         if (!profile) return profileNotFound(npi);
@@ -692,20 +748,24 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'get_endpoint_capabilities',
-      'Read what a FHIR endpoint says about itself: FHIR version, software name and version, security ' +
-        'services from its CapabilityStatement (<base>/metadata), and its SMART capabilities ' +
-        '(<base>/.well-known/smart-configuration). Only for a URL in AINPI\'s endpoint index (the CMS ' +
-        'endpoint crosswalk and the EHR vendor endpoint files); any other address is refused without being ' +
-        'contacted. Without an AINPI API key you get a kept reading only, or not_checked with reason ' +
-        'not_probed; with a key a missing reading is taken live (10 units, 5 second limit). Each part is ' +
-        'found, none or not_checked with a reason: a document that answers 404 or 410 is none (the endpoint ' +
-        'does not publish it), any other failure is not_checked. A reading is kept for 6 hours (10 minutes ' +
-        'when it failed) in the memory of the server instance that took it, so another instance may not ' +
-        'have it. ' + INDEPENDENT_RESEARCH,
       {
-        url: z.string().max(2048).describe('FHIR base URL, e.g. from lookup_organization or find_clinical_endpoints'),
+        description:
+          'Read what a FHIR endpoint says about itself: FHIR version, software name and version, security ' +
+          'services from its CapabilityStatement (<base>/metadata), and its SMART capabilities ' +
+          '(<base>/.well-known/smart-configuration). Only for a URL in AINPI\'s endpoint index (the CMS ' +
+          'endpoint crosswalk and the EHR vendor endpoint files); any other address is refused without being ' +
+          'contacted. Without an AINPI API key you get a kept reading only, or not_checked with reason ' +
+          'not_probed; with a key a missing reading is taken live (10 units, 5 second limit). Each part is ' +
+          'found, none or not_checked with a reason: a document that answers 404 or 410 is none (the endpoint ' +
+          'does not publish it), any other failure is not_checked. A reading is kept for 6 hours (10 minutes ' +
+          'when it failed) in the memory of the server instance that took it, so another instance may not ' +
+          'have it. ' + INDEPENDENT_RESEARCH,
+        inputSchema: {
+          url: z.string().max(2048).describe('FHIR base URL, e.g. from lookup_organization or find_clinical_endpoints'),
+        },
+        annotations: annotationsFor('get_endpoint_capabilities'),
       },
       async ({ url }) => {
         const base = normalizeUrl(url) ?? '';
@@ -736,15 +796,19 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'check_payer_directory_listing',
-      'Search four payers\' public FHIR provider directories (CMS-9115-F) live for an individual NPI: ' +
-        'Humana, UnitedHealthcare (Optum FLEX) and Molina by NPI, Cigna by the NPPES name then filtered on ' +
-        'the NPI. Each payer is reported separately as listed, not_listed or not_checked with a reason and ' +
-        'the date it was read; a payer error or timeout is not_checked, never not_listed. A listing says a ' +
-        'directory holds a record with this NPI, nothing about plans, networks or locations. Organization ' +
-        'NPIs are not searched. Costs 10 units for an individual. ' + INDEPENDENT_RESEARCH,
-      { npi: NPI_ARG },
+      {
+        description:
+          'Search four payers\' public FHIR provider directories (CMS-9115-F) live for an individual NPI: ' +
+          'Humana, UnitedHealthcare (Optum FLEX) and Molina by NPI, Cigna by the NPPES name then filtered on ' +
+          'the NPI. Each payer is reported separately as listed, not_listed or not_checked with a reason and ' +
+          'the date it was read; a payer error or timeout is not_checked, never not_listed. A listing says a ' +
+          'directory holds a record with this NPI, nothing about plans, networks or locations. Organization ' +
+          'NPIs are not searched. Costs 10 units for an individual. ' + INDEPENDENT_RESEARCH,
+        inputSchema: { npi: NPI_ARG },
+        annotations: annotationsFor('check_payer_directory_listing'),
+      },
       async ({ npi }) => {
         // The profile gate screens removed and unknown NPIs before any payer is called.
         const { profile } = await profileForTool(npi);
@@ -757,18 +821,22 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    server.tool(
+    server.registerTool(
       'check_medicare_enrollment',
-      'Read six CMS public files for one NPI, from AINPI\'s weekly copy of them: Order and Referring ' +
-        '(which kinds of orders and referrals Medicare lists the NPI for), FISS Attending and Rendering, ' +
-        'Opt Out Affidavits (start, end, whether the clinician may still order and refer, and where the ' +
-        'opt-out stood on the list date), the Revalidation Due Date List (each enrollment and its due ' +
-        'date), the NPPES Deactivated NPI Report (the deactivation date) and the CMS report of providers ' +
-        'with no digital contact information in NPPES. Each file is found, none or not_checked with a ' +
-        'reason, the file\'s own date (as_of), its name and URL. A copy past its age limit (30 to 150 ' +
-        'days by file), or a read that fails or is late, is not_checked, never none. Read by NPI only. ' +
-        'Costs 1 unit. ' + INDEPENDENT_RESEARCH,
-      { npi: NPI_ARG },
+      {
+        description:
+          'Read six CMS public files for one NPI, from AINPI\'s weekly copy of them: Order and Referring ' +
+          '(which kinds of orders and referrals Medicare lists the NPI for), FISS Attending and Rendering, ' +
+          'Opt Out Affidavits (start, end, whether the clinician may still order and refer, and where the ' +
+          'opt-out stood on the list date), the Revalidation Due Date List (each enrollment and its due ' +
+          'date), the NPPES Deactivated NPI Report (the deactivation date) and the CMS report of providers ' +
+          'with no digital contact information in NPPES. Each file is found, none or not_checked with a ' +
+          'reason, the file\'s own date (as_of), its name and URL. A copy past its age limit (30 to 150 ' +
+          'days by file), or a read that fails or is late, is not_checked, never none. Read by NPI only. ' +
+          'Costs 1 unit. ' + INDEPENDENT_RESEARCH,
+        inputSchema: { npi: NPI_ARG },
+        annotations: annotationsFor('check_medicare_enrollment'),
+      },
       async ({ npi }) => {
         if (!isValidNpi(npi)) return json({ error: `${npi} is not a valid NPI (10 digits with a correct check digit).` }, true);
         // Charged before the removal check, so a removed NPI and an unknown one cost the same.
@@ -778,7 +846,6 @@ export function buildMcpHandler(basePath: string) {
       },
     );
 
-    applyToolAnnotations(server);
   },
   {
     // name stays 'ainpi': clients key saved connections on it.
@@ -788,15 +855,10 @@ export function buildMcpHandler(basePath: string) {
       'endorsed by CMS. Every answer names its source and that source\'s date, and reads found, none ' +
       'found or not checked; not checked is never a clean result. Verify any decision about a named ' +
       'provider against NPPES, the OIG exclusions list and SAM.gov.',
-  },
-  {
-    basePath,
-    // The legacy SSE transport runs tool calls from Redis callbacks outside
-    // the request's AsyncLocalStorage context, so a report tool could act as
-    // the wrong caller. Streamable HTTP only.
-    disableSse: true,
     verboseLogs: false,
-    maxDuration: 60,
+    // AINPI sends no server notifications, so a `subscriptions/listen` stream
+    // would only hold a function open on a public route. Refuse them.
+    maxSubscriptions: 0,
   },
 );
 }
@@ -840,15 +902,66 @@ export function authChallenge(error?: 'invalid_token'): Response {
  * Next.js serves HEAD from the GET handler when a route exports no HEAD, and
  * the MCP transport never finishes a HEAD request: every one ran until the
  * 300-second function limit and was logged as a timeout (uptime checkers and
- * link crawlers send them). MCP clients use POST, GET and DELETE, never HEAD,
- * so 405 with an Allow header is the accurate answer, and it costs no rate
- * limit units and no database call.
+ * link crawlers send them). mcp-handler 2 serves MCP over POST only and
+ * answers GET and DELETE with 405 itself, so 405 with `Allow: POST` is the
+ * accurate answer, and it costs no rate limit units and no database call.
  */
 export function headNotAllowed(): Response {
   return new Response(null, {
     status: 405,
-    headers: { allow: 'GET, POST, DELETE', 'cache-control': 'no-store' },
+    headers: { allow: 'POST', 'cache-control': 'no-store' },
   });
+}
+
+/**
+ * The largest MCP request body accepted, in bytes. The largest legitimate
+ * call is report_interaction, whose report may be MAX_BODY_BYTES (256 KiB)
+ * inside a JSON-RPC envelope; verify_roster's 500 NPIs are about 7 KB.
+ *
+ * The MCP SDK has its own 4 MiB limit, but mcp-handler 2.6 parses the body
+ * itself with `req.clone().json()` and passes the parsed value on, so the
+ * SDK's limit never runs. This one runs first, before the rate limiter and
+ * before anything reads the body.
+ */
+export const MCP_MAX_BODY_BYTES = 1024 * 1024;
+
+function bodyTooLarge(): Response {
+  return new Response(
+    JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32600, message: `Request body exceeds ${MCP_MAX_BODY_BYTES} bytes` } }),
+    { status: 413, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } },
+  );
+}
+
+/**
+ * Read a POST body up to MCP_MAX_BODY_BYTES and return a request carrying
+ * exactly those bytes, or a 413. A declared Content-Length over the limit is
+ * refused unread; a body sent without one (chunked) is counted as it streams
+ * and refused the moment it passes the limit.
+ */
+export async function boundedRequest(req: NextRequest): Promise<NextRequest | Response> {
+  if (req.method !== 'POST' || !req.body) return req;
+  const declared = Number(req.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > MCP_MAX_BODY_BYTES) return bodyTooLarge();
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MCP_MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return bodyTooLarge();
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    body.set(c, at);
+    at += c.byteLength;
+  }
+  return new NextRequest(req.url, { method: 'POST', headers: req.headers, body, signal: req.signal });
 }
 
 export async function guarded(
@@ -856,6 +969,9 @@ export async function guarded(
   run: (r: NextRequest) => Promise<Response> | Response,
   opts: { requireAuth?: boolean } = {},
 ): Promise<Response> {
+  const bounded = await boundedRequest(req);
+  if (bounded instanceof Response) return bounded;
+  req = bounded;
   if (opts.requireAuth) {
     const presented = Boolean(req.headers.get('authorization') || req.headers.get('x-api-key'));
     if (!presented) return authChallenge();

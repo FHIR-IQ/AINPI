@@ -9,7 +9,7 @@
 import type { NextRequest } from 'next/server';
 import { buildMcpHandler, guarded, headNotAllowed } from '@/lib/mcp-server';
 
-const handler = buildMcpHandler('/api') as unknown as (r: NextRequest) => Promise<Response>;
+const handler = buildMcpHandler();
 
 export async function GET(req: NextRequest) {
   return guarded(req, handler);
