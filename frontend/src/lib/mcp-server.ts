@@ -961,7 +961,7 @@ export async function boundedRequest(req: NextRequest): Promise<NextRequest | Re
     body.set(c, at);
     at += c.byteLength;
   }
-  return new NextRequest(req.url, { method: 'POST', headers: req.headers, body });
+  return new NextRequest(req.url, { method: 'POST', headers: req.headers, body, signal: req.signal });
 }
 
 export async function guarded(

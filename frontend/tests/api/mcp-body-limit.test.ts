@@ -78,7 +78,7 @@ describe('MCP request body limit', () => {
       headers: HEADERS,
       body: streamOf(paddedCall(MCP_MAX_BODY_BYTES * 2)),
       duplex: 'half',
-    } as RequestInit & { duplex: 'half' });
+    } as ConstructorParameters<typeof NextRequest>[1]);
     expect(req.headers.get('content-length')).toBeNull();
     const res = await POST(req);
     expect(res.status).toBe(413);
