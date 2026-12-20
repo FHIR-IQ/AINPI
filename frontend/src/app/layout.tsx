@@ -16,9 +16,13 @@ const display = Newsreader({
   display: 'swap',
   style: ['normal', 'italic'],
 })
+// No `weight` list: IBM Plex Sans is a variable font on Google Fonts, and
+// asking for fixed weights sometimes gets font URLs with no file extension
+// (fonts.gstatic.com/l/font?kit=...), which crash next/font at build (6 of 45
+// requests on 2026-12-20; 0 of 50 for the variable request). Both requests
+// return the same 40 KB latin file, and it covers 100 to 700.
 const sans = IBM_Plex_Sans({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
   variable: '--font-sans',
   display: 'swap',
 })
