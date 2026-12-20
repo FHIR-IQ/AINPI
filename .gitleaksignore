@@ -1,0 +1,14 @@
+# Reviewed 2026-12-20: documentation placeholders (truncated JWT, whsec_a1b2..., Bearer YOUR_TOKEN)
+# and a synthetic ainpi_test_ key in a unit test. None is a credential.
+7318428b42479d2f6aa309c844a30a09b28df450:analysis/tests/test_brain_federal_snapshot.py:generic-api-key:14
+77c8ad45fef93e2b7b18de7931c8466147e9d781:specs/api/README.md:generic-api-key:46
+77c8ad45fef93e2b7b18de7931c8466147e9d781:specs/api/README.md:generic-api-key:71
+77c8ad45fef93e2b7b18de7931c8466147e9d781:specs/modules/notifications.md:generic-api-key:234
+77c8ad45fef93e2b7b18de7931c8466147e9d781:specs/modules/notifications.md:generic-api-key:245
+c47c46873d81dc50bbf4fcc25733f35ae8fd9ed0:backend/EXTENDED_FEATURES.md:curl-auth-header:442
+c47c46873d81dc50bbf4fcc25733f35ae8fd9ed0:backend/EXTENDED_FEATURES.md:curl-auth-header:457
+df4665e9269c619f9fd3e70785890bed98e4778d:specs/api/README.md:generic-api-key:46
+df4665e9269c619f9fd3e70785890bed98e4778d:specs/api/README.md:generic-api-key:71
+df4665e9269c619f9fd3e70785890bed98e4778d:specs/modules/notifications.md:generic-api-key:234
+df4665e9269c619f9fd3e70785890bed98e4778d:specs/modules/notifications.md:generic-api-key:245
+ff33b21c43d9394664f5f5167f7cb02b01bb2a53:REAL_TIME_PROVIDER_SEARCH.md:curl-auth-header:258

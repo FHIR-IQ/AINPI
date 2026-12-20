@@ -4,8 +4,8 @@ A Cloud Function that disables billing on the AINPI GCP project
 (`thematic-fort-453901-t7`) when the `$10/month` budget alert hits 100%.
 
 Trigger: Pub/Sub topic `billing-alerts`, populated by the budget
-`6d1efd94-3b35-4aeb-af19-bb38f3bbb03f` on billing account
-`01B58B-9C267D-ECC805`.
+`<BUDGET_ID>` on billing account
+`<BILLING_ACCOUNT_ID>`.
 
 ## Why
 
@@ -59,14 +59,14 @@ gcloud projects add-iam-policy-binding thematic-fort-453901-t7 \
   --role="roles/billing.projectManager"
 
 # 2. Grant billing.user on the BILLING ACCOUNT
-gcloud billing accounts add-iam-policy-binding 01B58B-9C267D-ECC805 \
+gcloud billing accounts add-iam-policy-binding <BILLING_ACCOUNT_ID> \
   --member="serviceAccount:kill-billing-sa@thematic-fort-453901-t7.iam.gserviceaccount.com" \
   --role="roles/billing.user"
 ```
 
 The budget→Pub/Sub link is already wired server-side via
-`gcloud billing budgets update 6d1efd94-3b35-4aeb-af19-bb38f3bbb03f \
-  --billing-account=01B58B-9C267D-ECC805 \
+`gcloud billing budgets update <BUDGET_ID> \
+  --billing-account=<BILLING_ACCOUNT_ID> \
   --notifications-rule-pubsub-topic=projects/thematic-fort-453901-t7/topics/billing-alerts`.
 
 ## Deploy
@@ -92,7 +92,7 @@ GCP service for the project stops on the next billing cycle. To resume:
 
 ```bash
 gcloud billing projects link thematic-fort-453901-t7 \
-  --billing-account=01B58B-9C267D-ECC805
+  --billing-account=<BILLING_ACCOUNT_ID>
 ```
 
 Then investigate why the budget was exceeded (`gcloud logging read`,

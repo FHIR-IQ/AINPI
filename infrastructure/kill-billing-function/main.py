@@ -10,7 +10,7 @@ After disabling billing, all GCP services for this project stop on the next
 billing cycle (BigQuery queries error, Cloud Functions stop, etc.). To resume,
 re-link the project to a billing account in the Cloud Console or via:
     gcloud billing projects link thematic-fort-453901-t7 \
-      --billing-account=01B58B-9C267D-ECC805
+      --billing-account=<BILLING_ACCOUNT_ID>
 
 This is intentionally a hard cap — if it fires, you want to know AND want
 spending to stop immediately, not "after I check my email."

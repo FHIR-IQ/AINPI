@@ -147,3 +147,4 @@ consulting/
 # internal material. Work on these under .private/ instead.
 *.pptx
 docs/FY27_Databricks_Tech_Partner_FCD_Template.pptx
+CLAUDE.local.md

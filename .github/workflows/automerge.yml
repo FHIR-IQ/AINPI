@@ -41,20 +41,30 @@ jobs:
     steps:
       - name: Find the PR
         id: pr
+        # Event values reach the script through env, never by ${{ }} inside
+        # run: a fork chooses its branch name, git allows $ ( ) in it, and
+        # this job holds a write token.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            n=${{ github.event.pull_request.number }}
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            n="$PR_NUMBER"
           else
-            n=$(gh pr list -R "$REPO" --state open --head "${{ github.event.workflow_run.head_branch }}" \
+            n=$(gh pr list -R "$REPO" --state open --head "$HEAD_BRANCH" \
                   --json number --jq '.[0].number // empty')
           fi
+          case "$n" in ''|*[!0-9]*) echo "no open PR"; exit 0;; esac
           [ -n "$n" ] || { echo "no open PR"; exit 0; }
           echo "number=$n" >> "$GITHUB_OUTPUT"
 
       - name: Check label, origin and required checks, then merge
         if: steps.pr.outputs.number != ''
+        env:
+          N: ${{ steps.pr.outputs.number }}
         run: |
-          n=${{ steps.pr.outputs.number }}
+          n="$N"
           pr=$(gh pr view "$n" -R "$REPO" --json labels,isCrossRepository,headRefOid,state)
           echo "$pr" | jq -e '.state == "OPEN"' >/dev/null || { echo "not open"; exit 0; }
           echo "$pr" | jq -e '[.labels[].name] | index("qa-approved")' >/dev/null || { echo "no qa-approved label"; exit 0; }

@@ -10,6 +10,8 @@
 #      paid APIs that were deliberately disabled, direct BigQuery client
 #      instantiation outside the project's bounded helper)
 #   3. Public-framing policy violations (state-agency attribution per CLAUDE.md)
+#   4. Public-repo hygiene: untrusted text in workflow scripts, operator
+#      account identifiers, committed env or credential files
 #
 # Each rule prints offending file:line + a short remediation pointer.
 # Exit code 1 if any rule fires; 0 if clean.
@@ -194,6 +196,56 @@ for f in $(filter_files '^frontend/src/app/api/.*route\.ts$'); do
     fi
   fi
 done
+
+# ---------------------------------------------------------------------------
+# RULE 8 — Untrusted event text interpolated into a workflow script
+#
+# ${{ }} is expanded before the shell runs, so a value an outsider controls
+# becomes code. A fork picks its branch name and git allows $ ( ) in it;
+# automerge.yml did this with a write token until 2026-12-20. Pass such values
+# through env (KEY: ${{ ... }}) and read "$KEY" in the script.
+# ---------------------------------------------------------------------------
+echo "→ Rule 8: untrusted event text inside workflow scripts"
+UNTRUSTED='\$\{\{[^}]*(github\.head_ref|github\.event\.(pull_request\.(title|body|head\.ref|head\.label)|issue\.(title|body)|comment\.body|review\.body|review_comment\.body|discussion\.(title|body)|workflow_run\.(head_branch|head_commit|display_title)|head_commit\.(message|author)|commits))'
+for f in $(filter_files '^\.github/workflows/.*\.ya?ml$'); do
+  while IFS= read -r match; do
+    line="${match#*:}"
+    # Allowed: an env assignment (KEY: ${{ ... }}), a concurrency group, an if:.
+    echo "$line" | grep -qE '^[[:space:]]*([A-Z_][A-Z0-9_]*|group|if):' && continue
+    record "$f: $match  [Rule 8: pass untrusted event values through env and read \"\$VAR\"; never \${{ }} inside run:]"
+  done < <(grep_in "$UNTRUSTED" "$f")
+done
+
+# ---------------------------------------------------------------------------
+# RULE 9 — Operator account identifiers in a public repo
+#
+# Billing account, Vercel project and team, and Databricks account IDs are
+# not credentials, but they serve only the operator and help anyone mapping
+# the accounts. They live in the gitignored CLAUDE.local.md.
+# ---------------------------------------------------------------------------
+echo "→ Rule 9: operator account identifiers"
+OPERATOR_IDS='\b[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}\b|\b(prj|team)_[A-Za-z0-9]{20,}\b|--account-id[ =][0-9a-f]{8}-[0-9a-f]{4}-'
+for f in $(filter_files '\.(md|ts|tsx|js|mjs|py|yml|yaml|json|toml|sh|txt)$'); do
+  case "$f" in
+    .github/scripts/scan-anti-patterns.sh) continue ;;
+    frontend/public/*) continue ;;  # published data files
+  esac
+  while IFS= read -r match; do
+    record "$f: $match  [Rule 9: operator account identifier — keep it in the gitignored CLAUDE.local.md or an env var]"
+  done < <(grep_in "$OPERATOR_IDS" "$f")
+done
+
+# ---------------------------------------------------------------------------
+# RULE 10 — Env files and credential files committed
+# ---------------------------------------------------------------------------
+echo "→ Rule 10: committed env or credential files"
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  case "$f" in
+    *.example|*.example.*) continue ;;
+  esac
+  record "$f  [Rule 10: env or credential file committed — remove it, rotate anything it held, and use Vercel env / gh secret set]"
+done < <(echo "$CHANGED_FILES" | grep -E '(^|/)\.env($|\.[A-Za-z0-9_.-]+$)|(^|/)gha-creds-[^/]*\.json$|\.(pem|p12|pfx)$|(^|/)id_(rsa|ed25519)$')
 
 # ---------------------------------------------------------------------------
 # Report

@@ -56,4 +56,6 @@ jobs:
         # Idempotent: DELETEs and re-INSERTs the matching release_date partition.
         # Scan cap is the project default (100 GB) via bq_job_config(); rendered
         # scan against the 2026-05-08 release is ~15 GB.
-        run: python analysis/build_phones_per_practitioner.py --release "${{ github.event.inputs.release }}"
+        env:
+          RELEASE: ${{ github.event.inputs.release }}
+        run: python analysis/build_phones_per_practitioner.py --release "$RELEASE"

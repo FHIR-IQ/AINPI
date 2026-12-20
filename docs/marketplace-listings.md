@@ -311,7 +311,7 @@ The published description names the other two listings instead of saying
 "Listing 1" and "Listing 2", and words the preview requirement as "may need".
 **Share:** `ainpi-agent-skills`, holding the eight `SKILL` objects in
 `ainpi_skills.provider_data`. The catalog sits on customer S3
-(`s3://ainpi-uc-006559867352/ainpi_skills`), because a skill on Databricks
+(`s3://ainpi-uc-<aws-account>/ainpi_skills`), because a skill on Databricks
 default storage cannot be uploaded (501 `FILES_API_OPERATION_NOT_SUPPORTED_FOR_STORAGE`).
 **Access:** Databricks-to-Databricks recipients only. Skills are a preview
 feature, so a consumer workspace needs the Unity Gateway skills preview turned

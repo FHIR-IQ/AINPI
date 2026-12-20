@@ -19,6 +19,7 @@ Checks are read-only. Run it by hand, in CI, or on a schedule:
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import time
 import pathlib
@@ -70,7 +71,10 @@ def run(args: list[str], timeout: int = 90) -> tuple[int, str]:
         return 1, str(e)
 
 
-ACCOUNT_ID = "14397f14-e2b8-4071-a233-25d0f2ad85c1"
+# The Databricks account ID is not a secret, but the public repo does not
+# carry it: set DATABRICKS_ACCOUNT_ID (the value is in the gitignored
+# CLAUDE.local.md).
+ACCOUNT_ID = os.environ.get("DATABRICKS_ACCOUNT_ID", "<databricks-account-id>")
 
 
 def _account_profile() -> str | None:
