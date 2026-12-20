@@ -1,7 +1,7 @@
 /**
- * Files a reader can save from a provider profile. Pure: both are built in the
- * browser from the profile object the page already holds, never by a second
- * request.
+ * Files a reader can save from a provider profile. Pure. The CSV is built in
+ * the browser from the record check on the page; the JSON from the profile the
+ * download menu fetches on click (ProfileDownloads).
  */
 import type { ProviderProfile } from '@/lib/provider-profile';
 import { FIX_LINKS } from '@/lib/fix-links';
@@ -17,7 +17,7 @@ function cell(value: string): string {
 
 const line = (cells: string[]) => cells.map(cell).join(',');
 
-export function recordCheckCsv(profile: ProviderProfile): string {
+export function recordCheckCsv(profile: Pick<ProviderProfile, 'npi' | 'record_check'>): string {
   const check = profile.record_check;
   const lines = [
     line(['NPI', profile.npi, 'Checked at', check.checked_at]),
@@ -40,6 +40,6 @@ export function profileJson(profile: ProviderProfile): string {
   return JSON.stringify({ type: 'provider_profile', data: profile }, null, 2);
 }
 
-export function exportFileName(profile: ProviderProfile, kind: 'csv' | 'json'): string {
+export function exportFileName(profile: Pick<ProviderProfile, 'npi'>, kind: 'csv' | 'json'): string {
   return kind === 'csv' ? `ainpi-${profile.npi}-record-check.csv` : `ainpi-${profile.npi}.json`;
 }

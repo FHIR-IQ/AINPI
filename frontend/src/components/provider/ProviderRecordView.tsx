@@ -218,7 +218,7 @@ export default function ProviderRecordView({
           </div>
         </div>
         <div>
-          <ProfileHeader profile={profile} view={view} actions={<ProfileDownloads profile={profile} sheetHref={npiPath('/provider/', profile.npi)} />} />
+          <ProfileHeader profile={profile} view={view} actions={<ProfileDownloads profile={{ npi: profile.npi, record_check: profile.record_check }} sheetHref={npiPath('/provider/', profile.npi)} />} />
           <ProfileSummary profile={profile} view={view} />
           <FactChips check={profile.record_check} />
           <FixCard check={profile.record_check} extra={extraFixes.map((x) => x.label)} />
