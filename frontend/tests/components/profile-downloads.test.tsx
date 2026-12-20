@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ProfileDownloads from '@/components/provider/ProfileDownloads';
 import { exportFileName, profileJson, recordCheckCsv } from '@/lib/profile-export';
 import type { ProviderProfile } from '@/lib/provider-profile';
@@ -81,24 +81,46 @@ describe('ProfileDownloads', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('builds the JSON in the browser with no request', async () => {
-    render(<ProfileDownloads profile={profile} sheetHref={SHEET} />);
+  const reply = (status: number, body: unknown) =>
+    ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
+  // A live region, not role=status: the page already has a status banner.
+  const small = () => ({ npi: profile.npi, record_check: profile.record_check });
+  const clickJson = () => {
     fireEvent.click(screen.getByRole('button', { name: /download/i }));
-    vi.useFakeTimers();
     fireEvent.click(screen.getByRole('button', { name: 'Full record (JSON)' }));
-    expect(createUrl).toHaveBeenCalledTimes(1);
-    expect(revokeUrl).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1000);
-    expect(revokeUrl).toHaveBeenCalledWith('blob:test');
-    vi.useRealTimers();
+  };
+
+  it('fetches the JSON from the profile API on click, once, and saves the same file', async () => {
+    fetchSpy.mockResolvedValue(reply(200, { type: 'provider_profile', data: profile }));
+    render(<ProfileDownloads profile={small()} sheetHref={SHEET} />);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    clickJson();
+    await waitFor(() => expect(createUrl).toHaveBeenCalledTimes(1));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0][0]).toBe(`/api/npd/search?npi=${profile.npi}`);
     const blob = createUrl.mock.calls[0][0] as Blob;
     expect(blob.type).toBe('application/json');
     expect(await readBlob(blob)).toBe(profileJson(profile));
     expect(clicked).toEqual([{ download: exportFileName(profile, 'json'), href: 'blob:test' }]);
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(document.getElementById('download-status')?.textContent).toBe('');
   });
 
-  it.each(['Record check (CSV)', 'Full record (JSON)'])('returns focus to the Download button after %s', (name) => {
+  it.each([
+    ['a not-found answer', () => Promise.resolve(reply(200, { type: 'provider_profile', data: null, status: 'not_found' })), 'could not be downloaded'],
+    ['another NPI', () => Promise.resolve(reply(200, { type: 'provider_profile', data: { ...profile, npi: '1999936853' } })), 'could not be downloaded'],
+    ['a server error', () => Promise.resolve(reply(503, { error: 'x' })), 'could not be downloaded'],
+    ['a network failure', () => Promise.reject(new TypeError('offline')), 'could not be downloaded'],
+    ['the rate limit', () => Promise.resolve(reply(429, { error: 'x' })), 'Too many lookups'],
+  ])('saves nothing and says so after %s', async (_name, answer, words) => {
+    fetchSpy.mockImplementation(answer);
+    render(<ProfileDownloads profile={small()} sheetHref={SHEET} />);
+    clickJson();
+    await waitFor(() => expect(document.getElementById('download-status')?.textContent).toContain(words));
+    expect(createUrl).not.toHaveBeenCalled();
+  });
+
+  it.each(['Record check (CSV)', 'Full record (JSON)'])('returns focus to the Download button after %s', async (name) => {
+    fetchSpy.mockResolvedValue(reply(200, { type: 'provider_profile', data: profile }));
     render(<ProfileDownloads profile={profile} sheetHref={SHEET} />);
     const button = screen.getByRole('button', { name: /download/i });
     fireEvent.click(button);
@@ -107,6 +129,7 @@ describe('ProfileDownloads', () => {
     fireEvent.click(item);
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(button);
+    await waitFor(() => expect(document.getElementById('download-status')?.textContent).toBe(''));
   });
 
   it('has no verify-sheet link without a sheet href', () => {
