@@ -11,6 +11,7 @@ const NPI = '1234567893';
 const m = vi.hoisted(() => ({
   getProviderProfile: vi.fn(),
   enforceRateLimit: vi.fn(),
+  enforceForCaller: vi.fn(),
   getSuppressedNpis: vi.fn(),
   query: vi.fn(),
 }));
@@ -24,6 +25,7 @@ vi.mock('@/lib/suppression', () => ({
 }));
 vi.mock('@/lib/rate-limit', () => ({
   enforceRateLimit: m.enforceRateLimit,
+  enforceForCaller: m.enforceForCaller,
   withRateLimitHeaders: (res: Response) => {
     res.headers.set('x-ratelimit-tier', 'anonymous');
     return res;
@@ -32,7 +34,26 @@ vi.mock('@/lib/rate-limit', () => ({
 
 import { GET } from '@/app/api/npd/search/route';
 
-const profile = { npi: NPI, kind: 'individual', record_check: { rows: [] }, endpoints: [], marker: 'unchanged' };
+const unread = { checked: false, fetched_at: '2026-12-20T00:00:00.000Z', reason: 'timeout' };
+const profile = { npi: NPI, kind: 'individual', record_check: { rows: [] }, endpoints: [], marker: 'unchanged', cms: unread };
+
+const raw = (n: number) => Array.from({ length: n }, (_, i) => ({ resourceType: 'Organization', id: `o${i}`, pad: 'x'.repeat(1000) }));
+const liveCms = {
+  checked: true,
+  found: true,
+  fetched_at: '2026-12-20T00:00:00.000Z',
+  kind: 'individual',
+  resource: { resourceType: 'Practitioner', id: NPI },
+  roles: raw(3),
+  organizations: raw(2),
+  locations: raw(1),
+  endpoints: [],
+  partial: false,
+  roles_read: 'whole',
+  locations_read: 'whole',
+};
+const live = { ...profile, cms: liveCms };
+const keyed = { ok: true, caller: { tier: { name: 'partner' }, keyId: 'k1', dailyUnitCap: 1000 }, units: 1 };
 
 function call(qs: string): Promise<Response> {
   return GET(new NextRequest(`https://ainpi.dev/api/npd/search?${qs}`));
@@ -62,6 +83,48 @@ describe('/api/npd/search?npi= profile branch', () => {
     await call(`npi=${NPI}`);
     expect(m.enforceRateLimit).toHaveBeenCalledTimes(1);
     expect(m.enforceRateLimit.mock.calls[0][1]).toEqual({ shape: 'provider/profile' });
+  });
+
+  it('counts CMS raw records instead of returning them by default', async () => {
+    m.getProviderProfile.mockResolvedValue({ status: 'ok', profile: live });
+    const body = await (await call(`npi=${NPI}`)).json();
+    const { resource, roles, organizations, locations, endpoints, ...state } = liveCms;
+    expect([resource, roles, organizations, locations, endpoints].every(Boolean)).toBe(true);
+    expect(body.data.cms).toEqual({
+      ...state,
+      raw_records: 'omitted',
+      roles_omitted: 3,
+      organizations_omitted: 2,
+      locations_omitted: 1,
+      endpoints_omitted: 0,
+    });
+    expect(body.data.marker).toBe('unchanged');
+    expect(m.enforceForCaller).not.toHaveBeenCalled();
+  });
+
+  it('include=cms without a key is a 401 before any lookup', async () => {
+    const res = await call(`npi=${NPI}&include=cms`);
+    expect(res.status).toBe(401);
+    expect((await res.json()).error).toMatch(/needs an API key/);
+    expect(m.getProviderProfile).not.toHaveBeenCalled();
+  });
+
+  it('include=cms with a key returns the raw records and charges by size', async () => {
+    m.enforceRateLimit.mockResolvedValue(keyed);
+    m.enforceForCaller.mockResolvedValue({ ok: true, caller: keyed.caller, units: 1 });
+    m.getProviderProfile.mockResolvedValue({ status: 'ok', profile: live });
+    const body = await (await call(`npi=${NPI}&include=cms`)).json();
+    expect(body.data).toEqual(live);
+    expect(m.enforceForCaller).toHaveBeenCalledWith(keyed.caller, { shape: 'provider/profile:cms', units: 1 });
+  });
+
+  it('include=cms past the key\'s quota returns the limiter answer, not the records', async () => {
+    m.enforceRateLimit.mockResolvedValue(keyed);
+    m.enforceForCaller.mockResolvedValue({ ok: false, caller: keyed.caller, units: 1, response: new Response('{"error":"quota"}', { status: 429 }) });
+    m.getProviderProfile.mockResolvedValue({ status: 'ok', profile: live });
+    const res = await call(`npi=${NPI}&include=cms`);
+    expect(res.status).toBe(429);
+    expect(await res.text()).not.toContain('Practitioner');
   });
 
   it('a suppressed NPI returns data null with HTTP 200', async () => {

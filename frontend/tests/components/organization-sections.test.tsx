@@ -36,5 +36,18 @@ describe('OrganizationSections', () => {
     // A person with no NPI on record is named but never linked.
     expect(links.map((a) => [a.getAttribute('href'), a.dataset.prefetch])).toEqual([['/provider/1234567893', 'false']]);
     expect(container.textContent).toContain('Sam Roe');
+    expect(container.textContent).not.toContain('The full list');
+  });
+
+  it('points a cut list to the release archive and CMS, never to a bigger page', () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ npi: null, name: `P ${i}`, active: true, specialties: [] }));
+    const big = { ...cms, staff: { checked: true, complete: false, total: 29775, items: many } };
+    const { container } = render(<OrganizationSections profile={{ cms: big } as unknown as ProviderProfile} />);
+    expect(container.textContent).toContain('CMS lists 29,775 roles here; the first 50 people are shown.');
+    expect(container.textContent).toContain('The full list of people with a role here is in the AINPI release archive');
+    const hrefs = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toContain('/databricks#get');
+    expect(hrefs).toContain('https://directory.cms.gov/');
+    expect(container.querySelectorAll('li')).toHaveLength(50);
   });
 });
