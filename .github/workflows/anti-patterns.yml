@@ -16,6 +16,10 @@ on:
   push:
     branches: [main]
 
+
+permissions:
+  contents: read
+
 jobs:
   scan:
     name: scan changed files

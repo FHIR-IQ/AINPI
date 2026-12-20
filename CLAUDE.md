@@ -52,13 +52,13 @@ AINPI/
 - **Methodology version**: read the `version:` front-matter of `docs/methodology/index.md` (0.7.3-draft at 2026-10-12; historical versions in `docs/methodology/version-log.md`)
 - **Hosting**: Vercel
 - **Auth for BigQuery in production**: service account key JSON loaded from `GCP_SERVICE_ACCOUNT_KEY` env var
-- **GCP cost controls (load-bearing — always follow before adding paid-service usage)**: This project enforces a hard-cap architecture for any paid API. Existing controls: (1) a `$10/mo` budget alert (`6d1efd94-3b35-4aeb-af19-bb38f3bbb03f`) emails at 50/90/100%, (2) the budget publishes to `projects/thematic-fort-453901-t7/topics/billing-alerts`, (3) `infrastructure/kill-billing-function/` deploys a Cloud Function that auto-disables billing when cost ≥ budget (see its README), (4) every BigQuery query defaults to `maximum_bytes_billed=100 GB` (~$0.50). Use `DEFAULT_MAX_BYTES_BILLED` from `frontend/src/lib/bigquery.ts` (TS) or `bq_job_config()` from `analysis/claims_sources/_cohorts.py` (Python) on any new BQ work. **All Maps/Places APIs are disabled at the project level** — do not re-enable without a deliberate, documented need.
+- **GCP cost controls (load-bearing — always follow before adding paid-service usage)**: This project enforces a hard-cap architecture for any paid API. Existing controls: (1) a `$10/mo` budget alert (value in the gitignored `CLAUDE.local.md`) emails at 50/90/100%, (2) the budget publishes to `projects/thematic-fort-453901-t7/topics/billing-alerts`, (3) `infrastructure/kill-billing-function/` deploys a Cloud Function that auto-disables billing when cost ≥ budget (see its README), (4) every BigQuery query defaults to `maximum_bytes_billed=100 GB` (~$0.50). Use `DEFAULT_MAX_BYTES_BILLED` from `frontend/src/lib/bigquery.ts` (TS) or `bq_job_config()` from `analysis/claims_sources/_cohorts.py` (Python) on any new BQ work. **All Maps/Places APIs are disabled at the project level** — do not re-enable without a deliberate, documented need.
 
   **Guardrails are audited, because they decay silently.** `analysis/guardrails_audit.py` checks every paid surface and exits non-zero if a control is missing: the GCP budget, the auto-disable Cloud Function, the whole Maps Platform family being off, the BigQuery byte caps on both the TS and Python sides, the rate limiter, the CI anti-pattern scanner, and the `/npi` no-live-fallback contract. It reports `?` rather than failing for checks it cannot run without credentials, so the repo-side half is enforced on every PR. Wired to `.github/workflows/guardrails.yml` (push, PR, and Monday 08:30 UTC, half an hour ahead of the weekly refresh so a missing cap is known before the job that would spend against it runs).
 
   **This caught a real regression on 2026-08-23.** Six billable Maps Platform APIs were enabled against the policy below and nothing had noticed: Static Maps, Roads, Routes, Street View Static, Street View Publish and Time Zone. None was referenced anywhere in the codebase; the geo search was deliberately built on the directory's own coordinates plus Census centroids so none of it is ever needed. All six are now disabled and the audit fails if any comes back.
 
-  **The Databricks account budget cannot be set from a workspace token.** `databricks account budgets` needs account-level auth against `accounts.cloud.databricks.com`, which the workspace OAuth session does not carry. Run `databricks auth login --host https://accounts.cloud.databricks.com --account-id 14397f14-e2b8-4071-a233-25d0f2ad85c1` once, then create the budget. Until then the Databricks ceiling is the warehouse configuration alone: serverless Small, `max_num_clusters=1`, 1-minute auto-stop (lowered from 10 on 2026-10-12, then from 5 on 2026-12-13), which bounds idle burn but does not cap total spend.
+  **The Databricks account budget cannot be set from a workspace token.** `databricks account budgets` needs account-level auth against `accounts.cloud.databricks.com`, which the workspace OAuth session does not carry. Run `databricks auth login --host https://accounts.cloud.databricks.com --account-id <databricks-account-id>` once, then create the budget. Until then the Databricks ceiling is the warehouse configuration alone: serverless Small, `max_num_clusters=1`, 1-minute auto-stop (lowered from 10 on 2026-10-12, then from 5 on 2026-12-13), which bounds idle burn but does not cap total spend.
 
   **Architecture review checklist — run before adding any production route that hits a paid service:**
   1. **Per-call cost at projected traffic.** Calculate cost-per-1,000-requests for the worst-case query path. If >$1, hard-cap or cache before launch.
@@ -401,7 +401,7 @@ Two things cost money and neither is storage: converting parquet to Delta runs o
 
 ### AWS (`analysis/aws_guardrails.py`)
 
-**Almost nothing in AINPI bills to AWS directly.** No SDK, no boto3, no credentials in the repo. The exception (since 2026-12-08) is the S3 bucket `ainpi-uc-006559867352` in AWS account 006559867352, which holds the `ainpi_skills` Unity Catalog catalog, because skill files cannot be uploaded to Databricks default storage. A local `ainpi` AWS profile exists; its login session expires, so spend there is unread until someone runs `aws login --profile ainpi`. Vercel, Supabase and Databricks all run on AWS and each bills through its own vendor, and the Databricks archive sits in Databricks-managed storage under their credential, so there is no AWS line item for it. `guardrails_audit.py` has no AWS section for that reason. If an AWS account starts holding something real, add one.
+**Almost nothing in AINPI bills to AWS directly.** No SDK, no boto3, no credentials in the repo. The exception (since 2026-12-08) is the S3 bucket `ainpi-uc-<aws-account>` in AWS account <aws-account>, which holds the `ainpi_skills` Unity Catalog catalog, because skill files cannot be uploaded to Databricks default storage. A local `ainpi` AWS profile exists; its login session expires, so spend there is unread until someone runs `aws login --profile ainpi`. Vercel, Supabase and Databricks all run on AWS and each bills through its own vendor, and the Databricks archive sits in Databricks-managed storage under their credential, so there is no AWS line item for it. `guardrails_audit.py` has no AWS section for that reason. If an AWS account starts holding something real, add one.
 
 `aws_guardrails.py --check` reports the controls and exits non-zero if one is missing; `--apply --email <addr>` creates what it can and then re-reads to verify. Neither can create credentials or enable Cost Explorer, which are console-only.
 
@@ -457,10 +457,10 @@ rebuild, a reload, or a consumer pulling the archive.
 
 **There are two account budgets and only one of them is real, which was read
 rather than assumed once account auth existed (2026-09-06).**
-`7d50f1b1-500e-4517-9adf-b6a1936a04be`, "AINPI all spend", carries **no filter**
+"AINPI all spend", carries **no filter**
 and alerts at $25/month to `gene@fhiriq.com`. That is the budget behind the
 alert email, and it fired correctly because August crossed $25.
-`fe3d6c15-7027-47dc-9f52-bb4f35732d7d`, "AINPI", is the genie-filtered one
+"AINPI", is the genie-filtered one
 described below; Genie bills at zero so it reports green forever. It is dead
 weight rather than a hazard now that the unfiltered budget exists, and deleting
 it would remove a green light that means nothing.
@@ -778,13 +778,13 @@ CRON_SECRET                  Shared secret Vercel Cron injects as Bearer auth fo
 DATABRICKS_HOST              Workspace URL, with or without https://
 DATABRICKS_TOKEN             Token able to run statements on the warehouse and SELECT system.marketplace.listing_access_events (and listing_funnel_events, for the weekly digest's funnel section)
                              In production this is an OBO token for service principal `ainpi-vercel-readonly` (expires 2027-03-14), which can read only system.access.audit, listing_access_events and listing_funnel_events and use the warehouse. A new system table in the digest or poll needs its own GRANT, issued by the metastore owner (gene@fhiriq.com since 2026-12-14; it was "System user", which made system-table grants impossible). Rotate with `databricks token-management create-obo-token` + `vercel env update DATABRICKS_TOKEN --environment production`, then redeploy: env changes reach only new deployments.
-DATABRICKS_WAREHOUSE_ID      SQL warehouse id. Production is d450b95f918e7276 (`ainpi-install-poll`), not WAREHOUSE_ID in analysis/databricks_publish.py. The service principal needs CAN_USE on that one (granted 2026-12-15).
+DATABRICKS_WAREHOUSE_ID      SQL warehouse id. Production is `ainpi-install-poll` (value in the gitignored `CLAUDE.local.md`), not WAREHOUSE_ID in analysis/databricks_publish.py. The service principal needs CAN_USE on that one (granted 2026-12-15).
 DATABRICKS_POLL_LOOKBACK_DAYS  Optional, default 30, max 90. Only bounds the scan; welcomedAt is the idempotency key
 
 # Vercel Analytics (for the weekly admin digest's project list + deep-links)
 VERCEL_API_TOKEN             User-generated at https://vercel.com/account/tokens. Used to list every project the user has access to (/v9/projects). Does NOT enable live pageview/visitor numbers — Vercel has no public Web Analytics REST API.
-VERCEL_PROJECT_ID            prj_lNspRMthCJiD4iv77DFooZhLHGkd (kept for backwards compat with single-project helper; not used by the multi-project weekly digest)
-VERCEL_TEAM_ID               team_F3iDzgf6olA4mjXfKAeEB1In
+VERCEL_PROJECT_ID            see `CLAUDE.local.md` (kept for backwards compat with single-project helper; not used by the multi-project weekly digest)
+VERCEL_TEAM_ID               see `CLAUDE.local.md`
 VERCEL_TEAM_SLUG             aks129s-projects (human-readable slug used in dashboard deep-link URLs; falls back to VERCEL_TEAM_ID if unset)
 
 # Optional release-override for the BigQuery→Supabase sync
