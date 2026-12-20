@@ -3,6 +3,7 @@
  * route and the tests share one definition of a valid submission.
  */
 import { ORG_TYPES, PARTICIPATION, type OrgType, type Participation } from '@/data/npd-mcp';
+import { looksLikeEmail } from '@/lib/email-shape';
 
 export interface Signup {
   organization: string;
@@ -21,7 +22,6 @@ export const MAX_CONTACT_NAME = 200;
 export const MAX_EMAIL = 254;
 export const MAX_USE_CASE = 2000;
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ORG_TYPE_CODES = new Set<string>(ORG_TYPES.map((t) => t.code));
 const PARTICIPATION_CODES = new Set<string>(PARTICIPATION.map((p) => p.code));
 
@@ -44,7 +44,7 @@ export function parseSignup(body: unknown): SignupResult {
   // An over-long address is rejected, not cut: a cut address is a different one.
   const email = text(b.email);
   if (!email) return { ok: false, error: 'Please enter your email address.' };
-  if (email.length > MAX_EMAIL || !EMAIL_RE.test(email)) {
+  if (email.length > MAX_EMAIL || !looksLikeEmail(email)) {
     return { ok: false, error: 'Please enter a valid email address.' };
   }
 

@@ -3,10 +3,9 @@ import { prisma } from '@/lib/prisma';
 import { sendDownloadThanks, sendSubscribeWelcome } from '@/lib/email';
 import { sendDownloadAlert, sendSubscriptionAlert } from '@/lib/admin-email';
 import { findReport, DEFAULT_REPORT_ID } from '@/data/reports';
+import { looksLikeEmail } from '@/lib/email-shape';
 
 export const dynamic = 'force-dynamic';
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(req: NextRequest) {
   let body: unknown;
@@ -32,7 +31,7 @@ export async function POST(req: NextRequest) {
     reportId?: string;
   };
 
-  if (!email || typeof email !== 'string' || !EMAIL_RE.test(email)) {
+  if (!looksLikeEmail(email)) {
     return NextResponse.json({ error: 'valid email required' }, { status: 400 });
   }
 

@@ -126,7 +126,7 @@ describe('getProviderProfile', () => {
   it('renders NPPES-only provider', async () => {
     const p = await ok(deps({ fetchNppes: vi.fn(async () => nppesFound('NPI-1')) }));
     expect(p.kind).toBe('individual');
-    expect(p.nppes.checked && p.nppes.checked && 'found' in p.nppes && p.nppes.found).toBe(true);
+    expect(p.nppes.checked && 'found' in p.nppes && p.nppes.found).toBe(true);
     expect(p.history).toBeNull();
     const identity = p.record_check.rows.find((r) => r.fact === 'identity');
     expect(identity?.summary).toMatch(/not in the CMS directory/i);

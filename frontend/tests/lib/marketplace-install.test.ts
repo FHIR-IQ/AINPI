@@ -72,6 +72,15 @@ describe('parseInstallNotice', () => {
     expect(n?.company).toBe('Example Health');
   });
 
+  it('strips split tags completely and decodes &amp; last', () => {
+    const html = HTML_ONLY
+      .replace('Jane Q. Analyst', 'Jane <scr<b>x</b>ipt>Q. Analyst')
+      .replace('Example Health', 'Example &amp;lt;b&amp;gt; Health');
+    const n = parseInstallNotice(null, html);
+    expect(n?.installedBy).not.toMatch(/[<>]/);
+    expect(n?.company).toBe('Example &lt;b&gt; Health');
+  });
+
   it('lower-cases the email and treats "Not specified" as null', () => {
     const n = parseInstallNotice(AZURE.replace('alex.rivera@example.com', 'Alex.Rivera@Example.com'), null);
     expect(n?.email).toBe('alex.rivera@example.com');
