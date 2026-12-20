@@ -6,9 +6,14 @@
 -- returns no rows; revoking the grants means one table left without RLS cannot
 -- expose anything either. First run 2026-12-20 (18 tables).
 --
--- Supabase's default privileges grant new tables in `public` to these roles,
--- so run this again after `npm run db:push` or any CREATE TABLE.
+-- Supabase's default privileges granted new tables in `public` to these roles.
+-- Since 2026-12-20 the default for tables created by `postgres` (Prisma and the
+-- SQL editor) grants them nothing; the statement below sets it. Tables created
+-- as `supabase_admin` still get the old default, which `postgres` cannot change.
 -- Idempotent. Run in the Supabase SQL editor.
+
+alter default privileges for role postgres in schema public
+  revoke all on tables from anon, authenticated;
 
 do $$
 declare r record;
