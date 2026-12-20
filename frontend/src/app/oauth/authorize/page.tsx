@@ -17,7 +17,8 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 
 const PASSED = ['response_type', 'client_id', 'redirect_uri', 'state', 'code_challenge', 'code_challenge_method', 'resource', 'scope'];
 
-export default async function AuthorizePage({ searchParams }: { searchParams: Search }) {
+export default async function AuthorizePage(props: { searchParams: Promise<Search> }) {
+  const searchParams = await props.searchParams;
   const q: Record<string, string | undefined> = {};
   for (const k of PASSED) q[k] = first(searchParams[k]);
   const client = await loadClient(q.client_id);

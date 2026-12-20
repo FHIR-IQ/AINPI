@@ -25,11 +25,12 @@ export function generateStaticParams() {
   return allExplorerStates().map((state) => ({ state }));
 }
 
-export function generateMetadata({
-  params,
-}: {
-  params: { state: string };
-}): Metadata {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ state: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
   const code = params.state.toUpperCase();
   return {
     title: `${code}: the directory by county and ZIP`,
@@ -39,11 +40,12 @@ export function generateMetadata({
   };
 }
 
-export default function ExplorerStatePage({
-  params,
-}: {
-  params: { state: string };
-}) {
+export default async function ExplorerStatePage(
+  props: {
+    params: Promise<{ state: string }>;
+  }
+) {
+  const params = await props.params;
   const data = loadExplorerState(params.state);
   if (!data) notFound();
 

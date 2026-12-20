@@ -21,20 +21,7 @@ import {
   countsDistinct,
   isInferredTier,
 } from '@/components/connectivity/SystemReach';
-// Aliased: this file also exports `const dynamic = 'force-static'`, and the
-// bare import name collides with it.
-import nextDynamic from 'next/dynamic';
-
-// D3 stays out of SSR, matching every other chart in this codebase.
-const ConnectivityGraph = nextDynamic(
-  () => import('@/components/charts/ConnectivityGraph'),
-  { ssr: false, loading: () => <div className="h-[560px] border border-gray-200 bg-white" /> },
-);
-
-const StateGeoMap = nextDynamic(
-  () => import('@/components/charts/StateGeoMap'),
-  { ssr: false, loading: () => <div className="h-[560px] border border-gray-200 bg-white" /> },
-);
+import { ConnectivityGraph, StateGeoMap } from './connectivity-charts';
 
 export const dynamic = 'force-static';
 export const dynamicParams = false;
@@ -43,11 +30,12 @@ export function generateStaticParams() {
   return allConnectivityStates().map((state) => ({ state }));
 }
 
-export function generateMetadata({
-  params,
-}: {
-  params: { state: string };
-}): Metadata {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ state: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
   const payload = loadStateConnectivity(params.state);
   // The root layout applies a '%s | AINPI' template, so titles here must not
   // append it themselves or it renders twice.
@@ -130,11 +118,12 @@ const BAND_STYLE: Record<string, { label: string; className: string }> = {
   },
 };
 
-export default function StateConnectivityPage({
-  params,
-}: {
-  params: { state: string };
-}) {
+export default async function StateConnectivityPage(
+  props: {
+    params: Promise<{ state: string }>;
+  }
+) {
+  const params = await props.params;
   const payload = loadStateConnectivity(params.state);
   if (!payload) notFound();
   return <Connectivity payload={payload} state={params.state} />;

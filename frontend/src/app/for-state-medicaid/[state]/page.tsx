@@ -32,14 +32,15 @@ import {
 export const dynamic = 'force-static';
 
 interface PageParams {
-  params: { state: string };
+  params: Promise<{ state: string }>;
 }
 
 export function generateStaticParams() {
   return allStateCodes().map((state) => ({ state }));
 }
 
-export function generateMetadata({ params }: PageParams): Metadata {
+export async function generateMetadata(props: PageParams): Promise<Metadata> {
+  const params = await props.params;
   const code = params.state.toUpperCase();
   const name = ALL_STATE_NAMES[code];
   if (!name) return { title: 'State not found · AINPI' };
@@ -58,7 +59,8 @@ export function generateMetadata({ params }: PageParams): Metadata {
   };
 }
 
-export default function ForStateMedicaidPage({ params }: PageParams) {
+export default async function ForStateMedicaidPage(props: PageParams) {
+  const params = await props.params;
   const code = params.state.toUpperCase();
   const state = findStateByCode(code);
   if (!state) notFound();

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Navbar from '@/components/Navbar';
 import AuthorByline from '@/components/AuthorByline';
+import Link from 'next/link';
 
 export const dynamic = 'force-static';
 
@@ -479,9 +480,9 @@ export default function DataSourcesPage() {
               methodology
             </a>
             {' · '}
-            <a href="/findings" className="underline">
+            <Link href="/findings" className="underline">
               findings
-            </a>
+            </Link>
             {' · '}
             <a href="/smd-revalidation" className="underline">
               for state Medicaid

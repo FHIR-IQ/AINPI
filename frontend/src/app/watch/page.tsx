@@ -28,7 +28,8 @@ function prefill(v: string | string[] | undefined): string {
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-export default async function WatchPage({ searchParams }: { searchParams: { npi?: string | string[] } }) {
+export default async function WatchPage(props: { searchParams: Promise<{ npi?: string | string[] }> }) {
+  const searchParams = await props.searchParams;
   if (!isWatchEnabled()) notFound();
   // The sources the last daily run actually read; every source before the first run.
   const sources = await currentSources();

@@ -6,7 +6,8 @@
 import { ISSUER, RESOURCES, protectedResourceMetadata } from '@/lib/oauth';
 import { json, preflight } from '@/lib/oauth-http';
 
-export function GET(_req: Request, { params }: { params: { path?: string[] } }) {
+export async function GET(_req: Request, props: { params: Promise<{ path?: string[] }> }) {
+  const params = await props.params;
   const suffix = (params.path ?? []).join('/');
   const resource = suffix ? `${ISSUER}/${suffix}` : RESOURCES[0];
   if (!(RESOURCES as readonly string[]).includes(resource)) return json({ error: 'not_found' }, 404);

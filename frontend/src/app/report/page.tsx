@@ -4,6 +4,7 @@ import { loadFinding, loadStats } from '@/lib/load-api-v1';
 import FindingChart from '@/components/FindingChart';
 import PrintButton from '@/components/PrintButton';
 import { CURRENT_RELEASE } from '@/lib/release';
+import Link from 'next/link';
 
 export const dynamic = 'force-static';
 
@@ -56,12 +57,12 @@ export default function ReportPage() {
             export this report. It&apos;s styled for Letter paper at 0.75-inch margins.
           </p>
           <PrintButton label="Save as PDF" />
-          <a
+          <Link
             href="/findings"
             className="text-sm text-primary-700 hover:underline"
           >
             Web version →
-          </a>
+          </Link>
         </div>
       </div>
 

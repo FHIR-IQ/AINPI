@@ -60,7 +60,7 @@ export default function Navbar() {
   }, []);
 
   /** Close when focus moves to something outside `wrap`. Focus is not sent back: the user moved on. */
-  const closeOnFocusOut = (wrap: React.RefObject<HTMLElement>, close: () => void) => (e: React.FocusEvent) => {
+  const closeOnFocusOut = (wrap: React.RefObject<HTMLElement | null>, close: () => void) => (e: React.FocusEvent) => {
     const next = e.relatedTarget as Node | null;
     if (next && wrap.current && !wrap.current.contains(next)) close();
   };

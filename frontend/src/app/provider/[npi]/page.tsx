@@ -13,7 +13,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function ProviderPage({ params }: { params: { npi: string } }) {
+export default async function ProviderPage(props: { params: Promise<{ npi: string }> }) {
+  const params = await props.params;
   const loaded = await loadProfile(params.npi, '/provider');
   if ('refused' in loaded) return <RefusedView {...loaded.refused} />;
   return (

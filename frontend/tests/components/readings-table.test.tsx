@@ -138,10 +138,12 @@ describe('rendered copy on the committed readings', () => {
     }
   });
 
-  it('keeps the page prose free of judgment words and dashes', () => {
+  it('keeps the page prose free of judgment words and dashes', async () => {
     const pages = [
       render(<ReadingsPage />).container,
-      ...dr.releases.map((r) => render(<ReleaseReadingsPage params={{ release: r.release }} />).container),
+      ...(await Promise.all(
+        dr.releases.map(async (r) => render(await ReleaseReadingsPage({ params: Promise.resolve({ release: r.release }) })).container),
+      )),
     ];
     for (const c of pages) {
       const text = c.textContent ?? '';

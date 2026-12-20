@@ -12,7 +12,7 @@ export type Loaded = { refused: { status: number; retryAfter: number } } | { pro
  * NPI is a 404.
  */
 export async function loadProfile(npi: string, path: string): Promise<Loaded> {
-  const limit = await enforceRateLimitFromHeaders(headers(), path, { shape: 'provider/profile' });
+  const limit = await enforceRateLimitFromHeaders(await headers(), path, { shape: 'provider/profile' });
   if (!limit.ok) {
     // A refused view renders HTTP 200: a server component cannot set the status.
     const raw = Number(limit.response?.headers.get('retry-after'));

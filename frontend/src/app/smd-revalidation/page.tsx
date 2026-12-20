@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Navbar from '@/components/Navbar';
 import AuthorByline from '@/components/AuthorByline';
 import { SEED_STATES } from '@/data/states';
+import Link from 'next/link';
 
 export const dynamic = 'force-static';
 
@@ -154,9 +155,9 @@ export default function SmdRevalidationPage() {
                 <td className="py-2 px-3 text-green-700">
                   Yes: H24 joins active LEIE NPIs (REINDATE = 00000000) to NDH
                   practitioner._npi and organization._npi. See{' '}
-                  <a href="/findings/oig-leie-exclusions" className="underline">
+                  <Link href="/findings/oig-leie-exclusions" className="underline">
                     /findings/oig-leie-exclusions
-                  </a>
+                  </Link>
                 </td>
               </tr>
               <tr>
@@ -174,9 +175,9 @@ export default function SmdRevalidationPage() {
                 <td className="py-2 px-3 text-green-700">
                   Yes: H25 joins active SAM exclusions to NDH
                   practitioner._npi. See{' '}
-                  <a href="/findings/sam-exclusions" className="underline">
+                  <Link href="/findings/sam-exclusions" className="underline">
                     /findings/sam-exclusions
-                  </a>
+                  </Link>
                 </td>
               </tr>
               <tr>
@@ -225,10 +226,10 @@ export default function SmdRevalidationPage() {
                   1. Off-cycle revalidation methodology, high-risk + non-NPI focus
                 </td>
                 <td className="py-3 px-3 text-gray-700">
-                  AINPI&apos;s <a href="/findings/npi-taxonomy-correctness" className="underline">H10/H13 findings</a>{' '}
+                  AINPI&apos;s <Link href="/findings/npi-taxonomy-correctness" className="underline">H10/H13 findings</Link>{' '}
                   produce a state-filterable cohort of NPIs that fail NPPES match
                   or specialty agreement. The{' '}
-                  <a href="/findings/high-risk-cohort" className="underline">high-risk cohort finding</a>{' '}
+                  <Link href="/findings/high-risk-cohort" className="underline">high-risk cohort finding</Link>{' '}
                   combines this with NPPES deactivation, Luhn validity, and
                   endpoint liveness into a transparent composite score. Non-NPI
                   providers are explicitly out of scope and should be addressed
@@ -245,7 +246,7 @@ export default function SmdRevalidationPage() {
                   finding carries <code>methodology_version</code>,{' '}
                   <code>commit_sha</code>, and <code>generated_at</code> for
                   audit. State-scoped slices live at{' '}
-                  <a href="/states" className="underline">/states/&lt;state&gt;</a>.{' '}
+                  <Link href="/states" className="underline">/states/&lt;state&gt;</Link>.{' '}
                   <strong>
                     Claims-side cross-audit (H29-H36, pre-registered 2026-05-14)
                   </strong>{' '}
@@ -318,9 +319,9 @@ export default function SmdRevalidationPage() {
           <p className="text-gray-800 mb-3">
             Virginia is one of the per-state worked examples in the
             AINPI catalog. The state-scoped page at{' '}
-            <a href="/states/va" className="underline font-medium">
+            <Link href="/states/va" className="underline font-medium">
               /states/va
-            </a>{' '}
+            </Link>{' '}
             re-runs the cleanly state-filterable subset of the AINPI hypothesis
             catalog against Virginia-resident NDH resources, with side-by-side
             national context and a verify-yourself sample of NPIs any state

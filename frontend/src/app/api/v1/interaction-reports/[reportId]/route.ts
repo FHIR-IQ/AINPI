@@ -14,12 +14,13 @@ import { isStoreResult, reporterFor, respond } from '@/lib/interaction-report-ht
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(req: NextRequest, { params }: { params: { reportId: string } }) {
-  const reporter = await reporterFor(req);
-  if (isStoreResult(reporter)) return respond(reporter);
-  const now = Date.now();
-  // Reads share the key's submission budget.
-  const limited = await checkReportRate(reporter, now, bump);
-  if (limited) return respond(limited);
-  return respond(await getReport(reporter, params.reportId, now, prisma));
+export async function GET(req: NextRequest, props: { params: Promise<{ reportId: string }> }) {
+ const params = await props.params;
+ const reporter = await reporterFor(req);
+ if (isStoreResult(reporter)) return respond(reporter);
+ const now = Date.now();
+ // Reads share the key's submission budget.
+ const limited = await checkReportRate(reporter, now, bump);
+ if (limited) return respond(limited);
+ return respond(await getReport(reporter, params.reportId, now, prisma));
 }

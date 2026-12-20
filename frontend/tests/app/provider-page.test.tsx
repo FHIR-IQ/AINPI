@@ -158,7 +158,7 @@ beforeEach(() => {
 describe('crawl controls', () => {
   it('rate limited page makes no outbound calls', async () => {
     enforce.mockResolvedValue(refuse(429, '42'));
-    const { container } = render(await ProviderPage({ params: { npi: NPI } }));
+    const { container } = render(await ProviderPage({ params: Promise.resolve({ npi: NPI }) }));
     expect(getProfile).not.toHaveBeenCalled();
     expect(container.textContent).toContain('Too many lookups from this address; try again in 42 seconds');
     expect(enforce.mock.calls[0][1]).toBe('/provider');
@@ -167,7 +167,7 @@ describe('crawl controls', () => {
 
   it('rate limited verify sheet makes no outbound calls either', async () => {
     enforce.mockResolvedValue(refuse(429, '7'));
-    const { container } = render(await VerifySheetPage({ params: { npi: NPI } }));
+    const { container } = render(await VerifySheetPage({ params: Promise.resolve({ npi: NPI }) }));
     expect(getProfile).not.toHaveBeenCalled();
     expect(container.textContent).toContain('try again in 7 seconds');
   });
@@ -204,7 +204,7 @@ describe('crawl controls', () => {
   it('invalid, suppressed and unknown NPIs are a 404 after the limiter', async () => {
     for (const status of ['invalid', 'suppressed', 'not_found']) {
       getProfile.mockResolvedValue({ status });
-      await expect(ProviderPage({ params: { npi: NPI } })).rejects.toMatchObject({ digest: expect.stringContaining('NEXT_NOT_FOUND') });
+      await expect(ProviderPage({ params: Promise.resolve({ npi: NPI }) })).rejects.toMatchObject({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
     }
   });
 });
@@ -677,7 +677,7 @@ describe('names read the same as in search', () => {
 describe('verify sheet', () => {
   it('renders the record check and full record, stamped, with the JSON link, and no history or fix list', async () => {
     getProfile.mockResolvedValue({ status: 'ok', profile: await liveInd() });
-    const { container } = render(await VerifySheetPage({ params: { npi: NPI } }));
+    const { container } = render(await VerifySheetPage({ params: Promise.resolve({ npi: NPI }) }));
     const hs = headingsOf(container);
     expect(hs).toContain('Record check');
     expect(hs).toContain('Practices and affiliations');

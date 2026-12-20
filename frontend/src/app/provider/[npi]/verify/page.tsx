@@ -11,7 +11,8 @@ export const metadata: Metadata = {
 };
 
 /** Printable record check plus the full record, stamped with the time it was checked. */
-export default async function VerifySheetPage({ params }: { params: { npi: string } }) {
+export default async function VerifySheetPage(props: { params: Promise<{ npi: string }> }) {
+  const params = await props.params;
   const loaded = await loadProfile(params.npi, '/provider/verify');
   if ('refused' in loaded) return <RefusedView {...loaded.refused} />;
   return (

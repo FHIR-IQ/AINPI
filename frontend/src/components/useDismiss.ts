@@ -4,8 +4,8 @@ import { useEffect } from 'react';
 export function useDismiss(
   open: boolean,
   close: () => void,
-  buttonRef: React.RefObject<HTMLElement>,
-  containerRef: React.RefObject<HTMLElement>,
+  buttonRef: React.RefObject<HTMLElement | null>,
+  containerRef: React.RefObject<HTMLElement | null>,
 ) {
   useEffect(() => {
     if (!open) return;
