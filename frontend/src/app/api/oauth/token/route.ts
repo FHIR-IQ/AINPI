@@ -3,13 +3,19 @@
  * (rotating) grants. Accepts application/x-www-form-urlencoded, as RFC 6749
  * requires, and JSON. A client secret, if a client sends one, is ignored:
  * every client is public.
+ *
+ * Rate limit: per sign-in, with a per-IP limit on requests that match no
+ * code or refresh token and a global ceiling (src/lib/oauth-token-limit.ts).
+ * Not per IP alone, because a hosted client sends every user's requests from
+ * a few shared addresses.
  */
 import type { NextRequest } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
-import { bump, clientIp } from '@/lib/rate-limit';
+import { bump, clientIp, peekBucket } from '@/lib/rate-limit';
 import { oauthError } from '@/lib/oauth';
-import { redeemCode, refreshTokens, type OAuthDb } from '@/lib/oauth-store';
+import { grantFamily, redeemCode, refreshTokens, type OAuthDb } from '@/lib/oauth-store';
+import { checkTokenLimit } from '@/lib/oauth-token-limit';
 import { json, preflight } from '@/lib/oauth-http';
 
 export const dynamic = 'force-dynamic';
@@ -31,18 +37,20 @@ async function readForm(req: NextRequest): Promise<Record<string, string>> {
 
 export async function POST(req: NextRequest) {
   const ip = clientIp(req);
-  const m = await bump(`oauth:token:${ip}:m:${Math.floor(Date.now() / 60_000)}`, 1, 120_000);
-  if (m !== null && m > 60) return json(oauthError('temporarily_unavailable', 'Too many requests.'), 429, { 'retry-after': '60' });
-
-  // Expired codes and tokens are swept a day after expiry (indexed deletes).
-  const cutoff = new Date(Date.now() - 86_400_000);
-  void prisma.oAuthCode.deleteMany({ where: { expiresAt: { lt: cutoff } } }).catch(() => {});
-  void prisma.oAuthToken.deleteMany({ where: { expiresAt: { lt: cutoff } } }).catch(() => {});
-
   const f = await readForm(req);
   const db = prisma as unknown as OAuthDb;
   const now = Date.now();
   try {
+    const limit = await checkTokenLimit(ip, f, { bump, peek: peekBucket, family: (form) => grantFamily(form, db) }, now);
+    if (!limit.ok) {
+      return json(oauthError('temporarily_unavailable', 'Too many requests.'), 429, { 'retry-after': String(limit.retryAfter) });
+    }
+
+    // Expired codes and tokens are swept a day after expiry (indexed deletes).
+    const cutoff = new Date(now - 86_400_000);
+    void prisma.oAuthCode.deleteMany({ where: { expiresAt: { lt: cutoff } } }).catch(() => {});
+    void prisma.oAuthToken.deleteMany({ where: { expiresAt: { lt: cutoff } } }).catch(() => {});
+
     const r =
       f.grant_type === 'authorization_code'
         ? await redeemCode(f, db, now)

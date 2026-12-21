@@ -168,6 +168,27 @@ export async function refreshTokens(
   return { ok: true, tokens: await issuePair(row.clientId, row.apiKeyId, row.familyId, db, now) };
 }
 
+/**
+ * The sign-in a token request belongs to: the family id of the authorization
+ * code or refresh token in the form, or null when the form carries neither or
+ * it matches nothing. Used to rate-limit per sign-in (oauth-token-limit.ts);
+ * the grant functions above still make every decision.
+ */
+export async function grantFamily(
+  f: { grant_type?: string; code?: string; refresh_token?: string },
+  db: OAuthDb,
+): Promise<string | null> {
+  if (f.grant_type === 'authorization_code' && f.code) {
+    const row = await db.oAuthCode.findUnique({ where: { codeHash: sha256Hex(f.code) } });
+    return row ? row.codeHash : null;
+  }
+  if (f.grant_type === 'refresh_token' && f.refresh_token) {
+    const row = await db.oAuthToken.findUnique({ where: { tokenHash: sha256Hex(f.refresh_token) } });
+    return row && row.kind === 'refresh' ? row.familyId : null;
+  }
+  return null;
+}
+
 /** The api_keys id an access token stands for, or null. The key's own state is checked by the caller. */
 export async function keyIdForAccessToken(token: string, db: OAuthDb, now: number): Promise<string | null> {
   if (!token.startsWith(ACCESS_PREFIX)) return null;
