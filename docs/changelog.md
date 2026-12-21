@@ -1,6 +1,6 @@
 ---
 title: Changelog
-last_updated: 2026-12-20
+last_updated: 2026-12-21
 ---
 
 # Changelog
@@ -8,6 +8,10 @@ last_updated: 2026-12-20
 Changes to ainpi.dev pages, the API, the MCP server, the published data and the release archive, newest first. Each entry links to the page or the pull request. Live routes under `/api/npd/*` carry no stability promise; the static files under `/api/v1/` change shape only by moving to `/api/v2/`. The [API reference](/developer/api) describes the current shapes.
 
 ## December 2026
+
+### 2026-12-21
+
+- Added a draft context engine package for the release archive in `databricks/context-engine/`, shaped after Databricks' published description of a Genie Context Engine. It holds 11 metric definitions, one per Directory Readings rule that is a measure, each with its business definition, calculation, source tables in `ainpi_r2.ainpi` and the rule id and version it comes from. It also holds 5 Unity Catalog metric view templates, not yet run against a warehouse, and 50 benchmark questions whose expected answers are copied from published files. For 10 of them the right answer is that the number was not measured for that release or cannot be told from the tables. It is an independent package, not a Databricks product, and it has not been tested inside Genie. [Pull request #305](https://github.com/FHIR-IQ/AINPI/pull/305)
 
 ### 2026-12-20
 
