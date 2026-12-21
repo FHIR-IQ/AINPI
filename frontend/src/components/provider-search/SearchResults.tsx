@@ -47,7 +47,7 @@ function labelsOf(hit: SearchHit): [keyof typeof TONE, string][] {
   if (hit.active === false) out.push(['review', 'Inactive in the CMS file']);
   // Never which name: it may be one the person no longer uses.
   if (hit.matched_other_name) out.push(['plain', 'Found by another name in the CMS record']);
-  if (hit.new_patients === true) out.push(['plain', 'Accepting new patients']);
+  if (hit.new_patients === true) out.push(['plain', 'Listed as accepting new patients']);
   return out;
 }
 

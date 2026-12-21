@@ -405,7 +405,7 @@ describe('results', () => {
       'Not in the current CMS file',
       'Inactive in the CMS file',
       'Found by another name in the CMS record',
-      'Accepting new patients',
+      'Listed as accepting new patients',
       'No address in the CMS file',
     ]) {
       expect(first).toHaveTextContent(words);

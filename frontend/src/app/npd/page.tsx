@@ -12,7 +12,7 @@ import { FIX_LINKS } from '@/lib/fix-links';
 // that AINPI is independent and that NPPES is the official registry.
 const TITLE = 'NPI lookup and doctor search by name, specialty or place';
 const DESCRIPTION =
-  'NPI lookup and provider search over the CMS National Provider Directory: doctors and organizations by name, specialty or ZIP. Independent of CMS and NPPES.';
+  'Independent NPI lookup and provider search over the CMS National Provider Directory: doctors and organizations by name, specialty or ZIP. Not CMS or NPPES.';
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -55,7 +55,8 @@ export default function NpdSearchPage() {
         <h1 className="font-serif text-3xl sm:text-4xl text-ink mb-3">NPI lookup and provider search</h1>
         <p className="lede measure mb-6">
           Look up a doctor, another clinician or an organization by NPI, name, specialty or place. Each result opens a
-          profile that compares the CMS record with NPPES and other federal sources. AINPI is independent of CMS.
+          profile that compares the CMS record with NPPES and other federal sources. AINPI is independent of CMS. It shows
+          what federal records say, not who is open or takes your insurance: call before you go.
         </p>
 
         {/* useSearchParams needs a boundary on a static page. */}
@@ -148,7 +149,7 @@ export default function NpdSearchPage() {
               </Link>{' '}
               and the{' '}
               <Link href="/npi" className="underline">
-                report cards for single NPIs
+                report cards for NPIs flagged in federal data
               </Link>
               .
             </p>
