@@ -11,9 +11,9 @@
  *   SYNC_MAX_BYTES caps the whole sync (default 80 GB, about $0.50).
  */
 
-import { BigQuery } from '@google-cloud/bigquery';
 import { PrismaClient } from '@prisma/client';
 import { CURRENT_RELEASE } from '../src/lib/release';
+import { DEFAULT_MAX_BYTES_BILLED, getBigQueryClient } from '../src/lib/bigquery';
 
 const PROJECT_ID = process.env.GCP_PROJECT_ID || 'thematic-fort-453901-t7';
 const DATASET_ID = process.env.BQ_DATASET_ID || 'cms_npd';
@@ -22,7 +22,8 @@ const DATASET_ID = process.env.BQ_DATASET_ID || 'cms_npd';
 // queries another, and the dashboard goes empty with no error anywhere.
 const RELEASE_DATE = process.env.NPD_RELEASE_DATE || CURRENT_RELEASE;
 
-const bigquery = new BigQuery({ projectId: PROJECT_ID });
+// The shared client injects the byte cap into every query() call.
+const bigquery = getBigQueryClient();
 const prisma = new PrismaClient();
 
 // Every query is dry-run first and counted against a budget for the whole
@@ -30,8 +31,7 @@ const prisma = new PrismaClient();
 // nothing. The default budget, 80 GB, is about $0.50 at on-demand rates.
 const DRY_RUN = process.argv.includes('--dry-run');
 const BUDGET_BYTES = Number(process.env.SYNC_MAX_BYTES ?? 80_000_000_000);
-// Same value as DEFAULT_MAX_BYTES_BILLED in src/lib/bigquery.ts.
-const MAX_BYTES_PER_QUERY = 100_000_000_000;
+const MAX_BYTES_PER_QUERY = DEFAULT_MAX_BYTES_BILLED;
 let plannedBytes = 0;
 
 async function query<T>(sql: string): Promise<T[]> {
