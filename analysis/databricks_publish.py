@@ -43,6 +43,13 @@ Run:
     python analysis/measures_parquet.py
     python analysis/databricks_publish.py --upload --load --share --table measures
 
+    # Directory Readings (dq-results.json), whole-series the same way. --load
+    # writes workspace.ainpi only and the share serves ainpi_r2, so DEEP CLONE
+    # the table into ainpi_r2.ainpi inside with_rw_location() before --share.
+    python analysis/readings_parquet.py
+    python analysis/databricks_publish.py --upload --load --table directory_readings
+    python analysis/databricks_publish.py --share --table directory_readings
+
 Requires the `databricks` CLI authenticated (`databricks auth login`).
 """
 from __future__ import annotations
@@ -96,7 +103,7 @@ TABLES = [
 # recipient is computed on this workspace's compute each time it is read, so
 # every consumer query would bill here. A table costs one load per release.
 DERIVED_DIR = ROOT / "analysis" / "data" / "org-endpoint"
-DERIVED_TABLES = ["org_endpoint", "org_endpoint_summary", "measures"]
+DERIVED_TABLES = ["org_endpoint", "org_endpoint_summary", "measures", "directory_readings"]
 ALL_TABLES = TABLES + DERIVED_TABLES
 
 # Derived tables built from ONE file covering every release, rather than one
@@ -107,7 +114,20 @@ ALL_TABLES = TABLES + DERIVED_TABLES
 # of the series and is only ever loaded whole: one CREATE OR REPLACE, never a
 # per-release DELETE + INSERT. It keeps PARTITIONED BY (release_date) so a
 # consumer filters it the same way as every other table in the share.
-SERIES_TABLES = {"measures": PARQUET_DIR / "measures" / "measures.parquet"}
+#
+# `directory_readings` is Directory Readings, every row of
+# frontend/public/api/v1/dq-results.json (the rows behind ainpi.dev/readings),
+# exported by analysis/readings_parquet.py. dq_run.py can supersede an earlier
+# release's row, so it is a whole-series table for the same reason.
+SERIES_TABLES = {
+    "measures": PARQUET_DIR / "measures" / "measures.parquet",
+    "directory_readings": PARQUET_DIR / "directory_readings" / "directory_readings.parquet",
+}
+# The script that writes each whole-series file, named when the file is missing.
+SERIES_BUILDERS = {
+    "measures": "analysis/measures_parquet.py",
+    "directory_readings": "analysis/readings_parquet.py",
+}
 
 # Table comments live in analysis/ontology/ndh_ontology.yaml, the one source
 # for the comments recipients see and the ontology built from it. The ID
@@ -405,7 +425,7 @@ def upload_series(table: str) -> None:
     src = SERIES_TABLES[table]
     if not src.exists():
         print(f"  {table}: no parquet at {src.relative_to(ROOT)}, skipped "
-              f"(run analysis/measures_parquet.py)")
+              f"(run {SERIES_BUILDERS[table]})")
         return
     dest_dir = f"dbfs:/Volumes/{CATALOG}/{SCHEMA}/{VOLUME}/series"
     sh(["databricks", "fs", "mkdir", dest_dir], check=False)

@@ -51,7 +51,10 @@ from databricks_publish import CATALOG, SCHEMA, SHARE, TABLES, TABLE_COMMENTS, a
 # Every table in the share, not only the six resource tables: org_endpoint,
 # org_endpoint_summary and measures are shared too, and anything left on S3
 # keeps billing egress. Checked against `databricks shares get` on 2026-12-13.
-TABLES = list(TABLES) + ["org_endpoint", "org_endpoint_summary", "measures"]
+# directory_readings was added on 2026-12-20; until its first load in
+# workspace.ainpi, --clone and --verify fail on it.
+TABLES = list(TABLES) + ["org_endpoint", "org_endpoint_summary", "measures",
+                         "directory_readings"]
 
 R2_CATALOG = "ainpi_r2"
 R2_SCHEMA = "ainpi"

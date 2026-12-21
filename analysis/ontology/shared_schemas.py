@@ -30,6 +30,7 @@ def derive_schemas() -> dict[str, list[dict]]:
     import export_parquet
     import measures_parquet
     import org_endpoint_table
+    import readings_parquet
     from fast_ingest_ndh import RESOURCES
 
     out: dict[str, list[dict]] = {}
@@ -41,6 +42,7 @@ def derive_schemas() -> dict[str, list[dict]]:
     out["org_endpoint"] = _columns(org_endpoint_table.table_schema())
     out["org_endpoint_summary"] = _columns(org_endpoint_table.summary_schema())
     out["measures"] = _columns(measures_parquet.schema())
+    out["directory_readings"] = _columns(readings_parquet.schema())
     return out
 
 

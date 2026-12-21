@@ -9,7 +9,11 @@ FIX = pathlib.Path(__file__).parent / "fixtures" / "table_comments_2026-12-17.js
 
 
 def test_table_comments_move_is_byte_identical():
-    assert model.table_comments() == json.loads(FIX.read_text())
+    # The fixture is the 2026-12-17 move; tables added since are not in it.
+    fix = json.loads(FIX.read_text())
+    tc = model.table_comments()
+    assert {t: tc[t] for t in fix} == fix
+    assert set(tc) - set(fix) == {"directory_readings"}
 
 
 def test_publish_reads_from_yaml():

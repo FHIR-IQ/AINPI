@@ -448,5 +448,115 @@
    "name": "generated_at",
    "type": "string"
   }
+ ],
+ "directory_readings": [
+  {
+   "name": "rule_id",
+   "type": "string"
+  },
+  {
+   "name": "rule_version",
+   "type": "int64"
+  },
+  {
+   "name": "hypotheses",
+   "type": "string"
+  },
+  {
+   "name": "relation",
+   "type": "string"
+  },
+  {
+   "name": "measure",
+   "type": "string"
+  },
+  {
+   "name": "severity",
+   "type": "string"
+  },
+  {
+   "name": "threshold",
+   "type": "double"
+  },
+  {
+   "name": "threshold_op",
+   "type": "string"
+  },
+  {
+   "name": "numerator",
+   "type": "double"
+  },
+  {
+   "name": "denominator",
+   "type": "double"
+  },
+  {
+   "name": "value",
+   "type": "double"
+  },
+  {
+   "name": "control_count",
+   "type": "int64"
+  },
+  {
+   "name": "control_previous",
+   "type": "int64"
+  },
+  {
+   "name": "control_passed",
+   "type": "bool"
+  },
+  {
+   "name": "status",
+   "type": "string"
+  },
+  {
+   "name": "detail",
+   "type": "string"
+  },
+  {
+   "name": "release_date",
+   "type": "string"
+  },
+  {
+   "name": "live",
+   "type": "bool"
+  },
+  {
+   "name": "superseded_by",
+   "type": "string"
+  },
+  {
+   "name": "measure_value",
+   "type": "double"
+  },
+  {
+   "name": "measure_agrees",
+   "type": "string"
+  },
+  {
+   "name": "input_rows",
+   "type": "string"
+  },
+  {
+   "name": "rules_sha256",
+   "type": "string"
+  },
+  {
+   "name": "engine",
+   "type": "string"
+  },
+  {
+   "name": "git_sha",
+   "type": "string"
+  },
+  {
+   "name": "run_at",
+   "type": "string"
+  },
+  {
+   "name": "generated_at",
+   "type": "string"
+  }
  ]
 }

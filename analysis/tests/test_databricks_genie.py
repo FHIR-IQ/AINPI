@@ -167,6 +167,14 @@ def test_measures_columns_come_from_the_exporter():
     assert "MEASURES" in TEXT and "not a zero" in TEXT
 
 
+def test_directory_readings_columns_come_from_the_exporter():
+    from analysis.readings_parquet import COLUMNS
+    assert "directory_readings" in genie.SPACE_TABLES
+    assert genie.TABLE_COLUMNS["directory_readings"] == list(COLUMNS)
+    assert "DIRECTORY READINGS" in TEXT
+    assert "Never call a reading a score, grade, rating or ranking" in TEXT
+
+
 def test_vendor_ranking_excludes_the_placeholder_npi():
     s = next(s for s in SPEC["samples"] if "EHR vendors" in s["question"])
     assert "org_npi != '1234567890'" in s["sql"]
