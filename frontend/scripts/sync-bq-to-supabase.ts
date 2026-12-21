@@ -6,12 +6,14 @@
  * so the Next.js app can serve dashboard and search data without hitting BigQuery
  * on every page load.
  *
- * Usage: npx tsx scripts/sync-bq-to-supabase.ts
+ * Usage: npx tsx scripts/sync-bq-to-supabase.ts [--dry-run]
+ *   --dry-run prices every query and writes nothing.
+ *   SYNC_MAX_BYTES caps the whole sync (default 80 GB, about $0.50).
  */
 
-import { BigQuery } from '@google-cloud/bigquery';
 import { PrismaClient } from '@prisma/client';
 import { CURRENT_RELEASE } from '../src/lib/release';
+import { DEFAULT_MAX_BYTES_BILLED, getBigQueryClient } from '../src/lib/bigquery';
 
 const PROJECT_ID = process.env.GCP_PROJECT_ID || 'thematic-fort-453901-t7';
 const DATASET_ID = process.env.BQ_DATASET_ID || 'cms_npd';
@@ -20,11 +22,29 @@ const DATASET_ID = process.env.BQ_DATASET_ID || 'cms_npd';
 // queries another, and the dashboard goes empty with no error anywhere.
 const RELEASE_DATE = process.env.NPD_RELEASE_DATE || CURRENT_RELEASE;
 
-const bigquery = new BigQuery({ projectId: PROJECT_ID });
+// The shared client injects the byte cap into every query() call.
+const bigquery = getBigQueryClient();
 const prisma = new PrismaClient();
 
+// Every query is dry-run first and counted against a budget for the whole
+// sync, then run with a per-query cap. `--dry-run` prices the sync and writes
+// nothing. The default budget, 80 GB, is about $0.50 at on-demand rates.
+const DRY_RUN = process.argv.includes('--dry-run');
+const BUDGET_BYTES = Number(process.env.SYNC_MAX_BYTES ?? 80_000_000_000);
+const MAX_BYTES_PER_QUERY = DEFAULT_MAX_BYTES_BILLED;
+let plannedBytes = 0;
+
 async function query<T>(sql: string): Promise<T[]> {
-  const [rows] = await bigquery.query({ query: sql });
+  const [job] = await bigquery.createQueryJob({ query: sql, dryRun: true });
+  const bytes = Number(job.metadata?.statistics?.totalBytesProcessed ?? NaN);
+  if (!Number.isFinite(bytes)) throw new Error('Dry run returned no byte estimate; refusing to run.');
+  plannedBytes += bytes;
+  console.log(`  dry run: ${(bytes / 1e9).toFixed(2)} GB (sync total ${(plannedBytes / 1e9).toFixed(2)} GB)`);
+  if (plannedBytes > BUDGET_BYTES) {
+    throw new Error(`Sync would scan more than SYNC_MAX_BYTES (${BUDGET_BYTES} bytes); stopped before running.`);
+  }
+  if (DRY_RUN) return [];
+  const [rows] = await bigquery.query({ query: sql, maximumBytesBilled: String(MAX_BYTES_PER_QUERY) });
   return rows as T[];
 }
 
@@ -257,14 +277,14 @@ async function syncEndpointMetrics() {
 }
 
 async function main() {
-  console.log(`Syncing BigQuery -> Supabase for release ${RELEASE_DATE}\n`);
+  console.log(`Syncing BigQuery -> Supabase for release ${RELEASE_DATE}${DRY_RUN ? ' (dry run, no writes)' : ''}\n`);
 
   try {
     await syncDataQualitySummary();
     await syncStateMetrics();
     await syncSpecialtyMetrics();
     await syncEndpointMetrics();
-    console.log('\nSync complete!');
+    console.log(`\n${DRY_RUN ? 'Dry run' : 'Sync'} complete: ${(plannedBytes / 1e9).toFixed(2)} GB estimated.`);
   } finally {
     await prisma.$disconnect();
   }
