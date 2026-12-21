@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getBigQueryClient } from '@/lib/bigquery';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { env } from '@/lib/env';
+import { CURRENT_RELEASE } from '@/lib/release';
+import { RESOURCE_TABLES, compareCounts, rowCountsFor } from '@/lib/release-row-counts';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -20,22 +22,32 @@ async function runQuery(sql: string) {
   return rows;
 }
 
-// Source file record counts from CMS NPD release manifest (2026-05-08)
-const SOURCE_COUNTS: Record<string, number> = {
-  practitioner: 7_441_211,
-  organization: 3_414_375,
-  location: 1_362_869,
-  endpoint: 1_360_585,
-  practitioner_role: 7_028_001,
-  organization_affiliation: 1_086_694,
-};
-
+/*
+ * Compares the live warehouse with the row counts recorded when the current
+ * release was loaded (`RELEASE_ROW_COUNTS` in src/lib/release-row-counts.ts,
+ * from analysis/release-snapshots/<release>.json).
+ *
+ * Response fields kept as they were; what they mean since 2026-12-20:
+ * - `release_date` is CURRENT_RELEASE (it was a literal 2026-05-08 while the
+ *   warehouse held later releases).
+ * - `expected` / `total_expected` are the warehouse row counts recorded at
+ *   load, not CMS record counts. The May numbers this route carried before
+ *   were the same kind of number (they equal the 2026-05-08 snapshot), though
+ *   a comment here called them manifest counts. So `delta` and
+ *   `completeness_pct` show change since the load, not a check of the load
+ *   against CMS's files.
+ * - `expected_counts` (added) states that basis, the snapshot path and when
+ *   the counts were read.
+ */
 export async function GET(req: NextRequest) {
   try {
+    // Resolved before the rate limit and before any query, so a release with
+    // no recorded counts fails without running a billed scan.
+    const recorded = rowCountsFor(CURRENT_RELEASE);
     const limit = await enforceRateLimit(req, { shape: 'npd/validation' });
     if (!limit.ok) return limit.response!;
     // Get actual counts from BigQuery
-    const countQueries = Object.keys(SOURCE_COUNTS).map((t) =>
+    const countQueries = RESOURCE_TABLES.map((t) =>
       'SELECT "' + t + '" AS resource, COUNT(*) AS total FROM ' + tbl(t)
     ).join(' UNION ALL ');
 
@@ -86,19 +98,7 @@ export async function GET(req: NextRequest) {
     ) as Array<Record<string, string | number>>;
 
     // Build resource-level comparison
-    const resources = Object.keys(SOURCE_COUNTS).map((name) => {
-      const expected = SOURCE_COUNTS[name];
-      const actual = actualCounts[name] || 0;
-      const completeness = (actual / expected) * 100;
-      return {
-        resource: name,
-        expected,
-        actual,
-        delta: actual - expected,
-        completeness_pct: Math.min(completeness, 100),
-        status: completeness >= 99.9 ? 'complete' : completeness >= 95 ? 'near_complete' : completeness > 0 ? 'partial' : 'empty',
-      };
-    });
+    const resources = compareCounts(recorded.rows, actualCounts);
 
     const v = npiValidity[0];
     const orphanResult = orphans[0];
@@ -106,10 +106,15 @@ export async function GET(req: NextRequest) {
     const ep = endpointChecks[0];
 
     return NextResponse.json({
-      release_date: '2026-05-08',
+      release_date: CURRENT_RELEASE,
       generated_at: new Date().toISOString(),
+      expected_counts: {
+        basis: 'Warehouse row counts recorded when this release was loaded (BigQuery table metadata), not record counts from CMS files.',
+        captured_at: recorded.captured_at,
+        snapshot: recorded.snapshot,
+      },
       resource_counts: resources,
-      total_expected: Object.values(SOURCE_COUNTS).reduce((a, b) => a + b, 0),
+      total_expected: Object.values(recorded.rows).reduce((a, b) => a + b, 0),
       total_actual: Object.values(actualCounts).reduce((a, b) => a + b, 0),
       npi_validity: {
         valid_practitioner_npis: Number(v.valid_practitioner_npis),

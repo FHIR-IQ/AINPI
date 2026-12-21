@@ -26,6 +26,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getBigQueryClient } from '@/lib/bigquery';
 import { enforceRateLimit } from '@/lib/rate-limit';
+import { CURRENT_RELEASE } from '@/lib/release';
 import { getSuppressedNpis } from '@/lib/suppression';
 import {
   buildFullName,
@@ -59,7 +60,7 @@ const SOURCES: SourceMeta[] = [
     id: 'ndh',
     name: 'CMS NDH (AINPI BigQuery)',
     category: 'directory',
-    coverage: 'CMS National Provider Directory bulk export, 2026-05-08',
+    coverage: `CMS National Provider Directory bulk export, ${CURRENT_RELEASE}`,
     npiSearchable: true,
     nameSearchable: true,
   },

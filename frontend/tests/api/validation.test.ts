@@ -1,49 +1,45 @@
+import { compareCounts, countStatus, RESOURCE_TABLES, rowCountsFor } from '@/lib/release-row-counts';
 import { describe, it, expect } from 'vitest';
 
 describe('Data Validation API contract', () => {
-  const SOURCE_COUNTS = {
-    practitioner: 7_441_212,
-    organization: 3_605_261,
-    location: 3_494_239,
-    endpoint: 5_043_524,
-    practitioner_role: 7_180_732,
-    organization_affiliation: 439_599,
-  };
+  const expected = rowCountsFor('2026-10-07').rows;
 
-  it('source counts total matches manifest (27,204,567)', () => {
-    const total = Object.values(SOURCE_COUNTS).reduce((a, b) => a + b, 0);
-    expect(total).toBe(27_204_567);
+  it('compares every resource table, in a fixed order', () => {
+    const rows = compareCounts(expected, {});
+    expect(rows.map((r) => r.resource)).toEqual([...RESOURCE_TABLES]);
   });
 
-  it('completeness_pct is capped at 100', () => {
-    const rows = [
-      { expected: 7_441_212, actual: 7_441_213 },
-      { expected: 1_000_000, actual: 5_000_000 }, // hypothetical over-count
-    ];
-    rows.forEach((r) => {
-      const raw = (r.actual / r.expected) * 100;
-      const capped = Math.min(raw, 100);
-      expect(capped).toBeLessThanOrEqual(100);
-    });
+  it('reads a table missing from the live counts as 0 and empty', () => {
+    const [first] = compareCounts(expected, {});
+    expect(first.actual).toBe(0);
+    expect(first.delta).toBe(-expected.practitioner);
+    expect(first.status).toBe('empty');
+  });
+
+  it('completeness_pct is capped at 100, status uses the uncapped share', () => {
+    const live = { ...expected, practitioner: expected.practitioner * 5 };
+    const p = compareCounts(expected, live).find((r) => r.resource === 'practitioner')!;
+    expect(p.completeness_pct).toBe(100);
+    expect(p.status).toBe('complete');
+    expect(p.delta).toBe(expected.practitioner * 4);
   });
 
   it('status classification thresholds', () => {
-    function classify(pct: number) {
-      return pct >= 99.9 ? 'complete' : pct >= 95 ? 'near_complete' : pct > 0 ? 'partial' : 'empty';
-    }
-    expect(classify(100)).toBe('complete');
-    expect(classify(99.95)).toBe('complete');
-    expect(classify(99.8)).toBe('near_complete');
-    expect(classify(95)).toBe('near_complete');
-    expect(classify(80)).toBe('partial');
-    expect(classify(0.1)).toBe('partial');
-    expect(classify(0)).toBe('empty');
+    expect(countStatus(100)).toBe('complete');
+    expect(countStatus(99.95)).toBe('complete');
+    expect(countStatus(99.8)).toBe('near_complete');
+    expect(countStatus(95)).toBe('near_complete');
+    expect(countStatus(80)).toBe('partial');
+    expect(countStatus(0.1)).toBe('partial');
+    expect(countStatus(0)).toBe('empty');
   });
 
-  it('delta sign reflects ingestion vs expected', () => {
-    expect(7_441_213 - 7_441_212).toBe(1);
-    expect(7_178_732 - 7_180_732).toBe(-2000);
-    expect(439_599 - 439_599).toBe(0);
+  it('delta sign reflects live vs recorded', () => {
+    const live = { ...expected, endpoint: expected.endpoint - 2000, location: expected.location + 1 };
+    const rows = compareCounts(expected, live);
+    expect(rows.find((r) => r.resource === 'endpoint')!.delta).toBe(-2000);
+    expect(rows.find((r) => r.resource === 'location')!.delta).toBe(1);
+    expect(rows.find((r) => r.resource === 'organization')!.delta).toBe(0);
   });
 
   it('referential integrity pct bounded 0-100', () => {
