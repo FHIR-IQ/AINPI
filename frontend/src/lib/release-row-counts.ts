@@ -11,7 +11,7 @@
  *
  * Keyed by release so a reload changes one place. `tests/lib/release-row-counts.test.ts`
  * fails when `CURRENT_RELEASE` has no entry, and when an entry differs from its
- * committed snapshot. After a reload: run
+ * committed snapshot. After a reload, once all six tables are swapped, run
  * `python3 analysis/release_snapshot.py --release <new release>`, commit the
  * JSON, then copy its `tables.<name>.rows` here.
  */
