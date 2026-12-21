@@ -90,7 +90,6 @@ export const ROUTE_COST: Record<string, number> = {
   'npd/org': 25,
   'npd/validation': 60, //       several scans in one request
   'provider-search': 30, //      BQ plus outbound payer fetches
-  'magic-scanner': 500, //       LLM calls; priced well above scan cost
   'mcp:static': 0, //            CDN-served JSON, costs nothing
   'mcp:lookup': 2,
   // Removal requests. No query cost. The form and the removal inbox use their
@@ -184,9 +183,6 @@ export const TIERS: Record<string, Tier> = {
  * breaker and take anonymous search down with it. 50,000 units ~= $5.
  */
 export const TRIAL_POOL_UNITS = Number(process.env.TRIAL_POOL_UNITS ?? 50_000);
-
-/** Shapes a trial key may not use: LLM spend, not warehouse spend. */
-export const TRIAL_EXCLUDED_SHAPES: ReadonlySet<string> = new Set(['magic-scanner']);
 
 export const DAILY_BREAKER_UNITS = Number(
   process.env.RATE_LIMIT_DAILY_UNITS ?? 300_000,
@@ -517,15 +513,6 @@ export async function enforceForCaller(
   }
 
   const w = windowIds(caller.subject);
-
-  if (caller.tier.name === 'trial' && TRIAL_EXCLUDED_SHAPES.has(opts.shape ?? 'default')) {
-    return {
-      ok: false,
-      caller,
-      units,
-      response: deny(403, 'This route is not included in the API trial.', 3600, caller),
-    };
-  }
 
   // Layer 1
   if (!memConsume(w.minute, units, caller.tier.perMinute)) {

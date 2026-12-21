@@ -52,11 +52,6 @@ describe('enforceRateLimit: trial keys', () => {
     expect(r.ok).toBe(false);
     expect(r.response?.status).toBe(503);
   });
-  it('refuses magic-scanner for a trial key with 403', async () => {
-    row.current = { ...base, id: 'k-llm', expiresAt: new Date(Date.now() + 60_000) };
-    const r = await enforceRateLimit(req(), { shape: 'magic-scanner' });
-    expect(r.response?.status).toBe(403);
-  });
   it('does not apply the trial pool to a partner key', async () => {
     row.current = { ...base, id: 'k-partner', tier: 'partner', expiresAt: null };
     const r = await enforceRateLimit(req(), { shape: 'npd/search:org' });

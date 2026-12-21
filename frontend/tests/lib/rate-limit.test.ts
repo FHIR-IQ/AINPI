@@ -19,8 +19,6 @@ describe('rate limit cost model', () => {
     // An NPI hits the cluster key; geography does not.
     expect(ROUTE_COST['npd/search:npi']).toBeLessThan(ROUTE_COST['npd/search:name']);
     expect(ROUTE_COST['npd/search:name']).toBeLessThanOrEqual(ROUTE_COST['npd/search:geo']);
-    // LLM calls dwarf any scan.
-    expect(ROUTE_COST['magic-scanner']).toBeGreaterThan(ROUTE_COST['npd/validation'] * 5);
     // Reading CDN-served JSON costs nothing and must not consume quota.
     expect(ROUTE_COST['mcp:static']).toBe(0);
   });
@@ -87,7 +85,7 @@ describe('rate limit cost model', () => {
     for (const shape of [
       'npd/search:npi', 'npd/search:name', 'npd/search:geo', 'npd/search:org', 'npd/search:org-only', 'npd/search:index', 'npd/search:near',
       'npd/state-detail', 'npd/relationships', 'npd/org-analysis', 'npd/org',
-      'npd/validation', 'provider-search', 'magic-scanner', 'mcp:lookup',
+      'npd/validation', 'provider-search', 'mcp:lookup',
     ]) {
       expect(ROUTE_COST[shape], `${shape} is not priced`).toBeTypeOf('number');
     }

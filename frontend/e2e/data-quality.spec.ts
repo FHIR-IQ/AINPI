@@ -131,7 +131,6 @@ test.describe('Navigation', () => {
     await expect(page.locator('button:has-text("NPD Search")')).toBeVisible();
     await expect(page.locator('button:has-text("Data Quality")')).toBeVisible();
     await expect(page.locator('button:has-text("Payer Search")')).toBeVisible();
-    await expect(page.locator('button:has-text("Magic Scanner")')).toBeVisible();
   });
 
   test('data quality link navigates correctly', async ({ page }) => {

@@ -2,8 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { LogOut, User, ChevronDown, Menu as MenuIcon, X } from 'lucide-react';
+import { ChevronDown, Menu as MenuIcon, X } from 'lucide-react';
 import { MORE_NAV, PRIMARY_NAV } from './nav-items';
 import { useDismiss } from './useDismiss';
 
@@ -28,8 +27,6 @@ const SHEET_LINK_CLASS =
   'flex items-center min-h-[44px] px-4 text-[15px] text-gray-800 hover:text-primary-600 hover:bg-gray-100 border-b border-gray-200';
 
 export default function Navbar() {
-  const router = useRouter();
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
@@ -37,10 +34,6 @@ export default function Navbar() {
   const sheetWrapRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const sheetButtonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    setIsLoggedIn(!!localStorage.getItem('token'));
-  }, []);
 
   const closeMore = useCallback(() => setMoreOpen(false), []);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
@@ -176,28 +169,6 @@ export default function Navbar() {
                 </nav>
               )}
             </div>
-            {isLoggedIn ? (
-              <button
-                type="button"
-                onClick={() => {
-                  localStorage.removeItem('token');
-                  setIsLoggedIn(false);
-                  router.push('/');
-                }}
-                aria-label="Sign out"
-                className="text-slate-500 hover:text-slate-900 p-2 rounded-full"
-              >
-                <LogOut className="w-5 h-5" />
-              </button>
-            ) : (
-              <Link
-                href="/login"
-                aria-label="Sign in"
-                className="text-slate-500 hover:text-slate-900 p-2 rounded-full"
-              >
-                <User className="w-5 h-5" />
-              </Link>
-            )}
           </div>
         </div>
       </div>
