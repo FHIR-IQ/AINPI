@@ -102,7 +102,7 @@ npm run db:seed               # tsx prisma/seed.ts
 # BigQuery / CMS NPD ingestion
 npm run bq:setup              # Create dataset + tables + views
 npm run bq:ingest             # Download + ingest all 6 NDJSON files
-npm run bq:sync               # Aggregate BigQuery → Supabase metrics
+npm run bq:sync               # Aggregate BigQuery → Supabase metrics for CURRENT_RELEASE; add -- --dry-run to price it (about 1.6 GB at 2026-10-07). Run after every warehouse reload, or /data-quality reads zero
 ```
 
 Prisma reads env vars from `.env`; tooling expects you to keep `.env.local` authoritative and run `cp .env.local .env` before Prisma commands.
@@ -176,7 +176,7 @@ Prisma reads env vars from `.env`; tooling expects you to keep `.env.local` auth
 
 ```text
 /api/npd/search              GET: Provider search and profile. `?npi=` alone (or an NPI in `q`) returns `type: "provider_profile"`, the record /provider/<npi> shows; a removed NPI and an unknown one return the same body (200, `data: null`, `status: "not_found"`), an invalid one 400. Name, place and specialty searches return `type: "provider_search"` {query, total_results, hits, truncated, sources, notes}. A search that cannot run is 400 with a sentence and a `code` from `SearchRefused` (needs_place, needs_more, unknown_zip, ...). 503 when neither the index nor live CMS could be read, never an empty list. `org=`, `type=location|endpoint` and `npi=` with a type keep the old shape; `org=` reads organizations only, so its practitioners and locations are always empty. CMS's raw FHIR records are counted, not returned (`cms.raw_records: "omitted"`, `*_omitted` counts; `profile-api.ts`), because they were 1.77 MB of a 1.87 MB answer for a person linked to 63 organizations; `include=cms` returns them to a keyed caller only (401 otherwise), charged `rawCmsUnits` (one unit per started 256 KB) in `provider/profile:cms` after the build. The page builds from the full profile on the server and is unaffected. Units in `ROUTE_COST`: profile 1, `:index` 18, `:near` 28, `:org` 23, `:org-only` 10. Measured: $0.60 per 10,000 profiles, $1.33 per 1,000 searches.
-/api/npd/data-quality        GET  — Summary, state/specialty/endpoint breakdowns (defaults to ?release=2026-05-08)
+/api/npd/data-quality        GET  — Summary, state/specialty/endpoint breakdowns (defaults to `CURRENT_RELEASE`; reads Supabase rows written by `bq:sync`, so it is empty for a release that was never synced, as 2026-10-07 was until 2026-12-20)
 /api/npd/state-detail        GET  — Drill-down: cities, top orgs/specialties within a state
 /api/npd/relationships       GET  — Top-N org network overview + relationship stats; view=org lists one org's practitioners (removed NPIs filtered)
 /api/npd/org-analysis        GET  — Interactive variance tool data (used by /insights)
@@ -768,7 +768,8 @@ VERCEL_TEAM_ID               see `CLAUDE.local.md`
 VERCEL_TEAM_SLUG             aks129s-projects (human-readable slug used in dashboard deep-link URLs; falls back to VERCEL_TEAM_ID if unset)
 
 # Optional release-override for the BigQuery→Supabase sync
-NPD_RELEASE_DATE             Defaults to 2026-05-08 in scripts/sync-bq-to-supabase.ts
+NPD_RELEASE_DATE             Defaults to CURRENT_RELEASE in scripts/sync-bq-to-supabase.ts
+SYNC_MAX_BYTES               Optional cap on the whole sync, default 80 GB (about $0.50); every query is dry-run against it first
 ```
 
 `analysis/` Python scripts read their own env from `analysis/.env` (gitignored). Copy `analysis/.env.example` and `set -a; source analysis/.env; set +a` before running. Currently holds `SAM_GOV_API_KEY` for the SAM.gov ingestion scaffold.
