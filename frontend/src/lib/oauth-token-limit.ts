@@ -14,24 +14,29 @@
  * made-up code) in a bucket id would let one IP mint a fresh bucket, and a
  * fresh row, per request.
  *
- * Order, cheapest first:
- *   1. An IP that has sent MISS_PER_MINUTE requests this minute that matched
- *      no code or refresh token is refused before any lookup (a read of its
- *      counter, not a write).
- *   2. Every request counts toward GLOBAL_PER_MINUTE, which bounds database
- *      work whatever the source.
- *   3. The code or refresh token is looked up by its hash. A match is counted
- *      against its sign-in (the family id: the hash of the authorization code
- *      that started it, shared by every token that sign-in issues), at most
- *      FAMILY_PER_MINUTE. No match, or no grant at all, is counted against the
- *      IP's miss counter.
+ * Each request is first resolved: its code or refresh token is looked up by
+ * hash (one primary-key read). Then one of two paths, which share nothing,
+ * so junk cannot lock out a real sign-in on the same address:
+ *
+ *   - It matches a sign-in. It counts against that sign-in (the family id:
+ *     the hash of the authorization code that started it, shared by every
+ *     token it issues), at most FAMILY_PER_MINUTE, and against
+ *     HITS_PER_MINUTE across all callers. Never against its IP.
+ *   - It matches nothing, or carries no grant. It counts against its IP, at
+ *     most MISS_PER_MINUTE (an IP already at that cap is refused without a
+ *     write), and against MISSES_PER_MINUTE across all callers.
  *
  * A legitimate sign-in makes one code exchange and then one refresh an hour,
  * so FAMILY_PER_MINUTE only stops a client that loops. Guessing codes or
  * tokens from one IP stops at MISS_PER_MINUTE, as before.
  */
-export const GLOBAL_PER_MINUTE = 1200;
+/** Requests that match a sign-in, all callers together. */
+export const HITS_PER_MINUTE = 1200;
+/** Requests that match nothing, all callers together. */
+export const MISSES_PER_MINUTE = 600;
+/** Requests that match nothing, per IP. */
 export const MISS_PER_MINUTE = 60;
+/** Requests per sign-in. */
 export const FAMILY_PER_MINUTE = 10;
 
 /** Characters of the family id (a SHA-256 hex digest) kept in a bucket id. */
@@ -56,8 +61,11 @@ export function missBucket(ip: string, minute: number): string {
 export function familyBucket(family: string, minute: number): string {
   return `oauth:token:fam:${family.slice(0, FAMILY_ID_CHARS)}:m:${minute}`;
 }
-export function globalBucket(minute: number): string {
-  return `oauth:token:global:m:${minute}`;
+export function hitsBucket(minute: number): string {
+  return `oauth:token:hits:m:${minute}`;
+}
+export function missesBucket(minute: number): string {
+  return `oauth:token:misses:m:${minute}`;
 }
 
 export async function checkTokenLimit(
@@ -69,13 +77,15 @@ export async function checkTokenLimit(
   const minute = Math.floor(now / 60_000);
   const refused: TokenLimit = { ok: false, retryAfter: 60 };
 
-  const misses = await deps.peek(missBucket(ip, minute));
-  if (misses !== null && misses >= MISS_PER_MINUTE) return refused;
-  if (over(await deps.bump(globalBucket(minute), 1, 120_000), GLOBAL_PER_MINUTE)) return refused;
-
   const family = await deps.family(f);
   if (family) {
-    return over(await deps.bump(familyBucket(family, minute), 1, 120_000), FAMILY_PER_MINUTE) ? refused : { ok: true };
+    if (over(await deps.bump(familyBucket(family, minute), 1, 120_000), FAMILY_PER_MINUTE)) return refused;
+    if (over(await deps.bump(hitsBucket(minute), 1, 120_000), HITS_PER_MINUTE)) return refused;
+    return { ok: true };
   }
-  return over(await deps.bump(missBucket(ip, minute), 1, 120_000), MISS_PER_MINUTE) ? refused : { ok: true };
+  const misses = await deps.peek(missBucket(ip, minute));
+  if (misses !== null && misses >= MISS_PER_MINUTE) return refused;
+  if (over(await deps.bump(missesBucket(minute), 1, 120_000), MISSES_PER_MINUTE)) return refused;
+  if (over(await deps.bump(missBucket(ip, minute), 1, 120_000), MISS_PER_MINUTE)) return refused;
+  return { ok: true };
 }

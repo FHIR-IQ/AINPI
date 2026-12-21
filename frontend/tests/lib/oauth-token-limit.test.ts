@@ -10,7 +10,8 @@ import { createHash } from 'node:crypto';
 
 import {
   FAMILY_PER_MINUTE,
-  GLOBAL_PER_MINUTE,
+  HITS_PER_MINUTE,
+  MISSES_PER_MINUTE,
   MISS_PER_MINUTE,
   checkTokenLimit,
   type TokenLimitDeps,
@@ -75,15 +76,16 @@ describe('checkTokenLimit', () => {
   });
 
   it('guessing codes from one IP, with a new client_id each time, is refused after the miss limit', async () => {
-    const { deps, lookups } = memDeps();
+    const { deps, lookups, counts } = memDeps();
     for (let i = 0; i < MISS_PER_MINUTE; i++) {
       const f = { ...code(`guess-${i}`), client_id: `client-${i}` };
       expect((await checkTokenLimit('203.0.113.9', f, deps, NOW)).ok, `guess ${i}`).toBe(true);
     }
-    const before = lookups.length;
+    const written = new Map(counts);
     expect(await checkTokenLimit('203.0.113.9', { ...code('guess-x'), client_id: 'client-x' }, deps, NOW)).toEqual({ ok: false, retryAfter: 60 });
-    // Refused before the database lookup.
-    expect(lookups.length).toBe(before);
+    // Refused without writing a counter.
+    expect(counts).toEqual(written);
+    expect(lookups.length).toBe(MISS_PER_MINUTE + 1);
     // Another IP is unaffected.
     expect((await checkTokenLimit('203.0.113.10', code('guess-y'), deps, NOW)).ok).toBe(true);
   });
@@ -96,14 +98,38 @@ describe('checkTokenLimit', () => {
     expect(miss?.[1]).toBe(2);
   });
 
-  it('holds the global ceiling for valid sign-ins from many IPs', async () => {
+  it('holds the ceiling on requests that match a sign-in, from many IPs', async () => {
     const families: Record<string, string> = {};
-    for (let i = 0; i <= GLOBAL_PER_MINUTE; i++) families[`rt-${i}`] = hex(`g${i}`);
+    for (let i = 0; i <= HITS_PER_MINUTE; i++) families[`rt-${i}`] = hex(`g${i}`);
     const { deps } = memDeps(families);
-    for (let i = 0; i < GLOBAL_PER_MINUTE; i++) {
+    for (let i = 0; i < HITS_PER_MINUTE; i++) {
       expect((await checkTokenLimit(`10.0.${i >> 8}.${i & 255}`, refresh(`rt-${i}`), deps, NOW)).ok).toBe(true);
     }
-    expect((await checkTokenLimit('192.0.2.1', refresh(`rt-${GLOBAL_PER_MINUTE}`), deps, NOW)).ok).toBe(false);
+    expect((await checkTokenLimit('192.0.2.1', refresh(`rt-${HITS_PER_MINUTE}`), deps, NOW)).ok).toBe(false);
+  });
+
+  it('holds the ceiling on requests that match nothing, from many IPs', async () => {
+    const { deps } = memDeps();
+    for (let i = 0; i < MISSES_PER_MINUTE; i++) {
+      expect((await checkTokenLimit(`10.1.${i >> 8}.${i & 255}`, code(`junk-${i}`), deps, NOW)).ok).toBe(true);
+    }
+    expect((await checkTokenLimit('192.0.2.2', code('junk-x'), deps, NOW)).ok).toBe(false);
+  });
+
+  it('a real sign-in on an IP that has sent the most junk allowed still goes through', async () => {
+    const fam = hex('real');
+    const { deps } = memDeps({ 'rt-real': fam });
+    for (let i = 0; i < MISS_PER_MINUTE + 5; i++) await checkTokenLimit('160.79.104.10', code(`junk-${i}`), deps, NOW);
+    expect((await checkTokenLimit('160.79.104.10', code('junk-more'), deps, NOW)).ok).toBe(false);
+    expect(await checkTokenLimit('160.79.104.10', refresh('rt-real'), deps, NOW)).toEqual({ ok: true });
+  });
+
+  it('junk from many IPs past the all-caller miss ceiling does not refuse a real sign-in', async () => {
+    const fam = hex('real');
+    const { deps } = memDeps({ 'rt-real': fam });
+    for (let i = 0; i < MISSES_PER_MINUTE + 50; i++) await checkTokenLimit(`10.2.${i >> 8}.${i & 255}`, code(`junk-${i}`), deps, NOW);
+    expect((await checkTokenLimit('192.0.2.3', code('junk-x'), deps, NOW)).ok).toBe(false);
+    expect(await checkTokenLimit('192.0.2.3', refresh('rt-real'), deps, NOW)).toEqual({ ok: true });
   });
 
   it('starts fresh the next minute', async () => {
@@ -255,6 +281,23 @@ describe('POST /api/oauth/token rate limit', () => {
     }
     expect(statuses.slice(0, MISS_PER_MINUTE).every((s) => s === 400)).toBe(true);
     expect(statuses[MISS_PER_MINUTE]).toBe(429);
+  });
+
+  it('answers a real refresh with 200 from an IP that has just sent 60 bad codes', async () => {
+    const ip = '160.79.104.11';
+    seedCode('ainpi_ac_real', 'shared-client');
+    const first = await post(
+      { grant_type: 'authorization_code', code: 'ainpi_ac_real', client_id: 'shared-client', code_verifier: VERIFIER },
+      ip,
+    );
+    const { refresh_token } = (await first.json()) as { refresh_token: string };
+    for (let i = 0; i <= MISS_PER_MINUTE; i++) {
+      await post({ grant_type: 'authorization_code', code: `ainpi_ac_junk${i}`, client_id: 'shared-client', code_verifier: VERIFIER }, ip);
+    }
+    const junk = await post({ grant_type: 'refresh_token', refresh_token: 'ainpi_rt_junk', client_id: 'shared-client' }, ip);
+    expect(junk.status).toBe(429);
+    const res = await post({ grant_type: 'refresh_token', refresh_token, client_id: 'shared-client' }, ip);
+    expect(res.status).toBe(200);
   });
 
   it('writes no code, token or client_id into a bucket id', async () => {
