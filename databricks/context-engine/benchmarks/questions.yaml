@@ -4,8 +4,9 @@
 # and key that answer was copied from. No answer here was computed for this
 # file: every expected value is read from frontend/public/api/v1/ as committed.
 # analysis/tests/test_context_engine.py resolves every source and fails when a
-# value no longer matches, so this set cannot drift from the published data
-# without a failing test.
+# value no longer matches, except on a question marked volatile (see below),
+# where it skips; `python3 analysis/build_context_engine.py --check` reports
+# every stale answer and exits 1.
 #
 # Fields
 #   id               stable question id

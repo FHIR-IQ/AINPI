@@ -2,6 +2,9 @@
 
 Every benchmark answer must still equal the published file and key it was
 copied from, so the set cannot drift from frontend/public/api/v1/ silently.
+A question marked volatile cites a file weekly-refresh.yml rewrites and pushes
+to main without pytest; a changed value there is skipped with the fix named,
+and build_context_engine.py --check is the step that reports it.
 Every metric definition must name a rule id and version that Directory
 Readings currently publishes, and every metric view template must parse as
 spec 1.1, say it has not been run, and reference only archive tables and

@@ -23,8 +23,12 @@ message naming the question, file, old and new value and UPDATE_COMMAND, so
 main does not go red after a Monday refresh; a changed value on any other
 question fails. `--check` reports every stale answer, volatile or not, and
 exits 1, so a person runs it after a refresh and updates questions.yaml.
-suppression-apply.yml also pushes to main, but it only drops per-NPI rows and
-adds `suppressed_rows`; it changes no aggregate a question cites.
+`suppression.py --apply` runs inside weekly-refresh.yml and in
+suppression-apply.yml (which also pushes to main). It rewrites sidecars such
+as endpoint-org-linkage.json and role-gap-composition.json, but only drops
+records carrying an individual's NPI and bumps `suppressed_rows`
+(`_scrub_json`, `_bump_sidecar`); no question cites either, so those files
+are not volatile.
 
 SELECTORS
 
