@@ -267,7 +267,7 @@ const over = (n: number | null, cap: number) => n !== null && n > cap;
 function explain(reason: string, host: string): string {
   switch (reason) {
     case 'loopback_redirect_uri':
-      return `The application's client metadata document at ${host} lists a loopback (localhost) redirect address. AINPI does not accept those in a client metadata document, because any program on the computer could receive the sign-in. Connect this application with dynamic client registration instead.`;
+      return `The application's client metadata document at ${host} lists a loopback (localhost) redirect address. AINPI does not accept those in a client metadata document, because any program on the computer could receive the sign-in.`;
     case 'client_id_mismatch':
       return `The client metadata document at ${host} does not name its own address as its client_id.`;
     case 'client_secret':
@@ -312,7 +312,12 @@ export function createCimdResolver(deps: CimdDeps): CimdResolver {
   /** A held document still within CIMD_MAX_TTL_MS of its fetch, for serving through a failure. */
   const stale = (url: string, now: number) => {
     const h = held.get(url);
-    return h && now - h.fetchedAt < CIMD_MAX_TTL_MS ? h.client : null;
+    if (!h) return null;
+    if (now - h.fetchedAt >= CIMD_MAX_TTL_MS) {
+      held.delete(url);
+      return null;
+    }
+    return h.client;
   };
 
   async function allowed(ip: string, now: number): Promise<boolean> {
@@ -359,6 +364,7 @@ export function createCimdResolver(deps: CimdDeps): CimdResolver {
     const now = deps.now();
     const h = held.get(url);
     if (h && now < h.freshUntil) return found(url, host, h.client);
+    if (h && now - h.fetchedAt >= CIMD_MAX_TTL_MS) held.delete(url);
     const until = backoff.get(url);
     if (until !== undefined && now < until) {
       const s = stale(url, now);

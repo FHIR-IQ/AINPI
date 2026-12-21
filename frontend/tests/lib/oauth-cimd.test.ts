@@ -529,3 +529,13 @@ describe('resolveClient', () => {
     expect(registered).not.toHaveBeenCalled();
   });
 });
+
+describe('held documents', () => {
+  it('drops a held document 24 hours after its fetch, even through a transient failure', async () => {
+    const h = harness();
+    expect((await h.resolver.resolve(CLAUDE, IP)).ok).toBe(true);
+    h.advance(CIMD_MAX_TTL_MS + 1);
+    h.route(CLAUDE, () => new Response('down', { status: 503 }));
+    expect(await h.resolver.resolve(CLAUDE, IP)).toMatchObject({ ok: false, reason: 'http_503' });
+  });
+});
