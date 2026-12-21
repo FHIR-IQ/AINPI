@@ -94,17 +94,94 @@ def test_remote_sizes_missing_dir_is_empty(err):
     assert ra.remote_sizes("2026-11-03", run) == {}
 
 
-def test_remote_sizes_other_failure_raises():
+def test_remote_sizes_other_failure_copies_with_warning(capsys):
+    # Any doubt is a copy, never a skip, and never silent.
     run = lambda cmd: cp(1, err="Error: invalid access token")  # noqa: E731
-    with pytest.raises(ra.ArchiveError):
-        ra.remote_sizes("2026-11-03", run)
+    assert ra.remote_sizes("2026-11-03", run) == {}
+    assert "::warning::" in capsys.readouterr().out
 
 
 def test_remote_sizes_parses_listing():
-    listing = [{"name": "03-Endpoint.ndjson.zst", "file_size": 50},
+    listing = [{"name": "03-Endpoint.ndjson.zst", "size": 50},
                {"path": "dbfs:/Volumes/x/manifest.json", "file_size": 9}]
     run = lambda cmd: cp(0, out=json.dumps(listing))  # noqa: E731
     assert ra.remote_sizes("2026-11-03", run) == {"03-Endpoint.ndjson.zst": 50, "manifest.json": 9}
+
+
+# Verbatim from `databricks fs ls dbfs:/Volumes/workspace/ainpi/staging/raw/
+# release_date=2026-12-10 --long --output json` (CLI v1.32.0; cmd/fs/ls.go
+# writes the same keys at v1.26.0, the version CI pins), read on 2026-12-20
+# after the day's run, with the sizes the CMS manifest for that release gives.
+# The CLI writes `size`. The script read `file_size`, found no sizes, and
+# copied all eight files (about 3.1 GB) again on 12-18, 12-19 and 12-20.
+LIVE_LISTING = [
+    {"name": "01-Organization.ndjson.zst", "is_directory": False, "size": 380160793, "last_modified": "2026-12-20T11:15:26-05:00"},
+    {"name": "02-Location.ndjson.zst", "is_directory": False, "size": 211737786, "last_modified": "2026-12-20T11:15:42-05:00"},
+    {"name": "03-Endpoint.ndjson.zst", "is_directory": False, "size": 54794634, "last_modified": "2026-12-20T11:15:51-05:00"},
+    {"name": "04-HealthcareService.ndjson.zst", "is_directory": False, "size": 21437440, "last_modified": "2026-12-20T11:15:54-05:00"},
+    {"name": "05-InsurancePlan.ndjson.zst", "is_directory": False, "size": 460319, "last_modified": "2026-12-20T11:15:56-05:00"},
+    {"name": "06-Practitioner.ndjson.zst", "is_directory": False, "size": 886435536, "last_modified": "2026-12-20T11:16:15-05:00"},
+    {"name": "07-PractitionerRole.ndjson.zst", "is_directory": False, "size": 1358330904, "last_modified": "2026-12-20T11:16:46-05:00"},
+    {"name": "08-OrganizationAffiliation.ndjson.zst", "is_directory": False, "size": 227903608, "last_modified": "2026-12-20T11:16:51-05:00"},
+    {"name": "manifest.json", "is_directory": False, "size": 1448, "last_modified": "2026-12-20T11:16:52-05:00"},
+]
+LIVE_MANIFEST = {
+    "generated_at": "2026-12-10",
+    "files": {e["name"][: -len(".zst")]: {"compressed_bytes": e["size"]}
+              for e in LIVE_LISTING if e["name"].endswith(".zst")},
+}
+
+
+def test_live_listing_shape_archives_nothing(tmp_path, capsys):
+    """The 2026-12-18..20 failure: a complete archive must not be copied again."""
+    r = FakeRunner(LIVE_LISTING)
+    assert ra.archive(LIVE_MANIFEST, tmp_path, run=r) == 0
+    assert not any(c[0] == "curl" for c in r.cmds)
+    assert uploads(r) == []
+    out = capsys.readouterr().out
+    assert "8 already there at the manifest size, 0 to archive" in out
+    assert "::warning::" not in out
+
+
+def test_entry_without_size_is_copied_with_warning(capsys):
+    listing = [dict(e) for e in LIVE_LISTING]
+    del listing[0]["size"]
+    run = lambda cmd: cp(0, out=json.dumps(listing))  # noqa: E731
+    sizes = ra.remote_sizes("2026-12-10", run)
+    assert "01-Organization.ndjson.zst" not in sizes
+    assert len(sizes) == 8
+    assert "gave no size for 1 of 9" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("out", ["[]", "", "not json", '{"files": []}'])
+def test_unusable_listing_of_existing_dir_copies_with_warning(out, capsys):
+    run = lambda cmd: cp(0, out=out)  # noqa: E731
+    assert ra.remote_sizes("2026-12-10", run) == {}
+    assert "::warning::" in capsys.readouterr().out
+
+
+def test_directories_in_listing_are_ignored():
+    listing = [{"name": "06-Practitioner.ndjson.zst", "is_directory": True, "size": 0}]
+    run = lambda cmd: cp(0, out=json.dumps(listing))  # noqa: E731
+    assert ra.remote_sizes("2026-12-10", run) == {}
+
+
+def test_manifest_present_but_every_file_pending_warns(tmp_path, capsys):
+    # Positive control: the shape of the bug itself. A manifest is uploaded
+    # last, so a manifest with no matching data file says the listing is being
+    # misread (here, sizes reported in KiB). The files are still copied.
+    listing = [e | {"size": e["size"] // 1024} for e in LIVE_LISTING]
+    r = FakeRunner(listing)
+    assert ra.archive(LIVE_MANIFEST, tmp_path, dry_run=True, run=r) == 8
+    out = capsys.readouterr().out
+    assert "manifest.json is archived for 2026-12-10 but none of its 8 data files" in out
+
+
+def test_size_mismatch_is_copied():
+    _, files = ra.plan(LIVE_MANIFEST)
+    remote = {e["name"]: e["size"] for e in LIVE_LISTING}
+    remote["07-PractitionerRole.ndjson.zst"] += 1
+    assert [f.key for f in ra.pending(files, remote)] == ["07-PractitionerRole.ndjson"]
 
 
 class FakeRunner:
@@ -130,7 +207,7 @@ def uploads(runner):
 
 
 def test_archive_uploads_missing_files_then_manifest_last(tmp_path):
-    have = [{"name": f"{k}.zst", "file_size": v} for k, v in KEYS.items() if k != "03-Endpoint.ndjson"]
+    have = [{"name": f"{k}.zst", "size": v} for k, v in KEYS.items() if k != "03-Endpoint.ndjson"]
     r = FakeRunner(have)
     assert ra.archive(manifest(), tmp_path, run=r) == 1
     assert uploads(r) == ["03-Endpoint.ndjson.zst", "manifest.json"]
@@ -138,8 +215,8 @@ def test_archive_uploads_missing_files_then_manifest_last(tmp_path):
 
 
 def test_archive_nothing_to_do(tmp_path):
-    have = [{"name": f"{k}.zst", "file_size": v} for k, v in KEYS.items()]
-    have.append({"name": "manifest.json", "file_size": 100})
+    have = [{"name": f"{k}.zst", "size": v} for k, v in KEYS.items()]
+    have.append({"name": "manifest.json", "size": 100})
     r = FakeRunner(have)
     assert ra.archive(manifest(), tmp_path, run=r) == 0
     assert uploads(r) == []
@@ -147,7 +224,7 @@ def test_archive_nothing_to_do(tmp_path):
 
 
 def test_archive_uploads_manifest_when_only_it_is_missing(tmp_path):
-    have = [{"name": f"{k}.zst", "file_size": v} for k, v in KEYS.items()]
+    have = [{"name": f"{k}.zst", "size": v} for k, v in KEYS.items()]
     r = FakeRunner(have)
     ra.archive(manifest(), tmp_path, run=r)
     assert uploads(r) == ["manifest.json"]

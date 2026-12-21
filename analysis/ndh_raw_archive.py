@@ -16,7 +16,10 @@ ingests, because a file nobody kept cannot be ingested later.
 
 Idempotent: a file whose remote size already equals the manifest's
 `compressed_bytes` is skipped, so the daily run costs one directory listing
-when nothing is new. A downloaded file whose size differs from the manifest
+when nothing is new. Any doubt about the remote copy (a failed or empty
+listing, an entry with no size, a size that differs) means the file is copied
+again, never skipped, and every such case except a new release's missing
+directory prints a warning. A downloaded file whose size differs from the manifest
 fails the run before anything is uploaded; a truncated download must never
 replace a good copy. The manifest itself is uploaded last, so its presence
 means every data file for that release arrived.
@@ -109,30 +112,76 @@ def _run(cmd: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, text=True)
 
 
+def _warn(msg: str) -> None:
+    # A GitHub Actions annotation, so the run summary shows it without opening the log.
+    print(f"::warning::NDH raw archive: {msg}")
+
+
+def _entry_size(e: dict) -> int | None:
+    """The size the listing gives for one entry, or None when it gives none.
+
+    `databricks fs ls --long --output json` writes `size` (cmd/fs/ls.go,
+    jsonDirEntry, the same at v1.26.0 and v1.32.0). The Files API itself names
+    the field `file_size`, which is what this script read until 2026-12-20, so
+    every entry read as size-less and every file was copied again each day.
+    Both are accepted.
+    """
+    for k in ("size", "file_size"):
+        v = e.get(k)
+        if isinstance(v, int) and not isinstance(v, bool):
+            return v
+    return None
+
+
 def remote_sizes(release: str, run: Callable = _run) -> dict[str, int]:
     """name -> size for files already in the release's archive directory.
 
-    A missing directory is an empty archive. Any other listing failure raises,
-    so an auth or network error never reads as "nothing archived yet" and
-    triggers a full re-upload, or as "all archived" and skips one.
+    Any doubt means a copy, never a skip: a file is skipped only when the
+    listing names it with a size equal to the manifest's. So a missing
+    directory, a failed listing, output that is not a JSON list, an empty
+    listing and an entry with no readable size all leave the file out of this
+    map, and it is copied again. Each of those except the missing directory
+    (the normal state of a new release) is announced as a warning, so a copy
+    caused by a listing problem is never silent.
     """
-    r = run(["databricks", "fs", "ls", f"dbfs:{release_dir(release)}", "--long", "--output", "json"])
+    path = release_dir(release)
+    r = run(["databricks", "fs", "ls", f"dbfs:{path}", "--long", "--output", "json"])
     if r.returncode != 0:
         msg = (r.stderr or r.stdout or "").strip()
         # The CLI words a missing directory as "no such directory" (v1.26);
         # older messages said "not found" or "does not exist".
         if any(m in msg.lower() for m in ("no such directory", "no such file", "not found", "does not exist")):
+            print(f"{path} does not exist yet; nothing archived for {release}")
             return {}
-        raise ArchiveError(f"could not list {release_dir(release)}: {msg[:300]}")
+        _warn(f"could not list {path} ({msg[:300]}); copying every file")
+        return {}
     try:
-        entries = json.loads(r.stdout or "[]")
-    except json.JSONDecodeError as e:
-        raise ArchiveError(f"listing was not JSON: {(r.stdout or '')[:200]!r}") from e
+        entries = json.loads(r.stdout or "")
+    except json.JSONDecodeError:
+        _warn(f"listing of {path} was not JSON ({(r.stdout or '')[:200]!r}); copying every file")
+        return {}
+    if not isinstance(entries, list):
+        _warn(f"listing of {path} was not a JSON list; copying every file")
+        return {}
+    if not entries:
+        _warn(f"{path} exists but the listing returned no entries; copying every file")
+        return {}
     sizes: dict[str, int] = {}
-    for e in entries if isinstance(entries, list) else []:
+    unread: list[str] = []
+    for e in entries:
+        if not isinstance(e, dict) or e.get("is_directory") is True:
+            continue
         name = (e.get("name") or e.get("path") or "").rstrip("/").rsplit("/", 1)[-1]
-        if name and isinstance(e.get("file_size"), int):
-            sizes[name] = e["file_size"]
+        if not name:
+            continue
+        size = _entry_size(e)
+        if size is None:
+            unread.append(name)
+        else:
+            sizes[name] = size
+    if unread:
+        _warn(f"listing of {path} gave no size for {len(unread)} of {len(entries)} entries "
+              f"({', '.join(sorted(unread)[:10])}); copying them")
     return sizes
 
 
@@ -143,8 +192,16 @@ def archive(manifest: dict[str, Any], workdir: Path, dry_run: bool = False, run:
     # A run that died after the last data file but before the manifest leaves
     # nothing pending except the manifest, so check it separately.
     need_manifest = bool(todo) or "manifest.json" not in remote
-    print(f"release {release}: {len(files)} files listed, {len(todo)} to archive"
+    print(f"release {release}: {len(files)} files listed, {len(remote)} found in the archive, "
+          f"{len(files) - len(todo)} already there at the manifest size, {len(todo)} to archive"
           + (", manifest missing" if need_manifest and not todo else ""))
+    # The manifest is uploaded last, so its presence says a complete copy was
+    # made. Every data file pending beside it means the copy is gone or the
+    # listing is being misread, which is how the daily re-copy of 2026-12-10
+    # went unnoticed for three days.
+    if "manifest.json" in remote and files and len(todo) == len(files):
+        _warn(f"manifest.json is archived for {release} but none of its {len(files)} data files "
+              "matched the manifest size; copying them all again")
     for f in todo:
         print(f"  {f.key}: {f.size/1e6:,.1f} MB -> {f.dest}")
     if dry_run or not need_manifest:
