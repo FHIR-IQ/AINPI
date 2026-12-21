@@ -18,6 +18,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import Navbar from '@/components/Navbar';
+import { releaseLabel } from '@/lib/release';
 import {
   ALL_STATE_NAMES,
   allStateCodes,
@@ -151,7 +152,7 @@ export default async function ForStateMedicaidPage(props: PageParams) {
               <span>
                 <strong>AINPI is a free, public audit of the federal
                 provider directory.</strong> We re-ingest every CMS bulk
-                release (currently May 2026) and check what is in the
+                release (currently {releaseLabel()}) and check what is in the
                 federal directory against the federal exclusion and
                 deactivation databases.
               </span>

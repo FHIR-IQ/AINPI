@@ -15,6 +15,8 @@ interface ResourceCount {
 interface ValidationData {
   release_date: string;
   generated_at: string;
+  /** What `expected` is. Absent from responses served before 2026-12-20. */
+  expected_counts?: { basis: string; captured_at: string; snapshot: string };
   resource_counts: ResourceCount[];
   total_expected: number;
   total_actual: number;
@@ -93,11 +95,14 @@ export default function DataValidationPanel() {
         <div>
           <h3 className="text-lg font-semibold text-gray-900">Data Validity & Integrity</h3>
           <p className="text-xs text-gray-500 mt-0.5">
-            Source: CMS NPD release {data.release_date} &middot; Validated {new Date(data.generated_at).toLocaleString()}
+            CMS NPD release {data.release_date} &middot; Validated {new Date(data.generated_at).toLocaleString()}
+          </p>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Expected = rows recorded in the warehouse when this release was loaded, not counts from CMS&apos;s files.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-500">Ingestion:</span>
+          <span className="text-xs text-gray-500">Live / recorded:</span>
           <span className={'text-sm font-semibold ' + (overallIngestionPct >= 99 ? 'text-green-700' : overallIngestionPct >= 80 ? 'text-yellow-700' : 'text-orange-700')}>
             {overallIngestionPct.toFixed(2)}%
           </span>

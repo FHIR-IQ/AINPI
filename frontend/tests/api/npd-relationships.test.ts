@@ -1,19 +1,10 @@
 import { describe, it, expect } from 'vitest';
+import { rowCountsFor } from '@/lib/release-row-counts';
 
 describe('NPD Relationships API — Data Model Validation', () => {
-  // Source file record counts for validation
-  const SOURCE_COUNTS = {
-    practitioner: 7_441_212,
-    organization: 3_605_261,
-    location: 3_494_239,
-    endpoint: 5_043_524,
-    practitioner_role: 7_180_732,
-    organization_affiliation: 439_599,
-  };
-
-  it('total records across all resources is 27,204,567', () => {
-    const total = Object.values(SOURCE_COUNTS).reduce((a, b) => a + b, 0);
-    expect(total).toBe(27_204_567);
+  it('total recorded rows for the 2026-10-07 release is 24,761,939', () => {
+    const total = Object.values(rowCountsFor('2026-10-07').rows).reduce((a, b) => a + b, 0);
+    expect(total).toBe(24_761_939);
   });
 
   describe('FHIR reference format validation', () => {

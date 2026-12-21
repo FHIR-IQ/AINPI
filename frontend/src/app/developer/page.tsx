@@ -188,7 +188,7 @@ const LIVE_API: Endpoint[] = [
   {
     method: 'GET',
     path: '/api/npd/validation',
-    summary: 'Live BigQuery vs source-manifest reconciliation. Reports per-resource expected/actual/delta + completeness.',
+    summary: 'Live BigQuery row counts for the current release against the counts recorded when it was loaded (change since load, not a check against CMS files). Reports per-resource expected/actual/delta + completeness.',
     tier: 'stable',
     exampleCurl: 'curl -s https://ainpi.dev/api/npd/validation | jq',
   },

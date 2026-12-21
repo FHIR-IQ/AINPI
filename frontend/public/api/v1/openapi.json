@@ -609,8 +609,8 @@
           "Directory metrics"
         ],
         "operationId": "validation",
-        "summary": "Warehouse counts against the source file counts",
-        "description": "Per-resource expected and loaded row counts, NPI presence and referential-integrity counts, read live from BigQuery. Several scans per request: 60 units (`npd/validation`). The expected counts and the `release_date` label in this answer are those of the 2026-05-08 release manifest and have not been updated for the release the warehouse now holds; compare with /api/v1/stats.json.",
+        "summary": "Warehouse counts against the counts recorded at load",
+        "description": "Per-resource expected and live row counts, NPI presence and referential-integrity counts, read live from BigQuery. Several scans per request: 60 units (`npd/validation`). `release_date` is the release the warehouse holds. `expected` is the row count recorded for each table when that release was loaded (`expected_counts` names the snapshot and when it was read), not a record count from CMS's files, so `delta` and `completeness_pct` show change since the load.",
         "security": [
           {},
           {
