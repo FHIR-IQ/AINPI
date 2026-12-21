@@ -1,0 +1,47 @@
+# Metric definition, AINPI provider-directory context engine.
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or Databricks.
+id: practitioner-phone-reachability
+name: Active practitioners with a phone number
+unit: ratio
+rule:
+  id: practitioner-phone-reachability
+  version: 1
+  package: ndh_quality (CC0 1.0)
+  file: ndh_quality/ndh_quality/rules/rule_practitioner_phone_reachability.py
+hypotheses: [H43]
+measure_series_slug: practitioner-phone-reachability
+business_definition: >-
+  The share of active practitioners who can be associated with a phone number
+  through the directory: on their own record, on an active role, or on a
+  Location an active role points at.
+calculation:
+  numerator: >-
+    Active Practitioner rows with a telecom entry of system 'phone' on the
+    record, or referenced by an active PractitionerRole carrying one, or
+    referenced by an active role whose listed Location carries one.
+  denominator: Practitioner rows with _active = true.
+  value: numerator / denominator
+  control: Active practitioners carrying any telecom entry.
+  verdict: recorded (severity monitor, no threshold)
+  detail_tokens: direct_phone, via_role, via_location, role_or_location_only, no_phone, any_telecom
+source:
+  tables:
+    - table: ainpi_r2.ainpi.practitioner
+      columns: [release_date, _id, _active, resource]
+    - table: ainpi_r2.ainpi.practitioner_role
+      columns: [release_date, _practitioner_id, _active, _location_ids, resource]
+    - table: ainpi_r2.ainpi.location
+      columns: [release_date, _id, resource]
+release_grain: One value per release_date.
+published_readings:
+  file: frontend/public/api/v1/dq-results.json
+  select: rows[rule_id=practitioner-phone-reachability, superseded_by=null]
+template_basis: directory_readings
+template_reason: >-
+  The rule unions three paths over telecom JSON arrays with DuckDB list
+  functions; no Spark SQL translation has been written or compared.
+metric_view_template: metric_views/directory_readings.yaml
+caveats:
+  - >-
+    Practitioners with no phone on any path rose from 1,912 at 2026-08-20 to
+    168,778 at 2026-10-07; most of the difference is fax-only records.

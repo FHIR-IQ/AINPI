@@ -1,0 +1,49 @@
+# Metric definition, AINPI provider-directory context engine.
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or Databricks.
+id: endpoint-org-linkage
+name: FHIR REST endpoint linkage to an organization
+unit: ratio
+rule:
+  id: endpoint-org-linkage
+  version: 1
+  package: ndh_quality (CC0 1.0)
+  file: ndh_quality/ndh_quality/rules/rule_endpoint_org_linkage.py
+hypotheses: [H50]
+measure_series_slug: endpoint-org-linkage
+business_definition: >-
+  Of the endpoints software can call (FHIR REST), the share whose
+  managingOrganization reference names an Organization record present in the
+  same release. An endpoint with no resolvable owner cannot be matched to a
+  practice or health system from the directory alone.
+calculation:
+  numerator: >-
+    Endpoint rows with _connection_type = 'hl7-fhir-rest' whose
+    _managing_org_id equals 'Organization/' || _id of an Organization row in
+    the same release_date.
+  denominator: Endpoint rows with _connection_type = 'hl7-fhir-rest'.
+  value: numerator / denominator
+  control: The denominator itself; zero or a fall below half the previous release fails the control.
+  verdict: recorded (severity monitor, no threshold)
+  detail_tokens: with_reference (rows where the reference is present, resolvable or not)
+source:
+  tables:
+    - table: ainpi_r2.ainpi.endpoint
+      columns: [release_date, _connection_type, _managing_org_id]
+    - table: ainpi_r2.ainpi.organization
+      columns: [release_date, _id]
+release_grain: >-
+  One value per release_date. Each release is a complete snapshot; never add or
+  average values across releases.
+published_readings:
+  file: frontend/public/api/v1/dq-results.json
+  select: rows[rule_id=endpoint-org-linkage, superseded_by=null]
+template_basis: base_tables
+metric_view_template: metric_views/endpoint_org_linkage.yaml
+caveats:
+  - >-
+    Presence and resolution differ: at 2026-10-07, 16,353 references were
+    present and 16,247 resolved. Cite the resolved count.
+  - >-
+    The H50 finding's both_directions block is labelled 2026-12-09; the
+    Directory Readings row for the same counts is 2026-12-10. Do not mix the two
+    labels in one answer.

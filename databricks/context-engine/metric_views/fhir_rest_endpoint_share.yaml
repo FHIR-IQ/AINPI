@@ -1,0 +1,37 @@
+# Metric view template: fhir_rest_endpoint_share
+# STATUS: template, not yet run against the warehouse.
+# Metric definition: ../metrics/fhir-rest-endpoint-share.yaml
+# Rule: ndh_quality fhir-rest-endpoint-share v1 (CC0 1.0), hypothesis H28.
+# Catalog: written for ainpi_r2.ainpi. A recipient of the open share replaces
+# that prefix with the catalog they created from the share.
+version: 1.1
+comment: >-
+  Template, not yet run against the warehouse. FHIR REST endpoint share per
+  NDH release, the ndh_quality rule fhir-rest-endpoint-share v1. Independent
+  AINPI package; not produced, reviewed or endorsed by CMS or Databricks.
+  Group by Release; never add counts across releases.
+source: ainpi_r2.ainpi.endpoint
+
+dimensions:
+  - name: Release
+    expr: release_date
+    comment: NDH release date (STRING, YYYY-MM-DD). Each release is a complete snapshot.
+    synonyms: [release date, NDH release, snapshot]
+
+measures:
+  - name: Endpoint Resources
+    expr: COUNT(1)
+    comment: Denominator of fhir-rest-endpoint-share. Rows, not distinct addresses.
+  - name: FHIR REST Resources
+    expr: COUNT_IF(_connection_type = 'hl7-fhir-rest')
+    comment: Numerator of fhir-rest-endpoint-share. Endpoint rows with connection type hl7-fhir-rest.
+  - name: Typed Resources
+    expr: COUNT(_connection_type)
+    comment: Control of the rule (typed= in the Directory Readings detail).
+  - name: FHIR REST Endpoint Share
+    expr: COUNT_IF(_connection_type = 'hl7-fhir-rest') / NULLIF(COUNT(1), 0)
+    comment: >-
+      Numerator over denominator. Must equal the live Directory Readings value
+      for the rule and release (directory_readings, rule_id
+      fhir-rest-endpoint-share).
+    synonyms: [FHIR share, API endpoint share]

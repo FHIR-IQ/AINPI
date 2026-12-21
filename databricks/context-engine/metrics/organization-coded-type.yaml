@@ -1,0 +1,42 @@
+# Metric definition, AINPI provider-directory context engine.
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or Databricks.
+id: organization-coded-type
+name: Organizations with a coded type
+unit: ratio
+rule:
+  id: organization-coded-type
+  version: 1
+  package: ndh_quality (CC0 1.0)
+  file: ndh_quality/ndh_quality/rules/rule_organization_coded_type.py
+hypotheses: []
+measure_series_slug: organization-coded-type
+business_definition: >-
+  The share of Organization records whose type carries a code (for example
+  prov or pay) rather than free text or nothing. Tax-ID records typed by the
+  text 'ein' count against it, so a fall in this share can mean tax records
+  were added rather than provider records degraded.
+calculation:
+  numerator: Organization rows where resource $.type[0].coding[0].code is present.
+  denominator: All Organization rows.
+  value: numerator / denominator
+  control: The coded count itself (a path change that reads nothing gives zero and fails).
+  verdict: recorded (severity monitor, no threshold)
+  detail_tokens: text_only, no_type, prov, pay
+source:
+  tables:
+    - table: ainpi_r2.ainpi.organization
+      columns: [release_date, resource]
+release_grain: One value per release_date.
+published_readings:
+  file: frontend/public/api/v1/dq-results.json
+  select: rows[rule_id=organization-coded-type, superseded_by=null]
+template_basis: base_tables
+metric_view_template: metric_views/organization_coded_type.yaml
+caveats:
+  - >-
+    The rule reads JSON with DuckDB json_extract_string; the template uses
+    Spark get_json_object. The two have not been compared on the archive.
+  - >-
+    Organization rows fell 53.2% from 2026-08-20 to 2026-10-07, almost all of
+    it text-typed 'ein' records leaving. Read this share with the prov and ein
+    counts, not alone.

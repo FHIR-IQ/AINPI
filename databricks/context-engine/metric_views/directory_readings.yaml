@@ -1,0 +1,69 @@
+# Metric view template: directory_readings
+# STATUS: template, not yet run against the warehouse.
+# Metric definitions: every file in ../metrics/ whose template_basis is
+# directory_readings, and a cross-check for the four base-table templates.
+# The table is Directory Readings: one row per rule, rule version, release and
+# run, built by analysis/readings_parquet.py from dq-results.json. An untrusted
+# row (status error or control_failed) has no value, numerator or denominator.
+# Catalog: written for ainpi_r2.ainpi; replace with the recipient's catalog.
+version: 1.1
+comment: >-
+  Template, not yet run against the warehouse. Directory Readings: open
+  ndh_quality rules (CC0 1.0) run against every archived NDH release. Group by
+  Rule and Release before reading a value; one live row per rule and release.
+  A rule and release with no row was not measured, never zero. Readings are
+  measurements, not scores, grades or rankings. Independent AINPI package; not
+  produced, reviewed or endorsed by CMS or Databricks.
+source: ainpi_r2.ainpi.directory_readings
+filter: live = true
+
+dimensions:
+  - name: Rule
+    expr: rule_id
+    comment: ndh_quality rule id, for example endpoint-org-linkage.
+    synonyms: [rule id, check]
+  - name: Rule Version
+    expr: rule_version
+    comment: A different rule version counts something different; do not compare values across versions.
+  - name: Release
+    expr: release_date
+    comment: NDH release date (STRING, YYYY-MM-DD).
+    synonyms: [release date, NDH release, snapshot]
+  - name: Status
+    expr: status
+    comment: >-
+      recorded (monitor rule), pass or fail (rule with a threshold),
+      control_failed or error (not a result; value is NULL).
+  - name: Severity
+    expr: severity
+    comment: monitor, expect or pipeline.
+  - name: Measure
+    expr: measure
+    comment: Slug of the paired series in measures.json, or NULL when the rule has no published series.
+  - name: Measure Agrees
+    expr: measure_agrees
+    comment: >-
+      true, false, definition_mismatch (the series point uses another
+      definition), no_point (the series has no point for the release) or
+      not_paired.
+
+measures:
+  - name: Reading Value
+    expr: MAX(value)
+    comment: >-
+      The reading: a share (numerator / denominator) or a count, by rule.
+      Meaningful only grouped by Rule and Release. NULL when the row is not a
+      result or when no row exists.
+    synonyms: [value, reading]
+  - name: Reading Numerator
+    expr: SUM(numerator)
+    comment: Grouped by Rule and Release, the rule's numerator. Never add across releases or rules.
+  - name: Reading Denominator
+    expr: SUM(denominator)
+    comment: Grouped by Rule and Release, the rule's denominator.
+  - name: Live Readings
+    expr: COUNT(1)
+    comment: Live rows in the group. More than one per Rule and Release means the table needs checking.
+  - name: Untrusted Readings
+    expr: COUNT_IF(status IN ('error', 'control_failed'))
+    comment: Rows that are not results.

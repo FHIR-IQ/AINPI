@@ -1,0 +1,48 @@
+# Metric definition, AINPI provider-directory context engine.
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or Databricks.
+id: role-references-resolve
+name: PractitionerRole practitioner and organization references that resolve
+unit: ratio
+rule:
+  id: role-references-resolve
+  version: 2
+  package: ndh_quality (CC0 1.0)
+  file: ndh_quality/ndh_quality/rules/rule_role_references_resolve.py
+hypotheses: [H6, H7, H8]
+measure_series_slug: null
+business_definition: >-
+  The share of practitioner and organization references on PractitionerRole
+  records that point at a record present in the same release. A dangling
+  reference breaks the practitioner to organization to endpoint chain.
+calculation:
+  numerator: >-
+    Non-blank _practitioner_id values matching 'Practitioner/' || _id of a
+    Practitioner row, plus non-blank _org_id values matching
+    'Organization/' || _id of an Organization row, same release_date.
+  denominator: Non-blank _practitioner_id values plus non-blank _org_id values.
+  value: numerator / denominator
+  control: Non-blank practitioner references.
+  verdict: pass when value >= 0.99 (severity expect)
+  detail_tokens: dangling_practitioner, dangling_org
+source:
+  tables:
+    - table: ainpi_r2.ainpi.practitioner_role
+      columns: [release_date, _practitioner_id, _org_id]
+    - table: ainpi_r2.ainpi.practitioner
+      columns: [release_date, _id]
+    - table: ainpi_r2.ainpi.organization
+      columns: [release_date, _id]
+release_grain: One value per release_date.
+published_readings:
+  file: frontend/public/api/v1/dq-results.json
+  select: rows[rule_id=role-references-resolve, superseded_by=null]
+template_basis: base_tables
+metric_view_template: metric_views/role_references_resolve.yaml
+caveats:
+  - >-
+    Partial for H6 to H8: role references only. unresolved-references covers
+    location, endpoint and affiliation references.
+  - >-
+    From the 2026-12-02 export on, ids and references lost their type prefix.
+    Joins inside one release still work; joins on _id across that boundary
+    match nothing.

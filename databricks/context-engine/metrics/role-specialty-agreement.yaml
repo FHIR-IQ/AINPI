@@ -1,0 +1,50 @@
+# Metric definition, AINPI provider-directory context engine.
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or Databricks.
+id: role-specialty-agreement
+name: Practitioner taxonomy and role specialty agreement
+unit: ratio
+rule:
+  id: role-specialty-agreement
+  version: 2
+  package: ndh_quality (CC0 1.0)
+  file: ndh_quality/ndh_quality/rules/rule_role_specialty_agreement.py
+hypotheses: [H13]
+measure_series_slug: role-specialty-agreement
+business_definition: >-
+  Of the specialty codes on PractitionerRole records that are NUCC taxonomy
+  codes, the share that match one of the practitioner's own taxonomy codes
+  (Practitioner.qualification). Disagreement means the directory says two
+  different things about what the person practises.
+calculation:
+  numerator: >-
+    (role, specialty code) pairs, one per entry of the pipe-joined
+    _specialty_codes, whose code is NUCC-shaped (nine characters ending in X)
+    and is one of the practitioner's qualification codes under a provider
+    taxonomy system.
+  denominator: The same pairs whose role code is NUCC-shaped.
+  value: numerator / denominator
+  control: The NUCC-shaped pair count; zero for a release coded only in Medicare codes.
+  verdict: recorded (severity monitor, no threshold)
+  detail_tokens: distinct_practitioners, nucc_shaped_role_codes, excluded_non_nucc
+source:
+  tables:
+    - table: ainpi_r2.ainpi.practitioner
+      columns: [release_date, _id, _npi, resource]
+    - table: ainpi_r2.ainpi.practitioner_role
+      columns: [release_date, _practitioner_id, _specialty_codes]
+release_grain: One value per release_date.
+published_readings:
+  file: frontend/public/api/v1/dq-results.json
+  select: rows[rule_id=role-specialty-agreement, superseded_by=null]
+template_basis: directory_readings
+template_reason: >-
+  The rule unnests qualification JSON and pipe-joined codes with DuckDB list
+  functions; no Spark SQL translation has been written or compared.
+metric_view_template: metric_views/directory_readings.yaml
+caveats:
+  - >-
+    The measure series publishes 2026-05-08 under definition 1 (0.091, every
+    pair including Medicare codes); rule version 2 reads 0.99999 for the same
+    release with 3,209,233 non-NUCC pairs excluded. Directory Readings marks
+    the pair definition_mismatch. Never compare the two values.
+  - Read _specialty_codes, not _specialty_code, which holds only the first entry.

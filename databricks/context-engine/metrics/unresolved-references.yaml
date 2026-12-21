@@ -1,0 +1,54 @@
+# Metric definition, AINPI provider-directory context engine.
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or Databricks.
+id: unresolved-references
+name: Organization, location and endpoint references that resolve (worst referring type)
+unit: ratio
+rule:
+  id: unresolved-references
+  version: 2
+  package: ndh_quality (CC0 1.0)
+  file: ndh_quality/ndh_quality/rules/rule_unresolved_references.py
+hypotheses: [H59]
+measure_series_slug: null
+business_definition: >-
+  For each referring resource type (PractitionerRole, OrganizationAffiliation,
+  Endpoint), the share of organization, location and endpoint references that
+  are present and point at a record of the expected type in the same release.
+  The stored value is the lowest of the three, so the verdict rests on the
+  weakest type.
+calculation:
+  numerator: Resolved references of the worst referring type (named by worst= in the detail).
+  denominator: Present references of the same type.
+  value: numerator / denominator
+  control: >-
+    role.organization references present, set to zero when either JSON read
+    (role or affiliation organization.reference equal to the flattened _org_id)
+    returns zero.
+  verdict: pass when each type's share >= 0.99 (severity expect)
+  detail_tokens: worst, plus per field present/unresolved/records
+source:
+  tables:
+    - table: ainpi_r2.ainpi.practitioner_role
+      columns: [release_date, _org_id, _location_ids, resource]
+    - table: ainpi_r2.ainpi.organization_affiliation
+      columns: [release_date, _org_id, _participating_org_id, resource]
+    - table: ainpi_r2.ainpi.endpoint
+      columns: [release_date, _id, _managing_org_id]
+    - table: ainpi_r2.ainpi.organization
+      columns: [release_date, _id]
+    - table: ainpi_r2.ainpi.location
+      columns: [release_date, _id]
+release_grain: One value per release_date.
+published_readings:
+  file: frontend/public/api/v1/dq-results.json
+  select: rows[rule_id=unresolved-references, superseded_by=null]
+template_basis: directory_readings
+template_reason: >-
+  Eight reference fields read partly from JSON, scored per type and reduced to
+  the worst; no Spark SQL translation has been written or compared.
+metric_view_template: metric_views/directory_readings.yaml
+caveats:
+  - >-
+    The worst type changes by release (affiliation at 2026-05-08, endpoint
+    from 2026-08-20), so the numerator and denominator are not the same
+    quantity across releases. Read worst= before comparing.

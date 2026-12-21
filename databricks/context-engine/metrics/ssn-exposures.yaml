@@ -1,0 +1,46 @@
+# Metric definition, AINPI provider-directory context engine.
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or Databricks.
+id: ssn-exposures
+name: Practitioner records exposing a Social Security Number
+unit: count
+rule:
+  id: ssn-exposures
+  version: 2
+  package: ndh_quality (CC0 1.0)
+  file: ndh_quality/ndh_quality/rules/rule_ssn_exposures.py
+hypotheses: [H27]
+measure_series_slug: ssn-exposures
+business_definition: >-
+  The number of Practitioner records in CMS's file that carry a dashed SSN
+  shape (###-##-####) standing alone in an identifier value or a name. Telecom
+  values are not read, so international phone and fax numbers do not count.
+calculation:
+  numerator: >-
+    Practitioner rows with the shape standing alone in identifier[].value,
+    qualification[].identifier[].value, name[].given[] or name[].family, plus
+    identifier values equal to the archive's marker "[removed by AINPI]", which
+    replaced each exposed value at 2026-05-08.
+  denominator: All Practitioner rows.
+  value: numerator (a count); value over denominator is also stored
+  control: Practitioner rows that carry a qualification array; a zero is reported only while that element is read.
+  verdict: recorded (severity monitor, no threshold)
+  detail_tokens: flagged, in_identifier, in_given_name, in_family_name, removed_by_ainpi, not_counted, qualification_present
+source:
+  tables:
+    - table: ainpi_r2.ainpi.practitioner
+      columns: [release_date, resource]
+release_grain: One count per release_date.
+published_readings:
+  file: frontend/public/api/v1/dq-results.json
+  select: rows[rule_id=ssn-exposures, superseded_by=null]
+template_basis: directory_readings
+template_reason: >-
+  The archive no longer holds the exposed values (they were replaced by the
+  marker), and a template that pattern-matches identifiers invites selecting
+  them. The package reads the published count only.
+metric_view_template: metric_views/directory_readings.yaml
+caveats:
+  - >-
+    Corrected counts: 36 at 2026-05-08 (first published as 41), 0 from
+    2026-08-20 on. 2026-04-09 (42 in CMS's original file) is not in the archive.
+  - Counts only. Never select an NPI or a matched value.

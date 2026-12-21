@@ -1,0 +1,50 @@
+# Metric view template: organization_coded_type
+# STATUS: template, not yet run against the warehouse.
+# Metric definition: ../metrics/organization-coded-type.yaml
+# Rule: ndh_quality organization-coded-type v1 (CC0 1.0).
+# The rule reads JSON with DuckDB json_extract_string; this template uses
+# get_json_object on the stored resource text. Not yet compared.
+# Catalog: written for ainpi_r2.ainpi; replace with the recipient's catalog.
+version: 1.1
+comment: >-
+  Template, not yet run against the warehouse. Share of Organization records
+  whose type carries a code rather than free text or nothing, the ndh_quality
+  rule organization-coded-type v1. Text-typed 'ein' records are tax-ID
+  records, not provider organizations. Independent AINPI package; not
+  produced, reviewed or endorsed by CMS or Databricks.
+source: |-
+  SELECT release_date,
+         get_json_object(resource, '$.type[0].coding[0].code') AS type_code,
+         get_json_object(resource, '$.type[0].text') AS type_text
+  FROM ainpi_r2.ainpi.organization
+
+dimensions:
+  - name: Release
+    expr: release_date
+    comment: NDH release date (STRING, YYYY-MM-DD).
+    synonyms: [release date, NDH release, snapshot]
+  - name: Type Code
+    expr: type_code
+    comment: Organization.type[0].coding[0].code, for example prov, pay, team. NULL when the type is text or absent.
+  - name: Type Text
+    expr: type_text
+    comment: Organization.type[0].text, for example ein or ntwk on records with no coded type.
+
+measures:
+  - name: Organization Resources
+    expr: COUNT(1)
+    comment: Denominator of organization-coded-type.
+  - name: Coded Type Resources
+    expr: COUNT(type_code)
+    comment: Numerator and control of organization-coded-type.
+  - name: Text Only Type Resources
+    expr: COUNT_IF(type_code IS NULL AND type_text IS NOT NULL)
+    comment: text_only= in the Directory Readings detail.
+  - name: No Type Resources
+    expr: COUNT_IF(type_code IS NULL AND type_text IS NULL)
+    comment: no_type= in the Directory Readings detail.
+  - name: Coded Type Share
+    expr: COUNT(type_code) / NULLIF(COUNT(1), 0)
+    comment: >-
+      Coded Type Resources over Organization Resources. Must equal the live
+      Directory Readings value (rule_id organization-coded-type) for the release.

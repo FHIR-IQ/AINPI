@@ -1,0 +1,47 @@
+# Metric definition, AINPI provider-directory context engine.
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or Databricks.
+id: npi-check-digit
+name: NPI structural validity
+unit: ratio
+rule:
+  id: npi-check-digit
+  version: 1
+  package: ndh_quality (CC0 1.0)
+  file: ndh_quality/ndh_quality/rules/rule_npi_check_digit.py
+hypotheses: [H9]
+measure_series_slug: npi-validation-failures
+business_definition: >-
+  The share of NPIs on Practitioner and Organization records that are
+  structurally valid: ten digits, first digit 1 or 2, and a correct check
+  digit. An invalid NPI cannot be matched to NPPES, claims or exclusion lists.
+calculation:
+  numerator: >-
+    Non-null _npi values (Practitioner and Organization rows together, one per
+    row) that are ten digits starting with 1 or 2 and pass the Luhn check digit
+    with the 80840 prefix (constant 24).
+  denominator: Non-null _npi values on Practitioner and Organization rows.
+  value: numerator / denominator
+  control: The denominator.
+  verdict: pass when value >= 0.999 (severity expect)
+  detail_tokens: invalid (denominator minus numerator)
+source:
+  tables:
+    - table: ainpi_r2.ainpi.practitioner
+      columns: [release_date, _npi]
+    - table: ainpi_r2.ainpi.organization
+      columns: [release_date, _npi]
+release_grain: One value per release_date.
+published_readings:
+  file: frontend/public/api/v1/dq-results.json
+  select: rows[rule_id=npi-check-digit, superseded_by=null]
+template_basis: directory_readings
+template_reason: >-
+  The rule computes the check digit with DuckDB list functions. A Spark SQL
+  translation is possible but has not been written or compared, so the
+  template reads the published reading instead.
+metric_view_template: metric_views/directory_readings.yaml
+caveats:
+  - >-
+    The measure series counts failures (npi-validation-failures) where this
+    rule counts passes. The series refused its 2026-10-07 point (a zero with no
+    positive control); this rule reads 0 invalid for that release.
