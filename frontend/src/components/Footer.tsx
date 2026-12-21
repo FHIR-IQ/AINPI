@@ -33,7 +33,7 @@ export default function Footer() {
             Tools
           </h3>
           <ul className="space-y-2">
-            <li><Link href="/npd" className="hover:text-white">NPD search</Link></li>
+            <li><Link href="/npd" className="hover:text-white">NPI lookup and provider search</Link></li>
             <li><Link href="/provider-search" className="hover:text-white">Cross-source provider search</Link></li>
             <li><Link href="/payer-healthcare-service-survey" className="hover:text-white">Healthcare Service Survey</Link></li>
             <li><Link href="/npd-mcp" className="hover:text-white">NPD MCP working group</Link></li>

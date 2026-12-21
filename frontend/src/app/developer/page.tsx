@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: 'AINPI for developers: API, schemas, examples',
   description:
     'Public AINPI APIs for building on top: stable /api/v1 JSON contract, NPI lookup, cross-source provider search across NDH + NPPES + 4 payer FHIR directories. Apache-2.0, no auth on the static contract, rate limited on the metered routes.',
+  alternates: { canonical: '/developer' },
   openGraph: {
     title: 'AINPI for developers',
     description:

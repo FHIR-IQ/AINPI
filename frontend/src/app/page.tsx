@@ -9,13 +9,14 @@ import LandscapeExplorer from './landscape/landscape-explorer';
 export const dynamic = 'force-static';
 
 export const metadata: Metadata = {
+  // The NPI lookup term belongs to /npd; the homepage search box links there.
   title: 'AINPI: provider data landscape',
   alternates: {
     canonical: '/',
     types: { 'application/rss+xml': [{ url: '/feed.xml', title: 'AINPI findings and updates' }] },
   },
   description:
-    'Every state and specialty in the CMS National Provider Directory, scored on six dimensions: completeness, presence in NPPES, days since export, endpoint reachability, federal integrity, and specialty validity. Free and public, and the scoring maps to the REAL Health Providers Act.',
+    'Look up an NPI, doctor or organization in the CMS National Provider Directory beside NPPES and federal exclusion data, and see how each state and specialty measures up.',
   openGraph: {
     title: 'AINPI: provider data landscape',
     description:

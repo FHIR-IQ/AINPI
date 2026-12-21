@@ -58,6 +58,12 @@ export default function HomeSearch() {
         ))}
       </p>
       <p className="mt-2 text-sm text-gray-600">Each provider page names the source of every fact and marks where sources disagree.</p>
+      <p className="mt-2 text-sm text-gray-700">
+        <Link href="/npd" className="underline text-primary-700 hover:text-signal">
+          Open the full NPI lookup and provider search
+        </Link>
+        , with every field and answers to common questions about NPIs.
+      </p>
     </div>
   );
 }
