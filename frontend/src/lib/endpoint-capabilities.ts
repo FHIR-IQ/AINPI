@@ -232,9 +232,12 @@ type Read =
   | { ok: true; status: number; body: string }
   | { ok: false; status: number | null; reason: string };
 
-/** Body text, or null once it passes MAX_BYTES. */
-async function cappedText(res: Response): Promise<string | null> {
-  if (Number(res.headers.get('content-length')) > MAX_BYTES) return null;
+/**
+ * Body text, or null once it passes `maxBytes` (MAX_BYTES unless given).
+ * Also used by the OAuth client metadata document fetch (oauth-cimd.ts).
+ */
+export async function cappedText(res: Response, maxBytes: number = MAX_BYTES): Promise<string | null> {
+  if (Number(res.headers.get('content-length')) > maxBytes) return null;
   if (!res.body) return '';
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -243,7 +246,7 @@ async function cappedText(res: Response): Promise<string | null> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BYTES) {
+    if (size > maxBytes) {
       await reader.cancel().catch(() => {});
       return null;
     }

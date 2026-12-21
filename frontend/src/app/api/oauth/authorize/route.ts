@@ -1,7 +1,8 @@
 /**
  * POST /api/oauth/authorize: the form on /oauth/authorize. Re-validates the
  * whole request (nothing from the page is trusted), checks the pasted API
- * key, and redirects to the client's registered redirect URI only.
+ * key, and redirects to the client's registered redirect URI only (or, for a
+ * URL client_id, one listed in its client metadata document).
  * Per-IP limit on sign-in attempts: 10 a minute, 50 a UTC day.
  */
 import type { NextRequest } from 'next/server';
@@ -10,7 +11,7 @@ import { prisma } from '@/lib/prisma';
 import { bump, clientIp } from '@/lib/rate-limit';
 import { ISSUER, checkAuthorize, redirectWith } from '@/lib/oauth';
 import { issueCode, keyForSignIn, type OAuthDb } from '@/lib/oauth-store';
-import { loadClient } from '@/lib/oauth-client';
+import { resolveClient } from '@/lib/oauth-client';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,8 +29,16 @@ export async function POST(req: NextRequest) {
     const v = form.get(k);
     if (typeof v === 'string') q[k] = v;
   }
-  const client = await loadClient(q.client_id);
-  const check = checkAuthorize(q, client);
+  const ip = clientIp(req);
+  // A client_id that is an https URL is read from its metadata document
+  // (oauth-cimd.ts), under its own per-IP and total fetch limit. When that
+  // fails, nothing is redirected: the redirect URIs are not known.
+  const lookup = await resolveClient(q.client_id, ip);
+  if (!lookup.ok && lookup.busy) {
+    return new Response(lookup.description, { status: 429, headers: { 'retry-after': '60', 'cache-control': 'no-store' } });
+  }
+  if (!lookup.ok && q.client_id) return new Response(lookup.description, { status: 400 });
+  const check = checkAuthorize(q, lookup.ok ? lookup.client : null);
   if (!check.ok) {
     if (check.redirect) {
       return see(redirectWith(check.redirectUri, { error: check.error, error_description: check.description, state: check.state, iss: ISSUER }));
@@ -41,7 +50,6 @@ export async function POST(req: NextRequest) {
     return see(redirectWith(p.redirectUri, { error: 'access_denied', error_description: 'The user declined.', state: p.state, iss: ISSUER }));
   }
 
-  const ip = clientIp(req);
   const now = Date.now();
   const m = await bump(`oauth:signin:${ip}:m:${Math.floor(now / 60_000)}`, 1, 120_000);
   const d = await bump(`oauth:signin:${ip}:d:${Math.floor(now / 86_400_000)}`, 1, 172_800_000);

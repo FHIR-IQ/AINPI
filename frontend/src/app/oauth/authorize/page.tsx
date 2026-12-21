@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import Navbar from '@/components/Navbar';
+import { headers } from 'next/headers';
 import { checkAuthorize } from '@/lib/oauth';
-import { loadClient } from '@/lib/oauth-client';
+import { resolveClient } from '@/lib/oauth-client';
+import { isLoopbackRedirectUri } from '@/lib/oauth-cimd';
+import { clientIpFromHeaders } from '@/lib/rate-limit';
 
 /**
  * /oauth/authorize: the sign-in step of OAuth for the AINPI MCP server.
@@ -21,14 +24,22 @@ export default async function AuthorizePage(props: { searchParams: Promise<Searc
   const searchParams = await props.searchParams;
   const q: Record<string, string | undefined> = {};
   for (const k of PASSED) q[k] = first(searchParams[k]);
-  const client = await loadClient(q.client_id);
-  const check = checkAuthorize(q, client);
+  // A URL client_id is read from its client metadata document, limited per
+  // IP; a failure there is shown here and never redirected.
+  const lookup = await resolveClient(q.client_id, clientIpFromHeaders(await headers()));
+  const client = lookup.ok ? lookup.client : null;
+  const check: ReturnType<typeof checkAuthorize> =
+    !lookup.ok && q.client_id ? { ok: false, redirect: false, description: lookup.description } : checkAuthorize(q, client);
   // Never redirect from a GET: registration is open, so an automatic bounce
   // on an error would make ainpi.dev a redirector to any registered address
   // (RFC 9700 4.11.2). The error is shown here; redirects happen only after
   // the user presses Allow or Cancel.
   const badKey = first(searchParams.error) === 'bad_key';
   const host = check.ok ? new URL(check.params.redirectUri).host || check.params.redirectUri : '';
+  // MCP authorization spec, "Localhost Redirect URI Risks": any program on
+  // the computer can listen on a loopback port and present a well-known
+  // client's document, so a document client returning to one gets a warning.
+  const loopbackWarning = check.ok && Boolean(client?.metadataHost) && isLoopbackRedirectUri(check.params.redirectUri);
 
   return (
     <div className="min-h-screen bg-paper">
@@ -43,10 +54,26 @@ export default async function AuthorizePage(props: { searchParams: Promise<Searc
         ) : (
           <>
             <p className="mt-4 text-sm text-gray-700">
-              An application{client?.clientName ? <> calling itself <strong>{client.clientName}</strong></> : null} wants to use the
-              AINPI tools as you. It will return to <code className="font-mono text-xs">{host}</code>. Choose Allow only if you
+              An application{client?.clientName ? <> calling itself <strong>{client.clientName}</strong></> : null}
+              {client?.metadataHost ? (
+                <>
+                  {' '}
+                  (details published at{' '}
+                  <code className="font-mono text-xs" data-testid="client-id-host">
+                    {client.metadataHost}
+                  </code>
+                  )
+                </>
+              ) : null}{' '}
+              wants to use the AINPI tools as you. It will return to <code className="font-mono text-xs">{host}</code>. Choose Allow only if you
               started this connection.
             </p>
+            {loopbackWarning ? (
+              <p role="note" data-testid="loopback-warning" className="mt-3 border-l-2 border-signal pl-3 text-sm text-ink">
+                This sign-in will return to a program on this computer, not to a website. Continue only if you started this sign-in from a
+                program you trust, such as Claude Code.
+              </p>
+            ) : null}
             <form method="post" action="/api/oauth/authorize" className="mt-6 space-y-4 text-sm">
               {PASSED.map((k) => (q[k] !== undefined ? <input key={k} type="hidden" name={k} value={q[k]} /> : null))}
               <p className="text-xs text-gray-700">
