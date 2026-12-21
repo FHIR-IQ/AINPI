@@ -119,6 +119,8 @@ apart from a field that was never read. It is not a zero. Where a published
 value was later corrected, the row carries both the current value and the value
 first published.
 
+**Directory readings.** A further table, directory_readings, holds the rows behind https://ainpi.dev/readings: AINPI's open data-quality rules (CC0) run against each archived release, one row per rule, rule version and release_date. A rule with no row for a release was not measured; it is not a zero. A row whose status is error or control_failed carries no value, numerator, denominator or detail. Superseded rows are kept with live = false, so filter on live for the current reading.
+
 **Column comments and ontology.** Every table and column carries a comment that says what the field holds and, for columns read from the NDH, which FHIR element it comes from. AINPI also serves an ontology file, ainpi-ndh.ttl, at https://ainpi.dev/api/v1/ontology/ainpi-ndh.ttl.
 
 **What it is for.** Questions that need two releases at once. One worked

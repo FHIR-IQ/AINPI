@@ -71,6 +71,9 @@ trusting this list.
   flattened `_*` columns.
 - `org_endpoint`, `org_endpoint_summary`: organization NPI to FHIR base URL.
 - `measures`: the AINPI measure series, one row per measure and release.
+- `directory_readings`: the rows behind ainpi.dev/readings, one per rule, rule
+  version and release. Filter on `live`. A rule with no row for a release was
+  not measured, never zero; an `error` or `control_failed` row has no value.
 
 Metric views (AINPI's workspace only): `measure_series`, `practitioner_role_coverage`,
 `endpoint_coverage`. Query them with `MEASURE()`; `SELECT *` does not work on a
