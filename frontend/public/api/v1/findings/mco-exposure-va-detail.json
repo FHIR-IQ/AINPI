@@ -1,12 +1,12 @@
 {
-  "queried_at": "2026-12-15T21:36:01+00:00",
-  "cohort_source": "high-risk-cohort-export.csv@a288c10",
+  "queried_at": "2026-12-21T19:01:12+00:00",
+  "cohort_source": "high-risk-cohort-export.csv@53a2ecf",
   "mcos": [
     {
       "name": "Humana",
       "endpoint": "https://fhir.humana.com/api",
       "search": "identifier",
-      "queried": 110,
+      "queried": 109,
       "matched": 0,
       "errors": 0
     },
@@ -14,7 +14,7 @@
       "name": "Cigna",
       "endpoint": "https://fhir.cigna.com/ProviderDirectory/v1",
       "search": "name",
-      "queried": 110,
+      "queried": 109,
       "matched": 5,
       "errors": 0
     },
@@ -22,7 +22,7 @@
       "name": "UnitedHealthcare",
       "endpoint": "https://flex.optum.com/fhirpublic/R4",
       "search": "identifier",
-      "queried": 110,
+      "queried": 109,
       "matched": 0,
       "errors": 0
     },
@@ -30,9 +30,9 @@
       "name": "Molina",
       "endpoint": "https://api.interop.molinahealthcare.com/providerdirectory",
       "search": "identifier",
-      "queried": 110,
+      "queried": 109,
       "matched": 0,
-      "errors": 0
+      "errors": 109
     }
   ],
   "samples": [
@@ -53,7 +53,8 @@
       "npi": "1639208705",
       "name": "CHASE, BRIDGETTE",
       "reason_codes": [
-        "oig_excluded"
+        "oig_excluded",
+        "sam_excluded"
       ],
       "matched_in": [
         "Cigna"

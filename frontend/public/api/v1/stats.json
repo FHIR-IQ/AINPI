@@ -1,8 +1,8 @@
 {
   "release_date": "2026-10-07",
-  "generated_at": "2026-12-15T21:46:48+00:00",
+  "generated_at": "2026-12-21T19:16:47+00:00",
   "methodology_version": "0.7.3-draft",
-  "commit_sha": "a288c10",
+  "commit_sha": "53a2ecf",
   "counters": {
     "resources_processed": 24761939,
     "npis_checked": 9526462,
@@ -10,7 +10,7 @@
     "endpoints_live_pct": 85.37,
     "findings_published": 24,
     "findings_in_progress": 1,
-    "findings_pre_registered": 15
+    "findings_pre_registered": 18
   },
   "counters_as_of": {
     "endpoints_live_pct": "2026-04-09"

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T22:56:06+00:00",
+  "generated_at": "2026-12-21T19:16:47+00:00",
   "generator": "analysis/measures.py",
   "time_axis": "ndh-release",
   "releases": [
@@ -378,7 +378,7 @@
           "source": {
             "file": "frontend/public/api/v1/findings/ndh-payer-endpoint-coverage.json",
             "field": "numerator / denominator",
-            "commit": "a288c10",
+            "commit": "53a2ecf",
             "vendored": false
           },
           "restatements": [
@@ -488,7 +488,7 @@
           "source": {
             "file": "frontend/public/api/v1/findings/pii-exposure-ndh.json",
             "field": "numerator / denominator",
-            "commit": "a288c10",
+            "commit": "53a2ecf",
             "vendored": false
           },
           "zero_control": "asserted in source notes, not yet a structured field: The zero is checked, not assumed: 7,451,577 of 7,481,907 Practitioner resources still carry the qualification array those exposures were found in, so the scan is reading the right field",
@@ -727,7 +727,7 @@
           "source": {
             "file": "frontend/public/api/v1/findings/practitioner-phone-reachability.json",
             "field": "numerator / denominator",
-            "commit": "a288c10",
+            "commit": "53a2ecf",
             "vendored": false
           },
           "comparable_to_previous": "unreviewed",

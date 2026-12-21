@@ -3,9 +3,9 @@
   "state_name": "Virginia",
   "status": "published",
   "release_date": "2026-10-07",
-  "generated_at": "2026-12-15T21:23:50+00:00",
+  "generated_at": "2026-12-21T18:47:44+00:00",
   "methodology_version": "0.2.0",
-  "commit_sha": "a288c10",
+  "commit_sha": "53a2ecf",
   "denominators": {
     "practitioner": 132116,
     "organization": 38517,

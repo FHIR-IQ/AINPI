@@ -1,173 +1,173 @@
 {
   "samples": [
     {
-      "npi": "1710006978",
-      "display_name": "BLANK, DELERISA",
+      "npi": "1487074282",
+      "display_name": "SHOODEH, ZAMZAM",
+      "ndh_state": "MN",
+      "sam_state": "MN",
+      "excluding_agency": "HHS",
+      "exclusion_type": "Prohibition/Restriction",
+      "active_date": "2022-03-20",
+      "sam_lookup_url": "https://sam.gov/search/?index=ex",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1487074282"
+    },
+    {
+      "npi": "1477988954",
+      "display_name": "ALEXANDRE, JASON",
+      "ndh_state": "PA",
+      "sam_state": "MD",
+      "excluding_agency": "OPM",
+      "exclusion_type": "Prohibition/Restriction",
+      "active_date": "2026-07-17",
+      "sam_lookup_url": "https://sam.gov/search/?index=ex",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1477988954"
+    },
+    {
+      "npi": "1487165973",
+      "display_name": "EWETUSA, OLUDARE",
+      "ndh_state": "VA",
+      "sam_state": "VA",
+      "excluding_agency": "HHS",
+      "exclusion_type": "Prohibition/Restriction",
+      "active_date": "2026-08-20",
+      "sam_lookup_url": "https://sam.gov/search/?index=ex",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1487165973"
+    },
+    {
+      "npi": "1063288454",
+      "display_name": "FORREST, KASHAREL",
       "ndh_state": "",
-      "sam_state": "OH",
-      "excluding_agency": "HHS",
+      "sam_state": "GA",
+      "excluding_agency": "OPM",
       "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2013-02-20",
+      "active_date": "2026-07-13",
       "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710006978"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1063288454"
     },
     {
-      "npi": "1710221882",
-      "display_name": "CAPOZZI, TAMMY",
-      "ndh_state": "",
-      "sam_state": "NY",
+      "npi": "1063408102",
+      "display_name": "BARTO, JOHNNIE",
+      "ndh_state": "PA",
+      "sam_state": "FL",
       "excluding_agency": "HHS",
       "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2017-06-20",
+      "active_date": "2019-08-20",
       "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710221882"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1063408102"
     },
     {
-      "npi": "1710286257",
-      "display_name": "SPETRINO, PATRICIA",
-      "ndh_state": "",
-      "sam_state": "OH",
+      "npi": "1063418275",
+      "display_name": "LEWIS, HOWARD",
+      "ndh_state": "MD",
+      "sam_state": "MD",
       "excluding_agency": "HHS",
       "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2015-08-20",
+      "active_date": "2026-10-20",
       "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710286257"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1063418275"
     },
     {
-      "npi": "1710179601",
-      "display_name": "MUSSER, ANGELA",
-      "ndh_state": "",
-      "sam_state": "OH",
-      "excluding_agency": "HHS",
-      "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2011-08-18",
-      "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710179601"
-    },
-    {
-      "npi": "1710024880",
-      "display_name": "PARKS, LACHANDA",
-      "ndh_state": "",
-      "sam_state": "NC",
-      "excluding_agency": "HHS",
-      "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2016-07-20",
-      "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710024880"
-    },
-    {
-      "npi": "1700956513",
-      "display_name": "KRESSIN, NANCY",
-      "ndh_state": "NH",
-      "sam_state": "NH",
-      "excluding_agency": "HHS",
-      "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2019-11-20",
-      "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1700956513"
-    },
-    {
-      "npi": "1700986890",
-      "display_name": "MOAT, NANCY",
-      "ndh_state": "NJ",
-      "sam_state": "NJ",
-      "excluding_agency": "HHS",
-      "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2014-03-20",
-      "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1700986890"
-    },
-    {
-      "npi": "1710178363",
-      "display_name": "PANA, DOROTHY",
-      "ndh_state": "NY",
-      "sam_state": "NY",
-      "excluding_agency": "HHS",
-      "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2018-03-20",
-      "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1710178363"
-    },
-    {
-      "npi": "1700967874",
-      "display_name": "MOST, JOANN",
-      "ndh_state": "NY",
-      "sam_state": "NY",
-      "excluding_agency": "HHS",
-      "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2012-11-20",
-      "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1700967874"
-    },
-    {
-      "npi": "1700930823",
-      "display_name": "JENKINS, ANNIE",
-      "ndh_state": "MS",
+      "npi": "1063428415",
+      "display_name": "PARKER, GREGORY",
+      "ndh_state": "AL",
       "sam_state": "AL",
       "excluding_agency": "HHS",
       "exclusion_type": "Prohibition/Restriction",
-      "active_date": "2017-09-20",
+      "active_date": "2026-09-20",
       "sam_lookup_url": "https://sam.gov/search/?index=ex",
-      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1700930823"
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1063428415"
+    },
+    {
+      "npi": "1063420529",
+      "display_name": "LOTFI, AHAD",
+      "ndh_state": "MI",
+      "sam_state": "MI",
+      "excluding_agency": "HHS",
+      "exclusion_type": "Prohibition/Restriction",
+      "active_date": "2019-09-19",
+      "sam_lookup_url": "https://sam.gov/search/?index=ex",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1063420529"
+    },
+    {
+      "npi": "1063436681",
+      "display_name": "ROCKWELL, STUART",
+      "ndh_state": "MO",
+      "sam_state": "MO",
+      "excluding_agency": "HHS",
+      "exclusion_type": "Prohibition/Restriction",
+      "active_date": "2019-12-19",
+      "sam_lookup_url": "https://sam.gov/search/?index=ex",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1063436681"
+    },
+    {
+      "npi": "1063417368",
+      "display_name": "JOHNSON, TONE",
+      "ndh_state": "TX",
+      "sam_state": "TX",
+      "excluding_agency": "HHS",
+      "exclusion_type": "Prohibition/Restriction",
+      "active_date": "2016-12-20",
+      "sam_lookup_url": "https://sam.gov/search/?index=ex",
+      "nppes_lookup_url": "https://npiregistry.cms.hhs.gov/provider-view/1063417368"
     }
   ],
   "agency_breakdown": [
     {
       "agency": "HHS",
-      "matches": 3635,
-      "ndh_active": 3635
+      "matches": 3930,
+      "ndh_active": 3930
     },
     {
       "agency": "OPM",
-      "matches": 1691,
-      "ndh_active": 1691
+      "matches": 1883,
+      "ndh_active": 1883
     },
     {
       "agency": "(unattributed)",
-      "matches": 2,
-      "ndh_active": 2
+      "matches": 8,
+      "ndh_active": 8
     }
   ],
   "state_breakdown": [
     {
       "state": "UNKNOWN",
-      "n": 770
+      "n": 844
     },
     {
       "state": "CA",
-      "n": 487
+      "n": 517
     },
     {
       "state": "NY",
-      "n": 279
+      "n": 296
     },
     {
       "state": "FL",
-      "n": 229
+      "n": 259
     },
     {
       "state": "TX",
-      "n": 164
+      "n": 183
     },
     {
       "state": "MI",
-      "n": 133
-    },
-    {
-      "state": "IL",
-      "n": 116
-    },
-    {
-      "state": "PA",
-      "n": 113
+      "n": 146
     },
     {
       "state": "OH",
-      "n": 104
+      "n": 137
+    },
+    {
+      "state": "PA",
+      "n": 125
+    },
+    {
+      "state": "IL",
+      "n": 120
     },
     {
       "state": "NJ",
-      "n": 82
+      "n": 88
     }
   ]
 }
