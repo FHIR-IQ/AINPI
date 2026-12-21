@@ -1511,7 +1511,7 @@
         ],
         "operationId": "oauthToken",
         "summary": "Exchange a code or refresh token",
-        "description": "`grant_type=authorization_code` (with `code`, `redirect_uri`, `client_id`, `code_verifier`) or `grant_type=refresh_token` (rotating). Form-encoded or JSON. Access tokens last 1 hour, refresh tokens 30 days; both end when the API key they were issued for is revoked or expires. 60 a minute per IP.",
+        "description": "`grant_type=authorization_code` (with `code`, `redirect_uri`, `client_id`, `code_verifier`) or `grant_type=refresh_token` (rotating). Form-encoded or JSON. Access tokens last 1 hour, refresh tokens 30 days; both end when the API key they were issued for is revoked or expires. Limits: 10 requests a minute per sign-in (the code exchange and every refresh of the tokens it issued), and 1,200 a minute for all sign-ins together. A request whose code or refresh token matches nothing counts against its IP address instead, 60 a minute, and against 600 a minute for all such requests together; it never counts against a sign-in.",
         "security": [
           {}
         ],
