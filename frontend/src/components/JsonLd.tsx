@@ -14,6 +14,14 @@
 
 const SITE = 'https://ainpi.dev';
 
+/**
+ * The 512 px square PNG of the favicon's mark, for listings that need a raster
+ * icon (connector directories, the Organization logo). Rendered from
+ * src/app/icon.svg by scripts/render-icon-png.ts. Keep the path stable:
+ * listings copy it once.
+ */
+export const ICON_512_PATH = '/icons/ainpi-512.png';
+
 function LdScript({ data }: { data: Record<string, unknown> }) {
   const json = JSON.stringify(data).replace(/</g, '\\u003c');
   return (
@@ -33,6 +41,7 @@ export function OrganizationJsonLd() {
         '@type': 'Organization',
         name: 'AINPI',
         url: SITE,
+        logo: `${SITE}${ICON_512_PATH}`,
         description:
           'An open, reproducible audit of the CMS National Provider Directory.',
         sameAs: ['https://github.com/FHIR-IQ/AINPI'],
