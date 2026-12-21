@@ -83,7 +83,7 @@ vi.mock('@/lib/prisma', () => {
     },
     oAuthClient: {
       findUnique: async ({ where }: { where: { id: string } }) =>
-        where.id === UUID ? { id: UUID, clientName: 'Registered app', redirectUris: ['https://app.example.com/cb'] } : null,
+        where.id === UUID ? { id: UUID, clientName: 'Registered app', redirectUris: ['https://app.example.com/cb', 'http://127.0.0.1/cb'] } : null,
     },
     oAuthCode: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -173,10 +173,25 @@ describe('/oauth/authorize page', () => {
     expect(state.fetched).toEqual([CLAUDE]);
   });
 
-  it('refuses a document whose redirect URIs are loopback, with no form', async () => {
+  it('accepts a loopback document and warns that the sign-in returns to a program on this computer', async () => {
     await renderPage(query(CLAUDE_CODE, 'http://localhost:3118/callback'));
-    expect(screen.getByRole('alert').textContent).toMatch(/loopback/);
-    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument();
+    expect(screen.getByText('Claude Code', { selector: 'strong' })).toBeInTheDocument();
+    const warning = screen.getByTestId('loopback-warning');
+    expect(warning.textContent).toMatch(/return to a program on this computer/);
+    expect(warning.textContent).toMatch(/Continue only if you started this sign-in from a program you trust/);
+    expect(warning.textContent).not.toMatch(/\u2014/);
+  });
+
+  it("shows no loopback warning for claude.ai's document", async () => {
+    await renderPage(query(CLAUDE, CALLBACK));
+    expect(screen.queryByTestId('loopback-warning')).toBeNull();
+  });
+
+  it('shows no loopback warning for a registered client, even on a loopback redirect', async () => {
+    await renderPage(query(UUID, 'http://127.0.0.1:4000/cb'));
+    expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument();
+    expect(screen.queryByTestId('loopback-warning')).toBeNull();
   });
 
   it('refuses a redirect_uri the document does not list', async () => {
@@ -250,13 +265,27 @@ describe('sign-in with a URL client_id', () => {
   it('never redirects to the client when its document cannot be used', async () => {
     const res = await authorizePost(
       postForm('https://ainpi.dev/api/oauth/authorize', {
-        ...query(CLAUDE_CODE, 'http://localhost:3118/callback'),
+        ...query('https://nowhere.example.com/client.json', 'https://nowhere.example.com/cb'),
         action: 'allow',
         api_key: KEY,
       }),
     );
     expect(res.status).toBe(400);
     expect(res.headers.get('location')).toBeNull();
+  });
+
+  it('signs in Claude Code through its loopback document, returning to the port it asked for', async () => {
+    const res = await authorizePost(
+      postForm('https://ainpi.dev/api/oauth/authorize', {
+        ...query(CLAUDE_CODE, 'http://localhost:3118/callback'),
+        action: 'allow',
+        api_key: KEY,
+      }),
+    );
+    expect(res.status).toBe(303);
+    const loc = new URL(res.headers.get('location')!);
+    expect(`${loc.origin}${loc.pathname}`).toBe('http://localhost:3118/callback');
+    expect(loc.searchParams.get('code')).toMatch(/^ainpi_ac_/);
   });
 
   it('answers 429 when the fetch limit refuses, without redirecting', async () => {

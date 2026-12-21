@@ -20,6 +20,7 @@ import {
   clientIdUrlRefusal,
   createCimdResolver,
   fetchClientDocument,
+  isLoopbackRedirectUri,
   isUrlClientId,
   parseClientDocument,
   type CimdDeps,
@@ -217,8 +218,12 @@ describe('parseClientDocument', () => {
     ).toMatchObject({ ok: false, reason: 'auth_method' });
   });
 
-  it('refuses loopback redirect URIs while CIMD_REFUSE_LOOPBACK_REDIRECTS is on', () => {
-    expect(CIMD_REFUSE_LOOPBACK_REDIRECTS).toBe(true);
+  it('accepts loopback redirect URIs by default (owner decision 2026-12-21)', () => {
+    expect(CIMD_REFUSE_LOOPBACK_REDIRECTS).toBe(false);
+    expect(parseClientDocument(CLAUDE_CODE, JSON.stringify(CLAUDE_CODE_DOC))).toMatchObject({ ok: true });
+  });
+
+  it('refuses loopback redirect URIs when the switch is on', () => {
     expect(parse(CLAUDE_CODE_DOC, CLAUDE_CODE)).toMatchObject({ ok: false, reason: 'loopback_redirect_uri' });
     for (const u of ['http://localhost:3000/cb', 'http://127.0.0.1/cb', 'http://[::1]/cb']) {
       expect(parse({ ...CLAUDE_DOC, redirect_uris: ['https://claude.ai/api/mcp/auth_callback', u] })).toMatchObject({
@@ -410,11 +415,38 @@ describe('resolver cache', () => {
     expect(h.fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses the Claude Code document (loopback only) with a message that says why', async () => {
+  it('accepts the Claude Code document (loopback only) by default', async () => {
     const h = harness({ [CLAUDE_CODE]: () => jsonResponse(CLAUDE_CODE_DOC) });
+    const r = await h.resolver.resolve(CLAUDE_CODE, IP);
+    expect(r).toEqual({
+      ok: true,
+      client: {
+        id: CLAUDE_CODE,
+        clientName: 'Claude Code',
+        redirectUris: ['http://localhost/callback', 'http://127.0.0.1/callback'],
+        metadataHost: 'claude.ai',
+      },
+    });
+  });
+
+  it('refuses the Claude Code document with a message that says why when the switch is on', async () => {
+    const h = harness({ [CLAUDE_CODE]: () => jsonResponse(CLAUDE_CODE_DOC) }, { refuseLoopback: true });
     const r = await h.resolver.resolve(CLAUDE_CODE, IP);
     expect(r).toMatchObject({ ok: false, busy: false });
     expect(!r.ok && r.description).toMatch(/loopback/);
+  });
+});
+
+describe('isLoopbackRedirectUri', () => {
+  it('is true for http on localhost, 127.0.0.1 and [::1], any port', () => {
+    for (const u of ['http://localhost/callback', 'http://localhost:3118/callback', 'http://127.0.0.1/cb', 'http://[::1]:8080/cb']) {
+      expect(isLoopbackRedirectUri(u)).toBe(true);
+    }
+  });
+  it('is false for https, other hosts, app schemes and junk', () => {
+    for (const u of ['https://claude.ai/api/mcp/auth_callback', 'https://localhost/cb', 'http://localhost.example.com/cb', 'cursor://anysphere.cursor-mcp/oauth/callback', 'not a url']) {
+      expect(isLoopbackRedirectUri(u)).toBe(false);
+    }
   });
 });
 

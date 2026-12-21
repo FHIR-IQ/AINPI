@@ -58,14 +58,16 @@ export const CIMD_MAX_URL_LENGTH = 512;
 
 /**
  * Refuse a document that lists any loopback redirect URI (http://localhost,
- * 127.0.0.1, [::1]). Any program on the user's computer can listen on a
- * loopback port and present a well-known client's document as its own
- * (MCP authorization spec, "Localhost Redirect URI Risks"), and the consent
- * page would show that client's name. Registered clients may still use
- * loopback redirects. Claude Code's document lists only loopback URIs, so
- * while this is on, Claude Code cannot sign in through its document.
+ * 127.0.0.1, [::1]). Off by the owner's decision of 2026-12-21, so Claude
+ * Code (whose document lists only loopback URIs) can sign in. The risk the
+ * MCP authorization spec names ("Localhost Redirect URI Risks") stands: any
+ * program on the user's computer can listen on a loopback port and present a
+ * well-known client's document as its own, so the consent page shows a
+ * warning whenever a document client's sign-in returns to a loopback address
+ * (isLoopbackRedirectUri). Registered clients may use loopback redirects
+ * either way. Setting this to true refuses those documents again.
  */
-export const CIMD_REFUSE_LOOPBACK_REDIRECTS = true;
+export const CIMD_REFUSE_LOOPBACK_REDIRECTS = false;
 
 /** Uncached document fetches per IP a minute. A sign-in needs one or two. */
 export const CIMD_IP_PER_MINUTE = 10;
@@ -79,6 +81,16 @@ const FAILURE_MAX = 2000;
 const USER_AGENT = 'AINPI-OAuth/1.0 (+https://ainpi.dev/developer#mcp)';
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 const UUID = /^[0-9a-f-]{36}$/i;
+
+/** True for an http redirect URI on localhost, 127.0.0.1 or [::1]. */
+export function isLoopbackRedirectUri(uri: string): boolean {
+  try {
+    const u = new URL(uri);
+    return u.protocol === 'http:' && LOOPBACK.has(u.hostname);
+  } catch {
+    return false;
+  }
+}
 
 /** A client_id that names a document rather than a registered client. */
 export function isUrlClientId(clientId: string): boolean {
@@ -145,7 +157,7 @@ export function parseClientDocument(url: string, body: string, opts: { refuseLoo
   // client_name cleaned and cut to 100 characters.
   const reg = parseRegistration(d);
   if (!reg.ok) return { ok: false, reason: reg.error };
-  if (refuseLoopback && reg.value.redirectUris.some((r) => new URL(r).protocol === 'http:' && LOOPBACK.has(new URL(r).hostname))) {
+  if (refuseLoopback && reg.value.redirectUris.some(isLoopbackRedirectUri)) {
     return { ok: false, reason: 'loopback_redirect_uri' };
   }
   // The MCP spec lists client_name as required in a document.

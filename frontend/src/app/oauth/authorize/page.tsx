@@ -3,6 +3,7 @@ import Navbar from '@/components/Navbar';
 import { headers } from 'next/headers';
 import { checkAuthorize } from '@/lib/oauth';
 import { resolveClient } from '@/lib/oauth-client';
+import { isLoopbackRedirectUri } from '@/lib/oauth-cimd';
 import { clientIpFromHeaders } from '@/lib/rate-limit';
 
 /**
@@ -35,6 +36,10 @@ export default async function AuthorizePage(props: { searchParams: Promise<Searc
   // the user presses Allow or Cancel.
   const badKey = first(searchParams.error) === 'bad_key';
   const host = check.ok ? new URL(check.params.redirectUri).host || check.params.redirectUri : '';
+  // MCP authorization spec, "Localhost Redirect URI Risks": any program on
+  // the computer can listen on a loopback port and present a well-known
+  // client's document, so a document client returning to one gets a warning.
+  const loopbackWarning = check.ok && Boolean(client?.metadataHost) && isLoopbackRedirectUri(check.params.redirectUri);
 
   return (
     <div className="min-h-screen bg-paper">
@@ -63,6 +68,12 @@ export default async function AuthorizePage(props: { searchParams: Promise<Searc
               wants to use the AINPI tools as you. It will return to <code className="font-mono text-xs">{host}</code>. Choose Allow only if you
               started this connection.
             </p>
+            {loopbackWarning ? (
+              <p role="note" data-testid="loopback-warning" className="mt-3 border-l-2 border-signal pl-3 text-sm text-ink">
+                This sign-in will return to a program on this computer, not to a website. Continue only if you started this sign-in from a
+                program you trust, such as Claude Code.
+              </p>
+            ) : null}
             <form method="post" action="/api/oauth/authorize" className="mt-6 space-y-4 text-sm">
               {PASSED.map((k) => (q[k] !== undefined ? <input key={k} type="hidden" name={k} value={q[k]} /> : null))}
               <p className="text-xs text-gray-700">
