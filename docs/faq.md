@@ -22,14 +22,14 @@ No. AINPI is an independent open-source project. CMS publishes the raw public-us
 
 ## What data does AINPI use?
 
-- **CMS National Provider Directory, 2026-04-09 release**: 27.2M FHIR R4 resources across Practitioner, PractitionerRole, Organization, OrganizationAffiliation, Location, and Endpoint. Loaded into BigQuery.
+- **CMS National Provider Directory**: FHIR R4 bulk export. The BigQuery warehouse holds the 2026-10-07 release (Practitioner, PractitionerRole, Organization, OrganizationAffiliation, Location, and Endpoint). Other releases, older and newer, are kept in the [release archive](/archive), because CMS serves only the newest export.
 - **NPPES monthly full dissemination file, 2026-02-09 update**: from the public BigQuery dataset `bigquery-public-data.nppes.npi_raw` (9.37M NPIs). Used for H10 (NPI match), H11 (name agreement), H13 (primary specialty agreement).
 - **NUCC healthcare provider taxonomy v17.0**: from `bigquery-public-data.nppes.healthcare_provider_taxonomy_code_set_170`. Used for H12 (taxonomy validity).
 - **Live FHIR endpoint probes**: the `FHIR-IQ/ainpi-probe` crawler hits each declared `Endpoint.address` URL in the NDH with polite rate limits (1 req/sec/host, named User-Agent, documented source IP). Used for H1-H5 and H22.
 
 ## How often is AINPI refreshed?
 
-- **BigQuery-driven findings** (H6-H15, H18) re-run automatically every Monday 09:00 UTC via a GitHub Actions workflow and open a review PR with the diff.
+- **BigQuery-driven findings** (H6-H15, H18) re-run automatically every Monday 09:00 UTC via a GitHub Actions workflow, which commits the regenerated JSON to the main branch. Every change is visible in the repository history.
 - **FHIR endpoint crawl** (H1-H5, H22) runs out-of-band on a dedicated host (not a CI runner, which would be a bad neighbor). Cadence: monthly until the behavior stabilizes, then weekly.
 - **Methodology + check catalog**: versioned in the repo. Any change bumps `methodology_version` in `/api/v1/stats.json`.
 

@@ -11,7 +11,7 @@ export const dynamic = 'force-static';
 export const metadata: Metadata = {
   title: 'The State of the National Provider Directory: AINPI v1.0',
   description:
-    'Full AINPI v1.0 report: all six pre-registered findings against the CMS NPD 2026-08-20 release in one printable document.',
+    `Full AINPI v1.0 report: all six pre-registered findings against the CMS NPD ${CURRENT_RELEASE} release in one printable document.`,
   robots: { index: true, follow: true },
 };
 

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Navbar from '@/components/Navbar';
 import AuthorByline from '@/components/AuthorByline';
 import Link from 'next/link';
+import { CURRENT_RELEASE } from '@/lib/release';
 
 export const dynamic = 'force-static';
 
@@ -89,12 +90,12 @@ const AUDIT_SOURCES: SourceRow[] = [
   {
     name: 'CMS National Provider Directory (NPD)',
     url: 'https://directory.cms.gov/',
-    description: 'FHIR R4 NDJSON bulk export of the federal provider directory: 8 resource types, 32.5M resources at the 2026-08-20 release (up from 21.7M in May; HealthcareService and InsurancePlan are new).',
+    description: `FHIR R4 NDJSON bulk export of the federal provider directory. AINPI loads six resource types into BigQuery (Practitioner, PractitionerRole, Organization, OrganizationAffiliation, Location, Endpoint); since 2026-08-20 the export also carries HealthcareService and InsurancePlan. The warehouse holds release ${CURRENT_RELEASE}.`,
     license: 'Public domain (US federal government work)',
     cadence: 'Periodic: most recent release pinned per audit',
     ainpiStatus: 'ingested',
     mappedTo: 'All findings. The NDH artifact is what AINPI audits.',
-    notes: 'Distributed as zstd-compressed NDJSON (2.8 GB compressed, 40.7 GB uncompressed). Loaded into BigQuery as resource:JSON columns plus extracted flat _* fields per resource type.',
+    notes: 'Distributed as zstd-compressed NDJSON. Loaded into BigQuery as resource:JSON columns plus extracted flat _* fields per resource type. Past releases are kept in the Databricks archive (see /databricks).',
   },
   {
     name: 'NUCC Healthcare Provider Taxonomy Code Set',
@@ -104,7 +105,7 @@ const AUDIT_SOURCES: SourceRow[] = [
     cadence: 'Quarterly',
     ainpiStatus: 'ingested',
     mappedTo: 'H12: taxonomy validity. Companion to H13.',
-    notes: 'Source: bigquery-public-data.nppes.healthcare_provider_taxonomy_code_set_170. Pinned to v17.0 for the 2026-08-20 audit.',
+    notes: 'Source: bigquery-public-data.nppes.healthcare_provider_taxonomy_code_set_170. Pinned to v17.0.',
   },
   {
     name: 'CMS Medicare Provider and Supplier Taxonomy Crosswalk',

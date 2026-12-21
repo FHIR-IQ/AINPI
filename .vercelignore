@@ -1,7 +1,5 @@
 frontend/data/
-demo-data/
 sample-data/
-specs/
 *.db
 *.sqlite
 .agents/
