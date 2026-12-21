@@ -13,7 +13,7 @@ Changes to ainpi.dev pages, the API, the MCP server, the published data and the 
 
 - Added an OpenAPI 3.1 description of the public API at `/api/v1/openapi.json`, a rendered reference at `/developer/api`, `llms.txt`, and this changelog. [API reference](/developer/api)
 - Changed `/api/npd/search?npi=` to count CMS's raw FHIR records instead of returning them (`cms.raw_records: "omitted"` with `*_omitted` counts). `include=cms` with an API key returns them, charged one unit per started 256 KB. [Pull request #278](https://github.com/FHIR-IQ/AINPI/pull/278)
-- Changed the profile's Download menu to fetch the full-record JSON when clicked, which makes the profile page smaller. [Pull request #277](https://github.com/FHIR-IQ/AINPI/pull/277)
+- Changed the profile's Download menu to fetch the full-record JSON when clicked, which took 2.0 MB out of a 2.5 MB page for a person linked to 63 organizations. [Pull request #277](https://github.com/FHIR-IQ/AINPI/pull/277)
 - Fixed the MCP tool `get_state_audit`, which refused every state. [Pull request #288](https://github.com/FHIR-IQ/AINPI/pull/288)
 - Changed the site to Next.js 15.5 and React 19.2. [Pull request #286](https://github.com/FHIR-IQ/AINPI/pull/286)
 - Removed the pages and routes left from the project this repository started as: `/magic-scanner`, `/login`, `/dashboard`, `/demo`, `/audit-log`, `/providers/new`, `/api/providers`, `/api/auth/*`, `/api/practitioners/me`, `/api/practitioner-roles`, `/api/demo/*` and `/api/magic-scanner`. Use `/npd` and `/provider/<npi>` instead. [Pull request #289](https://github.com/FHIR-IQ/AINPI/pull/289)
@@ -21,13 +21,13 @@ Changes to ainpi.dev pages, the API, the MCP server, the published data and the 
 ### 2026-12-19
 
 - Added Directory Readings at `/readings` and `/readings/<release>`: open data-quality rules run against every archived release, one table with releases across. [Directory Readings](/readings)
-- Fixed the H27 count of social security numbers in CMS's files: 42 records in the 2026-04-09 release and 36 in 2026-05-08, corrected from 46 and 41. The earlier rule counted some international fax numbers. [Finding](/findings/pii-exposure-ndh)
-- Changed the release archive to remove social security numbers from the 2026-05-08 practitioner records, and to remove them on every future load. [Release archive](/databricks)
+- Fixed the H27 count of social security numbers in CMS's files: 42 records in the 2026-04-09 release and 36 in 2026-05-08, corrected from 46 and 41. The earlier rule counted 5 records in each release whose only match was an international fax number, and in 2026-04-09 it missed one license value. [Finding](/findings/pii-exposure-ndh)
+- Changed the release archive to remove social security numbers from the 2026-05-08 practitioner records, and to remove them on every future load. [Release archive](/archive)
 - Added the MCP tool `check_medicare_enrollment`, and Medicare enrollment files and the NPPES deactivation report to roster verification. [MCP tools](/developer#mcp)
 - Added fields CMS's own provider page shows to the profile: Medicare specialty codes, previously listed affiliations, role start dates and endpoints per affiliated organization. [Pull request #265](https://github.com/FHIR-IQ/AINPI/pull/265)
 - Added fact chips, a source line per row and a release timeline to the profile. [Pull request #260](https://github.com/FHIR-IQ/AINPI/pull/260)
 - Added pre-registrations for H57 (NPPES record agreement), H58 (staleness check) and H59 (unresolved references). [Findings](/findings)
-- Changed the archive page to list five archived releases. [Archive](/archive)
+- Changed the archive page to list five archived releases. [Release archive](/archive)
 - Fixed every page declaring the homepage as its canonical URL. [Pull request #266](https://github.com/FHIR-IQ/AINPI/pull/266)
 
 ### 2026-12-18
@@ -51,19 +51,20 @@ Changes to ainpi.dev pages, the API, the MCP server, the published data and the 
 ### 2026-12-14
 
 - Changed the practitioner name columns to read the record's official name rather than the first name listed. [Pull request #240](https://github.com/FHIR-IQ/AINPI/pull/240)
-- Added a live NPPES cross-check to the profile, and the NPPES current name in the heading when the record lists it. [Pull request #242](https://github.com/FHIR-IQ/AINPI/pull/242)
+- Added a live NPPES cross-check to the profile. [Pull request #242](https://github.com/FHIR-IQ/AINPI/pull/242)
+- Added the NPPES current name to the profile heading when the record lists it. [Pull request #243](https://github.com/FHIR-IQ/AINPI/pull/243)
 - Added an article on former names presented as current in the directory. [Article](/articles/former-names-presented-as-current)
 
 ### 2026-12-13
 
-- Added the 2026-12-10 release to the archive. [Release archive](/databricks)
+- Added the 2026-12-10 release to the archive. [Release archive](/archive)
 - Fixed `HEAD` requests to the MCP endpoints, which timed out; they now answer 405. [Pull request #235](https://github.com/FHIR-IQ/AINPI/pull/235)
 
 ### 2026-12-10
 
 - Added the Endpoint Feedback track to the connectathon page, with the results of an asynchronous test run. [Connectathon](/connectathon)
 - Added an agent skill for filing reports to the proposed NPD Endpoint Feedback API. [Pull request #222](https://github.com/FHIR-IQ/AINPI/pull/222)
-- Changed H50 to measure endpoint linkage in both directions on the 2026-12-09 release. [Finding](/findings/endpoint-org-linkage)
+- Added an exploratory count of endpoint links in both directions on the 2026-12-09 release, with a dated note on H50. H50's own figures stay on the 2026-10-07 release. [Finding](/findings/endpoint-org-linkage)
 
 ### 2026-12-09
 
@@ -82,7 +83,7 @@ Changes to ainpi.dev pages, the API, the MCP server, the published data and the 
 
 ### 2026-12-02
 
-- Fixed the archive page's statement about CMS regenerating ids between releases. [Release archive](/databricks)
+- Fixed the Databricks page's statement about CMS regenerating ids between releases. [AINPI on Databricks](/databricks)
 
 ## November 2026
 
@@ -107,7 +108,7 @@ Changes to ainpi.dev pages, the API, the MCP server, the published data and the 
 
 ### 2026-11-18
 
-- Added the 2026-11-03 release to the archive, and a daily copy of each release's raw files while CMS serves it. [Release archive](/databricks)
+- Added the 2026-11-03 release to the archive, and a daily copy of each release's raw files while CMS serves it. [Release archive](/archive)
 
 ### 2026-11-07
 
@@ -149,5 +150,5 @@ Changes to ainpi.dev pages, the API, the MCP server, the published data and the 
 
 ### 2026-10-13
 
-- Changed the warehouse and every published finding to the 2026-10-07 release, and published the 2026-10-14 update. [Report](/reports/2026-10-14-update)
+- Changed the warehouse and the findings computed on the directory to the 2026-10-07 release, and published the 2026-10-14 update. [Report](/reports/2026-10-14-update)
 - Added `measures.json`, the measure series across releases. [Pull request #168](https://github.com/FHIR-IQ/AINPI/pull/168)
