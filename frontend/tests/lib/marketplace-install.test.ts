@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ARCHIVE_TABLE_COUNT } from '@/data/databricks-archive';
 import {
   buildInstallWelcome,
   firstName,
@@ -140,7 +141,9 @@ describe('buildInstallWelcome copy', () => {
     const { buildInstallWelcome } = await import('@/lib/marketplace-install');
     const w = buildInstallWelcome({ email: 'a@example.com', installedBy: 'Alex Rivera', listing: 'CMS National Provider Directory: Release Archive' } as never);
     for (const body of [w.text, w.html]) {
-      expect(body).toContain('nine tables');
+      expect(body).toContain(`${ARCHIVE_TABLE_COUNT} tables`);
+      expect(body).not.toContain('nine tables');
+      expect(body).not.toContain('every release since May');
       expect(body).not.toContain('six tables');
       expect(body).not.toContain('both releases');
       expect(body).toContain('/trial');

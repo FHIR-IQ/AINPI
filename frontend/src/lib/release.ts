@@ -28,10 +28,21 @@ export const KNOWN_RELEASES = ['2026-10-07', '2026-08-20', '2026-05-08', '2026-0
  */
 export const RETIRED_RELEASES: readonly string[] = ['2026-04-09'];
 
-/** Releases kept in the Databricks archive, newest first. */
-export const ARCHIVED_RELEASES: readonly string[] = KNOWN_RELEASES.filter(
-  (r) => !RETIRED_RELEASES.includes(r),
-);
+/**
+ * Releases loaded into the Databricks archive's directory tables, newest
+ * first. Listed on its own rather than derived from KNOWN_RELEASES, which
+ * names the releases the BigQuery warehouse has held: 2026-11-03 and
+ * 2026-12-10 went into the archive without a warehouse reload, so the derived
+ * list said three releases while the share served five. Add a date here when
+ * it is loaded into the share.
+ */
+export const ARCHIVED_RELEASES: readonly string[] = [
+  '2026-12-10',
+  '2026-11-03',
+  '2026-10-07',
+  '2026-08-20',
+  '2026-05-08',
+];
 
 /** Human-facing form, e.g. "August 2026". */
 export function releaseLabel(iso: string = CURRENT_RELEASE): string {

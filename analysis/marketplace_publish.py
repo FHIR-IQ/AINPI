@@ -179,9 +179,14 @@ LISTINGS = [
         "documentation_link": "https://ainpi.dev/archive",
         "license": "https://ainpi.dev/data-license",
         "geographical_coverage": '["United States"]',
-        # CMS has published roughly quarterly. Stated as observed cadence, not
-        # as a commitment we control.
-        "update_frequency": {"interval": 3, "unit": "MONTHLY"},
+        # CMS now publishes an export every few days to few weeks (seven from
+        # 2026-10-14 to 2026-12-10). ndh-release-watch.yml copies each raw
+        # export within a day, but releases reach the share only when loaded by
+        # hand: 2026-10-13, 2026-11-18 and 2026-12-13 so far. This is that
+        # observed pace, not a commitment. The unit is a DataRefresh enum
+        # member (databricks-sdk marketplace.DataRefresh); the API drops
+        # unknown enum values without an error.
+        "update_frequency": {"interval": 1, "unit": "MONTHLY"},
     },
 ]
 

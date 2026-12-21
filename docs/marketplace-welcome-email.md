@@ -38,13 +38,15 @@ A short note on what it is, since the listing page can only say so much.
 
 CMS publishes the directory as a bulk file and keeps only the newest copy.
 When a new release lands, the old one is gone from the source. This archive
-keeps them. Two releases so far, 2026-05-08 and 2026-08-20, as six tables:
-practitioner, practitioner_role, organization, organization_affiliation,
-location and endpoint. Each is partitioned by release_date, so comparing two
-releases is a WHERE clause. Every row carries the original FHIR record in the
-resource column, plus flattened columns like _npi, _state and _phone for the
-questions that do not need JSON parsing. The same code extracted both
-releases.
+keeps the releases we have loaded, listed at ainpi.dev/archive, in six
+directory tables: practitioner, practitioner_role, organization,
+organization_affiliation, location and endpoint. Four more tables are derived
+by AINPI rather than copied from CMS: org_endpoint, org_endpoint_summary,
+measures and directory_readings. Each table is partitioned by release_date, so
+comparing two releases is a WHERE clause. Every directory row carries the
+original FHIR record in the resource column, plus flattened columns like _npi,
+_state and _phone for the questions that do not need JSON parsing. The same
+code extracted every release.
 
 It comes from AINPI (ainpi.dev), a public-interest audit of the directory. We
 register each measurement before computing it, publish the scripts, and post
@@ -54,8 +56,8 @@ release, and CMS does not keep the old ones.
 
 Two things before your first query.
 
-Read one release at a time. Filter on release_date. Without it you get both
-releases, and practitioner_role alone is 23 million rows across the two.
+Read one release at a time. Filter on release_date. Without it you get every
+release at once.
 
 Endpoint and Location ids are regenerated on every export. If you diff
 releases, join endpoint on _address, not _id. Practitioner ids embed the NPI

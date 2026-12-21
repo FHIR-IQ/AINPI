@@ -1,8 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
-import { CURRENT_RELEASE } from '@/lib/release';
+import { ARCHIVED_RELEASES, CURRENT_RELEASE } from '@/lib/release';
 import { FINDINGS } from '@/data/findings';
+import {
+  ARCHIVE_TABLE_COUNT,
+  DERIVED_TABLES,
+  DIRECTORY_TABLES,
+  SHARED_CATALOG,
+  SHARED_SCHEMA,
+  STAGING_CATALOG,
+} from '@/data/databricks-archive';
 
 // Static. This page describes the share; it never queries it, so it cannot
 // bill. Same contract as /npi and /developer.
@@ -15,7 +23,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'AINPI on Databricks: the provider directory release archive',
     description:
-      'How the CMS National Provider Directory archive is built and shared: architecture, the six tables, and a quickstart for consumers with or without a Databricks account.',
+      `How the CMS National Provider Directory archive is built and shared: architecture, the ${ARCHIVE_TABLE_COUNT} tables, and a quickstart for consumers with or without a Databricks account.`,
     url: 'https://ainpi.dev/databricks',
     type: 'article',
   },
@@ -25,14 +33,16 @@ export const metadata: Metadata = {
 const FINDINGS_REGISTERED = FINDINGS.length;
 const FINDINGS_PUBLISHED = FINDINGS.filter((f) => f.status === 'published').length;
 
-const TABLES = [
-  ['practitioner', 'Individual providers, id is Practitioner-<NPI>'],
-  ['practitioner_role', 'Practitioner to organization, with specialty'],
-  ['organization', 'Groups, facilities and tax records'],
-  ['organization_affiliation', 'Organization to organization edges'],
-  ['location', 'Sites, with coordinates for 98% of rows'],
-  ['endpoint', 'FHIR REST and Direct Trust addresses'],
-] as const;
+const SHARED = `${SHARED_CATALOG}.${SHARED_SCHEMA}`;
+const STAGING = `${STAGING_CATALOG}.${SHARED_SCHEMA}`;
+// Oldest first for reading; ARCHIVED_RELEASES is newest first.
+const RELEASES_OLDEST_FIRST = [...ARCHIVED_RELEASES].sort();
+
+/** "a, b and c" */
+function listWords(items: readonly string[]): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
 
 /**
  * Reference architecture. Drawn from the scripts rather than from a mental
@@ -70,8 +80,8 @@ function ArchitectureDiagram() {
 
   return (
     <div className="overflow-x-auto border border-ink/15 rounded bg-white">
-      <svg viewBox="0 0 940 660" width="940" className="max-w-none" role="img"
-           aria-label="Architecture: CMS bulk export is ingested once, then splits into a BigQuery audit path that feeds ainpi.dev and the MCP server, and a parquet path that becomes Delta tables shared from Databricks to Marketplace and open Delta Sharing consumers.">
+      <svg viewBox="0 0 940 740" width="940" className="max-w-none" role="img"
+           aria-label={`Architecture: CMS bulk export is ingested once, then splits into a BigQuery audit path that feeds ainpi.dev and the MCP server, and a parquet path that is loaded into Delta tables in ${STAGING}, deep-cloned into ${SHARED} with its files on Cloudflare R2, and shared from there to Marketplace and open Delta Sharing consumers.`}>
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" fill={muted} />
@@ -97,9 +107,11 @@ function ArchitectureDiagram() {
         <Arrow x1={185} y1={430} x2={185} y2={462} />
         <Box x={45} y={464} w={280} h={62} title="ainpi.dev  ·  MCP server" sub="Vercel. No Databricks anywhere on this path." accent={blue} />
 
-        {/* Right: the archive, inside the Databricks account. */}
-        <rect x={430} y={186} width={480} height={330} rx={4} fill="none" stroke={blue} strokeWidth={1} strokeDasharray="5 4" />
-        <text x={444} y={204} fontSize={11} fill={blue} className="font-sans" letterSpacing="0.08em">
+        {/* Right: the archive. The dashed region is what lives in the
+            Databricks account; the shared catalog's data files sit on
+            Cloudflare R2, outside it. */}
+        <rect x={600} y={186} width={310} height={412} rx={4} fill="none" stroke={blue} strokeWidth={1} strokeDasharray="5 4" />
+        <text x={614} y={204} fontSize={11} fill={blue} className="font-sans" letterSpacing="0.08em">
           DATABRICKS ACCOUNT · AWS us-west-2
         </text>
 
@@ -107,19 +119,26 @@ function ArchitectureDiagram() {
         <Arrow x1={755} y1={262} x2={755} y2={294} />
         <Box x={615} y={296} w={280} h={50} title="Unity Catalog volume" sub="analysis/databricks_publish.py --upload" />
         <Arrow x1={755} y1={346} x2={755} y2={378} />
-        <Box x={615} y={380} w={280} h={54} title="Delta tables workspace.ainpi" sub="6 tables, PARTITIONED BY release_date" accent={blue} />
-        <Arrow x1={755} y1={434} x2={755} y2={462} />
-        <Box x={615} y={464} w={280} h={40} title="Share ainpi-ndh-archive" />
+        <Box x={615} y={380} w={280} h={50} title={`Delta tables ${STAGING}`} sub="staging copy, where releases are loaded" />
+        <Arrow x1={755} y1={430} x2={755} y2={462} />
+        <Box x={615} y={464} w={280} h={54} title={`Catalog ${SHARED}`} sub={`${ARCHIVE_TABLE_COUNT} tables, PARTITIONED BY release_date`} accent={blue} />
+        <Arrow x1={755} y1={518} x2={755} y2={546} />
+        <Box x={615} y={548} w={280} h={40} title="Share ainpi-ndh-archive" />
 
-        <line x1={755} y1={504} x2={755} y2={534} stroke={muted} strokeWidth={1.25} />
-        <line x1={555} y1={534} x2={845} y2={534} stroke={muted} strokeWidth={1.25} />
-        <Arrow x1={555} y1={534} x2={555} y2={572} />
-        <Arrow x1={845} y1={534} x2={845} y2={572} />
-        <Box x={430} y={574} w={250} h={62} title="Databricks Marketplace" sub="Get instant access, into their own catalog" />
-        <Box x={700} y={574} w={210} h={62} title="delta-sharing (Python)" sub="No Databricks account needed" />
+        {/* Storage for the shared catalog, outside the Databricks account. */}
+        <Box x={430} y={464} w={150} h={54} title="Cloudflare R2" sub="bucket ainpi-archive" />
+        <line x1={580} y1={491} x2={615} y2={491} stroke={muted} strokeWidth={1.25} strokeDasharray="3 3" />
+
+        <line x1={755} y1={588} x2={755} y2={614} stroke={muted} strokeWidth={1.25} />
+        <line x1={555} y1={614} x2={845} y2={614} stroke={muted} strokeWidth={1.25} />
+        <Arrow x1={555} y1={614} x2={555} y2={652} />
+        <Arrow x1={845} y1={614} x2={845} y2={652} />
+        <Box x={430} y={654} w={250} h={62} title="Databricks Marketplace" sub="Get instant access, into their own catalog" />
+        <Box x={700} y={654} w={210} h={62} title="delta-sharing (Python)" sub="No Databricks account needed" />
 
         <text x={45} y={574} fontSize={11} fill={muted} className="font-sans">Every box is a real file or a real object.</text>
         <text x={45} y={594} fontSize={11} fill={muted} className="font-sans">The two paths share an ingest and nothing else.</text>
+        <text x={45} y={614} fontSize={11} fill={muted} className="font-sans">The share reads R2 through a read-only key.</text>
       </svg>
     </div>
   );
@@ -163,11 +182,20 @@ export default function DatabricksPage() {
         <section className="mt-12">
           <h2 className="text-2xl mb-2">What is in it</h2>
           <p className="measure text-ink/80 mb-5">
-            Six tables, one per FHIR resource type, each partitioned by{' '}
-            <code className="font-mono text-[0.95em]">release_date</code>. The
-            BigQuery warehouse behind the published findings holds release{' '}
-            {CURRENT_RELEASE}; the archive holds the releases listed under
-            Roadmap below.
+            {ARCHIVE_TABLE_COUNT} tables, each partitioned by{' '}
+            <code className="font-mono text-[0.95em]">release_date</code>. On
+            our side they live in{' '}
+            <code className="font-mono text-[0.95em]">{SHARED}</code>; you
+            read them as{' '}
+            <code className="font-mono text-[0.95em]">{'<your catalog>'}.{SHARED_SCHEMA}.{'<table>'}</code>{' '}
+            from Marketplace, or{' '}
+            <code className="font-mono text-[0.95em]">ainpi-ndh-archive.{SHARED_SCHEMA}.{'<table>'}</code>{' '}
+            over open sharing. The {DIRECTORY_TABLES.length} directory tables,
+            one per FHIR resource type, hold {ARCHIVED_RELEASES.length}{' '}
+            releases: {listWords(RELEASES_OLDEST_FIRST)}. The other{' '}
+            {DERIVED_TABLES.length} are derived by AINPI and do not all carry
+            every release. The BigQuery warehouse behind
+            the published findings holds release {CURRENT_RELEASE}.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
@@ -178,7 +206,18 @@ export default function DatabricksPage() {
                 </tr>
               </thead>
               <tbody>
-                {TABLES.map(([name, what]) => (
+                {DIRECTORY_TABLES.map(([name, what]) => (
+                  <tr key={name} className="border-b border-ink/10">
+                    <td className="py-2 pr-4 font-mono text-xs whitespace-nowrap">{name}</td>
+                    <td className="py-2 text-ink/80">{what}</td>
+                  </tr>
+                ))}
+                <tr className="border-b border-ink/15">
+                  <td colSpan={2} className="pt-4 pb-2 text-xs uppercase tracking-wide text-ink/60">
+                    Derived by AINPI, not CMS files
+                  </td>
+                </tr>
+                {DERIVED_TABLES.map(([name, what]) => (
                   <tr key={name} className="border-b border-ink/10">
                     <td className="py-2 pr-4 font-mono text-xs whitespace-nowrap">{name}</td>
                     <td className="py-2 text-ink/80">{what}</td>
@@ -188,7 +227,7 @@ export default function DatabricksPage() {
             </table>
           </div>
           <p className="mt-4 measure text-ink/80">
-            Each row keeps the full FHIR resource as JSON alongside flattened
+            Each directory row keeps the full FHIR resource as JSON alongside flattened
             columns for the fields worth querying directly, so a question the
             flattening did not anticipate is still answerable from the same row.
           </p>
@@ -276,8 +315,8 @@ df = delta_sharing.load_as_pandas(url, limit=1000)`}
             <div>
               <dt className="font-semibold text-ink">Current quarter</dt>
               <dd className="mt-1">
-                Archive live with five releases (2026-05-08, 2026-08-20,
-                2026-10-07, 2026-11-03 and 2026-12-10) over OpenSharing. The
+                Archive live with {ARCHIVED_RELEASES.length} releases (
+                {listWords(RELEASES_OLDEST_FIRST)}) over OpenSharing. The
                 archive listing has been public on Databricks Marketplace since
                 2026-09-15. The MCP server and the agent skills are also listed
                 there. The share has been served from Cloudflare R2 since
@@ -287,9 +326,10 @@ df = delta_sharing.load_as_pandas(url, limit=1000)`}
             <div>
               <dt className="font-semibold text-ink">Next quarter</dt>
               <dd className="mt-1">
-                Ingest the next CMS release into the archive within two weeks of
-                publication. Rotate the sharing recipient token before it
-                expires.
+                CMS now publishes an export every few days to few weeks. A
+                daily job copies each raw export within a day of it appearing;
+                releases are added to the share periodically, by hand. Rotate
+                the sharing recipient token before it expires.
               </dd>
             </div>
             <div>
