@@ -246,6 +246,13 @@ export interface CimdDeps {
   bump(id: string, units: number, ttlMs: number): Promise<number | null>;
   now(): number;
   refuseLoopback?: boolean;
+  /**
+   * Called once when a fetched document names a client_id other than its own
+   * URL (a terminal failure), so the client's existing sign-ins can be ended
+   * (draft section 6.1). Not called on a transient failure or a fetch refused
+   * by the limits. A rejection is swallowed: the lookup fails either way.
+   */
+  onClientIdMismatch?(url: string): Promise<unknown>;
 }
 
 export interface CimdClient extends DocumentClient {
@@ -356,7 +363,12 @@ export function createCimdResolver(deps: CimdDeps): CimdResolver {
     };
     if (!out.ok) return fail(out.reason, out.transient);
     const check = parseClientDocument(url, out.body, { refuseLoopback: deps.refuseLoopback });
-    if (!check.ok) return fail(check.reason, false);
+    if (!check.ok) {
+      if (check.reason === 'client_id_mismatch' && deps.onClientIdMismatch) {
+        await deps.onClientIdMismatch(url).catch(() => {});
+      }
+      return fail(check.reason, false);
+    }
     backoff.delete(url);
     remember(held, url, { client: check.client, fetchedAt: now, freshUntil: now + cacheTtlMs(out.cacheControl) }, CACHE_MAX);
     return found(url, host, check.client);

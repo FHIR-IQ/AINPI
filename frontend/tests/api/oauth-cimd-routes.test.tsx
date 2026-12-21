@@ -21,6 +21,8 @@ const state = vi.hoisted(() => ({
   tokens: new Map<string, Record<string, unknown>>(),
   fetched: [] as string[],
   ip: '203.0.113.7',
+  /** Per-URL replacement for the served document, for mismatch and outage tests. */
+  override: new Map<string, () => Response>(),
 }));
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ 'x-forwarded-for': state.ip }) }));
@@ -49,6 +51,8 @@ vi.mock('@/lib/endpoint-capabilities', async (orig) => {
     defaultProbeDeps: {
       fetch: async (url: string) => {
         state.fetched.push(url);
+        const o = state.override.get(url);
+        if (o) return o();
         const doc = docs[url];
         return doc ? Response.json(doc, { headers: { 'cache-control': 'max-age=300' } }) : new Response('no', { status: 404 });
       },
@@ -91,8 +95,18 @@ vi.mock('@/lib/prisma', () => {
         return {};
       },
       findUnique: async ({ where }: { where: { codeHash: string } }) => state.codes.get(where.codeHash) ?? null,
-      updateMany: async ({ where, data }: { where: { codeHash: string }; data: { usedAt: Date } }) => {
-        const row = state.codes.get(where.codeHash);
+      updateMany: async ({ where, data }: { where: { codeHash?: string; clientId?: string }; data: { usedAt: Date } }) => {
+        if (where.clientId) {
+          let count = 0;
+          for (const row of state.codes.values()) {
+            if (row.clientId === where.clientId && !row.usedAt) {
+              row.usedAt = data.usedAt;
+              count++;
+            }
+          }
+          return { count };
+        }
+        const row = state.codes.get(where.codeHash as string);
         if (!row || row.usedAt) return { count: 0 };
         row.usedAt = data.usedAt;
         return { count: 1 };
@@ -105,11 +119,21 @@ vi.mock('@/lib/prisma', () => {
         return {};
       },
       findUnique: async ({ where }: { where: { tokenHash: string } }) => state.tokens.get(where.tokenHash) ?? null,
-      updateMany: async ({ where, data }: { where: { tokenHash?: string; familyId?: string }; data: { revokedAt: Date } }) => {
+      updateMany: async ({
+        where,
+        data,
+      }: {
+        where: { tokenHash?: string; familyId?: string; clientId?: string };
+        data: { revokedAt: Date };
+      }) => {
         let count = 0;
         for (const row of state.tokens.values()) {
           if (row.revokedAt) continue;
-          if ((where.tokenHash && row.tokenHash === where.tokenHash) || (where.familyId && row.familyId === where.familyId)) {
+          if (
+            (where.tokenHash && row.tokenHash === where.tokenHash) ||
+            (where.familyId && row.familyId === where.familyId) ||
+            (where.clientId && row.clientId === where.clientId)
+          ) {
             row.revokedAt = data.revokedAt;
             count++;
           }
@@ -126,6 +150,8 @@ import AuthorizePage from '@/app/oauth/authorize/page';
 import { POST as authorizePost } from '@/app/api/oauth/authorize/route';
 import { POST as tokenPost } from '@/app/api/oauth/token/route';
 import { defaultCimdResolver } from '@/lib/oauth-client';
+import { keyIdForAccessToken, type OAuthDb } from '@/lib/oauth-store';
+import { prisma } from '@/lib/prisma';
 
 const VERIFIER = 'v'.repeat(43);
 const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url');
@@ -159,6 +185,7 @@ beforeEach(() => {
   state.codes.clear();
   state.tokens.clear();
   state.fetched.length = 0;
+  state.override.clear();
   state.ip = '203.0.113.7';
   defaultCimdResolver().clear();
 });
@@ -316,5 +343,131 @@ describe('sign-in with a URL client_id', () => {
     );
     expect(t.status).toBe(200);
     expect(state.fetched).toEqual([]);
+  });
+});
+
+/** Sign in through the real authorize route and return the code. */
+async function signIn(clientId: string, redirectUri: string): Promise<string> {
+  const res = await authorizePost(
+    postForm('https://ainpi.dev/api/oauth/authorize', { ...query(clientId, redirectUri), action: 'allow', api_key: KEY }),
+  );
+  expect(res.status).toBe(303);
+  return new URL(res.headers.get('location')!).searchParams.get('code')!;
+}
+
+function exchange(clientId: string, redirectUri: string, code: string, extra: Record<string, string> = {}, headers: Record<string, string> = {}) {
+  const req = postForm('https://ainpi.dev/api/oauth/token', {
+    grant_type: 'authorization_code',
+    code,
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    code_verifier: VERIFIER,
+    ...extra,
+  });
+  for (const [k, v] of Object.entries(headers)) req.headers.set(k, v);
+  return tokenPost(req);
+}
+
+function refresh(clientId: string, refreshToken: string, extra: Record<string, string> = {}) {
+  return tokenPost(
+    postForm('https://ainpi.dev/api/oauth/token', { grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId, ...extra }),
+  );
+}
+
+const basic = (id: string, secret: string) => 'Basic ' + Buffer.from(`${encodeURIComponent(id)}:${secret}`).toString('base64');
+
+describe('client authentication from a document client (draft section 5)', () => {
+  it('refuses a client_secret, a Basic header or a client assertion with 401 invalid_client, and spends nothing', async () => {
+    const code = await signIn(CLAUDE, CALLBACK);
+
+    const post = await exchange(CLAUDE, CALLBACK, code, { client_secret: 'anything' });
+    expect(post.status).toBe(401);
+    expect(await post.json()).toMatchObject({ error: 'invalid_client' });
+    expect(post.headers.get('www-authenticate')).toBeNull();
+
+    // client_id only in the Basic header, as RFC 6749 section 2.3.1 sends it.
+    const req = postForm('https://ainpi.dev/api/oauth/token', {
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: CALLBACK,
+      code_verifier: VERIFIER,
+    });
+    req.headers.set('authorization', basic(CLAUDE, 'x'));
+    const hdr = await tokenPost(req);
+    expect(hdr.status).toBe(401);
+    expect(await hdr.json()).toMatchObject({ error: 'invalid_client' });
+    expect(hdr.headers.get('www-authenticate')).toMatch(/^Basic /);
+
+    const assertion = await exchange(CLAUDE, CALLBACK, code, {
+      client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+      client_assertion: 'eyJ.a.b',
+    });
+    expect(assertion.status).toBe(401);
+
+    // None of those spent the code: the same request without authentication works.
+    expect([...state.codes.values()][0].usedAt).toBeNull();
+    const ok = await exchange(CLAUDE, CALLBACK, code);
+    expect(ok.status).toBe(200);
+    const pair = await ok.json();
+
+    const r = await refresh(CLAUDE, pair.refresh_token, { client_secret: 'anything' });
+    expect(r.status).toBe(401);
+    expect(await r.json()).toMatchObject({ error: 'invalid_client' });
+    // The refresh token was not rotated by the refused request.
+    expect((await refresh(CLAUDE, pair.refresh_token)).status).toBe(200);
+  });
+
+  it('an empty client_secret is not client authentication', async () => {
+    const code = await signIn(CLAUDE, CALLBACK);
+    expect((await exchange(CLAUDE, CALLBACK, code, { client_secret: '' })).status).toBe(200);
+  });
+
+  it('a registered client that sends a secret is still accepted, as before', async () => {
+    const code = await signIn(UUID, 'https://app.example.com/cb');
+    expect((await exchange(UUID, 'https://app.example.com/cb', code, { client_secret: 'ignored' })).status).toBe(200);
+  });
+});
+
+describe('a document that names another client_id (draft section 6.1)', () => {
+  const db = () => prisma as unknown as OAuthDb;
+
+  it("ends that client's sign-ins: refresh and access tokens revoked, unused codes spent, other clients untouched", async () => {
+    const pair = await (await exchange(CLAUDE, CALLBACK, await signIn(CLAUDE, CALLBACK))).json();
+    const pending = await signIn(CLAUDE, CALLBACK);
+    const other = await (await exchange(CLAUDE_CODE, 'http://localhost:3118/callback', await signIn(CLAUDE_CODE, 'http://localhost:3118/callback'))).json();
+    expect(await keyIdForAccessToken(pair.access_token, db(), Date.now())).toBe('key-1');
+
+    state.override.set(CLAUDE, () =>
+      Response.json({
+        client_id: 'https://evil.example/client',
+        client_name: 'Claude',
+        redirect_uris: [CALLBACK],
+        token_endpoint_auth_method: 'none',
+      }),
+    );
+    defaultCimdResolver().clear();
+    const res = await authorizePost(
+      postForm('https://ainpi.dev/api/oauth/authorize', { ...query(CLAUDE, CALLBACK), action: 'allow', api_key: KEY }),
+    );
+    expect(res.status).toBe(400);
+    expect(res.headers.get('location')).toBeNull();
+
+    expect(await keyIdForAccessToken(pair.access_token, db(), Date.now())).toBeNull();
+    const r = await refresh(CLAUDE, pair.refresh_token);
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({ error: 'invalid_grant' });
+    expect((await exchange(CLAUDE, CALLBACK, pending)).status).toBe(400);
+
+    expect(await keyIdForAccessToken(other.access_token, db(), Date.now())).toBe('key-1');
+    expect((await refresh(CLAUDE_CODE, other.refresh_token)).status).toBe(200);
+  });
+
+  it('an outage revokes nothing', async () => {
+    const pair = await (await exchange(CLAUDE, CALLBACK, await signIn(CLAUDE, CALLBACK))).json();
+    state.override.set(CLAUDE, () => new Response('down', { status: 503 }));
+    defaultCimdResolver().clear();
+    await authorizePost(postForm('https://ainpi.dev/api/oauth/authorize', { ...query(CLAUDE, CALLBACK), action: 'allow', api_key: KEY }));
+    expect(await keyIdForAccessToken(pair.access_token, db(), Date.now())).toBe('key-1');
+    expect((await refresh(CLAUDE, pair.refresh_token)).status).toBe(200);
   });
 });

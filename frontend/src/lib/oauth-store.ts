@@ -54,13 +54,16 @@ export interface OAuthDb {
   oAuthCode: {
     create(a: { data: Omit<CodeRow, 'usedAt'> }): Promise<unknown>;
     findUnique(a: { where: { codeHash: string } }): Promise<CodeRow | null>;
-    updateMany(a: { where: { codeHash: string; usedAt: null }; data: { usedAt: Date } }): Promise<{ count: number }>;
+    updateMany(a: {
+      where: { codeHash?: string; clientId?: string; usedAt: null };
+      data: { usedAt: Date };
+    }): Promise<{ count: number }>;
   };
   oAuthToken: {
     create(a: { data: Omit<TokenRow, 'revokedAt'> }): Promise<unknown>;
     findUnique(a: { where: { tokenHash: string } }): Promise<TokenRow | null>;
     updateMany(a: {
-      where: { tokenHash?: string; familyId?: string; revokedAt: null };
+      where: { tokenHash?: string; familyId?: string; clientId?: string; revokedAt: null };
       data: { revokedAt: Date };
     }): Promise<{ count: number }>;
   };
@@ -69,6 +72,23 @@ export interface OAuthDb {
 /** Revoke every token from one sign-in: the response to a replayed code or refresh token. */
 async function revokeFamily(familyId: string, db: OAuthDb, now: number) {
   await db.oAuthToken.updateMany({ where: { familyId, revokedAt: null }, data: { revokedAt: new Date(now) } });
+}
+
+/**
+ * End every sign-in of one client: revoke its outstanding access and refresh
+ * tokens and spend its unused authorization codes. Called when a Client ID
+ * Metadata Document stops naming its own URL as its client_id, a terminal
+ * failure after which draft-ietf-oauth-client-id-metadata-document-03
+ * section 6.1 says the client's outstanding refresh tokens SHOULD be
+ * invalidated immediately. Access tokens go too (they would otherwise work
+ * for up to an hour), and so do unused codes, which could otherwise still be
+ * exchanged for a new pair. Never call it on a transient failure.
+ */
+export async function revokeClient(clientId: string, db: OAuthDb, now: number): Promise<{ tokens: number; codes: number }> {
+  const at = new Date(now);
+  const tokens = await db.oAuthToken.updateMany({ where: { clientId, revokedAt: null }, data: { revokedAt: at } });
+  const codes = await db.oAuthCode.updateMany({ where: { clientId, usedAt: null }, data: { usedAt: at } });
+  return { tokens: tokens.count, codes: codes.count };
 }
 
 /** The API key a user pasted, if it is one that may sign in. */

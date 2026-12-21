@@ -221,6 +221,36 @@ export function redirectWith(redirectUri: string, params: Record<string, string 
   return u.toString();
 }
 
+/**
+ * The client authentication a token request carries, or null for none: an
+ * HTTP Basic Authorization header (client_secret_basic), a non-empty
+ * client_secret field (client_secret_post), or a non-empty client_assertion
+ * (private_key_jwt or client_secret_jwt). An empty client_secret is not a
+ * secret and does not count.
+ */
+export function presentedClientAuth(
+  f: { client_secret?: string; client_assertion?: string; client_assertion_type?: string },
+  authorization: string | null,
+): 'client_secret_basic' | 'client_secret_post' | 'client_assertion' | null {
+  if (authorization && /^basic\s/i.test(authorization.trim())) return 'client_secret_basic';
+  if (f.client_secret) return 'client_secret_post';
+  if (f.client_assertion || f.client_assertion_type) return 'client_assertion';
+  return null;
+}
+
+/** The client_id in an HTTP Basic Authorization header (RFC 6749 section 2.3.1: form-encoded, then base64), or null. */
+export function basicClientId(authorization: string | null): string | null {
+  const m = /^basic\s+([A-Za-z0-9+/=_-]+)\s*$/i.exec(authorization?.trim() ?? '');
+  if (!m) return null;
+  try {
+    const decoded = Buffer.from(m[1], 'base64').toString('utf8');
+    const user = decoded.split(':')[0];
+    return user ? decodeURIComponent(user.replace(/\+/g, ' ')) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** OAuth error body for the token and registration endpoints. */
 export function oauthError(error: string, description: string) {
   return { error, error_description: description };
