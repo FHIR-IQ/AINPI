@@ -65,6 +65,7 @@ export const NPD_FAQ: FaqItem[] = [
     answer: [
       'The CMS National Provider Directory record, read live when CMS answers, and the live NPPES record. ' +
         'Two federal exclusion lists, the HHS Office of Inspector General list (LEIE) and the SAM.gov list, matched by NPI. ' +
+        'Most entries on those lists carry no NPI, so no match does not clear a provider; the profile links a search by name on each list. ' +
         'Medicare enrollment files that CMS publishes, earlier releases of the CMS directory, and addresses for sending records electronically, from the CMS directory record and from files that software vendors publish. ' +
         'Each fact names its source and date. When a source cannot be read, the profile marks it Not checked rather than showing a clean result.',
     ],
