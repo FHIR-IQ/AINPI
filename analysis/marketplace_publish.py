@@ -20,6 +20,7 @@ Once the profile exists this script does the rest:
     python analysis/marketplace_publish.py --check     # what is missing
     python analysis/marketplace_publish.py --publish   # create or update
     python analysis/marketplace_publish.py --status
+    python analysis/marketplace_publish.py --update-copy   # MCP and skills listings
 """
 from __future__ import annotations
 
@@ -64,6 +65,87 @@ LICENCE. The underlying federal files are US government works and are not subjec
 NOT A SOURCE OF TRUTH ABOUT ANY INDIVIDUAL. This is a measurement of a federal file. Do not make an enrolment, credentialing, payment or network decision about a named provider from a record here without checking the primary sources: the NPPES registry, the OIG exclusions list, and SAM.gov.
 
 CORRECTIONS WELCOME. If a number here disagrees with something you can verify, we would rather hear it: https://github.com/FHIR-IQ/AINPI/issues"""
+
+# Listings created in the provider console rather than by this script. The
+# MCP listing carries a connection, not a share, and the skills listing was
+# made in the console's agent-skills flow, so a full create body from LISTINGS
+# would not describe either. --update-copy changes only their subtitle and
+# description, keeps every other field the server holds, and reads them back.
+MCP_SUBTITLE = (
+    "By AINPI: 17 tools to look up providers, check rosters, find FHIR "
+    "endpoints and read the audit. Not affiliated with CMS."
+)
+
+MCP_DESCRIPTION = """**Overview**
+An MCP server that lets an agent ask what the CMS National Provider Directory (NPD) and the other public federal sources say about a provider or organization, and what the AINPI audit measured about that data. Every answer names its source and that source's date, and says "not checked" rather than "none" when a source could not be read.
+
+**Getting a key**
+Install with an AINPI API key as the bearer token. A 14-day trial key is free and self-serve at https://ainpi.dev/trial, with no call and no contract. The same server works without a key outside Databricks at https://ainpi.dev/api/mcp, and with OAuth sign-in at https://ainpi.dev/api/account/mcp.
+
+**Tools**
+Providers and organizations
+- `lookup_npi`: the same profile ainpi.dev/provider/<NPI> shows, with a record check across the NPD, NPPES, exclusion lists and endpoints.
+- `search_practitioners`: find people by name, specialty, credential and place.
+- `search_organizations`, `lookup_organization`: find organizations, and the FHIR endpoints attributed to one, labelled by source.
+- `get_record_issues`: where the public sources disagree about an NPI, and where each can be corrected.
+
+Endpoints and payers
+- `find_clinical_endpoints`: FHIR endpoints and Direct addresses for an NPI, each marked deterministic or inferred.
+- `get_endpoint_capabilities`: what a known FHIR endpoint says about itself (FHIR version, software, SMART).
+- `check_payer_directory_listing`: whether four payers' public FHIR directories list a provider.
+
+Exclusions, enrollment and rosters
+- `check_exclusions`: up to 25 NPIs against the OIG LEIE and SAM.gov exclusion lists.
+- `check_medicare_enrollment`: one NPI against six CMS public files, among them Order and Referring, Opt Out Affidavits and the Revalidation Due Date List.
+- `verify_roster`: a list of NPIs checked against the NPD, live NPPES, OIG and SAM, and endpoint reach, one row per provider.
+
+The audit
+- `list_findings`, `get_finding`, `get_state_audit`, `check_npi_cohort`: published findings with numerator, denominator and method; a state's slice with verification links; the high-risk cohort.
+
+Endpoint feedback sandbox
+- `report_interaction`, `get_interaction_report`: a test service for the proposed NPD Endpoint Feedback API; needs a working-group key.
+
+**What a result does and does not mean**
+A flag means public federal sources disagree about a provider, not that anyone did anything wrong. SAM matches are flagged for review unless the name matches NPPES. Exclusion and enrollment files each carry their own date, and a copy past its age limit reads as not checked.
+
+**Related listings**
+"CMS National Provider Directory: Release Archive" and "AINPI Provider Data Skills", from the same provider.
+
+AINPI is independent research. It is not produced, reviewed or endorsed by CMS."""
+
+SKILLS_SUBTITLE = (
+    "By AINPI. Nine agent skills for provider directory data: audits, matching, "
+    "roster checks, FHIR endpoints, analysis."
+)
+
+SKILLS_DESCRIPTION = """Nine agent skills that teach an agent how to work with provider data: what to check, which traps to avoid and how to report a number so someone can verify it. They pair with two other listings from the same provider: CMS National Provider Directory: Release Archive, and AINPI Provider Directory Audit (MCP). `provider-directory`, `provider-roster-reconciliation` and `npd-endpoint-feedback` are specific to AINPI and the NPD; the other six apply to any provider dataset. AINPI is independent research. These skills are not produced, reviewed or endorsed by CMS or Databricks.
+
+**The skills**
+- `provider-directory` queries the archive of the CMS National Provider Directory and calls the MCP tools, including the provider profile, exclusion and Medicare enrollment checks.
+- `provider-data-quality` audits a directory for accuracy, completeness and currency, and adds a positive control to any check that can return zero.
+- `provider-entity-resolution` matches practitioners and organizations across sources and states its match rate.
+- `provider-roster-reconciliation` sorts roster rows into act now, review and confirmed against the directory, NPPES and the OIG and SAM exclusion lists.
+- `fhir-endpoint-assessment` separates an endpoint that is listed from one that responds and one that can be used.
+- `provider-data-answers` keeps SQL and tool answers grounded, and abstains when the data cannot support an answer.
+- `healthcare-data-analyst` covers analysis of directory, claims, enrollment, quality and FHIR data from question to result.
+- `provider-data-mdm` covers provider master data for credentialing, directories and quality measurement.
+- `npd-endpoint-feedback` finds references in the public NPD FHIR API and builds, checks and sends reports to the AINPI sandbox of the proposed NPD Endpoint Feedback API.
+
+**Where the guidance comes from.** Measured failures in this project's own audit of the federal directory, and published research on directory accuracy, record linkage and grounded question answering. Each skill lists its sources or the AINPI findings it takes its definitions from.
+
+**What the skills do not do.** They contain instructions and, for one skill, a small script; not data. A flag they help produce is a reason to check a primary source, not a finding about a provider.
+
+**Requirements.** A Databricks workspace that can use Unity Catalog agent skills, which are in preview; your workspace may need the preview turned on. The same skills install in Claude Code from the public repository: `/plugin marketplace add FHIR-IQ/AINPI`, then `/plugin install provider-data-skills@ainpi`.
+
+**Licence.** Apache-2.0. Terms at https://ainpi.dev/terms"""
+
+COPY_UPDATES = [
+    {"name": "AINPI Provider Directory Audit (MCP)",
+     "subtitle": MCP_SUBTITLE, "description": MCP_DESCRIPTION},
+    {"name": "AINPI Provider Data Skills",
+     "subtitle": SKILLS_SUBTITLE, "description": SKILLS_DESCRIPTION},
+]
+
 
 LISTINGS = [
     {
@@ -449,9 +531,55 @@ def do_status() -> bool:
     return status_ok(results)
 
 
+def do_update_copy() -> bool:
+    """Change only the subtitle and description of the console-made listings.
+
+    Reads each listing, swaps the two fields, keeps everything else the server
+    holds (connection, share, assets, links, categories), keeps it PUBLISHED,
+    and reads it back. An accepted write is not evidence of what was stored.
+    """
+    rc, out = sh(["databricks", "provider-listings", "list"])
+    if rc != 0:
+        print("  cannot list listings"); return False
+    by_name = {(l.get("summary") or {}).get("name"): l.get("id") for l in json.loads(out or "[]")}
+    ok = True
+    for spec in COPY_UPDATES:
+        lid = by_name.get(spec["name"])
+        if not lid:
+            print(f"  {spec['name']}: not found"); ok = False; continue
+        rc, out = sh(["databricks", "provider-listings", "get", lid])
+        if rc != 0:
+            print(f"  {spec['name']}: cannot read"); ok = False; continue
+        listing = json.loads(out)["listing"]
+        listing.pop("id", None)
+        summary = listing.setdefault("summary", {})
+        for k in ("created_at", "created_by", "updated_at", "updated_by",
+                  "published_at", "published_by", "created_by_id", "updated_by_id"):
+            summary.pop(k, None)
+        summary["subtitle"] = spec["subtitle"]
+        summary["status"] = "PUBLISHED"
+        listing.setdefault("detail", {})["description"] = spec["description"]
+        rc, out = sh(["databricks", "provider-listings", "update", lid,
+                      "--json", json.dumps({"listing": listing})])
+        if rc != 0:
+            print(f"  {spec['name']}: UPDATE FAILED {out[:300]}"); ok = False; continue
+        rc, out = sh(["databricks", "provider-listings", "get", lid])
+        got = json.loads(out).get("listing", {}) if rc == 0 else {}
+        s2, d2 = got.get("summary", {}), got.get("detail", {})
+        for label, sent, stored in (("subtitle", spec["subtitle"], s2.get("subtitle")),
+                                    ("description", spec["description"], d2.get("description")),
+                                    ("status", "PUBLISHED", s2.get("status"))):
+            if sent != stored:
+                print(f"    MISMATCH {label}"); ok = False
+        if ok and not consumer_can_see(lid, s2.get("provider_id")):
+            ok = False
+        print(f"  {spec['name']}: {'updated and verified' if ok else 'NOT VERIFIED'}")
+    return ok
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    for f in ("check", "publish", "status"):
+    for f in ("check", "publish", "status", "update-copy"):
         ap.add_argument(f"--{f}", action="store_true")
     ap.add_argument("--private", action="store_true",
                     help="publish into a private exchange instead of the public "
@@ -464,6 +592,9 @@ def main() -> None:
         sys.exit(0 if do_check() else 1)
     if a.publish:
         if not do_publish(private=a.private):
+            sys.exit(1)
+    if a.update_copy:
+        if not do_update_copy():
             sys.exit(1)
     if a.status:
         # Non-zero only when a PUBLISHED listing is invisible to consumers.

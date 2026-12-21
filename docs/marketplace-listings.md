@@ -253,12 +253,13 @@ detect from outside.
 
 ## Listing 2: the MCP server
 
-**Type:** MCP Server (Public Preview)
-**Access:** Instantly available
-**Product category:** `AI`. Databricks lists MCP servers under AI, not under the
-data categories the archive listing uses. Read the listing back after publishing:
-an unknown category is dropped silently, which has cost this project once.
-**Subject categories:** `HEALTH`, `PUBLIC_SECTOR`
+**Type:** MCP Server (Public Preview). **Listing id:** `56099337-791d-40ca-b75b-822a88dba068`,
+public, created in the provider console (the MCP asset type is not in the create
+API), so `--publish` does not manage it. Its subtitle and description are applied
+by `python analysis/marketplace_publish.py --update-copy`, which changes only those
+two fields and reads the listing back.
+**Product category:** `AI`. **Subject categories:** `HEALTH`, `PUBLIC_SECTOR`
+**Updated copy:** 2026-12-20, for 17 tools and the Medicare enrollment check.
 
 ### Name
 
@@ -266,40 +267,49 @@ AINPI Provider Directory Audit (MCP)
 
 ### Subtitle (must fit 120 characters)
 
-By AINPI: ask an agent what the federal directory says about a provider, and
-check rosters. Not affiliated with CMS.
+By AINPI: 17 tools to look up providers, check rosters, find FHIR endpoints and read the audit. Not affiliated with CMS.
 
 ### Long description
 
-An MCP server that lets an agent query the AINPI audit of the federal provider
-directory directly, instead of scraping a website. Anonymous by default, so it
-works with no signup; a bearer token raises the limits when an integration
-needs more.
+An MCP server that lets an agent ask what the CMS National Provider Directory (NPD) and the other public federal sources say about a provider or organization, and what the AINPI audit measured about that data. Every answer names its source and that source's date, and says "not checked" rather than "none" when a source could not be read.
 
-**Tools.** `list_findings` enumerates every published finding.
-`get_finding` returns one finding's measured numbers, denominator and chart
-data. `get_state_audit` returns a state-scoped slice with sample NPIs and
-primary-source verification URLs. `check_npi_cohort` checks whether an NPI
-appears in the high-risk cohort. `lookup_npi` resolves a single NPI.
+**Getting a key**
+Install with an AINPI API key as the bearer token. A 14-day trial key is free and self-serve at https://ainpi.dev/trial, with no call and no contract. The same server works without a key outside Databricks at https://ainpi.dev/api/mcp, and with OAuth sign-in at https://ainpi.dev/api/account/mcp.
 
-**What it reads.** Only already-public surfaces: the static `/api/v1` JSON
-contract and the existing public search route. It adds no new query paths and
-nothing here is reachable only through the server.
+**Tools**
+Providers and organizations
+- `lookup_npi`: the same profile ainpi.dev/provider/<NPI> shows, with a record check across the NPD, NPPES, exclusion lists and endpoints.
+- `search_practitioners`: find people by name, specialty, credential and place.
+- `search_organizations`, `lookup_organization`: find organizations, and the FHIR endpoints attributed to one, labelled by source.
+- `get_record_issues`: where the public sources disagree about an NPI, and where each can be corrected.
 
-**Every result carries its caveat, on purpose.** A cohort flag means public
-federal databases disagree about a provider, not that anyone did anything wrong.
-The SAM.gov extract has a documented false-positive rate: in one worked example
-three of four candidates were wrong, caught only by checking the primary
-sources. The server returns the verification URLs with the flag so an agent can
-check rather than assert.
+Endpoints and payers
+- `find_clinical_endpoints`: FHIR endpoints and Direct addresses for an NPI, each marked deterministic or inferred.
+- `get_endpoint_capabilities`: what a known FHIR endpoint says about itself (FHIR version, software, SMART).
+- `check_payer_directory_listing`: whether four payers' public FHIR directories list a provider.
 
-**Endpoint.** https://ainpi.dev/api/mcp
+Exclusions, enrollment and rosters
+- `check_exclusions`: up to 25 NPIs against the OIG LEIE and SAM.gov exclusion lists.
+- `check_medicare_enrollment`: one NPI against six CMS public files, among them Order and Referring, Opt Out Affidavits and the Revalidation Due Date List.
+- `verify_roster`: a list of NPIs checked against the NPD, live NPPES, OIG and SAM, and endpoint reach, one row per provider.
 
-**Licence.** Apache-2.0. Terms at https://ainpi.dev/terms
+The audit
+- `list_findings`, `get_finding`, `get_state_audit`, `check_npi_cohort`: published findings with numerator, denominator and method; a state's slice with verification links; the high-risk cohort.
+
+Endpoint feedback sandbox
+- `report_interaction`, `get_interaction_report`: a test service for the proposed NPD Endpoint Feedback API; needs a working-group key.
+
+**What a result does and does not mean**
+A flag means public federal sources disagree about a provider, not that anyone did anything wrong. SAM matches are flagged for review unless the name matches NPPES. Exclusion and enrollment files each carry their own date, and a copy past its age limit reads as not checked.
+
+**Related listings**
+"CMS National Provider Directory: Release Archive" and "AINPI Provider Data Skills", from the same provider.
+
+AINPI is independent research. It is not produced, reviewed or endorsed by CMS.
 
 ---
 
-## Listing 4: agent skills (published 2026-12-08)
+## Listing 4: agent skills (published 2026-12-08, copy updated 2026-12-20)
 
 **Type:** Agent skills. The provider console's New listing form offers
 "Agent skills" as an asset type on step 2 (seen 2026-12-08); the share picker lists
@@ -309,7 +319,7 @@ predates this and was wrong for the console.
 available, asset type `ASSET_TYPE_AGENT_SKILL`, created in the console.
 The published description names the other two listings instead of saying
 "Listing 1" and "Listing 2", and words the preview requirement as "may need".
-**Share:** `ainpi-agent-skills`, holding the eight `SKILL` objects in
+**Share:** `ainpi-agent-skills`, holding the `SKILL` objects in
 `ainpi_skills.provider_data`. The catalog sits on customer S3
 (`s3://ainpi-uc-<aws-account>/ainpi_skills`), because a skill on Databricks
 default storage cannot be uploaded (501 `FILES_API_OPERATION_NOT_SUPPORTED_FOR_STORAGE`).
@@ -325,52 +335,32 @@ AINPI Provider Data Skills
 
 ### Subtitle (must fit 120 characters)
 
-By AINPI. Eight agent skills for provider directory data: audits, matching,
-roster checks, FHIR endpoints, analysis.
+By AINPI. Nine agent skills for provider directory data: audits, matching, roster checks, FHIR endpoints, analysis.
 
 ### Long description
 
-Eight agent skills that teach an agent how to work with provider data: what to
-check, which traps to avoid and how to report a number so someone can verify it.
-They pair with the AINPI release archive (Listing 1) and the AINPI
-MCP server (Listing 2). `provider-directory` and `provider-roster-reconciliation`
-are specific to the AINPI archive and MCP tools; the other six apply to any
-provider dataset. AINPI is independent research. These skills are not produced,
-reviewed or endorsed by CMS or Databricks.
+Nine agent skills that teach an agent how to work with provider data: what to check, which traps to avoid and how to report a number so someone can verify it. They pair with two other listings from the same provider: CMS National Provider Directory: Release Archive, and AINPI Provider Directory Audit (MCP). `provider-directory`, `provider-roster-reconciliation` and `npd-endpoint-feedback` are specific to AINPI and the NPD; the other six apply to any provider dataset. AINPI is independent research. These skills are not produced, reviewed or endorsed by CMS or Databricks.
 
-**The skills.**
-`provider-directory` queries the archive of the CMS National Provider Directory
-and calls the MCP tools.
-`provider-data-quality` audits a directory for accuracy, completeness and
-currency, and adds a positive control to any check that can return zero.
-`provider-entity-resolution` matches practitioners and organizations across
-sources and states its match rate.
-`provider-roster-reconciliation` sorts roster rows into act now, review and
-confirmed against the directory, NPPES and the OIG and SAM exclusion lists.
-`fhir-endpoint-assessment` separates an endpoint that is listed from one that
-responds and one that can be used.
-`provider-data-answers` keeps SQL and tool answers grounded, and abstains when
-the data cannot support an answer.
-`healthcare-data-analyst` covers analysis of directory, claims, enrollment,
-quality and FHIR data from question to result.
-`provider-data-mdm` covers provider master data for credentialing, directories
-and quality measurement.
+**The skills**
+- `provider-directory` queries the archive of the CMS National Provider Directory and calls the MCP tools, including the provider profile, exclusion and Medicare enrollment checks.
+- `provider-data-quality` audits a directory for accuracy, completeness and currency, and adds a positive control to any check that can return zero.
+- `provider-entity-resolution` matches practitioners and organizations across sources and states its match rate.
+- `provider-roster-reconciliation` sorts roster rows into act now, review and confirmed against the directory, NPPES and the OIG and SAM exclusion lists.
+- `fhir-endpoint-assessment` separates an endpoint that is listed from one that responds and one that can be used.
+- `provider-data-answers` keeps SQL and tool answers grounded, and abstains when the data cannot support an answer.
+- `healthcare-data-analyst` covers analysis of directory, claims, enrollment, quality and FHIR data from question to result.
+- `provider-data-mdm` covers provider master data for credentialing, directories and quality measurement.
+- `npd-endpoint-feedback` finds references in the public NPD FHIR API and builds, checks and sends reports to the AINPI sandbox of the proposed NPD Endpoint Feedback API.
 
-**Where the guidance comes from.** Measured failures in this project's own
-audit of the federal directory, and published research on directory accuracy,
-record linkage and grounded question answering. Seven of the eight skills list their sources; `provider-directory`
-points to the AINPI findings it takes its definitions from.
+**Where the guidance comes from.** Measured failures in this project's own audit of the federal directory, and published research on directory accuracy, record linkage and grounded question answering. Each skill lists its sources or the AINPI findings it takes its definitions from.
 
-**What the skills do not do.** They contain instructions, not data or code that
-runs on its own. A flag they help produce is a reason to check a primary source,
-not a finding about a provider.
+**What the skills do not do.** They contain instructions and, for one skill, a small script; not data. A flag they help produce is a reason to check a primary source, not a finding about a provider.
 
-**Requirements.** A Databricks workspace with the Unity Gateway skills preview
-enabled. The same skills install in Claude Code from the public repository:
-`/plugin marketplace add FHIR-IQ/AINPI`, then
-`/plugin install provider-data-skills@ainpi`.
+**Requirements.** A Databricks workspace that can use Unity Catalog agent skills, which are in preview; your workspace may need the preview turned on. The same skills install in Claude Code from the public repository: `/plugin marketplace add FHIR-IQ/AINPI`, then `/plugin install provider-data-skills@ainpi`.
 
 **Licence.** Apache-2.0. Terms at https://ainpi.dev/terms
+
+Applied with `python analysis/marketplace_publish.py --update-copy`.
 
 ---
 
