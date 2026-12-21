@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { bump } from '@/lib/rate-limit';
 import { defaultProbeDeps } from '@/lib/endpoint-capabilities';
 import { createCimdResolver, isUrlClientId, type CimdResolver } from '@/lib/oauth-cimd';
+import { revokeClient, type OAuthDb } from '@/lib/oauth-store';
 
 /** A registered OAuth client, or null when unknown or the lookup fails. */
 export async function loadClient(clientId: string | undefined): Promise<{ id: string; clientName: string | null; redirectUris: string[] } | null> {
@@ -37,7 +38,16 @@ export interface ClientDeps {
 let cimd: CimdResolver | null = null;
 /** The module-scope document resolver (one cache per server instance). */
 export function defaultCimdResolver(): CimdResolver {
-  cimd ??= createCimdResolver({ probe: defaultProbeDeps, bump, now: Date.now });
+  cimd ??= createCimdResolver({
+    probe: defaultProbeDeps,
+    bump,
+    now: Date.now,
+    onClientIdMismatch: async (url) => {
+      const r = await revokeClient(url, prisma as unknown as OAuthDb, Date.now());
+      // Counts and the client's host only: no token, code or key.
+      console.warn(`oauth: client metadata document at ${new URL(url).host} names another client_id; revoked ${r.tokens} tokens and ${r.codes} codes`);
+    },
+  });
   return cimd;
 }
 

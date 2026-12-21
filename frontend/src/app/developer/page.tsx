@@ -616,7 +616,10 @@ export default function DeveloperPage() {
               client registers itself or names its metadata document, sends you to{' '}
               <code className="font-mono text-xs">/oauth/authorize</code>, and you paste an AINPI API
               key there. OAuth 2.1 with PKCE and either dynamic client registration or a client ID metadata document (an https URL as client_id); metadata at{' '}
-              <code className="font-mono text-xs">/.well-known/oauth-authorization-server</code>. The
+              <code className="font-mono text-xs">/.well-known/oauth-authorization-server</code>. A
+              client that names a metadata document is a public client: a token request from it that
+              carries a non-empty client secret (as client_secret or in a Basic header) or a client
+              assertion is refused with invalid_client. The
               client gets a 1-hour access token and a 30-day refresh token that rotates on use. To
               revoke access, revoke the key: every token issued for it stops working. This endpoint
               serves every tool below except <code className="font-mono text-xs">report_interaction</code>{' '}

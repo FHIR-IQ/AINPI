@@ -144,6 +144,11 @@ export function parseClientDocument(url: string, body: string, opts: { refuseLoo
   }
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return { ok: false, reason: 'not_an_object' };
   const d = doc as Record<string, unknown>;
+  // A document with no client_id string is invalid, not a mismatch: only a
+  // document that names another client revokes that client's sign-ins
+  // (onClientIdMismatch), so an error page or an empty object served at the
+  // URL must not read as one.
+  if (typeof d.client_id !== 'string') return { ok: false, reason: 'missing_client_id' };
   // Simple string comparison, no normalization (draft section 3).
   if (d.client_id !== url) return { ok: false, reason: 'client_id_mismatch' };
   if ('client_secret' in d || 'client_secret_expires_at' in d) return { ok: false, reason: 'client_secret' };
@@ -246,6 +251,14 @@ export interface CimdDeps {
   bump(id: string, units: number, ttlMs: number): Promise<number | null>;
   now(): number;
   refuseLoopback?: boolean;
+  /**
+   * Called once when a fetched document names a client_id string other than
+   * its own URL (a terminal failure), so the client's existing sign-ins can be
+   * ended (draft section 6.1). Not called for a document with no client_id, on
+   * a transient failure or for a fetch refused by the limits. A rejection is
+   * swallowed: the lookup fails either way.
+   */
+  onClientIdMismatch?(url: string): Promise<unknown>;
 }
 
 export interface CimdClient extends DocumentClient {
@@ -282,6 +295,8 @@ function explain(reason: string, host: string): string {
       return `The application's client metadata document at ${host} lists a loopback (localhost) redirect address. AINPI does not accept those in a client metadata document, because any program on the computer could receive the sign-in.`;
     case 'client_id_mismatch':
       return `The client metadata document at ${host} does not name its own address as its client_id.`;
+    case 'missing_client_id':
+      return `The client metadata document at ${host} has no client_id.`;
     case 'client_secret':
     case 'auth_method':
       return `The client metadata document at ${host} asks for a client secret. AINPI signs in public clients only.`;
@@ -356,7 +371,12 @@ export function createCimdResolver(deps: CimdDeps): CimdResolver {
     };
     if (!out.ok) return fail(out.reason, out.transient);
     const check = parseClientDocument(url, out.body, { refuseLoopback: deps.refuseLoopback });
-    if (!check.ok) return fail(check.reason, false);
+    if (!check.ok) {
+      if (check.reason === 'client_id_mismatch' && deps.onClientIdMismatch) {
+        await deps.onClientIdMismatch(url).catch(() => {});
+      }
+      return fail(check.reason, false);
+    }
     backoff.delete(url);
     remember(held, url, { client: check.client, fetchedAt: now, freshUntil: now + cacheTtlMs(out.cacheControl) }, CACHE_MAX);
     return found(url, host, check.client);

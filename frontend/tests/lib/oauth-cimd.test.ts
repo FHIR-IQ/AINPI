@@ -58,7 +58,10 @@ function jsonResponse(body: unknown, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json', ...headers } });
 }
 
-function harness(routes: Record<string, Route> = {}, opts: { refuseLoopback?: boolean; bumpNull?: boolean } = {}) {
+function harness(
+  routes: Record<string, Route> = {},
+  opts: { refuseLoopback?: boolean; bumpNull?: boolean; onClientIdMismatch?: CimdDeps['onClientIdMismatch'] } = {},
+) {
   let now = T0;
   const all: Record<string, Route> = { [CLAUDE]: () => jsonResponse(CLAUDE_DOC, { 'cache-control': 'public, max-age=300' }), ...routes };
   const fetchMock = vi.fn(async (url: string, _init: RequestInit & { dispatcher?: unknown }) => {
@@ -75,7 +78,7 @@ function harness(routes: Record<string, Route> = {}, opts: { refuseLoopback?: bo
     return n;
   });
   const probe: ProbeDeps = { fetch: fetchMock as unknown as ProbeDeps['fetch'], resolveHost, now: () => now, pin: () => null };
-  const deps: CimdDeps = { probe, bump, now: () => now, refuseLoopback: opts.refuseLoopback };
+  const deps: CimdDeps = { probe, bump, now: () => now, refuseLoopback: opts.refuseLoopback, onClientIdMismatch: opts.onClientIdMismatch };
   const resolver = createCimdResolver(deps);
   return {
     resolver,
@@ -180,7 +183,10 @@ describe('parseClientDocument', () => {
       reason: 'client_id_mismatch',
     });
     const { client_id: _omit, ...without } = CLAUDE_DOC;
-    expect(parse(without)).toMatchObject({ ok: false, reason: 'client_id_mismatch' });
+    // Absent or not a string: an invalid document, not a mismatch.
+    expect(parse(without)).toMatchObject({ ok: false, reason: 'missing_client_id' });
+    expect(parse({ ...CLAUDE_DOC, client_id: null })).toMatchObject({ ok: false, reason: 'missing_client_id' });
+    expect(parse({})).toMatchObject({ ok: false, reason: 'missing_client_id' });
   });
 
   it('validates redirect_uris with validRedirectUri', () => {
@@ -569,5 +575,63 @@ describe('held documents', () => {
     h.advance(CIMD_MAX_TTL_MS + 1);
     h.route(CLAUDE, () => new Response('down', { status: 503 }));
     expect(await h.resolver.resolve(CLAUDE, IP)).toMatchObject({ ok: false, reason: 'http_503' });
+  });
+});
+
+describe('client_id mismatch (draft section 6.1)', () => {
+  it('calls onClientIdMismatch once when a document names another client_id, and fails the lookup', async () => {
+    const onClientIdMismatch = vi.fn(async () => {});
+    const h = harness({}, { onClientIdMismatch });
+    expect((await h.resolver.resolve(CLAUDE, IP)).ok).toBe(true);
+    h.advance(CIMD_MAX_TTL_MS + 1);
+    h.route(CLAUDE, () => jsonResponse({ ...CLAUDE_DOC, client_id: 'https://evil.example/client' }));
+    expect(await h.resolver.resolve(CLAUDE, IP)).toMatchObject({ ok: false, reason: 'client_id_mismatch' });
+    expect(onClientIdMismatch).toHaveBeenCalledTimes(1);
+    expect(onClientIdMismatch).toHaveBeenCalledWith(CLAUDE);
+  });
+
+  it('a mismatch drops the held document at once, even within its time to live', async () => {
+    const onClientIdMismatch = vi.fn(async () => {});
+    const h = harness({}, { onClientIdMismatch });
+    expect((await h.resolver.resolve(CLAUDE, IP)).ok).toBe(true);
+    h.advance(CIMD_MIN_TTL_MS + 1);
+    h.route(CLAUDE, () => jsonResponse({ ...CLAUDE_DOC, client_id: CLAUDE + '/' }));
+    expect((await h.resolver.resolve(CLAUDE, IP)).ok).toBe(false);
+    // The failure backoff passes; the held document is not served again.
+    h.advance(CIMD_RETRY_AFTER_FAILURE_MS + 1);
+    h.route(CLAUDE, () => new Response('down', { status: 503 }));
+    expect(await h.resolver.resolve(CLAUDE, IP)).toMatchObject({ ok: false, reason: 'http_503' });
+  });
+
+  it('does not call it on a transient failure or on any other refusal', async () => {
+    const onClientIdMismatch = vi.fn(async () => {});
+    const h = harness({}, { onClientIdMismatch });
+    h.route(CLAUDE, () => new Response('down', { status: 503 }));
+    expect((await h.resolver.resolve(CLAUDE, IP)).ok).toBe(false);
+    h.advance(CIMD_RETRY_AFTER_FAILURE_MS + 1);
+    h.route(CLAUDE, () => {
+      throw new TypeError('fetch failed');
+    });
+    expect((await h.resolver.resolve(CLAUDE, IP)).ok).toBe(false);
+    h.advance(CIMD_RETRY_AFTER_FAILURE_MS + 1);
+    h.route(CLAUDE, () => jsonResponse({ ...CLAUDE_DOC, client_secret: 'x' }));
+    expect(await h.resolver.resolve(CLAUDE, IP)).toMatchObject({ ok: false, reason: 'client_secret' });
+    h.advance(CIMD_RETRY_AFTER_FAILURE_MS + 1);
+    h.route(CLAUDE, () => new Response('gone', { status: 404 }));
+    expect((await h.resolver.resolve(CLAUDE, IP)).ok).toBe(false);
+    // A 200 that is an empty object or a JSON error body names no client.
+    h.advance(CIMD_RETRY_AFTER_FAILURE_MS + 1);
+    h.route(CLAUDE, () => jsonResponse({}));
+    expect(await h.resolver.resolve(CLAUDE, IP)).toMatchObject({ ok: false, reason: 'missing_client_id' });
+    h.advance(CIMD_RETRY_AFTER_FAILURE_MS + 1);
+    h.route(CLAUDE, () => jsonResponse({ error: 'internal', message: 'try later' }));
+    expect(await h.resolver.resolve(CLAUDE, IP)).toMatchObject({ ok: false, reason: 'missing_client_id' });
+    expect(onClientIdMismatch).not.toHaveBeenCalled();
+  });
+
+  it('still fails the lookup when the revocation itself fails', async () => {
+    const h = harness({}, { onClientIdMismatch: async () => Promise.reject(new Error('db down')) });
+    h.route(CLAUDE, () => jsonResponse({ ...CLAUDE_DOC, client_id: 'https://evil.example/client' }));
+    expect(await h.resolver.resolve(CLAUDE, IP)).toMatchObject({ ok: false, reason: 'client_id_mismatch' });
   });
 });

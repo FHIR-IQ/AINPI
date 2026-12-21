@@ -1514,7 +1514,7 @@
         ],
         "operationId": "oauthToken",
         "summary": "Exchange a code or refresh token",
-        "description": "`grant_type=authorization_code` (with `code`, `redirect_uri`, `client_id`, `code_verifier`) or `grant_type=refresh_token` (rotating). Form-encoded or JSON. Access tokens last 1 hour, refresh tokens 30 days; both end when the API key they were issued for is revoked or expires. Limits: 10 requests a minute per sign-in (the code exchange and every refresh of the tokens it issued), and 1,200 a minute for all sign-ins together. A request whose code or refresh token matches nothing counts against its IP address instead, 60 a minute, and against 600 a minute for all such requests together; it never counts against a sign-in.",
+        "description": "`grant_type=authorization_code` (with `code`, `redirect_uri`, `client_id`, `code_verifier`) or `grant_type=refresh_token` (rotating). Form-encoded or JSON. Access tokens last 1 hour, refresh tokens 30 days; both end when the API key they were issued for is revoked or expires. Limits: 10 requests a minute per sign-in (the code exchange and every refresh of the tokens it issued), and 1,200 a minute for all sign-ins together. A request whose code or refresh token matches nothing counts against its IP address instead, 60 a minute, and against 600 a minute for all such requests together; it never counts against a sign-in. A client whose `client_id` is a client metadata document URL is a public client: a request from one that carries client authentication (a secret in an HTTP Basic `Authorization` header or in `client_secret`, or a `client_assertion`; an empty secret does not count, and a Basic header that cannot be decoded counts as authentication) is refused with 401 `invalid_client`. The code or refresh token it carried is not used up, but the request still counts against the limits above. A registered client's secret, if sent, is ignored. If AINPI later fetches a client's metadata document, at an authorization request after its cached copy expires, and the document names a `client_id` string other than its own address (an exact string comparison), AINPI revokes every token issued to that client and spends its unused codes.",
         "security": [
           {}
         ],
@@ -1587,6 +1587,16 @@
           },
           "400": {
             "description": "Invalid grant or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_client`: the client_id is a metadata document URL and the request carried client authentication. When that came in a Basic header, the response carries `WWW-Authenticate: Basic`.",
             "content": {
               "application/json": {
                 "schema": {

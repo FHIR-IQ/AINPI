@@ -221,6 +221,48 @@ export function redirectWith(redirectUri: string, params: Record<string, string 
   return u.toString();
 }
 
+/** The client_id and secret in an HTTP Basic Authorization header (RFC 6749 section 2.3.1: form-encoded, then base64), or null when there is no readable one. */
+function basicCredentials(authorization: string | null): { id: string; secret: string } | null {
+  const m = /^basic\s+([A-Za-z0-9+/=_-]+)\s*$/i.exec(authorization?.trim() ?? '');
+  if (!m) return null;
+  try {
+    const decoded = Buffer.from(m[1], 'base64').toString('utf8');
+    const at = decoded.indexOf(':');
+    if (at < 0) return null;
+    const dec = (s: string) => decodeURIComponent(s.replace(/\+/g, ' '));
+    return { id: dec(decoded.slice(0, at)), secret: dec(decoded.slice(at + 1)) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The client authentication a token request carries, or null for none: an
+ * HTTP Basic Authorization header with a secret (client_secret_basic), a
+ * non-empty client_secret field (client_secret_post), or a non-empty
+ * client_assertion (private_key_jwt or client_secret_jwt). An empty secret is
+ * not a secret, in either place: some OAuth libraries send a public client's
+ * id as "client_id:" in a Basic header, and that is not refused. A Basic
+ * header that cannot be read counts as authentication.
+ */
+export function presentedClientAuth(
+  f: { client_secret?: string; client_assertion?: string },
+  authorization: string | null,
+): 'client_secret_basic' | 'client_secret_post' | 'client_assertion' | null {
+  if (authorization && /^basic(\s|$)/i.test(authorization.trim())) {
+    const c = basicCredentials(authorization);
+    if (!c || c.secret !== '') return 'client_secret_basic';
+  }
+  if (f.client_secret) return 'client_secret_post';
+  if (f.client_assertion) return 'client_assertion';
+  return null;
+}
+
+/** The client_id in an HTTP Basic Authorization header, or null. */
+export function basicClientId(authorization: string | null): string | null {
+  return basicCredentials(authorization)?.id || null;
+}
+
 /** OAuth error body for the token and registration endpoints. */
 export function oauthError(error: string, description: string) {
   return { error, error_description: description };

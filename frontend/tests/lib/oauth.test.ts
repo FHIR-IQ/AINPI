@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCESS_PREFIX,
   authorizationServerMetadata,
+  basicClientId,
   checkAuthorize,
+  presentedClientAuth,
   redirectMatches,
   parseRegistration,
   pkceMatches,
@@ -17,6 +19,7 @@ import {
   keyIdForAccessToken,
   redeemCode,
   refreshTokens,
+  revokeClient,
   type OAuthDb,
 } from '@/lib/oauth-store';
 
@@ -38,7 +41,12 @@ function fakeDb(keyState: { active?: boolean; revokedAt?: Date | null; expiresAt
       create: async ({ data }) => codes.set(data.codeHash, { ...data, usedAt: null }),
       findUnique: async ({ where }) => codes.get(where.codeHash) ?? null,
       updateMany: async ({ where, data }) => {
-        const c = codes.get(where.codeHash);
+        if (where.clientId) {
+          let n = 0;
+          for (const c of codes.values()) if (c.clientId === where.clientId && !c.usedAt) { c.usedAt = data.usedAt; n++; }
+          return { count: n };
+        }
+        const c = codes.get(where.codeHash as string);
         if (!c || c.usedAt) return { count: 0 };
         c.usedAt = data.usedAt;
         return { count: 1 };
@@ -48,9 +56,15 @@ function fakeDb(keyState: { active?: boolean; revokedAt?: Date | null; expiresAt
       create: async ({ data }) => tokens.set(data.tokenHash, { ...data, revokedAt: null }),
       findUnique: async ({ where }) => tokens.get(where.tokenHash) ?? null,
       updateMany: async ({ where, data }) => {
-        if (where.familyId) {
+        if (where.familyId || where.clientId) {
           let n = 0;
-          for (const t of tokens.values()) if (t.familyId === where.familyId && !t.revokedAt) { t.revokedAt = data.revokedAt; n++; }
+          for (const t of tokens.values()) {
+            if (t.revokedAt) continue;
+            if ((where.familyId && t.familyId === where.familyId) || (where.clientId && t.clientId === where.clientId)) {
+              t.revokedAt = data.revokedAt;
+              n++;
+            }
+          }
           return { count: n };
         }
         const t = tokens.get(where.tokenHash as string);
@@ -204,5 +218,62 @@ describe('grant flows', () => {
     if (!r.ok) throw new Error('fixture');
     f.key.revokedAt = new Date(NOW);
     expect((await refreshTokens({ refresh_token: r.tokens.refresh_token, client_id: 'c1' }, f.db, NOW)).ok).toBe(false);
+  });
+});
+
+describe('client authentication in a token request', () => {
+  const basic = (id: string, secret: string) => 'Basic ' + Buffer.from(`${encodeURIComponent(id)}:${secret}`).toString('base64');
+
+  it('reads a Basic header, a non-empty client_secret and a client assertion as client authentication', () => {
+    expect(presentedClientAuth({}, null)).toBeNull();
+    expect(presentedClientAuth({ client_secret: '' }, null)).toBeNull();
+    expect(presentedClientAuth({ client_secret: 's3cret' }, null)).toBe('client_secret_post');
+    expect(presentedClientAuth({}, basic('c1', 'x'))).toBe('client_secret_basic');
+    // An empty Basic password is no secret, like an empty client_secret field.
+    expect(presentedClientAuth({}, basic('https://claude.ai/oauth/mcp-oauth-client-metadata', ''))).toBeNull();
+    // An unreadable Basic header still counts.
+    expect(presentedClientAuth({}, 'basic   abc=')).toBe('client_secret_basic');
+    expect(presentedClientAuth({}, 'Basic')).toBe('client_secret_basic');
+    expect(presentedClientAuth({ client_assertion: 'eyJ.x.y' }, null)).toBe('client_assertion');
+    expect(presentedClientAuth({ client_assertion: '' }, null)).toBeNull();
+    expect(presentedClientAuth({}, 'Bearer ainpi_at_x')).toBeNull();
+  });
+
+  it('decodes the client_id from a Basic header, form-encoded per RFC 6749', () => {
+    const url = 'https://claude.ai/oauth/mcp-oauth-client-metadata';
+    expect(basicClientId(basic(url, 'x'))).toBe(url);
+    expect(basicClientId(basic('c1', ''))).toBe('c1');
+    expect(basicClientId('Bearer abc')).toBeNull();
+    expect(basicClientId(null)).toBeNull();
+    expect(basicClientId('Basic ' + Buffer.from(':x').toString('base64'))).toBeNull();
+  });
+});
+
+describe('revokeClient', () => {
+  it("ends every sign-in of one client: tokens revoked, unused codes spent, other clients untouched", async () => {
+    const f = fakeDb();
+    const a = await redeemCode(
+      { code: await issueCode(PARAMS, 'key1', f.db, NOW), client_id: 'c1', code_verifier: VERIFIER },
+      f.db,
+      NOW,
+    );
+    const b = await redeemCode(
+      { code: await issueCode({ ...PARAMS, clientId: 'c2' }, 'key1', f.db, NOW), client_id: 'c2', code_verifier: VERIFIER },
+      f.db,
+      NOW,
+    );
+    if (!a.ok || !b.ok) throw new Error('fixture');
+    const pending = await issueCode(PARAMS, 'key1', f.db, NOW);
+
+    expect(await revokeClient('c1', f.db, NOW + 1000)).toEqual({ tokens: 2, codes: 1 });
+
+    expect(await keyIdForAccessToken(a.tokens.access_token, f.db, NOW + 2000)).toBeNull();
+    expect((await refreshTokens({ refresh_token: a.tokens.refresh_token, client_id: 'c1' }, f.db, NOW + 2000)).ok).toBe(false);
+    expect((await redeemCode({ code: pending, client_id: 'c1', code_verifier: VERIFIER }, f.db, NOW + 2000)).ok).toBe(false);
+    // Another client's sign-in is untouched.
+    expect(await keyIdForAccessToken(b.tokens.access_token, f.db, NOW + 2000)).toBe('key1');
+    expect((await refreshTokens({ refresh_token: b.tokens.refresh_token, client_id: 'c2' }, f.db, NOW + 2000)).ok).toBe(true);
+    // Running it again finds nothing left.
+    expect(await revokeClient('c1', f.db, NOW + 3000)).toEqual({ tokens: 0, codes: 0 });
   });
 });
