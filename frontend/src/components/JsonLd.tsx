@@ -59,6 +59,27 @@ export function WebSiteJsonLd() {
   );
 }
 
+/**
+ * FAQPage for a page that prints the same questions and answers. Pass the
+ * array the page renders, never a second copy: Google requires the marked-up
+ * answers to be visible on the page.
+ */
+export function FaqPageJsonLd({ items }: { items: { question: string; answer: string }[] }) {
+  return (
+    <LdScript
+      data={{
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: items.map((it) => ({
+          '@type': 'Question',
+          name: it.question,
+          acceptedAnswer: { '@type': 'Answer', text: it.answer },
+        })),
+      }}
+    />
+  );
+}
+
 const REPO = 'https://github.com/FHIR-IQ/AINPI';
 
 /**

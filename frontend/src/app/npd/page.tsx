@@ -2,12 +2,17 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import Navbar from '@/components/Navbar';
+import { FaqPageJsonLd } from '@/components/JsonLd';
 import ProviderSearch from '@/components/provider-search/ProviderSearch';
+import { NPD_FAQ, NPPES_REGISTRY_URL, faqAnswerText, type FaqPart } from '@/data/npd-faq';
 import { FIX_LINKS } from '@/lib/fix-links';
 
-const TITLE = 'Search US healthcare providers by name, NPI or place';
+// The words people type into a search engine for this page: NPI lookup,
+// NPI search, NPPES lookup, doctor search. The page must still say plainly
+// that AINPI is independent and that NPPES is the official registry.
+const TITLE = 'NPI lookup and doctor search by name, specialty or place';
 const DESCRIPTION =
-  'Search the CMS National Provider Directory for people and organizations by name, NPI, specialty, city, ZIP code or distance. Each result opens a profile checked against other federal sources.';
+  'Free NPI lookup and provider search over the CMS National Provider Directory. Find doctors and organizations by name, NPI, specialty or ZIP, checked against NPPES.';
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -15,7 +20,31 @@ export const metadata: Metadata = {
   // One page to index, whatever search a link carries.
   alternates: { canonical: '/npd' },
   openGraph: { title: `${TITLE} | AINPI`, description: DESCRIPTION, url: 'https://ainpi.dev/npd', type: 'website' },
+  // Without this the page inherits the layout's card, which describes the audit, not the search.
+  twitter: { card: 'summary_large_image', title: `${TITLE} | AINPI`, description: DESCRIPTION },
 };
+
+const EXTERNAL = { className: 'underline', target: '_blank', rel: 'noopener noreferrer' } as const;
+
+function Answer({ parts }: { parts: FaqPart[] }) {
+  return (
+    <>
+      {parts.map((p, i) =>
+        typeof p === 'string' ? (
+          <span key={i}>{p}</span>
+        ) : p.href.startsWith('/') ? (
+          <Link key={i} href={p.href} className="underline">
+            {p.text}
+          </Link>
+        ) : (
+          <a key={i} href={p.href} {...EXTERNAL}>
+            {p.text}
+          </a>
+        ),
+      )}
+    </>
+  );
+}
 
 export default function NpdSearchPage() {
   return (
@@ -23,10 +52,10 @@ export default function NpdSearchPage() {
       <Navbar />
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <p className="eyebrow mb-2">Provider search</p>
-        <h1 className="font-serif text-3xl sm:text-4xl text-ink mb-3">Find a provider in the CMS directory</h1>
+        <h1 className="font-serif text-3xl sm:text-4xl text-ink mb-3">NPI lookup and provider search</h1>
         <p className="lede measure mb-6">
-          Search people and organizations with an NPI. Each result opens a profile that compares the CMS record with
-          other federal sources.
+          Look up a doctor, another clinician or an organization by NPI, name, specialty or place. Each result opens a
+          profile that compares the CMS record with NPPES and other federal sources. AINPI is independent of CMS.
         </p>
 
         {/* useSearchParams needs a boundary on a static page. */}
@@ -34,7 +63,42 @@ export default function NpdSearchPage() {
           <ProviderSearch />
         </Suspense>
 
-        <section aria-labelledby="what-title" className="border-t border-gray-300 pt-6 mt-4 measure">
+        <section aria-labelledby="lookup-title" className="border-t border-gray-300 pt-6 mt-4 measure">
+          <h2 id="lookup-title" className="font-serif text-2xl text-ink mb-3">
+            What you can look up
+          </h2>
+          <div className="space-y-3 text-sm text-gray-800">
+            <p>
+              People, such as doctors, nurses, therapists and other clinicians, and organizations, such as hospitals,
+              group practices and pharmacies. Search by NPI, name, specialty, city, state, ZIP code or distance from a
+              ZIP code. A profile lists the practices and locations on the CMS record, the NPPES record beside it, any
+              match on the two federal exclusion lists, and Medicare enrollment facts from files CMS publishes.
+            </p>
+          </div>
+        </section>
+
+        <section aria-labelledby="nppes-title" className="border-t border-gray-300 pt-6 mt-8 measure">
+          <h2 id="nppes-title" className="font-serif text-2xl text-ink mb-3">
+            How this differs from the NPPES NPI Registry
+          </h2>
+          <div className="space-y-3 text-sm text-gray-800">
+            <p>
+              The{' '}
+              <a href={NPPES_REGISTRY_URL} {...EXTERNAL}>
+                NPPES NPI Registry
+              </a>{' '}
+              (npiregistry.cms.hhs.gov) is the official list of every NPI, run by CMS. It shows what each provider
+              reported to NPPES.
+            </p>
+            <p>
+              AINPI does not replace it. A profile here reads NPPES live and sets it beside the CMS National Provider
+              Directory, the exclusion lists and the Medicare files, so you can see where the sources agree and where
+              they do not. Each fact names its source and date.
+            </p>
+          </div>
+        </section>
+
+        <section aria-labelledby="what-title" className="border-t border-gray-300 pt-6 mt-8 measure">
           <h2 id="what-title" className="font-serif text-2xl text-ink mb-3">
             What this searches
           </h2>
@@ -90,6 +154,23 @@ export default function NpdSearchPage() {
             </p>
           </div>
         </section>
+
+        <section aria-labelledby="faq-title" className="border-t border-gray-300 pt-6 mt-8 measure">
+          <h2 id="faq-title" className="font-serif text-2xl text-ink mb-3">
+            Questions about NPI lookup
+          </h2>
+          <dl className="divide-y divide-gray-200">
+            {NPD_FAQ.map((item) => (
+              <div key={item.question} className="py-3">
+                <dt className="font-serif text-lg text-ink">{item.question}</dt>
+                <dd className="mt-1 text-sm text-gray-800">
+                  <Answer parts={item.answer} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <FaqPageJsonLd items={NPD_FAQ.map((it) => ({ question: it.question, answer: faqAnswerText(it) }))} />
       </main>
     </div>
   );

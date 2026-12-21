@@ -61,7 +61,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: '/exploratory/specialty-by-organization', priority: 0.6 },
     { path: '/data-sources', priority: 0.6 },
     { path: '/data-quality', priority: 0.6 },
-    { path: '/npd', priority: 0.6 },
+    // The NPI lookup and provider search: the page people reach from a search engine.
+    { path: '/npd', priority: 0.9 },
     { path: '/npi', priority: 0.7 },
     { path: '/provider-search', priority: 0.6 },
     { path: '/insights', priority: 0.5 },
