@@ -12,40 +12,33 @@ Open audit of the CMS National Provider Directory (NPD) public use files.
 ## What it does
 
 CMS publishes the National Provider Directory as FHIR R4 NDJSON files at
-[directory.cms.gov](https://directory.cms.gov/): 21.7M records across 6 resource
-types (Practitioner, PractitionerRole, Organization, OrganizationAffiliation,
-Location, Endpoint) in the 2026-05-08 release. AINPI does three things with it.
+[directory.cms.gov](https://directory.cms.gov/) and serves only the newest
+release. The BigQuery warehouse holds the 2026-10-07 release (24.8M records
+across Practitioner, PractitionerRole, Organization, OrganizationAffiliation,
+Location and Endpoint). AINPI does four things with it.
 
-1. **Ingests** the dataset into BigQuery and runs 31 pre-registered findings
-   (H1 to H46). Some audit the directory itself. Others cross-check it against
-   federal claims data: Medicaid spending, Medicare Part B and Part D, Open
-   Payments, DMEPOS, and nursing-home ownership. 17 findings carry numbers
-   today. 14 are registered and waiting.
+1. **Ingests** the dataset into BigQuery and runs pre-registered findings.
+   Some audit the directory itself. Others cross-check it against federal
+   claims data: Medicaid spending, Medicare Part B and Part D, Open Payments,
+   DMEPOS, and nursing-home ownership. The catalog, with each finding's status,
+   is at [/findings](https://ainpi.dev/findings).
 2. **Publishes** every result as a static JSON file on a stable URL, with the
    null hypothesis and denominator registered before the numbers land.
 3. **Cross-audits** federal exclusion lists (OIG LEIE and SAM.gov) against the
    directory. This closes 3 of the 4 federal database checks in 42 CFR
    455.436. SSA-DMF stays restricted-access.
+4. **Archives** every release it catches (2026-05-08, 2026-08-20, 2026-10-07,
+   2026-11-03 and 2026-12-10) as Delta tables on Databricks, shared over
+   OpenSharing (formerly Delta Sharing). See
+   [/databricks](https://ainpi.dev/databricks).
 
 Each finding states what was measured, what it does not cover, and how to
 reproduce it. Where a result contradicts the registered prior, the page says so.
 
-## Recent findings
+## Following new findings
 
-- **H46, 2026-08-01.** CMS lists a Medicaid provider directory for 32 of 51
-  jurisdictions. Five of those listed URLs do not resolve, so 27 of 51 have a
-  catalogued directory the public can open.
-- **H45, 2026-07-13.** Registered: the per-state gap between FHIR endpoints
-  published through certified EHR vendors and what the NDH carries.
-- **H43, 2026-06-09.** 99.98% of active practitioners carry a phone on the
-  Practitioner record. The PractitionerRole to Location traversal returns
-  nothing, which rejected the registered prior.
-- **H44, 2026-06-25.** Of the 9 endpoint-metadata fields the HTE submission spec
-  collects, 5 have no home in the NDH FHIR profile. Across all 114,071
-  FHIR-REST endpoints, no record uses the extensions that could carry the rest.
-- **H40, 2026-05-22.** 194 federally-excluded NPIs billed Medicare Part B in the
-  full window. Of 4 strict post-exclusion candidates, primary-source checks
-  confirmed 1 and rejected 3 as SAM-NPI join errors.
+New and updated findings appear on [/findings](https://ainpi.dev/findings) and
+in the RSS feed at [/feed.xml](https://ainpi.dev/feed.xml).
 
 ## Pages
 
@@ -53,17 +46,23 @@ reproduce it. Where a result contradicts the registered prior, the page says so.
 |---|---|
 | [`/`](https://ainpi.dev/) | Landscape treemap. Every state and specialty cell scored on 6 audit dimensions. |
 | [`/map`](https://ainpi.dev/map) | US choropleth of federally-excluded NPIs per state. |
-| [`/findings`](https://ainpi.dev/findings) | All 31 findings. Each registers its null hypothesis and denominator before numbers drop. |
+| [`/findings`](https://ainpi.dev/findings) | Every finding. Each registers its null hypothesis and denominator before numbers drop. |
+| [`/readings`](https://ainpi.dev/readings) | Directory Readings: the same rules measured on each CMS release, side by side. |
 | [`/npi`](https://ainpi.dev/npi) | Per-NPI report cards for the high-risk cohort, with primary-source verify links. |
 | [`/states`](https://ainpi.dev/states) | Per-state audit slices. All 50 states and DC. |
 | [`/for-state-medicaid`](https://ainpi.dev/for-state-medicaid) | Per-state pages written for Medicaid CMOs. Count and action first. |
 | [`/methodology`](https://ainpi.dev/methodology) | Versioned methodology: DAMA DMBOK mapping, L0 to L7 scoring, reproduction commands. |
 | [`/data-sources`](https://ainpi.dev/data-sources) | Every dataset AINPI ingests, considers, or rejects, with license and refresh cadence. |
-| [`/developer`](https://ainpi.dev/developer) | API docs, code samples, and the MCP server. |
+| [`/developer`](https://ainpi.dev/developer) | API reference, code samples, and the MCP server. |
 | [`/data-quality`](https://ainpi.dev/data-quality) | D3 dashboard: choropleth, sankey, knowledge graph, drill-down, validation. |
 | [`/insights`](https://ainpi.dev/insights) | Provenance and variance analysis against published org numbers. |
 | [`/provider-search`](https://ainpi.dev/provider-search) | Live cross-source search across the NDH, NPPES, and 4 payer FHIR directories. |
-| [`/npd`](https://ainpi.dev/npd) | Public search by NPI, name, organization, state, city. |
+| [`/npd`](https://ainpi.dev/npd) | Provider search by NPI, name, specialty and place. No login. |
+| `/provider/<npi>` | One provider's record checked against CMS, NPPES, the exclusion lists and Medicare's public files. |
+| [`/networks`](https://ainpi.dev/networks) | Health data networks by use case and state, each with a primary source. |
+| [`/databricks`](https://ainpi.dev/databricks) | The release archive on Databricks: architecture, tables, quickstart. |
+| [`/trial`](https://ainpi.dev/trial) | Self-serve 14-day API key. |
+| [`/npd-mcp`](https://ainpi.dev/npd-mcp) | NPD MCP working group: tool goals and sign-up. |
 
 ## Public URL contract
 
@@ -79,14 +78,27 @@ Static JSON, CDN-cached, safe to depend on across releases:
 
 Breaking changes bump the path to `/api/v2/`. The shape never changes in place.
 
-An MCP server at `https://ainpi.dev/api/mcp` exposes the same data as 5 tools.
+The full API reference is at <https://ainpi.dev/developer>.
+
+An MCP server at `https://ainpi.dev/api/mcp` exposes 17 tools: findings and
+state audits (`list_findings`, `get_finding`, `get_state_audit`,
+`check_npi_cohort`), provider and organization lookup (`lookup_npi`,
+`lookup_organization`, `search_organizations`, `search_practitioners`),
+per-provider checks (`check_exclusions`, `check_medicare_enrollment`,
+`get_record_issues`, `find_clinical_endpoints`, `get_endpoint_capabilities`,
+`check_payer_directory_listing`), roster verification with an API key
+(`verify_roster`), and the working group's report sandbox
+(`report_interaction`, `get_interaction_report`). The list is defined in
+[`frontend/src/lib/mcp-server.ts`](./frontend/src/lib/mcp-server.ts).
 
 ## Open data
 
-Both ingested NDH releases are published as flattened parquet using the same
-extraction logic as the BigQuery tables, so numbers reproduce. directory.cms.gov
-serves only the latest release, so the archive is the only way to diff one
-release against another. Worked DuckDB examples that reproduce published
+The release archive holds five NDH releases (2026-05-08, 2026-08-20,
+2026-10-07, 2026-11-03, 2026-12-10), flattened with the same extraction logic
+as the BigQuery tables, so numbers reproduce. directory.cms.gov serves only the
+latest release, so the archive is the only way to diff one release against
+another. Access is described at [/archive](https://ainpi.dev/archive) and
+[/databricks](https://ainpi.dev/databricks). Worked DuckDB examples that reproduce published
 findings live in [`examples/duckdb/`](./examples/duckdb).
 
 ## What is in this repo
@@ -107,14 +119,14 @@ examples/duckdb/   SQL that reproduces published findings against the parquet
 ```text
        ┌────────────────────────────────┐
        │ directory.cms.gov              │
-       │ manifest.json to 6 NDJSON.zst  │
+       │ manifest.json to 8 NDJSON.zst  │
        └──────────────┬─────────────────┘
                       │ analysis/fast_ingest_ndh.py
                       ▼
        ┌────────────────────────────────┐
        │ BigQuery (cms_npd dataset)     │
        │ resource:JSON + _* flat fields │
-       │ 21.7M rows + 5 analytics views │
+       │ 6 tables + 5 analytics views   │
        └──────┬─────────────────────┬───┘
               │                     │
   analysis/   │                     │ scripts/sync-bq-to-supabase.ts
@@ -134,16 +146,17 @@ examples/duckdb/   SQL that reproduces published findings against the parquet
 
 **Why this split.** BigQuery holds 40 GB of FHIR JSON for under $1 a month and
 every query runs under a hard byte cap. Findings compute offline and publish as
-static JSON, so a page view never triggers a paid query. Supabase holds auth and
-pre-aggregated metrics.
+static JSON, so most page views never trigger a paid query. The live search and
+provider routes do query, under byte caps and rate limits. Supabase holds
+pre-aggregated metrics, API keys, rate-limit counters and removal requests.
 
 ## Quickstart
 
 ```bash
 cd frontend
-npm install
+npm ci
 cp .env.example .env.local   # fill in Supabase + GCP values
-npm run db:push              # push Prisma schema to Supabase
+npx prisma generate
 npm run dev                  # http://localhost:3000
 ```
 
@@ -155,20 +168,23 @@ python analysis/fast_ingest_ndh.py                         # download and load
 npm run bq:sync                                            # aggregate to Supabase
 ```
 
+Several database tables must be created from the SQL files in
+`frontend/prisma/sql/`, never with `prisma db push`; see
+[DATABASE_SETUP.md](./DATABASE_SETUP.md).
+
 ## Testing
 
 ```bash
-npm run test         # Vitest, 175 unit tests
-npm run test:e2e     # Playwright, 5 specs
+cd frontend
+npm run test                       # Vitest unit tests
+npm run test:e2e                   # Playwright
+python3 -m pytest analysis/tests/  # from the repo root: analysis unit tests
 ```
-
-Covers FHIR reference extraction, API parameter parsing, the validation
-contract, filter-context hierarchy, NPI and URL regex, BigQuery schema, the
-findings-hub data layer, and search.
 
 ## Documentation
 
 - [CLAUDE.md](./CLAUDE.md) architecture and developer reference
+- <https://ainpi.dev/developer> API reference
 - [DATABASE_SETUP.md](./DATABASE_SETUP.md) Supabase, Prisma, and BigQuery setup
 
 ## Sibling repositories

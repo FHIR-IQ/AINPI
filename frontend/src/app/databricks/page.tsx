@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import { CURRENT_RELEASE } from '@/lib/release';
+import { FINDINGS } from '@/data/findings';
 
 // Static. This page describes the share; it never queries it, so it cannot
 // bill. Same contract as /npi and /developer.
@@ -19,6 +20,10 @@ export const metadata: Metadata = {
     type: 'article',
   },
 };
+
+// Counted from the catalog at build time so the diagram cannot drift from it.
+const FINDINGS_REGISTERED = FINDINGS.length;
+const FINDINGS_PUBLISHED = FINDINGS.filter((f) => f.status === 'published').length;
 
 const TABLES = [
   ['practitioner', 'Individual providers, id is Practitioner-<NPI>'],
@@ -84,9 +89,9 @@ function ArchitectureDiagram() {
 
         {/* Left: the audit. Nothing here touches Databricks. */}
         <text x={45} y={200} fontSize={11} fill={muted} className="font-sans" letterSpacing="0.08em">THE AUDIT</text>
-        <Box x={45} y={212} w={280} h={50} title="BigQuery cms_npd" sub="32.5M FHIR resources, current release" />
+        <Box x={45} y={212} w={280} h={50} title="BigQuery cms_npd" sub={`FHIR resources, release ${CURRENT_RELEASE}`} />
         <Arrow x1={185} y1={262} x2={185} y2={294} />
-        <Box x={45} y={296} w={280} h={50} title="analysis/h*.py" sub="54 registered hypotheses, 40 published" />
+        <Box x={45} y={296} w={280} h={50} title="analysis/h*.py" sub={`${FINDINGS_REGISTERED} findings registered, ${FINDINGS_PUBLISHED} published`} />
         <Arrow x1={185} y1={346} x2={185} y2={378} />
         <Box x={45} y={380} w={280} h={50} title="/api/v1 static JSON" sub="findings, states, crosswalk CSVs" />
         <Arrow x1={185} y1={430} x2={185} y2={462} />
@@ -160,7 +165,9 @@ export default function DatabricksPage() {
           <p className="measure text-ink/80 mb-5">
             Six tables, one per FHIR resource type, each partitioned by{' '}
             <code className="font-mono text-[0.95em]">release_date</code>. The
-            current CMS release is {CURRENT_RELEASE}.
+            BigQuery warehouse behind the published findings holds release{' '}
+            {CURRENT_RELEASE}; the archive holds the releases listed under
+            Roadmap below.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
@@ -269,19 +276,20 @@ df = delta_sharing.load_as_pandas(url, limit=1000)`}
             <div>
               <dt className="font-semibold text-ink">Current quarter</dt>
               <dd className="mt-1">
-                Archive live with four releases (2026-05-08, 2026-08-20,
-                2026-10-07 and 2026-11-03) over OpenSharing. The archive
-                listing has been public on Databricks Marketplace since
-                2026-09-15. MCP server submitted for Marketplace validation.
+                Archive live with five releases (2026-05-08, 2026-08-20,
+                2026-10-07, 2026-11-03 and 2026-12-10) over OpenSharing. The
+                archive listing has been public on Databricks Marketplace since
+                2026-09-15. The MCP server and the agent skills are also listed
+                there. The share has been served from Cloudflare R2 since
+                2026-12-13, after sharing egress showed up on a bill.
               </dd>
             </div>
             <div>
               <dt className="font-semibold text-ink">Next quarter</dt>
               <dd className="mt-1">
                 Ingest the next CMS release into the archive within two weeks of
-                publication. Rotate the sharing recipient token before it expires
-                on 2026-11-21. A Cloudflare R2 migration is written and tested,
-                held until a bill actually shows sharing egress.
+                publication. Rotate the sharing recipient token before it
+                expires.
               </dd>
             </div>
             <div>

@@ -2,10 +2,10 @@
 
 AINPI uses two databases:
 
-- **Supabase Postgres** (via Prisma) — app auth, user data, pre-aggregated NPD metrics
-- **Google BigQuery** — the full 27.2M-row CMS NPD warehouse
+- **Supabase Postgres** (via Prisma): pre-aggregated NPD metrics, subscribers, API keys, rate-limit counters, removal requests and the other app tables.
+- **Google BigQuery**: the CMS NPD warehouse. It holds one release at a time; `CURRENT_RELEASE` in `analysis/release.py` names it (2026-10-07 at the time of writing). Earlier and later releases are kept in the Databricks archive, not in BigQuery.
 
-This guide walks through both.
+This guide covers both.
 
 ---
 
@@ -15,7 +15,7 @@ Active project: `hspqvcoinujtfodreqaf` in region `aws-1-us-east-2`.
 
 ### 1.1 Get connection strings
 
-From the Supabase dashboard → **Project Settings → Database → Connection string**:
+From the Supabase dashboard, open **Project Settings, Database, Connection string**:
 
 ```text
 # Pooler (runtime):
@@ -34,36 +34,47 @@ NEXT_PUBLIC_SUPABASE_URL="https://hspqvcoinujtfodreqaf.supabase.co"
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="sb_publishable_..."
 ```
 
-### 1.3 Push schema
+### 1.3 Create the tables
 
-Prisma reads from `.env`, not `.env.local`:
+The schema lives in `frontend/prisma/schema.prisma`, but not every table in it may be created with `prisma db push`.
+
+**Tables that hold contact details, keys or removal requests come from SQL files**, run by hand in the Supabase SQL editor. Each file turns on row-level security and grants the Supabase API roles nothing, which `db push` does not do:
+
+| File | Tables |
+| --- | --- |
+| `frontend/prisma/sql/npi_suppressions.sql` | `npi_suppressions` and its two login roles |
+| `frontend/prisma/sql/npd_mcp_participants.sql` | `npd_mcp_participants` |
+| `frontend/prisma/sql/interaction_reports.sql` | `interaction_reports` |
+| `frontend/prisma/sql/roster_oauth.sql` | `roster_verifications` and the OAuth tables |
+| `frontend/prisma/sql/trial_signups.sql` | `trial_signups`, `api_keys.expires_at` |
+| `frontend/prisma/sql/watch.sql` | the five `watch_*` tables |
+| `frontend/prisma/sql/revoke_api_role_grants.sql` | revokes API-role grants on every app table |
+
+Every file is safe to re-run. Read its header before running it: some must run before a deploy, and `npi_suppressions.sql` needs two passwords filled in that are never saved back to the file.
+
+On a new project the order is:
+
+1. `npm run db:push` creates every table in the schema, including the ones above, without their protections. Prisma reads `.env`, not `.env.local`.
+2. Run every SQL file above in the SQL editor. Each one repairs its tables in place.
+3. Run `revoke_api_role_grants.sql` last.
 
 ```bash
 cd frontend
 cp .env.local .env
-npm run db:push          # Creates all tables, no migration files
+npm run db:push
 ```
 
-Schema lives at `frontend/prisma/schema.prisma` and includes:
+Any later `db:push` must be followed by steps 2 and 3 again. For local development against an existing project, `npm run db:generate` builds the Prisma client and touches no database.
 
-- **User-facing:** `Practitioner`, `PractitionerRole`, `SyncLog`, `Consent`
-- **Directory discovery:** `ProviderDirectoryAPI`, `MagicScanResult`
-- **NPD metrics (synced from BigQuery):** `NpdDataQualitySummary`, `NpdStateMetrics`, `NpdSpecialtyMetrics`, `NpdEndpointMetrics`, `NpdIngestionLog`
-
-### 1.4 Seed demo data (optional)
-
-```bash
-npm run db:seed                          # 3 demo practitioners with roles
-npx tsx prisma/seed-major-payer-apis.ts  # 5 major payer FHIR endpoints
-```
+The NPD metrics tables (`NpdDataQualitySummary`, `NpdStateMetrics`, `NpdSpecialtyMetrics`, `NpdEndpointMetrics`, `NpdIngestionLog`) are filled by `npm run bq:sync` (section 2.4).
 
 ---
 
 ## 2. BigQuery (NPD data warehouse)
 
-Project: `thematic-fort-453901-t7`, dataset: `cms_npd`, location: `US`.
+Project: `thematic-fort-453901-t7`, dataset: `cms_npd`, location: `US`. Every query runs under a `maximum_bytes_billed` cap (see "GCP cost controls" in `CLAUDE.md`).
 
-### 2.1 Install + authenticate gcloud
+### 2.1 Install and authenticate gcloud
 
 ```bash
 brew install --cask google-cloud-sdk
@@ -85,21 +96,19 @@ cd frontend
 npm run bq:setup
 ```
 
-Creates 6 tables (`practitioner`, `organization`, `location`, `endpoint`, `practitioner_role`, `organization_affiliation`) using the flexible `resource:JSON + _* flat fields` schema pattern, plus 5 analytics views.
+Creates the 6 tables (`practitioner`, `organization`, `location`, `endpoint`, `practitioner_role`, `organization_affiliation`) using the `resource:JSON + _* flat fields` pattern, plus 5 analytics views.
 
-### 2.3 Download + ingest the CMS NPD files
+### 2.3 Load a CMS NPD release
 
-```bash
-npm run bq:ingest
-```
-
-Downloads the 6 NDJSON.zst files (~2.8 GB compressed total) from <https://directory.cms.gov> into `frontend/data/cms-npd/`, then streams them into BigQuery in 2,000-row batches.
-
-For testing with a small sample:
+From the repository root:
 
 ```bash
-npx tsx scripts/ingest-cms-npd.ts --resource Practitioner --sample 5000
+python3 analysis/fast_ingest_ndh.py --print-manifest-only   # resolve the current files from CMS's manifest
+python3 analysis/release_snapshot.py --release <outgoing>   # before replacing a loaded release
+python3 analysis/fast_ingest_ndh.py                         # download and load
 ```
+
+`fast_ingest_ndh.py` reads CMS's `manifest.json`, loads each resource into a clustered staging table and swaps it over the live table, so a failed load leaves the previous release in place. Bump `CURRENT_RELEASE` in `analysis/release.py` and `frontend/src/lib/release.ts` in the same commit as a reload. The older `npm run bq:ingest` (streaming inserts, hardcoded file names) is deprecated.
 
 ### 2.4 Sync pre-aggregated metrics to Supabase
 
@@ -107,13 +116,13 @@ npx tsx scripts/ingest-cms-npd.ts --resource Practitioner --sample 5000
 npm run bq:sync
 ```
 
-Runs BigQuery aggregation queries and upserts the results into `NpdDataQualitySummary`, `NpdStateMetrics`, `NpdSpecialtyMetrics`, `NpdEndpointMetrics`. The dashboard at `/data-quality` reads from these Supabase tables for sub-second page loads.
+Runs BigQuery aggregation queries for `CURRENT_RELEASE` (override with `NPD_RELEASE_DATE`) and upserts the results into the NPD metrics tables. The dashboard at `/data-quality` reads from these tables.
 
 ---
 
-## 3. Production Environment Variables (Vercel)
+## 3. Production environment variables (Vercel)
 
-All variables from `frontend/.env.local` must be set in Vercel. Critical additions for production:
+All variables from `frontend/.env.local` must be set in Vercel. For BigQuery in production:
 
 ```text
 GCP_PROJECT_ID=thematic-fort-453901-t7
@@ -134,34 +143,16 @@ gcloud projects add-iam-policy-binding thematic-fort-453901-t7 \
 gcloud iam service-accounts keys create /tmp/ainpi-bq-key.json \
   --iam-account=ainpi-bigquery@thematic-fort-453901-t7.iam.gserviceaccount.com
 cat /tmp/ainpi-bq-key.json | tr -d '\n' | vercel env add GCP_SERVICE_ACCOUNT_KEY production
+rm /tmp/ainpi-bq-key.json
 ```
 
-In local dev `GCP_SERVICE_ACCOUNT_KEY` is unset and the BigQuery client falls back to `gcloud auth application-default login` credentials.
+In local development `GCP_SERVICE_ACCOUNT_KEY` is unset and the BigQuery client falls back to `gcloud auth application-default login` credentials. Never commit a key file.
 
 ---
 
-## 4. Verifying the Setup
+## 4. Verifying the setup
 
-After everything is loaded, hit the validation endpoint:
-
-```bash
-curl https://ainpi.dev/api/npd/validation | jq '.resource_counts'
-```
-
-Expected completeness vs the CMS source manifest (2026-04-09 release):
-
-```text
-Resource                      Expected       Actual      Delta   Completeness
-practitioner                 7,441,212    7,441,213         +1    100.000%
-organization                 3,605,261    3,603,262     -1,999     99.945%
-location                     3,494,239    3,494,239          0    100.000%
-endpoint                     5,043,524    5,043,524          0    100.000%
-practitioner_role            7,180,732    7,178,732     -2,000     99.972%
-organization_affiliation       439,599      439,599          0    100.000%
-TOTAL                       27,204,567   27,200,569     -3,998     99.985%
-```
-
-Small negative deltas (~0.015% total) are legitimate ingestion errors from malformed records or size-limit rejects. Dedup has already been applied to `practitioner` and `organization` (`CREATE OR REPLACE` with `ROW_NUMBER() OVER (PARTITION BY _id)` to guard against retry-during-streaming duplicates).
+Check per-table row counts after a load, not the loader's exit code. For a release already measured, compare them with the table under "Known data quality baseline" in `CLAUDE.md`; for a new release, add its counts there and explain any large change against the previous release.
 
 ---
 
@@ -171,13 +162,13 @@ Small negative deltas (~0.015% total) are legitimate ingestion errors from malfo
 Supabase paused the project after inactivity. Open the project in the dashboard and click Resume.
 
 **Prisma: `Environment variable not found`**
-You forgot `cp .env.local .env` before running a Prisma command.
+Run `cp .env.local .env` before any Prisma command.
 
 **BigQuery: `Unrecognized name: <column>`**
-Schema changed (e.g., `_managing_org_name` → `_managing_org_id`). Re-run `npm run bq:setup` and ensure `scripts/recreate-views.ts` has been run.
+The schema changed (for example `_managing_org_name` became `_managing_org_id`). Re-run `npm run bq:setup` and `scripts/recreate-views.ts`. A new flattened column also needs `ALTER TABLE ... ADD COLUMN` before the next load, because `bq load` drops unknown keys without an error.
 
 **Vercel function: `Search failed: ... Unclosed identifier literal`**
-Don't use backticks in SQL strings — Vercel/webpack corrupts escaped backticks. Use plain `project.dataset.table` references; BigQuery accepts them even with hyphens.
+Do not use backticks in SQL strings; Vercel's webpack build corrupts escaped backticks. Use plain `project.dataset.table` references, which BigQuery accepts even with hyphens.
 
 **`SELECT DISTINCT` over a JSON column fails**
 Cast to string with `TO_JSON_STRING(column)` or extract scalars with `JSON_EXTRACT_SCALAR(column, '$.path')`.

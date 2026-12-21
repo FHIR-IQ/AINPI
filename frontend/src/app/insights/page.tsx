@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import { AlertTriangle, ExternalLink, Database, HelpCircle, ChevronDown, ChevronRight } from 'lucide-react';
 
@@ -161,8 +162,9 @@ export default function InsightsPage() {
               <p className="text-gray-700 mt-2">
                 NPD today is an NPPES pass-through enriched with PECOS reassignment data and CEHRT vendor submissions.
                 CAQH is not in the pipeline. That means the same stale, self-attested data that plagued NPPES is
-                inherited intact, in a cleaner FHIR wrapper. Here&apos;s what we can verify by looking at 21.7M
-                ingested records.
+                inherited intact, in a cleaner FHIR wrapper. The analysis below was written against the 2026-05-08
+                release (21.7M records); the figures in it are dated to that release, and the current numbers are
+                on the <Link className="underline" href="/findings">findings</Link> pages.
               </p>
             </div>
           </div>
@@ -381,12 +383,12 @@ export default function InsightsPage() {
               <div className="bg-gray-50 rounded-lg p-4">
                 <p className="text-xs font-semibold text-gray-500 uppercase">active flag</p>
                 <p className="text-2xl font-bold text-gray-900 mt-1">96.7%</p>
-                <p className="text-xs text-gray-600 mt-1">marked active nationally. Reality is closer to 85-90% actively practicing. The flag almost never flips.</p>
+                <p className="text-xs text-gray-600 mt-1">marked active nationally in the 2026-05-08 release. Reality is closer to 85-90% actively practicing. The flag almost never flips.</p>
               </div>
               <div className="bg-gray-50 rounded-lg p-4">
                 <p className="text-xs font-semibold text-gray-500 uppercase">meta.lastUpdated</p>
                 <p className="text-2xl font-bold text-gray-900 mt-1">100%</p>
-                <p className="text-xs text-gray-600 mt-1">of practitioners carry the same 2026-05-08 release timestamp. There is no per-provider attestation date.</p>
+                <p className="text-xs text-gray-600 mt-1">of practitioners carried the same 2026-05-08 release timestamp in that release. There is no per-provider attestation date.</p>
               </div>
               <div className="bg-gray-50 rounded-lg p-4">
                 <p className="text-xs font-semibold text-gray-500 uppercase">qualification.period</p>
@@ -425,7 +427,7 @@ export default function InsightsPage() {
               <code className="text-xs bg-gray-100 px-1 py-0.5 rounded mx-1">VerificationResult</code> with
               <code className="text-xs bg-gray-100 px-1 py-0.5 rounded mx-1">attestation-who</code> and
               <code className="text-xs bg-gray-100 px-1 py-0.5 rounded mx-1">primarysource-who</code> extensions, but
-              these are aspirational: no one is populating them in the 2026-05-08 release.
+              these are aspirational: no one was populating them in the 2026-05-08 release.
             </p>
             <p className="text-sm text-gray-600">
               A CAQH-derived feed could theoretically enter NPD indirectly via the payer submission channel: a payer
