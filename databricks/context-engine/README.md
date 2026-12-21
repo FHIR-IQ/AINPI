@@ -60,8 +60,8 @@ update here fails the test.
 
 ### Metric view templates (`metric_views/`)
 
-Four rules translate cleanly to Spark SQL over the resource tables and have
-their own template: `fhir_rest_endpoint_share`, `endpoint_org_linkage`,
+Four rules are written in Spark SQL over the resource tables, each in its own
+template, not yet compared with the rule's DuckDB SQL: `fhir_rest_endpoint_share`, `endpoint_org_linkage`,
 `organization_coded_type` and `role_references_resolve`. Each measure comment
 says which Directory Readings value it must equal, which is the acceptance
 test once a template is run.

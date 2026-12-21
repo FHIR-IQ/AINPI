@@ -172,3 +172,25 @@ def test_no_em_dash_and_no_npi_shaped_number():
         assert "\u2014" not in text, f"{p.name}: em dash"
         # An individual's NPI must never appear; the package needs no NPI at all.
         assert not re.search(r"(?<!\d)[12]\d{9}(?!\d)", text), f"{p.name}: NPI-shaped number"
+
+
+def test_expected_answer_must_state_the_value():
+    q = {"id": "t", "audience": "researcher", "topic": "x", "kind": "answer",
+         "release": "2026-10-07", "question": "q", "expected_answer": "About 25 million.",
+         "answerable_from": "archive_tables",
+         "source": {"file": "frontend/public/api/v1/stats.json",
+                    "key": "counters.resources_processed", "match": "equals",
+                    "value": 24761939}}
+    assert any("does not state" in p for p in ce.check_question(q))
+
+
+def test_a_detail_token_the_table_drops_cannot_be_a_readings_answer():
+    row = next(r for r in LIVE if r["rule_id"] == "unresolved-references")
+    q = {"id": "t", "audience": "researcher", "topic": "x", "kind": "answer",
+         "release": row["release_date"], "question": "q", "expected_answer": "a",
+         "answerable_from": "directory_readings",
+         "source": {"file": "frontend/public/api/v1/dq-results.json",
+                    "key": f"rows[rule_id=unresolved-references,release_date={row['release_date']},"
+                           "superseded_by=null].detail",
+                    "match": "contains", "value": "present/unresolved/records:"}}
+    assert any("dropped from the published detail" in p for p in ce.check_question(q))

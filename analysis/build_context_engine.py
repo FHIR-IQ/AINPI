@@ -33,6 +33,8 @@ import sys
 
 import yaml
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 PACKAGE = REPO_ROOT / "databricks" / "context-engine"
 QUESTIONS_YAML = PACKAGE / "benchmarks" / "questions.yaml"
@@ -176,6 +178,21 @@ def check_question(q: dict) -> list[str]:
     elif match == "keys":
         if not isinstance(got, dict) or sorted(got) != sorted(src["value"]):
             problems.append(f"{qid}: keys of {src['key']} are not {src['value']!r}")
+    if match == "equals" and got is not MISSING:
+        # The prose must state the value it was copied from, so editing one
+        # without the other fails.
+        v = src["value"]
+        shown = f"{v:,}" if isinstance(v, int) and not isinstance(v, bool) else str(v)
+        if shown not in q["expected_answer"]:
+            problems.append(f"{qid}: expected_answer does not state {shown!r}")
+    if (q["answerable_from"] == "directory_readings" and src["file"].endswith("dq-results.json")
+            and src["key"].endswith(".detail") and isinstance(got, str)):
+        # The directory_readings table publishes only the detail tokens the
+        # /readings page prints; the answer must survive that rule.
+        from readings_parquet import published_detail
+        if str(src["value"]) not in (published_detail(got) or ""):
+            problems.append(f"{qid}: {src['value']!r} is dropped from the published detail, "
+                            "so directory_readings cannot answer it")
     rk = src.get("release_key")
     if rk:
         rel = resolve(doc, rk)

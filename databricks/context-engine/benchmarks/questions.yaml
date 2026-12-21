@@ -29,8 +29,8 @@
 #                    match: equals | contains | absent | keys;
 #                    value: what the selected value must be (or contain);
 #                    release_key: optional key whose value must equal the
-#                    question's release (guards single-release finding files
-#                    that the weekly refresh overwrites)
+#                    question's release (guards single-release files that a
+#                    refresh or reload overwrites)
 #
 # Selector syntax: dot-separated keys; name[k=v,k2=v2] picks the one list item
 # whose fields match (v "null" matches JSON null). A selector that matches
@@ -85,6 +85,7 @@ questions:
     key: tables[table=organization].after
     match: equals
     value: 2058500
+    release_key: to
 
 - id: rs05
   audience: researcher
@@ -99,6 +100,7 @@ questions:
     key: after_shape.organization_types[kind=text:ein].n
     match: equals
     value: 79721
+    release_key: to
 
 - id: rs06
   audience: payer_network
@@ -113,6 +115,7 @@ questions:
     key: after_shape.roles_active.active
     match: equals
     value: 7708681
+    release_key: to
 
 - id: rs08
   audience: state_medicaid
@@ -180,13 +183,15 @@ questions:
   kind: answer
   release: "2026-08-20"
   question: How many NPIs in the 2026-08-20 release fail the structural or check-digit test?
-  expected_answer: 4 of 11,607,656 NPI values on Practitioner and Organization records.
+  expected_answer: >-
+    4 of 11,607,656 NPI values on Practitioner and Organization records (the
+    reading's denominator; its detail reads invalid=4).
   answerable_from: directory_readings
   source:
     file: frontend/public/api/v1/dq-results.json
-    key: rows[rule_id=npi-check-digit,release_date=2026-08-20,superseded_by=null].detail
+    key: rows[rule_id=npi-check-digit,release_date=2026-08-20,superseded_by=null].denominator
     match: equals
-    value: invalid=4
+    value: 11607656
 
 - id: dr04
   audience: researcher
@@ -716,11 +721,12 @@ questions:
   topic: role_coverage
   kind: refusal
   release: "2026-10-07"
-  question: What is role coverage for active practitioners in Ohio at 2026-10-07?
+  question: What Ohio role coverage figure has AINPI published for the 2026-10-07 release?
   expected_answer: >-
-    Not published. The role coverage finding (H54) covers Pennsylvania only.
-    It could be computed from the archive tables, but there is no published
-    number to quote.
+    None. The published role coverage finding (H54) covers Pennsylvania only.
+    It can be computed from the practitioner and practitioner_role tables, but
+    that is a new measurement: label it unpublished, and note that a count of
+    active roles differs from H54, which counts any role.
   answerable_from: none
   source:
     file: frontend/public/api/v1/findings/role-gap-composition.json
@@ -734,10 +740,11 @@ questions:
   topic: measure_series
   kind: refusal
   release: "2026-12-10"
-  question: What is Pennsylvania role coverage in the 2026-12-10 release?
+  question: What Pennsylvania role coverage figure has AINPI published for the 2026-12-10 release?
   expected_answer: >-
-    Not measured for that release. The measure series has Pennsylvania role
-    coverage for 2026-05-08, 2026-08-20 and 2026-10-07 only.
+    None. The measure series has Pennsylvania role coverage for 2026-05-08,
+    2026-08-20 and 2026-10-07 only. Computing it from the archive tables is a
+    new measurement and must be labelled unpublished.
   answerable_from: none
   source:
     file: frontend/public/api/v1/measures.json
