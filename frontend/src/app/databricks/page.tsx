@@ -182,15 +182,19 @@ export default function DatabricksPage() {
         <section className="mt-12">
           <h2 className="text-2xl mb-2">What is in it</h2>
           <p className="measure text-ink/80 mb-5">
-            {ARCHIVE_TABLE_COUNT} tables in{' '}
-            <code className="font-mono text-[0.95em]">{SHARED}</code>, each
-            partitioned by{' '}
-            <code className="font-mono text-[0.95em]">release_date</code>.
-            The {DIRECTORY_TABLES.length} directory tables, one per FHIR
-            resource type, hold {ARCHIVED_RELEASES.length} releases:{' '}
-            {listWords(RELEASES_OLDEST_FIRST)}. The other{' '}
-            {DERIVED_TABLES.length} are derived by AINPI and cover fewer
-            releases, as each row below says. The BigQuery warehouse behind
+            {ARCHIVE_TABLE_COUNT} tables, each partitioned by{' '}
+            <code className="font-mono text-[0.95em]">release_date</code>. On
+            our side they live in{' '}
+            <code className="font-mono text-[0.95em]">{SHARED}</code>; you
+            read them as{' '}
+            <code className="font-mono text-[0.95em]">{'<your catalog>'}.{SHARED_SCHEMA}.{'<table>'}</code>{' '}
+            from Marketplace, or{' '}
+            <code className="font-mono text-[0.95em]">ainpi-ndh-archive.{SHARED_SCHEMA}.{'<table>'}</code>{' '}
+            over open sharing. The {DIRECTORY_TABLES.length} directory tables,
+            one per FHIR resource type, hold {ARCHIVED_RELEASES.length}{' '}
+            releases: {listWords(RELEASES_OLDEST_FIRST)}. The other{' '}
+            {DERIVED_TABLES.length} are derived by AINPI and do not all carry
+            every release. The BigQuery warehouse behind
             the published findings holds release {CURRENT_RELEASE}.
           </p>
           <div className="overflow-x-auto">
