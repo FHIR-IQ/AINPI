@@ -14,14 +14,14 @@ Checked on the live site on 2026-12-20, before this change:
 - Its canonical was `https://ainpi.dev/npd`.
 - It was listed in `sitemap.xml`, at priority 0.6.
 - `robots.txt` did not disallow it.
-- The layout already emitted `WebSite` JSON-LD with a `SearchAction` to `/npd?q={search_term_string}`, and the page reads `q` on load (`queryToForm` in `src/lib/provider-search-params.ts`). An NPI in `q` opens the profile. A name in `q` with no state or ZIP code gets the page's "needs a state or a ZIP code" message.
+- The layout already emitted `WebSite` JSON-LD with a `SearchAction` to `/npd?q={search_term_string}`, and the page reads `q` on load (`queryToForm` in `src/lib/provider-search-params.ts`). An NPI in `q` opens the profile. A name in `q` with no state or ZIP code makes one call to `/api/npd/search`, which refuses it (`needs_place`) with "Add a state or a ZIP code. A search without one would cover the whole country, and it is not offered."
 
 So nothing blocked indexing. Whether Google has indexed the page is not known from the repo: the local credentials no longer carry Search Console access (see below).
 
 ## What changed
 
 - Title: "NPI lookup and doctor search by name, specialty or place" (the layout appends "| AINPI").
-- Description: "Free NPI lookup and provider search over the CMS National Provider Directory. Find doctors and organizations by name, NPI, specialty or ZIP, checked against NPPES."
+- Description: "NPI lookup and provider search over the CMS National Provider Directory: doctors and organizations by name, specialty or ZIP. Independent of CMS and NPPES." It says independent because the snippet is all a searcher sees before clicking. It does not say free, so a paid tier does not make it wrong.
 - A page-level Twitter card, so the page no longer inherits the layout's card about the audit.
 - The h1 is now "NPI lookup and provider search".
 - Two new sections below the form: "What you can look up", and "How this differs from the NPPES NPI Registry", with a link to the registry.
@@ -44,6 +44,17 @@ Unchanged, on purpose:
 
 `tests/app/npd-seo.test.tsx` pins all of the above.
 
+## Audit of the other pages
+
+Read on 2026-12-20. Reported, not fixed here, because the numbers need a source.
+
+- `/`: has a canonical and its own Open Graph card, but no Twitter card. It inherits the layout's, which says "21.7M FHIR records, 31 pre-registered findings" and does not mention the lookup.
+- Layout default description and Open Graph description: "32.5M FHIR records, 39 pre-registered findings". The warehouse is on the 2026-10-07 release, 24.8M records. Every page without its own description inherits this one. Replace the counts from `stats.json`, or drop them.
+- Layout Twitter description: "21.7M FHIR records, 31 pre-registered findings", from the May release. Inherited by `/`, `/developer` and `/readings`, none of which sets a Twitter card.
+- `/developer`: had no canonical, and this change adds one. It has its own description and Open Graph card.
+- `/readings`: canonical, description and Open Graph card present.
+- `/find` and `/provider-search`: no canonical.
+
 ## What Gene does by hand
 
 1. After the deploy, Search Console for `sc-domain:ainpi.dev`, Sitemaps: resubmit `https://ainpi.dev/sitemap.xml`.
@@ -54,8 +65,8 @@ Local Search Console reads need `webmasters.readonly` on the ADC token, which it
 
 ## What not to expect
 
-- Google shows FAQ rich results only for well-known government and health sites (since August 2023). The `FAQPage` markup helps Google read the page, but it will probably not show as expandable questions in results.
-- Google retired the sitelinks search box in November 2024. The `SearchAction` is harmless and stays, but it is no longer a ranking lever.
+- Google limits FAQ rich results to well-known government and health sites. The `FAQPage` markup helps Google read the page, but it will probably not show as expandable questions in results.
+- Google no longer shows the sitelinks search box. The `SearchAction` is harmless and stays, but it produces no search feature now.
 - `/find` and `/provider-search` overlap with `/npd` on "doctor search", and neither sets a canonical. If Search Console shows them competing for the same queries, give each a canonical and cross-link them, or merge them.
 
 ## Later: ads or a paid tier

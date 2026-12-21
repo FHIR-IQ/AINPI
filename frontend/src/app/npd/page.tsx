@@ -12,7 +12,7 @@ import { FIX_LINKS } from '@/lib/fix-links';
 // that AINPI is independent and that NPPES is the official registry.
 const TITLE = 'NPI lookup and doctor search by name, specialty or place';
 const DESCRIPTION =
-  'Free NPI lookup and provider search over the CMS National Provider Directory. Find doctors and organizations by name, NPI, specialty or ZIP, checked against NPPES.';
+  'NPI lookup and provider search over the CMS National Provider Directory: doctors and organizations by name, specialty or ZIP. Independent of CMS and NPPES.';
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -87,8 +87,8 @@ export default function NpdSearchPage() {
               <a href={NPPES_REGISTRY_URL} {...EXTERNAL}>
                 NPPES NPI Registry
               </a>{' '}
-              (npiregistry.cms.hhs.gov) is the official list of every NPI, run by CMS. It shows what each provider
-              reported to NPPES.
+              (npiregistry.cms.hhs.gov) is the official registry of NPI records, run by CMS. It shows what each
+              provider reported to NPPES.
             </p>
             <p>
               AINPI does not replace it. A profile here reads NPPES live and sets it beside the CMS National Provider

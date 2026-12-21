@@ -28,7 +28,9 @@ describe('/npd metadata', () => {
   it('uses the words people search for, and keeps one canonical', () => {
     expect(metadata.title).toMatch(/^NPI lookup/);
     expect(String(metadata.title)).toMatch(/doctor search/);
-    expect(String(metadata.description)).toMatch(/NPI lookup and provider search/);
+    expect(String(metadata.description)).toMatch(/^NPI lookup and provider search/);
+    expect(String(metadata.description)).toMatch(/Independent of CMS/);
+    expect(String(metadata.description).length).toBeLessThanOrEqual(160);
     expect(String(metadata.description)).toMatch(/National Provider Directory/);
     expect(metadata.alternates?.canonical).toBe('/npd');
     expect(metadata.openGraph?.url).toBe('https://ainpi.dev/npd');
