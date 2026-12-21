@@ -15,7 +15,7 @@ explains what is in it and how to get it.
 | --- | --- |
 | Releases | 2026-05-08, 2026-08-20, 2026-10-07, 2026-11-03, 2026-12-10 |
 | Rows | 147,649,880 across the six resource tables (counted 2026-12-19) |
-| Tables | Practitioner, PractitionerRole, Organization, OrganizationAffiliation, Location, Endpoint |
+| Tables | Six directory tables, one per resource: Practitioner, PractitionerRole, Organization, OrganizationAffiliation, Location, Endpoint. Four derived by AINPI, not CMS files: org_endpoint and org_endpoint_summary (built from the 2026-08-20 release), measures (the measure series) and directory_readings (the rows behind [/readings](/readings)) |
 | Shape | The FHIR resource JSON as CMS published it, plus flattened columns, with one change (below) |
 | Partitioned by | `release_date` |
 

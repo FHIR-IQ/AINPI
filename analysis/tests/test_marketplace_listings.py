@@ -109,3 +109,19 @@ def test_skills_copy_names_every_skill_folder():
     sk = next(c for c in mp.COPY_UPDATES if "Skills" in c["name"])
     named = set(re.findall(r"`([a-z-]+)`", sk["description"]))
     assert folders <= named, sorted(folders - named)
+
+
+def test_update_frequency_matches_the_doc():
+    # The doc said "roughly quarterly" long after CMS moved to exports every
+    # few days to few weeks. Pin the stated field to the one the script sends.
+    doc = _flat(DOC.read_text())
+    units = {"DAILY", "HOURLY", "MINUTE", "MONTHLY", "NONE", "QUARTERLY",
+             "SECOND", "WEEKLY", "YEARLY"}  # databricks-sdk marketplace.DataRefresh
+    for spec in mp.LISTINGS:
+        freq = spec.get("update_frequency")
+        if not freq:
+            continue
+        assert freq["unit"] in units, freq
+        assert isinstance(freq["interval"], int) and freq["interval"] > 0, freq
+        assert f"interval {freq['interval']}, unit {freq['unit']}" in doc
+    assert "roughly quarterly" not in doc

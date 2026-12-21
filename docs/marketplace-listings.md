@@ -63,7 +63,9 @@ The underlying federal files are US government works and carry no copyright. The
 **Access:** Instantly available. Do not use Request Access. Friction on a free
 public-good dataset costs exactly the reach that makes publishing it worthwhile.
 **Categories:** `HEALTH`, `PUBLIC_SECTOR`
-**Update frequency:** Per NDH release, roughly quarterly
+**Update frequency:** CMS publishes new exports every few days to few weeks; AINPI copies each one
+within a day of it appearing and adds releases to the share periodically, by hand. The listing
+field is set to interval 1, unit MONTHLY, the pace of share loads so far, not a commitment.
 
 The category values are enum members, enumerated from the 2,076 live consumer
 listings rather than guessed. `HEALTH_AND_LIFE_SCIENCES` is not one of them, and
