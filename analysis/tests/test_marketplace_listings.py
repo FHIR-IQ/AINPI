@@ -83,3 +83,29 @@ def test_notebook_points_at_ontology():
     src = (REPO / "analysis/notebooks/ainpi_archive_quickstart.py").read_text()
     assert "https://ainpi.dev/api/v1/ontology/ainpi-ndh.ttl" in src
     assert "DESCRIBE TABLE" in src
+
+
+def test_copy_updates_match_the_doc_and_fit():
+    doc = _flat(DOC.read_text())
+    for spec in mp.COPY_UPDATES:
+        assert len(spec["subtitle"]) <= 120, spec["name"]
+        assert _flat(spec["subtitle"]) in doc, spec["name"]
+        first = spec["description"].split("\n\n")[0].replace("**Overview**", "").strip()
+        assert _flat(first) in doc, spec["name"]
+
+
+def test_mcp_copy_names_every_registered_tool():
+    src = (REPO / "frontend" / "src" / "lib" / "mcp-server.ts").read_text()
+    tools = set(re.findall(r"registerTool\(\s*'([a-z_]+)'", src))
+    assert len(tools) == 17
+    mcp = next(c for c in mp.COPY_UPDATES if "(MCP)" in c["name"])
+    named = set(re.findall(r"`([a-z_]+)`", mcp["description"]))
+    assert tools <= named, sorted(tools - named)
+    assert f"{len(tools)} tools" in mcp["subtitle"]
+
+
+def test_skills_copy_names_every_skill_folder():
+    folders = {p.parent.name for p in (REPO / "databricks" / "skills").glob("*/SKILL.md")}
+    sk = next(c for c in mp.COPY_UPDATES if "Skills" in c["name"])
+    named = set(re.findall(r"`([a-z-]+)`", sk["description"]))
+    assert folders <= named, sorted(folders - named)
