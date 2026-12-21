@@ -1,0 +1,36 @@
+# Metric definition, AINPI provider-directory context engine.
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or Databricks.
+id: payer-directory-path-signal
+name: FHIR REST endpoints whose URL path names a payer directory
+unit: ratio
+rule:
+  id: payer-directory-path-signal
+  version: 1
+  package: ndh_quality (CC0 1.0)
+  file: ndh_quality/ndh_quality/rules/rule_payer_directory_endpoints.py
+hypotheses: [H49]
+measure_series_slug: null
+business_definition: >-
+  The URL-path signal of payer-directory-endpoints on its own. It needs no
+  InsurancePlan data, so it is measured the same way for every release and is
+  comparable with the first H49 counts.
+calculation:
+  numerator: hl7-fhir-rest addresses whose URL path the classifier marks as a payer directory.
+  denominator: Endpoint rows with _connection_type = 'hl7-fhir-rest'.
+  value: numerator / denominator
+  control: Non-empty addresses.
+  verdict: recorded (severity monitor, no threshold)
+  detail_tokens: patient_access
+source:
+  tables:
+    - table: ainpi_r2.ainpi.endpoint
+      columns: [release_date, _connection_type, _address]
+release_grain: One value per release_date.
+published_readings:
+  file: frontend/public/api/v1/dq-results.json
+  select: rows[rule_id=payer-directory-path-signal, superseded_by=null]
+template_basis: directory_readings
+template_reason: The path classification runs in Python (ndh_quality/ndh_quality/payer_directory.py).
+metric_view_template: metric_views/directory_readings.yaml
+caveats:
+  - Partial: a floor on payer directories, not a count of them. Use payer-directory-endpoints for the count.

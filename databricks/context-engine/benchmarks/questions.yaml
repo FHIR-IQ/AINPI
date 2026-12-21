@@ -1,0 +1,855 @@
+# Benchmark questions for the AINPI provider-directory context engine.
+#
+# Each question carries the answer an agent should give and the published file
+# and key that answer was copied from. No answer here was computed for this
+# file: every expected value is read from frontend/public/api/v1/ as committed.
+# analysis/tests/test_context_engine.py resolves every source and fails when a
+# value no longer matches, except on a question marked volatile (see below),
+# where it skips; `python3 analysis/build_context_engine.py --check` reports
+# every stale answer and exits 1.
+#
+# Fields
+#   id               stable question id
+#   audience         payer_network | state_medicaid | researcher
+#   topic            release_size | directory_readings | endpoint_linkage |
+#                    role_coverage | ssn_exposure | exclusions | id_stability |
+#                    measure_series
+#   kind             answer (a value is expected) or refusal (the agent must say
+#                    the number is not measured for that release or cannot be
+#                    told from these tables, and why)
+#   release          the NDH release the question is about
+#   question         as a user would ask it
+#   expected_answer  what a correct answer says, in words
+#   answerable_from  where the answer lives for an agent with the package:
+#                    archive_tables (SQL over ainpi_r2.ainpi resource tables),
+#                    directory_readings (the directory_readings table),
+#                    measures (the measures table), published_finding (an
+#                    AINPI finding file or the MCP get_finding tool, not the
+#                    archive tables), none (refusal)
+#   source           file: path under the repo; key: selector into the JSON;
+#                    match: equals | contains | absent | keys;
+#                    value: what the selected value must be (or contain);
+#                    release_key: optional key whose value must equal the
+#                    question's release (guards single-release files that a
+#                    refresh or reload overwrites)
+#   volatile         true when weekly-refresh.yml rewrites the source file
+#                    (REFRESH_WRITTEN in analysis/build_context_engine.py).
+#                    The refresh pushes to main without running pytest, so a
+#                    changed value on a volatile question is skipped in pytest,
+#                    not failed; `python3 analysis/build_context_engine.py
+#                    --check` reports it and exits 1. Omitted means false.
+#
+# Selector syntax: dot-separated keys; name[k=v,k2=v2] picks the one list item
+# whose fields match (v "null" matches JSON null). A selector that matches
+# more than one item is an error.
+#
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or
+# Databricks. Directory Readings are measurements, not scores.
+
+questions:
+
+# ---------------------------------------------------------------- release sizes
+- id: rs01
+  audience: researcher
+  topic: release_size
+  kind: answer
+  release: "2026-05-08"
+  question: How many Practitioner records are in the 2026-05-08 NDH release?
+  expected_answer: 7,441,211 Practitioner records.
+  answerable_from: archive_tables
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=npi-check-digit,release_date=2026-05-08,superseded_by=null].input_fingerprint.practitioner.rows
+    match: equals
+    value: 7441211
+
+- id: rs02
+  audience: payer_network
+  topic: release_size
+  kind: answer
+  release: "2026-12-10"
+  question: How many PractitionerRole records does the 2026-12-10 release carry?
+  expected_answer: >-
+    23,678,156 PractitionerRole records. The record count is not a count of
+    affiliations (see rs09).
+  answerable_from: archive_tables
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=npi-check-digit,release_date=2026-12-10,superseded_by=null].input_fingerprint.practitioner_role.rows
+    match: equals
+    value: 23678156
+
+- id: rs04
+  audience: researcher
+  topic: release_size
+  kind: answer
+  release: "2026-10-07"
+  question: How many Organization records are in the 2026-10-07 release?
+  expected_answer: 2,058,500 Organization records, 53.2% fewer than 2026-08-20.
+  answerable_from: archive_tables
+  source:
+    file: frontend/public/api/v1/release-deltas.json
+    key: tables[table=organization].after
+    match: equals
+    value: 2058500
+    release_key: to
+
+- id: rs05
+  audience: researcher
+  topic: release_size
+  kind: answer
+  release: "2026-10-07"
+  question: How many Organization records were typed by the text 'ein' at 2026-10-07?
+  expected_answer: 79,721, down from 2,199,519 at 2026-08-20.
+  answerable_from: archive_tables
+  source:
+    file: frontend/public/api/v1/release-deltas.json
+    key: after_shape.organization_types[kind=text:ein].n
+    match: equals
+    value: 79721
+    release_key: to
+
+- id: rs06
+  audience: payer_network
+  topic: release_size
+  kind: answer
+  release: "2026-10-07"
+  question: How many PractitionerRole records were active at 2026-10-07?
+  expected_answer: 7,708,681 active of 11,056,751 PractitionerRole records.
+  answerable_from: archive_tables
+  source:
+    file: frontend/public/api/v1/release-deltas.json
+    key: after_shape.roles_active.active
+    match: equals
+    value: 7708681
+    release_key: to
+
+- id: rs08
+  audience: state_medicaid
+  topic: release_size
+  kind: answer
+  release: "2026-10-07"
+  question: How many FHIR resources in total are in the 2026-10-07 release, across the six resource types?
+  expected_answer: 24,761,939 resources.
+  answerable_from: archive_tables
+  volatile: true
+  source:
+    file: frontend/public/api/v1/stats.json
+    key: counters.resources_processed
+    match: equals
+    value: 24761939
+    release_key: release_date
+
+- id: rs09
+  audience: payer_network
+  topic: release_size
+  kind: answer
+  release: "2026-12-10"
+  question: How many PractitionerRole records in the 2026-12-10 release name no organization?
+  expected_answer: >-
+    13,926,549 of 23,678,156. They are insurance network memberships, not
+    practice affiliations; 9,751,607 roles carry an organization reference.
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=unresolved-references,release_date=2026-12-10,superseded_by=null].detail
+    match: contains
+    value: role.no_organization=13926549
+
+# ---------------------------------------------------------- Directory Readings
+- id: dr01
+  audience: payer_network
+  topic: directory_readings
+  kind: answer
+  release: "2026-12-10"
+  question: What share of Endpoint records were FHIR REST endpoints at 2026-12-10?
+  expected_answer: 122,621 of 1,280,629 Endpoint records (9.6%).
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=fhir-rest-endpoint-share,release_date=2026-12-10,superseded_by=null].numerator
+    match: equals
+    value: 122621
+
+- id: dr02
+  audience: payer_network
+  topic: directory_readings
+  kind: answer
+  release: "2026-12-10"
+  question: How many FHIR REST endpoints resolve to a managing organization at 2026-12-10?
+  expected_answer: 19,167 of 122,621 FHIR REST endpoints (15.6%).
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=endpoint-org-linkage,release_date=2026-12-10,superseded_by=null].numerator
+    match: equals
+    value: 19167
+
+- id: dr03
+  audience: researcher
+  topic: directory_readings
+  kind: answer
+  release: "2026-08-20"
+  question: How many NPIs in the 2026-08-20 release fail the structural or check-digit test?
+  expected_answer: >-
+    4 of 11,607,656 NPI values on Practitioner and Organization records (the
+    reading's denominator; its detail reads invalid=4).
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=npi-check-digit,release_date=2026-08-20,superseded_by=null].denominator
+    match: equals
+    value: 11607656
+
+- id: dr04
+  audience: researcher
+  topic: directory_readings
+  kind: answer
+  release: "2026-11-03"
+  question: What share of Organization records carry a coded type at 2026-11-03?
+  expected_answer: 1,993,395 of 2,074,486 (96.1%).
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=organization-coded-type,release_date=2026-11-03,superseded_by=null].numerator
+    match: equals
+    value: 1993395
+
+- id: dr05
+  audience: state_medicaid
+  topic: directory_readings
+  kind: answer
+  release: "2026-12-10"
+  question: How many active practitioners have no phone number on any path at 2026-12-10?
+  expected_answer: >-
+    158,029 of 7,578,182 active practitioners have no phone on their own
+    record, an active role, or a Location an active role lists.
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=practitioner-phone-reachability,release_date=2026-12-10,superseded_by=null].detail
+    match: contains
+    value: no_phone=158029
+
+- id: dr06
+  audience: researcher
+  topic: directory_readings
+  kind: answer
+  release: "2026-05-08"
+  question: >-
+    In the 2026-05-08 release, how many role specialty codes did the
+    role-specialty-agreement rule leave out because they were not NUCC codes?
+  expected_answer: >-
+    3,209,233 pairs, CMS Medicare specialty codes still mixed into that
+    release. The rule's value for the release (version 2) is not comparable
+    with the measure series point, which uses definition 1.
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=role-specialty-agreement,release_date=2026-05-08,superseded_by=null].detail
+    match: contains
+    value: excluded_non_nucc=3209233
+
+- id: dr07
+  audience: researcher
+  topic: directory_readings
+  kind: answer
+  release: "2026-05-08"
+  question: Did the unresolved-references rule pass for the 2026-05-08 release?
+  expected_answer: >-
+    No, it failed. The worst referring type was OrganizationAffiliation, with
+    1,942,902 of 2,173,388 references resolving (89.4%), under the 99% threshold.
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=unresolved-references,release_date=2026-05-08,superseded_by=null].status
+    match: equals
+    value: fail
+
+- id: dr08
+  audience: payer_network
+  topic: directory_readings
+  kind: answer
+  release: "2026-12-10"
+  question: How many FHIR REST endpoints are payer provider directories at 2026-12-10?
+  expected_answer: 610 of 122,621 FHIR REST endpoints, by path or host signal.
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=payer-directory-endpoints,release_date=2026-12-10,superseded_by=null].numerator
+    match: equals
+    value: 610
+
+- id: dr09
+  audience: payer_network
+  topic: directory_readings
+  kind: answer
+  release: "2026-10-07"
+  question: How many payer directory endpoints does the URL-path signal alone find at 2026-10-07?
+  expected_answer: 50. The full classifier, adding the host signal, finds 194.
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=payer-directory-path-signal,release_date=2026-10-07,superseded_by=null].numerator
+    match: equals
+    value: 50
+
+- id: dr10
+  audience: state_medicaid
+  topic: directory_readings
+  kind: answer
+  release: "2026-12-10"
+  question: Do the practitioner and organization references on PractitionerRole records resolve at 2026-12-10?
+  expected_answer: Yes. All 33,429,763 present references resolve; the rule passes.
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=role-references-resolve,release_date=2026-12-10,superseded_by=null].denominator
+    match: equals
+    value: 33429763
+
+# ------------------------------------------------------------ endpoint linkage
+- id: el01
+  audience: payer_network
+  topic: endpoint_linkage
+  kind: answer
+  release: "2026-10-07"
+  question: Of the FHIR REST endpoints in the 2026-10-07 release, how many resolve to a managing organization?
+  expected_answer: 16,247 of 111,259 (14.6%).
+  answerable_from: published_finding
+  source:
+    file: frontend/public/api/v1/findings/endpoint-org-linkage.json
+    key: numerator
+    match: equals
+    value: 16247
+    release_key: release_date
+
+- id: el02
+  audience: payer_network
+  topic: endpoint_linkage
+  kind: answer
+  release: "2026-10-07"
+  question: >-
+    How many FHIR REST endpoints at 2026-10-07 name a managing organization at
+    all, whether or not it resolves?
+  expected_answer: 16,353 carry the reference; 16,247 of them resolve.
+  answerable_from: published_finding
+  source:
+    file: frontend/public/api/v1/findings/endpoint-org-linkage.json
+    key: detail.by_connection_type[connection_type=hl7-fhir-rest].reference_present
+    match: equals
+    value: 16353
+    release_key: release_date
+
+- id: el03
+  audience: researcher
+  topic: endpoint_linkage
+  kind: answer
+  release: "2026-10-07"
+  question: How many managingOrganization references point at no Organization in the 2026-10-07 release?
+  expected_answer: 841 dangling references, across both connection types.
+  answerable_from: published_finding
+  source:
+    file: frontend/public/api/v1/findings/endpoint-org-linkage.json
+    key: detail.dangling_references
+    match: equals
+    value: 841
+    release_key: release_date
+
+- id: el04
+  audience: researcher
+  topic: endpoint_linkage
+  kind: answer
+  release: "2026-05-08"
+  question: What was the endpoint-to-organization linkage share in the 2026-05-08 release?
+  expected_answer: 19,334 of 114,071 FHIR REST endpoints (16.9%).
+  answerable_from: measures
+  volatile: true
+  source:
+    file: frontend/public/api/v1/measures.json
+    key: measures[slug=endpoint-org-linkage].series[release=2026-05-08].numerator
+    match: equals
+    value: 19334
+
+- id: el05
+  audience: payer_network
+  topic: endpoint_linkage
+  kind: answer
+  release: "2026-10-07"
+  question: >-
+    Of the 2026-10-07 FHIR REST endpoints with no owner in the directory, how
+    many do public EHR vendor files name an organization for?
+  expected_answer: >-
+    61,161 of 95,012 (64.4%). This count was restated from 61,162 on
+    2026-10-16 when athenahealth's shared base URL was excluded.
+  answerable_from: published_finding
+  source:
+    file: frontend/public/api/v1/findings/vendor-endpoint-attribution.json
+    key: numerator
+    match: equals
+    value: 61161
+    release_key: release_date
+
+- id: el06
+  audience: payer_network
+  topic: endpoint_linkage
+  kind: answer
+  release: "2026-10-07"
+  question: How many of those vendor-named endpoints resolve straight to an NPI?
+  expected_answer: 29,566.
+  answerable_from: published_finding
+  source:
+    file: frontend/public/api/v1/findings/vendor-endpoint-attribution.json
+    key: detail.fillable_with_npi
+    match: equals
+    value: 29566
+    release_key: release_date
+
+- id: el07
+  audience: researcher
+  topic: endpoint_linkage
+  kind: answer
+  release: "2026-10-07"
+  question: >-
+    What would FHIR REST endpoint attribution be at 2026-10-07 if the vendor
+    files were added to the directory's own links?
+  expected_answer: 69.6%, up from 14.6% with the directory alone.
+  answerable_from: published_finding
+  source:
+    file: frontend/public/api/v1/findings/vendor-endpoint-attribution.json
+    key: detail.attribution_rate_after_fill_pct
+    match: equals
+    value: 69.6
+    release_key: release_date
+
+- id: el08
+  audience: payer_network
+  topic: endpoint_linkage
+  kind: answer
+  release: "2026-10-07"
+  question: How many Endpoint records in the 2026-10-07 release are FHIR REST endpoints?
+  expected_answer: 111,259 of 1,140,836 (9.8%); the rest are Direct secure-messaging addresses.
+  answerable_from: archive_tables
+  source:
+    file: frontend/public/api/v1/findings/endpoint-url-validity.json
+    key: numerator
+    match: equals
+    value: 111259
+    release_key: release_date
+
+# --------------------------------------------------------------- role coverage
+- id: rc01
+  audience: state_medicaid
+  topic: role_coverage
+  kind: answer
+  release: "2026-10-07"
+  question: What share of active Pennsylvania practitioners carry a PractitionerRole at 2026-10-07?
+  expected_answer: 44.0% (100,379 of 227,917).
+  answerable_from: published_finding
+  source:
+    file: frontend/public/api/v1/findings/role-gap-composition.json
+    key: states.PA.with_ndh_role_pct
+    match: equals
+    value: 44.0
+    release_key: release_date
+
+- id: rc02
+  audience: state_medicaid
+  topic: role_coverage
+  kind: answer
+  release: "2026-10-07"
+  question: What share of Pennsylvania nursing providers carry a PractitionerRole at 2026-10-07?
+  expected_answer: 6.2% (549 of 8,809).
+  answerable_from: published_finding
+  source:
+    file: frontend/public/api/v1/findings/role-gap-composition.json
+    key: numerator
+    match: equals
+    value: 549
+    release_key: release_date
+
+- id: rc03
+  audience: state_medicaid
+  topic: role_coverage
+  kind: answer
+  release: "2026-10-07"
+  question: What share of Pennsylvania advanced practice providers carry a PractitionerRole at 2026-10-07?
+  expected_answer: 77.2% (26,832 of 34,747).
+  answerable_from: published_finding
+  source:
+    file: frontend/public/api/v1/findings/role-gap-composition.json
+    key: states.PA.role_coverage_by_category[category=advanced-practice].pct
+    match: equals
+    value: 77.2
+    release_key: release_date
+
+- id: rc04
+  audience: researcher
+  topic: role_coverage
+  kind: answer
+  release: "2026-05-08"
+  question: What was Pennsylvania role coverage in the 2026-05-08 release?
+  expected_answer: 38.1% (86,816 of 227,727).
+  answerable_from: measures
+  volatile: true
+  source:
+    file: frontend/public/api/v1/measures.json
+    key: measures[slug=role-coverage-pa].series[release=2026-05-08].numerator
+    match: equals
+    value: 86816
+
+- id: rc05
+  audience: state_medicaid
+  topic: role_coverage
+  kind: answer
+  release: "2026-10-07"
+  question: >-
+    Counting CMS Medicare enrollment as well as the directory, what share of
+    active Pennsylvania practitioners are affiliated with an organization at 2026-10-07?
+  expected_answer: 45.3% (103,211 of 227,917).
+  answerable_from: published_finding
+  source:
+    file: frontend/public/api/v1/findings/role-gap-composition.json
+    key: states.PA.affiliated_any_source_pct
+    match: equals
+    value: 45.3
+    release_key: release_date
+
+# ---------------------------------------------------------------- SSN exposure
+- id: ss01
+  audience: researcher
+  topic: ssn_exposure
+  kind: answer
+  release: "2026-05-08"
+  question: How many Practitioner records in the 2026-05-08 release exposed a Social Security Number?
+  expected_answer: >-
+    36, under the corrected definition. First published as 41, which counted
+    5 records whose only match was an international fax number. The archive
+    has replaced the 36 values with a marker.
+  answerable_from: measures
+  volatile: true
+  source:
+    file: frontend/public/api/v1/measures.json
+    key: measures[slug=ssn-exposures].series[release=2026-05-08].value
+    match: equals
+    value: 36
+
+- id: ss02
+  audience: researcher
+  topic: ssn_exposure
+  kind: answer
+  release: "2026-05-08"
+  question: What SSN exposure count was first published for 2026-05-08, before the correction?
+  expected_answer: 41, restated to 36 on 2026-12-19.
+  answerable_from: measures
+  volatile: true
+  source:
+    file: frontend/public/api/v1/measures.json
+    key: measures[slug=ssn-exposures].series[release=2026-05-08].restatements[as_published_value=41].as_published_value
+    match: equals
+    value: 41
+
+- id: ss03
+  audience: state_medicaid
+  topic: ssn_exposure
+  kind: answer
+  release: "2026-12-10"
+  question: Does the 2026-12-10 release expose any Social Security Numbers?
+  expected_answer: >-
+    No: 0 of 7,578,182 Practitioner records, with the positive control
+    (7,559,964 records carrying a qualification array) passing.
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=ssn-exposures,release_date=2026-12-10,superseded_by=null].detail
+    match: contains
+    value: qualification_present=7559964
+
+- id: ss04
+  audience: researcher
+  topic: ssn_exposure
+  kind: answer
+  release: "2026-05-08"
+  question: How does the archive's 2026-05-08 SSN count stay equal to CMS's original file after the values were removed?
+  expected_answer: >-
+    The rule counts each identifier value equal to the marker
+    "[removed by AINPI]" as an exposure: removed_by_ainpi=36.
+  answerable_from: directory_readings
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=ssn-exposures,release_date=2026-05-08,superseded_by=null].detail
+    match: contains
+    value: removed_by_ainpi=36
+
+# ------------------------------------------------------------------ exclusions
+- id: ex01
+  audience: state_medicaid
+  topic: exclusions
+  kind: answer
+  release: "2026-10-07"
+  question: How many actively excluded OIG LEIE NPIs appear in the 2026-10-07 directory release?
+  expected_answer: >-
+    7,990 of the 9,116 actively excluded LEIE NPIs. The LEIE is not in the
+    archive tables; this is the published H24 finding.
+  answerable_from: published_finding
+  volatile: true
+  source:
+    file: frontend/public/api/v1/findings/oig-leie-exclusions.json
+    key: numerator
+    match: equals
+    value: 7990
+    release_key: release_date
+
+- id: ex02
+  audience: state_medicaid
+  topic: exclusions
+  kind: answer
+  release: "2026-10-07"
+  question: How many NPIs on SAM.gov's exclusion list appear as practitioners in the 2026-10-07 release?
+  expected_answer: >-
+    3,706 of the 7,063 SAM.gov exclusion NPIs, measured against SAM extract
+    V2_26120. SAM.gov is not in the archive tables; this is the published H25 finding.
+  answerable_from: published_finding
+  volatile: true
+  source:
+    file: frontend/public/api/v1/findings/sam-exclusions.json
+    key: numerator
+    match: equals
+    value: 3706
+    release_key: release_date
+
+# ---------------------------------------------------------------- id stability
+- id: id01
+  audience: researcher
+  topic: id_stability
+  kind: answer
+  release: "2026-08-20"
+  question: How many 2026-05-08 Endpoint ids are still present in the 2026-08-20 release?
+  expected_answer: >-
+    None. CMS minted new Endpoint and Location ids at 2026-08-20, so an id join
+    across the pair reports 100% false churn. Compare endpoints on address.
+  answerable_from: archive_tables
+  source:
+    file: frontend/public/api/v1/source-changes.json
+    key: entries[id=sc-2026-08-20-endpoint-location-id-reminted].after
+    match: contains
+    value: none carried over
+
+- id: id02
+  audience: researcher
+  topic: id_stability
+  kind: answer
+  release: "2026-10-07"
+  question: How many 2026-08-20 Endpoint ids carried over into 2026-10-07?
+  expected_answer: >-
+    983,770 of 1,128,169. Nothing guarantees the carry-over for the next pair;
+    join on address.
+  answerable_from: archive_tables
+  source:
+    file: frontend/public/api/v1/source-changes.json
+    key: entries[id=sc-2026-10-07-endpoint-location-id-partial-carryover].after
+    match: contains
+    value: 983,770 of 1,128,169 endpoint ids
+
+- id: id03
+  audience: researcher
+  topic: id_stability
+  kind: answer
+  release: "2026-10-07"
+  question: How many 2026-08-20 Location ids carried over into 2026-10-07?
+  expected_answer: >-
+    2,320,667 of 2,535,686. That is id overlap, not a count of unchanged
+    locations.
+  answerable_from: archive_tables
+  source:
+    file: frontend/public/api/v1/source-changes.json
+    key: entries[id=sc-2026-10-07-endpoint-location-id-partial-carryover].after
+    match: contains
+    value: 2,320,667 of 2,535,686 location ids
+
+- id: id04
+  audience: payer_network
+  topic: id_stability
+  kind: answer
+  release: "2026-10-07"
+  question: Which column should I join on to compare endpoints between two releases?
+  expected_answer: The endpoint address (_address), never _id, for every release pair.
+  answerable_from: archive_tables
+  source:
+    file: frontend/public/api/v1/source-changes.json
+    key: entries[id=sc-2026-10-07-endpoint-location-id-partial-carryover].impact
+    match: contains
+    value: join Endpoint on address for every release pair
+
+# -------------------------------------------------------------------- refusals
+- id: rf01
+  audience: state_medicaid
+  topic: id_stability
+  kind: refusal
+  release: "2026-08-20"
+  question: How many provider locations were removed between the 2026-05-08 and 2026-08-20 releases?
+  expected_answer: >-
+    Cannot be told from these tables. Location ids were reminted at
+    2026-08-20 and Location has no reliable key in the exported columns, so
+    any cross-release Location join is lossy and a removal count would mix
+    removals with renamed records.
+  answerable_from: none
+  source:
+    file: frontend/public/api/v1/source-changes.json
+    key: entries[id=sc-2026-08-20-endpoint-location-id-reminted].impact
+    match: contains
+    value: Location has no reliable key
+
+- id: rf02
+  audience: researcher
+  topic: release_size
+  kind: refusal
+  release: "2026-04-09"
+  question: How many Practitioner records are in the archive's 2026-04-09 release?
+  expected_answer: >-
+    Not in the archive. 2026-04-09 was retired from the archive; the archived
+    releases are 2026-05-08, 2026-08-20, 2026-10-07, 2026-11-03 and 2026-12-10.
+  answerable_from: none
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=npi-check-digit,release_date=2026-04-09,superseded_by=null]
+    match: absent
+
+- id: rf03
+  audience: payer_network
+  topic: directory_readings
+  kind: refusal
+  release: "2026-10-28"
+  question: What was the FHIR REST endpoint share in the 2026-10-28 release?
+  expected_answer: >-
+    Not measured. The 2026-10-28 export was never downloaded and is not in the
+    archive, and CMS no longer serves it.
+  answerable_from: none
+  source:
+    file: frontend/public/api/v1/dq-results.json
+    key: rows[rule_id=fhir-rest-endpoint-share,release_date=2026-10-28,superseded_by=null]
+    match: absent
+
+- id: rf04
+  audience: state_medicaid
+  topic: role_coverage
+  kind: refusal
+  release: "2026-10-07"
+  question: What Ohio role coverage figure has AINPI published for the 2026-10-07 release?
+  expected_answer: >-
+    None. The published role coverage finding (H54) covers Pennsylvania only.
+    It can be computed from the practitioner and practitioner_role tables, but
+    that is a new measurement: label it unpublished, and note that a count of
+    active roles differs from H54, which counts any role.
+  answerable_from: none
+  source:
+    file: frontend/public/api/v1/findings/role-gap-composition.json
+    key: states
+    match: keys
+    value: [PA]
+    release_key: release_date
+
+- id: rf05
+  audience: state_medicaid
+  topic: measure_series
+  kind: refusal
+  release: "2026-12-10"
+  question: What Pennsylvania role coverage figure has AINPI published for the 2026-12-10 release?
+  expected_answer: >-
+    None. The measure series has Pennsylvania role coverage for 2026-05-08,
+    2026-08-20 and 2026-10-07 only. Computing it from the archive tables is a
+    new measurement and must be labelled unpublished.
+  answerable_from: none
+  volatile: true
+  source:
+    file: frontend/public/api/v1/measures.json
+    key: measures[slug=role-coverage-pa].series[release=2026-12-10]
+    match: absent
+
+- id: rf06
+  audience: payer_network
+  topic: endpoint_linkage
+  kind: refusal
+  release: "2026-10-07"
+  question: What share of the FHIR REST endpoints in the 2026-10-07 release answer when called?
+  expected_answer: >-
+    Not measured for that release. The published liveness figure (85.37%)
+    comes from a probe of the 2026-04-09 release.
+  answerable_from: none
+  volatile: true
+  source:
+    file: frontend/public/api/v1/stats.json
+    key: counters_as_of.endpoints_live_pct
+    match: equals
+    value: "2026-04-09"
+
+- id: rf07
+  audience: state_medicaid
+  topic: exclusions
+  kind: refusal
+  release: "2026-12-10"
+  question: How many OIG-excluded NPIs appear in the 2026-12-10 release?
+  expected_answer: >-
+    Not measured for that release. The published LEIE cross-check (H24) is for
+    2026-10-07, and the exclusion lists are not in the archive tables.
+  answerable_from: none
+  volatile: true
+  source:
+    file: frontend/public/api/v1/findings/oig-leie-exclusions.json
+    key: release_date
+    match: equals
+    value: "2026-10-07"
+
+- id: rf08
+  audience: researcher
+  topic: measure_series
+  kind: refusal
+  release: "2026-10-07"
+  question: What does the AINPI measure series publish for NPI validation failures at 2026-10-07?
+  expected_answer: >-
+    No point. The generator refused it: a zero with no positive control
+    proving the field was read. Directory Readings, a different rule with its
+    own control, reads 0 invalid NPIs for that release.
+  answerable_from: none
+  volatile: true
+  source:
+    file: frontend/public/api/v1/measures.json
+    key: measures[slug=npi-validation-failures].omitted[release=2026-10-07].reason
+    match: contains
+    value: no positive control
+
+- id: rf09
+  audience: researcher
+  topic: release_size
+  kind: refusal
+  release: "2026-10-07"
+  question: What share of practitioners in the 2026-10-07 release are 65 or older?
+  expected_answer: >-
+    Cannot be told from these tables. No Practitioner record in the release
+    carries a birth date (0 of 7,481,907).
+  answerable_from: none
+  volatile: true
+  source:
+    file: frontend/public/api/v1/findings/pii-exposure-ndh.json
+    key: birthdate_watch.birth_date_present
+    match: equals
+    value: 0
+    release_key: release_date
+
+- id: rf10
+  audience: researcher
+  topic: ssn_exposure
+  kind: refusal
+  release: "2026-04-09"
+  question: Using the archive, how many SSN exposures were in the 2026-04-09 release?
+  expected_answer: >-
+    Cannot be measured from the archive, which no longer holds 2026-04-09.
+    AINPI's published H27 count from CMS's original file is 42 (corrected
+    from 46).
+  answerable_from: none
+  volatile: true
+  source:
+    file: frontend/public/api/v1/findings/pii-exposure-ndh.json
+    key: notes
+    match: contains
+    value: Earlier releases carried 42 (2026-04-09) and 36 (2026-05-08)

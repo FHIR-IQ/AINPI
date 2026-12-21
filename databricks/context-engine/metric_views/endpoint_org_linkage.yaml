@@ -1,0 +1,48 @@
+# Metric view template: endpoint_org_linkage
+# STATUS: template, not yet run against the warehouse.
+# Metric definition: ../metrics/endpoint-org-linkage.yaml
+# Rule: ndh_quality endpoint-org-linkage v1 (CC0 1.0), hypothesis H50.
+# The organization side is reduced to distinct references per release before
+# the join, as the rule does, so an endpoint matches at most once.
+# Catalog: written for ainpi_r2.ainpi; replace with the recipient's catalog.
+version: 1.1
+comment: >-
+  Template, not yet run against the warehouse. Share of FHIR REST endpoints
+  whose managingOrganization resolves to an Organization in the same release,
+  the ndh_quality rule endpoint-org-linkage v1. Independent AINPI package; not
+  produced, reviewed or endorsed by CMS or Databricks. Filter on Release: the
+  source scans the endpoint and organization tables for every release asked.
+source: |-
+  SELECT e.release_date,
+         e._managing_org_id IS NOT NULL AS reference_present,
+         o.ref IS NOT NULL AS resolves
+  FROM ainpi_r2.ainpi.endpoint e
+  LEFT JOIN (SELECT DISTINCT release_date, concat('Organization/', _id) AS ref
+             FROM ainpi_r2.ainpi.organization) o
+    ON o.release_date = e.release_date AND o.ref = e._managing_org_id
+  WHERE e._connection_type = 'hl7-fhir-rest'
+
+dimensions:
+  - name: Release
+    expr: release_date
+    comment: NDH release date (STRING, YYYY-MM-DD).
+    synonyms: [release date, NDH release, snapshot]
+
+measures:
+  - name: FHIR REST Endpoints
+    expr: COUNT(1)
+    comment: Denominator of endpoint-org-linkage.
+  - name: Owner Reference Present
+    expr: COUNT_IF(reference_present)
+    comment: >-
+      Endpoints whose managingOrganization reference is present, resolvable or
+      not (with_reference= in the Directory Readings detail). Not the number to cite.
+  - name: Owner Resolves
+    expr: COUNT_IF(resolves)
+    comment: Numerator of endpoint-org-linkage. The reference names an Organization in the same release.
+  - name: Endpoint Organization Linkage
+    expr: COUNT_IF(resolves) / NULLIF(COUNT(1), 0)
+    comment: >-
+      Owner Resolves over FHIR REST Endpoints. Must equal the live Directory
+      Readings value (rule_id endpoint-org-linkage) for the release.
+    synonyms: [endpoint attribution, linkage share, owner share]

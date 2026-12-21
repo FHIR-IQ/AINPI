@@ -1,0 +1,46 @@
+# Metric definition, AINPI provider-directory context engine.
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or Databricks.
+id: payer-directory-endpoints
+name: FHIR REST endpoints that are payer provider directories
+unit: ratio
+rule:
+  id: payer-directory-endpoints
+  version: 1
+  package: ndh_quality (CC0 1.0)
+  file: ndh_quality/ndh_quality/rules/rule_payer_directory_endpoints.py
+hypotheses: [H49]
+measure_series_slug: payer-directory-endpoints
+business_definition: >-
+  The share of FHIR REST endpoint addresses that are payer provider-directory
+  APIs or bulk files, found by a URL-path signal or a host signal. Payer
+  directories carry the practitioner-to-organization affiliations the
+  directory often leaves empty.
+calculation:
+  numerator: >-
+    hl7-fhir-rest addresses the classifier marks as a payer directory by path,
+    by host, or both. The host signal uses CMS contract IDs read from the
+    release's InsurancePlan resources plus a hand-checked list of payer hosts.
+  denominator: Endpoint rows with _connection_type = 'hl7-fhir-rest'.
+  value: numerator / denominator
+  control: >-
+    Non-empty addresses; the classifier's own known-directory and
+    known-non-directory checks run first and stop the run on failure.
+  verdict: recorded (severity monitor, no threshold)
+  detail_tokens: path_only, host_only, both, contract, curated, bulk, api, placeholder
+source:
+  tables:
+    - table: ainpi_r2.ainpi.endpoint
+      columns: [release_date, _connection_type, _address]
+release_grain: One value per release_date.
+published_readings:
+  file: frontend/public/api/v1/dq-results.json
+  select: rows[rule_id=payer-directory-endpoints, superseded_by=null]
+template_basis: directory_readings
+template_reason: >-
+  The classification runs in Python (ndh_quality/ndh_quality/payer_directory.py)
+  and needs InsurancePlan contract IDs, which are not in the archive tables.
+metric_view_template: metric_views/directory_readings.yaml
+caveats:
+  - >-
+    At 2026-10-07 the path signal alone counts 50 and the full classifier 194.
+    The 2026-10-14 update first published 50 and was restated (FHI-71).

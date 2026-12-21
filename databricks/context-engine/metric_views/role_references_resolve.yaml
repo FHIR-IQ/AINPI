@@ -1,0 +1,57 @@
+# Metric view template: role_references_resolve
+# STATUS: template, not yet run against the warehouse.
+# Metric definition: ../metrics/role-references-resolve.yaml
+# Rule: ndh_quality role-references-resolve v2 (CC0 1.0), hypotheses H6-H8 (role side).
+# Blank references count as absent, not dangling, as in the rule.
+# Catalog: written for ainpi_r2.ainpi; replace with the recipient's catalog.
+version: 1.1
+comment: >-
+  Template, not yet run against the warehouse. Share of PractitionerRole
+  practitioner and organization references that resolve inside the same
+  release, the ndh_quality rule role-references-resolve v2. Independent AINPI
+  package; not produced, reviewed or endorsed by CMS or Databricks. Filter on
+  Release: the source scans three tables.
+source: |-
+  SELECT r.release_date,
+         r.pid IS NOT NULL AS practitioner_ref_present,
+         r.pid IS NOT NULL AND p.ref IS NOT NULL AS practitioner_ref_resolves,
+         r.oid IS NOT NULL AS organization_ref_present,
+         r.oid IS NOT NULL AND o.ref IS NOT NULL AS organization_ref_resolves
+  FROM (SELECT release_date,
+               nullif(trim(_practitioner_id), '') AS pid,
+               nullif(trim(_org_id), '') AS oid
+        FROM ainpi_r2.ainpi.practitioner_role) r
+  LEFT JOIN (SELECT DISTINCT release_date, concat('Practitioner/', _id) AS ref
+             FROM ainpi_r2.ainpi.practitioner) p
+    ON p.release_date = r.release_date AND p.ref = r.pid
+  LEFT JOIN (SELECT DISTINCT release_date, concat('Organization/', _id) AS ref
+             FROM ainpi_r2.ainpi.organization) o
+    ON o.release_date = r.release_date AND o.ref = r.oid
+
+dimensions:
+  - name: Release
+    expr: release_date
+    comment: NDH release date (STRING, YYYY-MM-DD).
+    synonyms: [release date, NDH release, snapshot]
+
+measures:
+  - name: Practitioner References Present
+    expr: COUNT_IF(practitioner_ref_present)
+    comment: Non-blank practitioner references; the rule's control.
+  - name: Practitioner References Resolving
+    expr: COUNT_IF(practitioner_ref_resolves)
+    comment: Practitioner references naming a Practitioner in the same release.
+  - name: Organization References Present
+    expr: COUNT_IF(organization_ref_present)
+    comment: Non-blank organization references.
+  - name: Organization References Resolving
+    expr: COUNT_IF(organization_ref_resolves)
+    comment: Organization references naming an Organization in the same release.
+  - name: Role Reference Resolution
+    expr: >-
+      (COUNT_IF(practitioner_ref_resolves) + COUNT_IF(organization_ref_resolves))
+      / NULLIF(COUNT_IF(practitioner_ref_present) + COUNT_IF(organization_ref_present), 0)
+    comment: >-
+      Resolving over present, both reference kinds together. The rule passes
+      at 0.99 or more. Must equal the live Directory Readings value (rule_id
+      role-references-resolve) for the release.

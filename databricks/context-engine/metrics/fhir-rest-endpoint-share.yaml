@@ -1,0 +1,40 @@
+# Metric definition, AINPI provider-directory context engine.
+# Independent AINPI package. Not produced, reviewed or endorsed by CMS or Databricks.
+id: fhir-rest-endpoint-share
+name: FHIR REST endpoint share
+unit: ratio
+rule:
+  id: fhir-rest-endpoint-share
+  version: 1
+  package: ndh_quality (CC0 1.0)
+  file: ndh_quality/ndh_quality/rules/rule_fhir_rest_endpoint_share.py
+hypotheses: [H28]
+measure_series_slug: fhir-rest-endpoint-share
+business_definition: >-
+  The share of Endpoint resources that are FHIR REST APIs an integrator can
+  query. The rest are Direct secure-messaging addresses, which are not APIs.
+  The FHIR REST subset, not the Endpoint resource count, is the denominator for
+  any "find the FHIR endpoint for this provider" question.
+calculation:
+  numerator: Endpoint rows with _connection_type = 'hl7-fhir-rest'.
+  denominator: All Endpoint rows.
+  value: numerator / denominator
+  control: Endpoint rows with a connection type (typed in the detail).
+  verdict: recorded (severity monitor, no threshold)
+  detail_tokens: typed
+source:
+  tables:
+    - table: ainpi_r2.ainpi.endpoint
+      columns: [release_date, _connection_type]
+release_grain: >-
+  One value per release_date. Counts rows, not distinct addresses; one address
+  can appear on more than one row.
+published_readings:
+  file: frontend/public/api/v1/dq-results.json
+  select: rows[rule_id=fhir-rest-endpoint-share, superseded_by=null]
+template_basis: base_tables
+metric_view_template: metric_views/fhir_rest_endpoint_share.yaml
+caveats:
+  - >-
+    Endpoint ids were reminted at 2026-05-08 and 2026-08-20. Compare endpoints
+    across releases on _address, never on _id.
