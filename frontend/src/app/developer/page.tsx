@@ -613,9 +613,9 @@ export default function DeveloperPage() {
               <strong>Signed-in endpoint.</strong> For clients that connect through OAuth, such as a
               custom connector in Claude or ChatGPT, use{' '}
               <code className="font-mono text-xs">https://ainpi.dev/api/account/mcp</code>. The
-              client registers itself, sends you to{' '}
+              client registers itself or names its metadata document, sends you to{' '}
               <code className="font-mono text-xs">/oauth/authorize</code>, and you paste an AINPI API
-              key there. OAuth 2.1 with dynamic client registration and PKCE; metadata at{' '}
+              key there. OAuth 2.1 with PKCE and either dynamic client registration or a client ID metadata document (an https URL as client_id); metadata at{' '}
               <code className="font-mono text-xs">/.well-known/oauth-authorization-server</code>. The
               client gets a 1-hour access token and a 30-day refresh token that rotates on use. To
               revoke access, revoke the key: every token issued for it stops working. This endpoint

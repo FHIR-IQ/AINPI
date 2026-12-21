@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import Navbar from '@/components/Navbar';
+import { headers } from 'next/headers';
 import { checkAuthorize } from '@/lib/oauth';
-import { loadClient } from '@/lib/oauth-client';
+import { resolveClient } from '@/lib/oauth-client';
+import { clientIpFromHeaders } from '@/lib/rate-limit';
 
 /**
  * /oauth/authorize: the sign-in step of OAuth for the AINPI MCP server.
@@ -21,8 +23,12 @@ export default async function AuthorizePage(props: { searchParams: Promise<Searc
   const searchParams = await props.searchParams;
   const q: Record<string, string | undefined> = {};
   for (const k of PASSED) q[k] = first(searchParams[k]);
-  const client = await loadClient(q.client_id);
-  const check = checkAuthorize(q, client);
+  // A URL client_id is read from its client metadata document, limited per
+  // IP; a failure there is shown here and never redirected.
+  const lookup = await resolveClient(q.client_id, clientIpFromHeaders(await headers()));
+  const client = lookup.ok ? lookup.client : null;
+  const check: ReturnType<typeof checkAuthorize> =
+    !lookup.ok && q.client_id ? { ok: false, redirect: false, description: lookup.description } : checkAuthorize(q, client);
   // Never redirect from a GET: registration is open, so an automatic bounce
   // on an error would make ainpi.dev a redirector to any registered address
   // (RFC 9700 4.11.2). The error is shown here; redirects happen only after
@@ -43,8 +49,18 @@ export default async function AuthorizePage(props: { searchParams: Promise<Searc
         ) : (
           <>
             <p className="mt-4 text-sm text-gray-700">
-              An application{client?.clientName ? <> calling itself <strong>{client.clientName}</strong></> : null} wants to use the
-              AINPI tools as you. It will return to <code className="font-mono text-xs">{host}</code>. Choose Allow only if you
+              An application{client?.clientName ? <> calling itself <strong>{client.clientName}</strong></> : null}
+              {client?.metadataHost ? (
+                <>
+                  {' '}
+                  (details published at{' '}
+                  <code className="font-mono text-xs" data-testid="client-id-host">
+                    {client.metadataHost}
+                  </code>
+                  )
+                </>
+              ) : null}{' '}
+              wants to use the AINPI tools as you. It will return to <code className="font-mono text-xs">{host}</code>. Choose Allow only if you
               started this connection.
             </p>
             <form method="post" action="/api/oauth/authorize" className="mt-6 space-y-4 text-sm">

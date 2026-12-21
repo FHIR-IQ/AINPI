@@ -42,7 +42,7 @@
     },
     {
       "name": "OAuth",
-      "description": "Sign-in for the signed-in MCP server: OAuth 2.1 with dynamic registration and PKCE."
+      "description": "Sign-in for the signed-in MCP server: OAuth 2.1 with PKCE, and either dynamic registration or a Client ID Metadata Document (an https URL as client_id)."
     },
     {
       "name": "Endpoint feedback sandbox",
@@ -1479,7 +1479,7 @@
         ],
         "operationId": "oauthAuthorize",
         "summary": "Sign-in form backend",
-        "description": "Clients send the user to the page https://ainpi.dev/oauth/authorize (the `authorization_endpoint`) with `response_type=code`, `client_id`, `redirect_uri`, `state`, `code_challenge` and `code_challenge_method=S256`; the user pastes an AINPI API key there. That page posts here. Clients do not call this route directly. It redirects (303) only to the client's registered redirect URI, with `code`, `state` and `iss`, or with an `error`. 10 attempts a minute and 50 a day per IP.",
+        "description": "Clients send the user to the page https://ainpi.dev/oauth/authorize (the `authorization_endpoint`) with `response_type=code`, `client_id`, `redirect_uri`, `state`, `code_challenge` and `code_challenge_method=S256`; the user pastes an AINPI API key there. That page posts here. Clients do not call this route directly. `client_id` is either an id from /api/oauth/register or an https URL naming a Client ID Metadata Document. AINPI fetches that document (one GET, no redirects followed, at most 5 KB, 5 s), requires its `client_id` to equal the URL exactly, takes `redirect_uris` from it, refuses a client secret, an auth method other than `none` and any loopback redirect URI, and keeps it in memory for its `max-age` clamped to 5 minutes to 24 hours. Uncached fetches are limited to 10 a minute and 100 a day per IP, and 60 a minute in all. It redirects (303) only to a redirect URI the client registered or its document lists, with `code`, `state` and `iss`, or with an `error`. 10 attempts a minute and 50 a day per IP.",
         "security": [
           {}
         ],
@@ -1499,7 +1499,10 @@
             "description": "Redirect to the client with a code or an error, or back to the sign-in page."
           },
           "400": {
-            "description": "The authorization request is invalid and no redirect URI can be trusted."
+            "description": "The authorization request is invalid, or the client metadata document cannot be used, and no redirect URI can be trusted."
+          },
+          "429": {
+            "description": "Too many client metadata document fetches from this IP address or in all. Try again in a minute."
           }
         }
       }
@@ -1622,7 +1625,7 @@
         ],
         "operationId": "oauthServerMetadata",
         "summary": "Authorization server metadata (RFC 8414)",
-        "description": "Issuer, endpoints, PKCE S256, scope `mcp`.",
+        "description": "Issuer, endpoints, PKCE S256, scope `mcp`, and `client_id_metadata_document_supported: true`.",
         "security": [
           {}
         ],

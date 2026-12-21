@@ -4,7 +4,8 @@
  * https://ainpi.dev/oauth/authorize. No accounts, no passwords.
  *
  * What is implemented, and only this: RFC 8414 metadata, RFC 7591 dynamic
- * client registration for public clients, the authorization-code grant with
+ * client registration for public clients, OAuth Client ID Metadata Documents
+ * (a URL as client_id, src/lib/oauth-cimd.ts), the authorization-code grant with
  * PKCE S256 (required), and the refresh-token grant with rotation. RFC 9728
  * protected-resource metadata is served for the MCP endpoints.
  *
@@ -57,6 +58,10 @@ export function authorizationServerMetadata() {
     code_challenge_methods_supported: ['S256'],
     authorization_response_iss_parameter_supported: true,
     token_endpoint_auth_methods_supported: ['none'],
+    // Clients may use an https URL as client_id instead of registering
+    // (src/lib/oauth-cimd.ts). Claude selects that only when 'none' is also
+    // listed above.
+    client_id_metadata_document_supported: true,
     scopes_supported: [SCOPE],
     service_documentation: `${ISSUER}/developer#mcp`,
   };
