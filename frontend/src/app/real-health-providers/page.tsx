@@ -288,8 +288,9 @@ export default function RealHealthProvidersPage() {
                   90-day verification cadence
                 </td>
                 <td className="py-3 px-3 text-gray-700">
-                  AINPI ingests every public NDH release and computes
-                  per-NPI delta. The warehouse holds {CURRENT_RELEASE}; the
+                  AINPI copies each NDH release CMS publishes, daily since
+                  8 December 2026 (three exports in October and November were
+                  missed), and computes per-NPI delta. The warehouse holds {CURRENT_RELEASE}; the
                   archive keeps {listReleases(ARCHIVED_RELEASES)}
                   {RETIRED_RELEASES.length > 0
                     ? ` (${listReleases(RETIRED_RELEASES)} retired)`

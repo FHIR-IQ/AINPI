@@ -68,7 +68,7 @@ DESCRIPTION = (
     "Research data: verify any number against primary sources before acting on it."
 )
 
-ARCHIVE_RELEASES = ("2026-05-08", "2026-08-20", "2026-10-07")
+ARCHIVE_RELEASES = ("2026-05-08", "2026-08-20", "2026-10-07", "2026-11-03", "2026-12-10")
 SPACE_TABLES = TABLES + DERIVED_TABLES
 
 
@@ -123,7 +123,7 @@ TABLE_COLUMNS = {
 # One general instruction block. The API holds it as a list of lines.
 INSTRUCTIONS = f"""\
 DATA
-* These tables are the CMS National Directory of Healthcare (NDH) bulk export, FHIR R4, for three releases: {", ".join(ARCHIVE_RELEASES)}. release_date is a STRING partition column on every table.
+* These tables are the CMS National Directory of Healthcare (NDH) bulk export, FHIR R4, for {len(ARCHIVE_RELEASES)} releases: {", ".join(ARCHIVE_RELEASES)}. release_date is a STRING partition column on every table.
 * Every release is a complete snapshot, not an increment. Always filter or GROUP BY release_date on every table, on both sides of a join. If the user names no release, use '{CURRENT_RELEASE}' and say so in the answer. Never add counts across releases.
 * Each NDH table has `resource`, the full FHIR resource as a JSON STRING (read it with get_json_object(resource, '$.path') or resource:path), plus flattened columns whose names start with an underscore. Prefer the flattened columns; use `resource` only for a field they do not carry.
 * org_endpoint, org_endpoint_summary, measures and directory_readings are curated by AINPI, not CMS files. Run SELECT DISTINCT release_date on them before assuming a release is present.
