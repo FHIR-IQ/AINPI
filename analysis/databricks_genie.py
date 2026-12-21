@@ -56,6 +56,7 @@ from databricks_publish import (  # noqa: E402
     WAREHOUSE_ID,
 )
 from measures_parquet import COLUMNS as MEASURES_COLUMNS  # noqa: E402
+from readings_parquet import COLUMNS as READINGS_COLUMNS  # noqa: E402
 from release import CURRENT_RELEASE  # noqa: E402
 
 TITLE = "Ask the provider directory"
@@ -85,7 +86,8 @@ _REF = {"_id", "_practitioner_id", "_org_id", "_managing_org_id",
 _MATCH = {"_state", "_city", "_connection_type", "_status", "_org_type",
           "_specialty_code", "_specialty_display", "_gender", "release_date",
           "vendor", "source", "org_state", "host",
-          "slug", "unit", "comparable_to_previous"}
+          "slug", "unit", "comparable_to_previous",
+          "rule_id", "status", "severity"}
 TABLE_COLUMNS = {
     "practitioner": ["resource", "_id", "_npi", "_family_name", "_given_name",
                      "_state", "_city", "_postal_code", "_gender", "_active",
@@ -113,6 +115,9 @@ TABLE_COLUMNS = {
     # the two cannot drift; the MEASURES section of the instructions describes
     # the table to Genie.
     "measures": list(MEASURES_COLUMNS),
+    # Directory Readings, every row of dq-results.json. Columns come from the
+    # exporter; the DIRECTORY READINGS section of the instructions describes it.
+    "directory_readings": list(READINGS_COLUMNS),
 }
 
 # One general instruction block. The API holds it as a list of lines.
@@ -121,7 +126,7 @@ DATA
 * These tables are the CMS National Directory of Healthcare (NDH) bulk export, FHIR R4, for three releases: {", ".join(ARCHIVE_RELEASES)}. release_date is a STRING partition column on every table.
 * Every release is a complete snapshot, not an increment. Always filter or GROUP BY release_date on every table, on both sides of a join. If the user names no release, use '{CURRENT_RELEASE}' and say so in the answer. Never add counts across releases.
 * Each NDH table has `resource`, the full FHIR resource as a JSON STRING (read it with get_json_object(resource, '$.path') or resource:path), plus flattened columns whose names start with an underscore. Prefer the flattened columns; use `resource` only for a field they do not carry.
-* org_endpoint, org_endpoint_summary and measures are curated by AINPI, not CMS files. Run SELECT DISTINCT release_date on them before assuming a release is present.
+* org_endpoint, org_endpoint_summary, measures and directory_readings are curated by AINPI, not CMS files. Run SELECT DISTINCT release_date on them before assuming a release is present.
 
 JOINS
 * Reference columns hold full FHIR reference strings, not bare ids: practitioner_role._practitioner_id is like 'Practitioner/Practitioner-1639539059', _org_id and _managing_org_id like 'Organization/Organization-1043899859'. Join by rebuilding the reference from the target id:
@@ -163,6 +168,11 @@ ORG_ENDPOINT
 MEASURES
 * measures is the AINPI measure series: one row per measure (slug) and release_date, the value as published from a committed finding file. value = numerator / denominator for unit ratio, value = numerator for unit count. comparable_to_previous is a string: true, false (a definition break), unreviewed, or NULL for the first point. Only compare two releases of a measure where comparable_to_previous is true.
 * A missing row means the generator refused to publish that point. It is not a zero; never fill it with one.
+
+DIRECTORY READINGS
+* directory_readings holds the AINPI data-quality rules run against each archived release, one row per rule run, the rows behind ainpi.dev/readings. Filter live = true for the current reading. A rule with no live row for a release was not measured there; it is not a zero.
+* A row with status error or control_failed has no value, numerator, denominator or detail. Never report one as a result.
+* Never call a reading a score, grade, rating or ranking. Compare two releases of a rule only at the same rule_version.
 
 ANSWERS
 * State the release and the denominator with every number. This is a research archive: say that numbers should be checked against the source before any decision.

@@ -4397,6 +4397,222 @@ ndh:concept.release_date a skos:Concept ;
     skos:inScheme ndh:concepts ;
     skos:prefLabel "release_date" .
 
+ndh:directory_readings.control_count a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.control_count" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:integer ;
+    skos:definition "The positive control: a count showing the rule read the field it tests, so that a zero is a zero and not an unread field." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "control_count" .
+
+ndh:directory_readings.control_passed a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.control_passed" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:boolean ;
+    skos:definition "True when the positive control passed. A failed control sets status to control_failed. NULL when the row has no control result." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "control_passed" .
+
+ndh:directory_readings.control_previous a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.control_previous" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:integer ;
+    skos:definition "control_count of the same rule on the previous release, when that release was measured. NULL otherwise." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "control_previous" .
+
+ndh:directory_readings.denominator a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.denominator" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:double ;
+    skos:definition "What the rule counted against. NULL on a row with status error or control_failed, or with no value." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "denominator" .
+
+ndh:directory_readings.detail a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.detail" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "The breakdown the rule reports, as key=value tokens. Only numeric values and a few listed words (worst, contract_basis) are published; sections are joined with a pipe and may start with a heading in plain words. worst names the referring type with the lowest resolved share. NULL on a row with status error or control_failed, or when nothing is left to publish." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "detail" .
+
+ndh:directory_readings.engine a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.engine" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "The query engine and version that ran the rule, for example duckdb 2.0.0." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "engine" .
+
+ndh:directory_readings.generated_at a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.generated_at" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "When analysis/dq_run.py last wrote dq-results.json, as ISO 8601 UTC text. The same on every row of one load." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "generated_at" .
+
+ndh:directory_readings.git_sha a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.git_sha" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "Git commit of the AINPI repository the run used." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "git_sha" .
+
+ndh:directory_readings.hypotheses a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.hypotheses" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "The AINPI pre-registered hypotheses the rule implements or checks, comma-joined, for example H6,H8." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "hypotheses" .
+
+ndh:directory_readings.input_rows a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.input_rows" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "JSON text: the row count of each input table the rule run read, keyed by table name with sorted keys." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "input_rows" .
+
+ndh:directory_readings.live a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.live" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:boolean ;
+    skos:definition "True when no later run superseded the row (superseded_by is NULL). Filter on it for the current reading." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "live" .
+
+ndh:directory_readings.measure a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.measure" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "The slug of the published measure (the measures table) the rule must agree with. NULL when the rule has none." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "measure" .
+
+ndh:directory_readings.measure_agrees a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.measure_agrees" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "Text: true or false (whether the numerator and denominator match the published point), definition_mismatch when the two use different definitions, no_point when the measure has no point for the release, not_paired when the rule is not paired with a measure or has no numerator and denominator." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "measure_agrees" .
+
+ndh:directory_readings.measure_value a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.measure_value" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:double ;
+    skos:definition "The value the published measure (measure) holds for this release, for comparison. NULL when the measure has no point for the release or the rule has no measure." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "measure_value" .
+
+ndh:directory_readings.numerator a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.numerator" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:double ;
+    skos:definition "What the rule counted. NULL on a row with status error or control_failed, or with no value." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "numerator" .
+
+ndh:directory_readings.relation a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.relation" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "How the rule relates to its hypotheses: implements, partial, related, or control (a check on the read of the file, not a result about the directory)." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "relation" .
+
+ndh:directory_readings.release_date a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.release_date" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "The NDH release the rule read, as YYYY-MM-DD text. A release with no row for a rule was not measured; it is not a zero." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "release_date" .
+
+ndh:directory_readings.rule_id a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.rule_id" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "Rule identifier, the same in every release, for example endpoint-org-linkage." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "rule_id" .
+
+ndh:directory_readings.rule_version a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.rule_version" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:integer ;
+    skos:definition "Version of the rule that produced the row. It changes when what the rule counts changes; readings of different versions are not comparable." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "rule_version" .
+
+ndh:directory_readings.rules_sha256 a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.rules_sha256" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "SHA-256 of the rule code the run used. NULL for runs recorded before it was kept." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "rules_sha256" .
+
+ndh:directory_readings.run_at a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.run_at" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "When the rule ran, as ISO 8601 UTC text." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "run_at" .
+
+ndh:directory_readings.severity a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.severity" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "monitor (the rule records a value), expect (the value is tested against threshold) or pipeline (a control on the read of the file, whose failure stops the run)." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "severity" .
+
+ndh:directory_readings.status a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.status" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "recorded (a monitor value), pass or fail (against threshold), error (the rule could not run) or control_failed (the positive control failed). Only recorded, pass and fail rows carry a value." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "status" .
+
+ndh:directory_readings.superseded_by a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.superseded_by" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "For a superseded row, the rule version and run time of the row that replaced it, as version@run_at. NULL on a live row." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "superseded_by" .
+
+ndh:directory_readings.threshold a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.threshold" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:double ;
+    skos:definition "The threshold value the rule tests against, compared with threshold_op. NULL for a monitor rule." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "threshold" .
+
+ndh:directory_readings.threshold_op a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.threshold_op" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:string ;
+    skos:definition "The comparison of value with threshold: >=, >, <=, < or ==. NULL for a monitor rule." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "threshold_op" .
+
+ndh:directory_readings.value a owl:DatatypeProperty ;
+    rdfs:label "directory_readings.value" ;
+    rdfs:domain ndh:DirectoryReading ;
+    rdfs:range xsd:double ;
+    skos:definition "The reading: a share (numerator / denominator) or a count, by rule. NULL on a row with status error or control_failed; such a row is not a result." ;
+    uc:mapsTo ndh:table.directory_readings ;
+    uc:mapsToColumn "value" .
+
 ndh:endpoint._address a owl:DatatypeProperty ;
     rdfs:label "endpoint._address" ;
     rdfs:domain ndh:Endpoint ;
@@ -5454,9 +5670,18 @@ ndh:Measure a owl:Class ;
     skos:definition "One row per published measure and release, the value of a fixed question asked of every NDH release." ;
     uc:mapsTo ndh:table.measures .
 
+ndh:DirectoryReading a owl:Class ;
+    rdfs:label "DirectoryReading" ;
+    skos:definition "One row per run of an AINPI data-quality rule against one archived NDH release: a Directory Reading." ;
+    uc:mapsTo ndh:table.directory_readings .
+
 ndh:table.measures a uc:Table ;
     rdfs:label "ainpi.measures" ;
     uc:fullName "ainpi.measures" .
+
+ndh:table.directory_readings a uc:Table ;
+    rdfs:label "ainpi.directory_readings" ;
+    uc:fullName "ainpi.directory_readings" .
 
 ndh:OrganizationAffiliation a owl:Class ;
     rdfs:label "OrganizationAffiliation" ;

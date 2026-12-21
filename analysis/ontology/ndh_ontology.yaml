@@ -828,6 +828,161 @@ tables:
         datatype: string
         definition: "When analysis/measures.py wrote measures.json, as ISO 8601 UTC text. The same on every \
           row of one load."
+  # No apostrophes, as for measures.
+  directory_readings:
+    class: DirectoryReading
+    definition: "One row per run of an AINPI data-quality rule against one archived NDH release: a \
+      Directory Reading."
+    table_comment: "Curated by AINPI, not a CMS file. Directory Readings: the AINPI data-quality rules \
+      (the ndh_quality package) run against each archived NDH release, one row per rule run, \
+      the rows behind https://ainpi.dev/readings. A rule with no row for a release_date was not \
+      measured on that release; it is not a zero and must not be filled with one. A rerun \
+      against changed input supersedes the earlier row rather than overwriting it, so the table \
+      keeps every row: filter live = true for the current reading. Two live rows can stand for \
+      one rule and release when a rule version is added; the readings page shows the trusted \
+      one, then the higher rule_version, then the later run_at. A row with status error or \
+      control_failed carries no value, numerator, denominator or detail. Compare two releases \
+      of a rule only at the same rule_version. A reading is a measurement of the file, never a \
+      score, grade, rating or ranking of anyone. Sample: SELECT release_date, value, numerator, \
+      denominator, status FROM directory_readings WHERE rule_id = 'endpoint-org-linkage' AND \
+      live ORDER BY release_date. Built by analysis/dq_run.py and analysis/readings_parquet.py; \
+      the same data is at https://ainpi.dev/api/v1/dq-results.json and https://ainpi.dev/readings."
+    columns:
+      rule_id:
+        stored: derived
+        datatype: string
+        definition: "Rule identifier, the same in every release, for example endpoint-org-linkage."
+      rule_version:
+        stored: derived
+        datatype: integer
+        definition: "Version of the rule that produced the row. It changes when what the rule counts \
+          changes; readings of different versions are not comparable."
+      hypotheses:
+        stored: derived
+        datatype: string
+        definition: "The AINPI pre-registered hypotheses the rule implements or checks, comma-joined, for \
+          example H6,H8."
+      relation:
+        stored: derived
+        datatype: string
+        definition: "How the rule relates to its hypotheses: implements, partial, related, or control (a \
+          check on the read of the file, not a result about the directory)."
+      measure:
+        stored: derived
+        datatype: string
+        definition: "The slug of the published measure (the measures table) the rule must agree with. \
+          NULL when the rule has none."
+      severity:
+        stored: derived
+        datatype: string
+        definition: "monitor (the rule records a value), expect (the value is tested against threshold) or \
+          pipeline (a control on the read of the file, whose failure stops the run)."
+      threshold:
+        stored: derived
+        datatype: double
+        definition: "The threshold value the rule tests against, compared with threshold_op. NULL for a \
+          monitor rule."
+      threshold_op:
+        stored: derived
+        datatype: string
+        definition: "The comparison of value with threshold: >=, >, <=, < or ==. NULL for a monitor rule."
+      numerator:
+        stored: derived
+        datatype: double
+        definition: "What the rule counted. NULL on a row with status error or control_failed, or with no \
+          value."
+      denominator:
+        stored: derived
+        datatype: double
+        definition: "What the rule counted against. NULL on a row with status error or control_failed, or \
+          with no value."
+      value:
+        stored: derived
+        datatype: double
+        definition: "The reading: a share (numerator / denominator) or a count, by rule. NULL on a row with \
+          status error or control_failed; such a row is not a result."
+      control_count:
+        stored: derived
+        datatype: integer
+        definition: "The positive control: a count showing the rule read the field it tests, so that a zero \
+          is a zero and not an unread field."
+      control_previous:
+        stored: derived
+        datatype: integer
+        definition: "control_count of the same rule on the previous release, when that release was \
+          measured. NULL otherwise."
+      control_passed:
+        stored: derived
+        datatype: boolean
+        definition: "True when the positive control passed. A failed control sets status to \
+          control_failed. NULL when the row has no control result."
+      status:
+        stored: derived
+        datatype: string
+        definition: "recorded (a monitor value), pass or fail (against threshold), error (the rule could \
+          not run) or control_failed (the positive control failed). Only recorded, pass and fail rows \
+          carry a value."
+      detail:
+        stored: derived
+        datatype: string
+        definition: "The breakdown the rule reports, as key=value tokens. Only numeric values and a few \
+          listed words (worst, contract_basis) are published; sections are joined with a pipe and may \
+          start with a heading in plain words. worst names the referring type with the lowest \
+          resolved share. NULL on a row with status error or control_failed, or when nothing is left \
+          to publish."
+      release_date:
+        stored: derived
+        datatype: string
+        definition: "The NDH release the rule read, as YYYY-MM-DD text. A release with no row for a rule was \
+          not measured; it is not a zero."
+      live:
+        stored: derived
+        datatype: boolean
+        definition: "True when no later run superseded the row (superseded_by is NULL). Filter on it for \
+          the current reading."
+      superseded_by:
+        stored: derived
+        datatype: string
+        definition: "For a superseded row, the rule version and run time of the row that replaced it, as \
+          version@run_at. NULL on a live row."
+      measure_value:
+        stored: derived
+        datatype: double
+        definition: "The value the published measure (measure) holds for this release, for comparison. NULL \
+          when the measure has no point for the release or the rule has no measure."
+      measure_agrees:
+        stored: derived
+        datatype: string
+        definition: "Text: true or false (whether the numerator and denominator match the published point), \
+          definition_mismatch when the two use different definitions, no_point when the measure has \
+          no point for the release, not_paired when the rule is not paired with a measure or has no \
+          numerator and denominator."
+      input_rows:
+        stored: derived
+        datatype: string
+        definition: "JSON text: the row count of each input table the rule run read, keyed by table name \
+          with sorted keys."
+      rules_sha256:
+        stored: derived
+        datatype: string
+        definition: "SHA-256 of the rule code the run used. NULL for runs recorded before it was kept."
+      engine:
+        stored: derived
+        datatype: string
+        definition: "The query engine and version that ran the rule, for example duckdb 2.0.0."
+      git_sha:
+        stored: derived
+        datatype: string
+        definition: "Git commit of the AINPI repository the run used."
+      run_at:
+        stored: derived
+        datatype: string
+        definition: "When the rule ran, as ISO 8601 UTC text."
+      generated_at:
+        stored: derived
+        datatype: string
+        definition: "When analysis/dq_run.py last wrote dq-results.json, as ISO 8601 UTC text. The same on \
+          every row of one load."
 relationships:
   - name: role_practitioner
     from: practitioner_role._practitioner_id
