@@ -235,14 +235,26 @@ describe('MCP tools', () => {
     expect(registered.length).toBe(17);
   });
 
+  // /api/account/mcp leaves out the two sandbox tools (buildMcpHandler({ sandboxTools: false })).
+  const sandbox = ['report_interaction', 'get_interaction_report'];
+  const served: Record<string, string[]> = {
+    '/api/mcp': registered,
+    '/api/account/mcp': registered.filter((t) => !sandbox.includes(t)),
+  };
+
+  it('leaves exactly the two sandbox tools off /api/account/mcp (positive control)', () => {
+    for (const t of sandbox) expect(registered).toContain(t);
+    expect(served['/api/account/mcp'].length).toBe(15);
+  });
+
   for (const p of ['/api/mcp', '/api/account/mcp']) {
-    it(`lists exactly the registered tools on POST ${p}`, () => {
+    it(`lists exactly the tools served on POST ${p}`, () => {
       const op = spec.paths[p].post;
-      expect([...op['x-ainpi-mcp-tools']].sort()).toEqual([...registered].sort());
+      expect([...op['x-ainpi-mcp-tools']].sort()).toEqual([...served[p]].sort());
       const named = [...(op.description as string).matchAll(/`([a-z_]+)`/g)].map((m) => m[1]);
-      for (const t of registered) expect(named, t).toContain(t);
+      for (const t of served[p]) expect(named, t).toContain(t);
       for (const n of named.filter((x) => x.includes('_') && !x.includes(':'))) {
-        expect(registered, `description names ${n}, which is not a tool`).toContain(n);
+        expect(served[p], `description names ${n}, which is not a tool served there`).toContain(n);
       }
     });
   }

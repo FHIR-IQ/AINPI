@@ -1,7 +1,8 @@
 /**
  * AINPI MCP server, shared by https://ainpi.dev/api/mcp (public; keys and OAuth tokens optional)
  * and https://ainpi.dev/api/account/mcp (sign-in required, for clients that add a server
- * by URL and sign in with OAuth, such as claude.ai custom connectors).
+ * by URL and sign in with OAuth, such as claude.ai custom connectors). The signed-in
+ * endpoint serves every tool except the two sandbox tools in SANDBOX_TOOLS.
  *
  * A thin, credential-free adapter over the public /api/v1 contract and the
  * existing public search routes, so AI agents (Claude, etc.) can query the
@@ -283,11 +284,25 @@ function annotationsFor(name: string): Annotations {
   return a;
 }
 
+/** Served only where a working-group key can reach them: see buildMcpHandler. */
+export const SANDBOX_TOOLS = ['report_interaction', 'get_interaction_report'] as const;
+
+export interface McpHandlerOptions {
+  /**
+   * Register the two endpoint-feedback sandbox tools (SANDBOX_TOOLS). They
+   * answer only an API key issued to an NPD MCP working-group participant,
+   * and working-group members connect to /api/mcp with that key. Default
+   * true; /api/account/mcp passes false, so a signed-in user who is not in
+   * the group is never offered a tool that would refuse them.
+   */
+  sandboxTools?: boolean;
+}
+
 /**
  * The MCP handler. mcp-handler 2 does not read the request path, so each
  * route that mounts it (/api/mcp, /api/account/mcp) is the endpoint.
  */
-export function buildMcpHandler() {
+export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {}) {
   return createMcpHandler(
   (server) => {
     server.registerTool(
@@ -574,57 +589,61 @@ export function buildMcpHandler() {
       },
     );
 
-    server.registerTool(
-      'report_interaction',
-      {
-        description:
-          'Report how an exchange with another organization went, to the AINPI sandbox of the ' +
-          'proposed NPD Endpoint Feedback API (v0.2). This is a test service, not an NPD API: ' +
-          'reports are private to the reporting organization and deleted after 90 days. Requires ' +
-          'an API key issued to an NPD MCP working group participant (https://ainpi.dev/npd-mcp), ' +
-          'sent on the MCP connection as Authorization: Bearer <key>. The reporter is the key\'s ' +
-          'organization, never a field in the report. Generate a new UUID v4 reportId per report ' +
-          'and reuse it on retry. Never include patient data, secrets, tokens or raw payloads. ' +
-          'Issue vocabulary (stage: codes): ' + VOCABULARY_TEXT + '. Code "other" is allowed with ' +
-          'any stage and then needs a description.',
-        inputSchema: {
-          report: z
-            .record(z.string(), z.unknown())
-            .describe(
-              'The report body exactly as POST /api/v1/interaction-reports takes it: schemaVersion "1.0", ' +
-                'reportId, reporterRole, optional counterpartyReference / counterpartyFpi / endpointReference, ' +
-                'interaction {startedAt, endedAt, optional fhirVersion, operation, resourceType, httpMethod, ' +
-                'httpStatus}, outcome, optional rating 1-5, issues[].',
-            ),
+    // The endpoint-feedback sandbox: only a working-group key may call these,
+    // so they are left off an endpoint built with sandboxTools: false.
+    if (sandboxTools) {
+      server.registerTool(
+        'report_interaction',
+        {
+          description:
+            'Report how an exchange with another organization went, to the AINPI sandbox of the ' +
+            'proposed NPD Endpoint Feedback API (v0.2). This is a test service, not an NPD API: ' +
+            'reports are private to the reporting organization and deleted after 90 days. Requires ' +
+            'an API key issued to an NPD MCP working group participant (https://ainpi.dev/npd-mcp), ' +
+            'sent on the MCP connection as Authorization: Bearer <key>. The reporter is the key\'s ' +
+            'organization, never a field in the report. Generate a new UUID v4 reportId per report ' +
+            'and reuse it on retry. Never include patient data, secrets, tokens or raw payloads. ' +
+            'Issue vocabulary (stage: codes): ' + VOCABULARY_TEXT + '. Code "other" is allowed with ' +
+            'any stage and then needs a description.',
+          inputSchema: {
+            report: z
+              .record(z.string(), z.unknown())
+              .describe(
+                'The report body exactly as POST /api/v1/interaction-reports takes it: schemaVersion "1.0", ' +
+                  'reportId, reporterRole, optional counterpartyReference / counterpartyFpi / endpointReference, ' +
+                  'interaction {startedAt, endedAt, optional fhirVersion, operation, resourceType, httpMethod, ' +
+                  'httpStatus}, outcome, optional rating 1-5, issues[].',
+              ),
+          },
+          annotations: annotationsFor('report_interaction'),
         },
-        annotations: annotationsFor('report_interaction'),
-      },
-      async ({ report }) => {
-        const r = await reporterOrError();
-        if ('error' in r) return r.error!;
-        if (Buffer.byteLength(JSON.stringify(report), 'utf8') > MAX_BODY_BYTES) {
-          return storeResultToTool({ status: 413, body: problem(413, 'The report exceeds the 256 KiB limit.') });
-        }
-        return storeResultToTool(await submitReport(r.reporter!, report, Date.now(), prisma));
-      },
-    );
+        async ({ report }) => {
+          const r = await reporterOrError();
+          if ('error' in r) return r.error!;
+          if (Buffer.byteLength(JSON.stringify(report), 'utf8') > MAX_BODY_BYTES) {
+            return storeResultToTool({ status: 413, body: problem(413, 'The report exceeds the 256 KiB limit.') });
+          }
+          return storeResultToTool(await submitReport(r.reporter!, report, Date.now(), prisma));
+        },
+      );
 
-    server.registerTool(
-      'get_interaction_report',
-      {
-        description:
-          'Read the receipt of an interaction report your own organization submitted to the AINPI ' +
-          'sandbox, by reportId. Another organization\'s report returns not found. Requires the same ' +
-          'API key as report_interaction.',
-        inputSchema: { reportId: z.string().describe('The UUID v4 reportId you submitted') },
-        annotations: annotationsFor('get_interaction_report'),
-      },
-      async ({ reportId }) => {
-        const r = await reporterOrError();
-        if ('error' in r) return r.error!;
-        return storeResultToTool(await getReport(r.reporter!, reportId, Date.now(), prisma));
-      },
-    );
+      server.registerTool(
+        'get_interaction_report',
+        {
+          description:
+            'Read the receipt of an interaction report your own organization submitted to the AINPI ' +
+            'sandbox, by reportId. Another organization\'s report returns not found. Requires the same ' +
+            'API key as report_interaction.',
+          inputSchema: { reportId: z.string().describe('The UUID v4 reportId you submitted') },
+          annotations: annotationsFor('get_interaction_report'),
+        },
+        async ({ reportId }) => {
+          const r = await reporterOrError();
+          if ('error' in r) return r.error!;
+          return storeResultToTool(await getReport(r.reporter!, reportId, Date.now(), prisma));
+        },
+      );
+    }
 
     server.registerTool(
       'search_practitioners',
