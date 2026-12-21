@@ -104,6 +104,28 @@ python3 analysis/build_context_engine.py --check  # fails if stale
 python3 -m pytest analysis/tests/test_context_engine.py -q
 ```
 
+Thirteen questions carry `volatile: true` because `weekly-refresh.yml`
+rewrites the file they cite: `stats.json`, `measures.json` and the H24, H25
+and H27 finding files (`REFRESH_WRITTEN` in `analysis/build_context_engine.py`).
+That workflow pushes to main without running pytest. When one of these values
+changes, the test skips the question and names the question, the file, the
+old and new value and the fix, so main does not fail on the next unrelated
+pull request. A changed value on any other question fails the test.
+
+Refresh step, after each weekly refresh (or any reload):
+
+```bash
+python3 analysis/build_context_engine.py --check
+```
+
+It prints every stale answer, volatile or not, and exits 1 while any remains.
+Update `source.value` and `expected_answer` in `benchmarks/questions.yaml` to
+the new published value, run `python3 analysis/build_context_engine.py` to
+rewrite the CSV, and run `--check` again until it exits 0. If the workflow
+starts running a new script, the test fails until that script is added to
+`REFRESH_SCRIPTS` and, when it writes a cited file, that file to
+`REFRESH_WRITTEN`.
+
 ## Installing it (as intended, untested)
 
 1. Install the AINPI release archive listing from Databricks Marketplace, which

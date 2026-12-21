@@ -56,9 +56,78 @@ def test_equals_is_type_strict():
 
 # ------------------------------------------------------------------ benchmarks
 
+def assert_answer_current(q):
+    """Fail on any fault; on a volatile question, skip a value the refresh changed.
+
+    weekly-refresh.yml rewrites the files volatile questions cite and pushes to
+    main without running pytest, so failing here would turn main red quietly
+    and break the next unrelated PR. `build_context_engine.py --check` still
+    exits 1 on these, for the person updating the questions.
+    """
+    problems, stale = ce.check(q)
+    assert problems == []
+    if not stale:
+        return
+    if q.get("volatile"):
+        pytest.skip("; ".join(
+            f"{s.qid}: {s.file} {s.key} changed from {s.old!r} to {s.new!r}" for s in stale
+        ) + f". To update: {ce.UPDATE_COMMAND}")
+    raise AssertionError("; ".join(str(s) for s in stale))
+
+
 @pytest.mark.parametrize("q", QUESTIONS, ids=[q["id"] for q in QUESTIONS])
 def test_benchmark_answer_matches_published_source(q):
-    assert ce.check_question(q) == []
+    assert_answer_current(q)
+
+
+def _stale_question(volatile):
+    q = next(q for q in QUESTIONS if bool(q.get("volatile")) is volatile
+             and q["source"]["match"] == "equals")
+    bad = json.loads(json.dumps(q))
+    bad["source"]["value"] = -1
+    bad["expected_answer"] = bad["expected_answer"] + " -1"
+    return q, bad
+
+
+def test_a_volatile_mismatch_skips_with_the_fix():
+    q, bad = _stale_question(True)
+    with pytest.raises(pytest.skip.Exception) as e:
+        assert_answer_current(bad)
+    msg = str(e.value)
+    real = ce.resolve(ce.load_json(q["source"]["file"]), q["source"]["key"])
+    for part in (q["id"], q["source"]["file"], "-1", repr(real),
+                 "python3 analysis/build_context_engine.py --check"):
+        assert part in msg, part
+    # --check still reports it and exits 1.
+    assert ce.check_question(bad)
+
+
+def test_a_non_volatile_mismatch_fails():
+    _, bad = _stale_question(False)
+    with pytest.raises(AssertionError):
+        assert_answer_current(bad)
+
+
+def test_a_fault_in_a_volatile_question_still_fails():
+    q, _ = _stale_question(True)
+    bad = json.loads(json.dumps(q))
+    bad["audience"] = "nobody"
+    with pytest.raises(AssertionError):
+        assert_answer_current(bad)
+
+
+def test_volatile_files_are_the_ones_weekly_refresh_rewrites():
+    scripts = ce.refresh_scripts()
+    unknown = scripts - ce.REFRESH_SCRIPTS
+    assert not unknown, (
+        f"weekly-refresh.yml now runs {sorted(unknown)}: check whether it writes a file a "
+        "benchmark question cites, add that file to REFRESH_WRITTEN, then add the script "
+        "to REFRESH_SCRIPTS")
+    for path, script in ce.REFRESH_WRITTEN.items():
+        assert script in scripts, f"{script} (writes {path}) is no longer in weekly-refresh.yml"
+    # Each question is volatile exactly when its file is rewritten (check() enforces it).
+    for q in QUESTIONS:
+        assert bool(q.get("volatile")) == (q["source"]["file"] in ce.REFRESH_WRITTEN), q["id"]
 
 
 def test_benchmark_set_shape():

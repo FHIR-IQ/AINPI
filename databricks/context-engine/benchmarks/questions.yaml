@@ -31,6 +31,12 @@
 #                    release_key: optional key whose value must equal the
 #                    question's release (guards single-release files that a
 #                    refresh or reload overwrites)
+#   volatile         true when weekly-refresh.yml rewrites the source file
+#                    (REFRESH_WRITTEN in analysis/build_context_engine.py).
+#                    The refresh pushes to main without running pytest, so a
+#                    changed value on a volatile question is skipped in pytest,
+#                    not failed; `python3 analysis/build_context_engine.py
+#                    --check` reports it and exits 1. Omitted means false.
 #
 # Selector syntax: dot-separated keys; name[k=v,k2=v2] picks the one list item
 # whose fields match (v "null" matches JSON null). A selector that matches
@@ -125,6 +131,7 @@ questions:
   question: How many FHIR resources in total are in the 2026-10-07 release, across the six resource types?
   expected_answer: 24,761,939 resources.
   answerable_from: archive_tables
+  volatile: true
   source:
     file: frontend/public/api/v1/stats.json
     key: counters.resources_processed
@@ -356,6 +363,7 @@ questions:
   question: What was the endpoint-to-organization linkage share in the 2026-05-08 release?
   expected_answer: 19,334 of 114,071 FHIR REST endpoints (16.9%).
   answerable_from: measures
+  volatile: true
   source:
     file: frontend/public/api/v1/measures.json
     key: measures[slug=endpoint-org-linkage].series[release=2026-05-08].numerator
@@ -482,6 +490,7 @@ questions:
   question: What was Pennsylvania role coverage in the 2026-05-08 release?
   expected_answer: 38.1% (86,816 of 227,727).
   answerable_from: measures
+  volatile: true
   source:
     file: frontend/public/api/v1/measures.json
     key: measures[slug=role-coverage-pa].series[release=2026-05-08].numerator
@@ -517,6 +526,7 @@ questions:
     5 records whose only match was an international fax number. The archive
     has replaced the 36 values with a marker.
   answerable_from: measures
+  volatile: true
   source:
     file: frontend/public/api/v1/measures.json
     key: measures[slug=ssn-exposures].series[release=2026-05-08].value
@@ -531,6 +541,7 @@ questions:
   question: What SSN exposure count was first published for 2026-05-08, before the correction?
   expected_answer: 41, restated to 36 on 2026-12-19.
   answerable_from: measures
+  volatile: true
   source:
     file: frontend/public/api/v1/measures.json
     key: measures[slug=ssn-exposures].series[release=2026-05-08].restatements[as_published_value=41].as_published_value
@@ -580,6 +591,7 @@ questions:
     7,990 of the 9,116 actively excluded LEIE NPIs. The LEIE is not in the
     archive tables; this is the published H24 finding.
   answerable_from: published_finding
+  volatile: true
   source:
     file: frontend/public/api/v1/findings/oig-leie-exclusions.json
     key: numerator
@@ -597,6 +609,7 @@ questions:
     3,706 of the 7,063 SAM.gov exclusion NPIs, measured against SAM extract
     V2_26120. SAM.gov is not in the archive tables; this is the published H25 finding.
   answerable_from: published_finding
+  volatile: true
   source:
     file: frontend/public/api/v1/findings/sam-exclusions.json
     key: numerator
@@ -746,6 +759,7 @@ questions:
     2026-08-20 and 2026-10-07 only. Computing it from the archive tables is a
     new measurement and must be labelled unpublished.
   answerable_from: none
+  volatile: true
   source:
     file: frontend/public/api/v1/measures.json
     key: measures[slug=role-coverage-pa].series[release=2026-12-10]
@@ -761,6 +775,7 @@ questions:
     Not measured for that release. The published liveness figure (85.37%)
     comes from a probe of the 2026-04-09 release.
   answerable_from: none
+  volatile: true
   source:
     file: frontend/public/api/v1/stats.json
     key: counters_as_of.endpoints_live_pct
@@ -777,6 +792,7 @@ questions:
     Not measured for that release. The published LEIE cross-check (H24) is for
     2026-10-07, and the exclusion lists are not in the archive tables.
   answerable_from: none
+  volatile: true
   source:
     file: frontend/public/api/v1/findings/oig-leie-exclusions.json
     key: release_date
@@ -794,6 +810,7 @@ questions:
     proving the field was read. Directory Readings, a different rule with its
     own control, reads 0 invalid NPIs for that release.
   answerable_from: none
+  volatile: true
   source:
     file: frontend/public/api/v1/measures.json
     key: measures[slug=npi-validation-failures].omitted[release=2026-10-07].reason
@@ -810,6 +827,7 @@ questions:
     Cannot be told from these tables. No Practitioner record in the release
     carries a birth date (0 of 7,481,907).
   answerable_from: none
+  volatile: true
   source:
     file: frontend/public/api/v1/findings/pii-exposure-ndh.json
     key: birthdate_watch.birth_date_present
@@ -828,6 +846,7 @@ questions:
     AINPI's published H27 count from CMS's original file is 42 (corrected
     from 46).
   answerable_from: none
+  volatile: true
   source:
     file: frontend/public/api/v1/findings/pii-exposure-ndh.json
     key: notes
