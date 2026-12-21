@@ -34,6 +34,18 @@ def _ontology_version() -> str:
     return m.group(1)
 
 
+MCP_SERVER_TS = REPO_ROOT / "frontend" / "src" / "lib" / "mcp-server.ts"
+
+
+def mcp_tools() -> list[str]:
+    """Tool names registered on the MCP server, read from its source so the
+    manifest cannot list a tool that does not exist (stdlib only)."""
+    names = re.findall(r"registerTool\(\s*'([a-z_]+)'", MCP_SERVER_TS.read_text(encoding="utf-8"))
+    if not names:
+        raise SystemExit(f"no registerTool calls found in {MCP_SERVER_TS}; the pattern no longer matches")
+    return names
+
+
 def main() -> None:
     findings_dir = API_V1 / "findings"
     states_dir = API_V1 / "states"
@@ -146,6 +158,9 @@ def main() -> None:
                 {"path": "/api/v1/findings/{slug}.json", "summary": "Per-finding detail (see findings list below)"},
                 {"path": "/api/v1/states/{state}.json", "summary": "State-scoped findings (see states list below)"},
                 {"path": "/api/v1/networks.json", "summary": "Health data networks, routes by use case, sources"},
+                {"path": "/api/v1/measures.json", "summary": "Each published measure across releases, restatements marked"},
+                {"path": "/api/v1/dq-results.json", "summary": "Directory Readings rows: every rule against every archived release"},
+                {"path": "/api/v1/openapi.json", "summary": "OpenAPI 3.1 description of the public API"},
             ],
             "live_api": [
                 {"path": "/api/npd/search?npi={npi}", "summary": "Provider profile by NPI: CMS directory record, NPPES, exclusions, endpoints and a per-fact record check"},
@@ -197,6 +212,24 @@ def main() -> None:
                 },
             },
         },
+        "api_reference": {
+            "openapi_url": f"{SITE}/api/v1/openapi.json",
+            "html_url": f"{SITE}/developer/api",
+            "llms_txt_url": f"{SITE}/llms.txt",
+        },
+        "mcp": {
+            "url": f"{SITE}/api/mcp",
+            "transport": "streamable-http",
+            "auth": "optional: an AINPI API key as Authorization: Bearer <key> or X-API-Key",
+            "signed_in_url": f"{SITE}/api/account/mcp",
+            "signed_in_auth": "OAuth 2.1 with PKCE; metadata at /.well-known/oauth-authorization-server",
+            "docs_url": f"{SITE}/developer#mcp",
+            "tools": mcp_tools(),
+        },
+        "schemas_url": f"{SITE}/api/v1/schemas/index.json",
+        "measures_url": f"{SITE}/api/v1/measures.json",
+        "dq_results_url": f"{SITE}/api/v1/dq-results.json",
+        "changelog_url": f"{SITE}/changelog",
         "ontology": {
             "turtle_url": f"{SITE}/api/v1/ontology/ainpi-ndh.ttl",
             "version": ontology_version,

@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
-import Footer from '@/components/Footer';
 
 export const dynamic = 'force-static';
 
@@ -39,15 +38,18 @@ const STATIC_API: Endpoint[] = [
     tier: 'static',
     exampleCurl: 'curl -s https://ainpi.dev/api/v1/stats.json | jq',
     exampleResponse: `{
-  "release_date": "2026-08-20",
+  "release_date": "2026-10-07",
+  "generated_at": "2026-12-15T21:46:48+00:00",
   "methodology_version": "0.7.3-draft",
-  "commit_sha": "30ce442",
+  "commit_sha": "a288c10",
   "counters": {
-    "resources_processed": 32468908,
-    "npis_checked": 11607656,
-    "npis_flagged": 4,
+    "resources_processed": 24761939,
+    "npis_checked": 9526462,
+    "npis_flagged": 0,
     "endpoints_live_pct": 85.37,
-    "findings_published": 24
+    "findings_published": 24,
+    "findings_in_progress": 1,
+    "findings_pre_registered": 15
   },
   "counters_as_of": { "endpoints_live_pct": "2026-04-09" }
 }`,
@@ -58,17 +60,17 @@ const STATIC_API: Endpoint[] = [
     path: '/api/v1/findings/<slug>.json',
     summary: 'Per-finding detail: headline, numerator, denominator, chart payload, notes. One file per H-series slug.',
     tier: 'static',
-    exampleCurl: 'curl -s https://ainpi.dev/api/v1/findings/pii-exposure-ndh.json | jq',
+    exampleCurl: 'curl -s https://ainpi.dev/api/v1/findings/endpoint-org-linkage.json | jq',
     exampleResponse: `{
-  "slug": "pii-exposure-ndh",
-  "title": "Social Security Numbers exposed in the NDH bulk export",
-  "hypotheses": ["H27"],
+  "slug": "endpoint-org-linkage",
+  "title": "Endpoint-to-organization linkage",
+  "hypotheses": ["H50"],
   "status": "published",
-  "release_date": "2026-08-20",
-  "headline": "41 of 50 flagged Practitioner resources …",
-  "numerator": 41,
-  "denominator": 7441211,
-  "chart": { "type": "bar", "data": [...] }
+  "release_date": "2026-10-07",
+  "headline": "Of 111,259 FHIR REST endpoints in the 2026-10-07 NDH release, 16,247 (14.6%) resolve to a managing organization. ...",
+  "numerator": 16247,
+  "denominator": 111259,
+  "chart": { ... }
 }`,
     schemaRef: 'frontend/src/lib/api-v1-types.ts:ApiV1Finding',
   },
@@ -91,7 +93,7 @@ const STATIC_API: Endpoint[] = [
     method: 'GET',
     path: '/api/v1/findings/endpoint-org-crosswalk.csv',
     summary:
-      'Resolved FHIR base URL → organization, for the NDH endpoints that carry a resolvable managing organization. Columns: endpoint_id, base_url, host, status, org_id, org_npi, org_name, org_state. Every row resolves to an org with an NPI, so this doubles as a base-URL-to-NPI lookup. Covers 14.7% of FHIR REST endpoints at the 2026-08-20 release, down from 16.9% at 2026-05-08; the rest have no owner in the directory (H50), and H51 shows public vendor files can name most of them. Direct Trust addresses are excluded, being messaging addresses rather than callable base URLs.',
+      'Resolved FHIR base URL → organization, for the NDH endpoints that carry a resolvable managing organization. Columns: endpoint_id, base_url, host, status, org_id, org_npi, org_name, org_state. Every row resolves to an org with an NPI, so this doubles as a base-URL-to-NPI lookup. Covers 16,247 of 111,259 FHIR REST endpoints (14.6%) at the 2026-10-07 release; the rest have no owner in the directory (H50), and H51 shows public vendor files can name most of them. Direct Trust addresses are excluded, being messaging addresses rather than callable base URLs.',
     tier: 'static',
     exampleCurl:
       'curl -s https://ainpi.dev/api/v1/findings/endpoint-org-crosswalk.csv | head -5',
@@ -111,11 +113,11 @@ const LIVE_API: Endpoint[] = [
     path: '/api/npd/search?npi=<10-digit>',
     summary: 'Provider profile by NPI, the same record the /provider/<NPI> page shows: the live CMS directory record (or the newest archived release), NPPES, OIG LEIE and SAM exclusions, Medicare clinician file, endpoints, and a record check with one row per fact. Every source is found, not found, or not checked; a not-checked source never reads as a clean result. exclusions.sources gives each list its own date (as_of, the date of our copy, or null) and current, which is false when that copy is more than 45 days old or has no date: no hit then means not checked, while a hit is still a hit. exclusions.generated_at is when the index was built, not the date of a list. Lists are matched by NPI only, and most of their entries carry no NPI, so also search both by name. In record_check, a source carries as_of, its own date or null; the Medicare clinician file has joined_to instead, the CMS release it was joined to. For a person, cms.roles_read and cms.locations_read are whole, part or unread, so an empty list next to unread is not an answer. direct_addresses lists the Direct (secure messaging) addresses on the CMS record, apart from endpoints, which holds FHIR URLs. nppes carries every address, taxonomy and license number NPPES lists, and for an organization its other names and its parent\'s name. parity_gaps names each field that CMS\'s own page shows and the profile page does not, with the reason. For an organization, cms.staff (people with a role there) carries checked, complete, total and items: checked false means the list could not be read, and when complete is false, items holds some of them (at most the first 50 people) and total is the number CMS states (roles, not people) or null. CMS\'s raw FHIR records (the record itself, and for a person its roles, organizations, locations and endpoints; for an organization its locations) are counted, not returned: cms.raw_records is "omitted" and each list gives its count (roles_omitted, organizations_omitted, locations_omitted, endpoints_omitted; for an organization cms.locations.items_omitted), so an omitted list never reads as empty. Add include=cms with an API key to get them, charged one unit per started 256 KB; without a key include=cms is a 401. The same records are on CMS\'s own API. For whole lists of a large organization, read the release archive (/databricks). An invalid NPI returns 400; an NPI that is removed or found in no source returns 200 with data null.',
     tier: 'experimental',
-    exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?npi=1306378096" | jq',
+    exampleCurl: 'curl -s "https://ainpi.dev/api/npd/search?npi=1234567893" | jq',
     exampleResponse: `{
   "type": "provider_profile",
   "data": {
-    "npi": "1306378096",
+    "npi": "1234567893",
     "kind": "individual",
     "record_source": { "kind": "live", "fetched_at": "2026-12-15T12:00:00.000Z" },
     "cms": { ... }, "nppes": { ... }, "digest": { ... },
@@ -165,7 +167,7 @@ const LIVE_API: Endpoint[] = [
     tier: 'stable',
     exampleCurl: `curl -sX POST https://ainpi.dev/api/provider-search \\
   -H "Content-Type: application/json" \\
-  -d '{"npi":"1306378096"}' | jq`,
+  -d '{"npi":"1234567893"}' | jq`,
     exampleResponse: `{
   "ok": true,
   "summary": { "sourcesQueried": 6, "matched": 2, "totalMs": 2562 },
@@ -200,7 +202,7 @@ stats = requests.get("https://ainpi.dev/api/v1/stats.json").json()
 print(stats["counters"]["resources_processed"], "resources at", stats["release_date"])
 
 # Lookup an NPI
-r = requests.get("https://ainpi.dev/api/npd/search", params={"npi": "1306378096"})
+r = requests.get("https://ainpi.dev/api/npd/search", params={"npi": "1234567893"})
 data = r.json()["data"]  # None when no source holds the NPI
 if data:
     print([(row["fact"], row["verdict"]) for row in data["record_check"]["rows"]])`,
@@ -216,7 +218,7 @@ console.log(stats.counters.resources_processed, "resources");
 const res = await fetch("https://ainpi.dev/api/provider-search", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ npi: "1306378096" }),
+  body: JSON.stringify({ npi: "1234567893" }),
 });`,
   },
   {
@@ -242,6 +244,60 @@ async function handle(npi: string) {
   });
   return await r.json();
 }`,
+  },
+];
+
+/**
+ * The tools registered in src/lib/mcp-server.ts, grouped. tests/api/openapi.test.ts
+ * checks the spec's tool list against the registrations; keep this table in step.
+ */
+const MCP_TOOL_GROUPS: { group: string; tools: { name: string; does: string; units: string }[] }[] = [
+  {
+    group: 'Findings and audits',
+    tools: [
+      { name: 'list_findings', does: 'Every finding: slug, title, hypothesis numbers, status.', units: 'none' },
+      { name: 'get_finding', does: 'One published finding: headline, numerator, denominator, chart data, notes.', units: 'none' },
+      { name: 'get_state_audit', does: 'The audit slice for one state: denominators and state-against-national figures.', units: 'none' },
+      { name: 'check_npi_cohort', does: 'Whether an NPI is in the high-risk cohort, with its signals and dates.', units: 'none' },
+    ],
+  },
+  {
+    group: 'Providers and organizations',
+    tools: [
+      { name: 'lookup_npi', does: 'The profile /provider/<NPI> shows: record check rows, sources with dates, endpoints.', units: '1' },
+      { name: 'search_practitioners', does: 'People by name, specialty, credential, gender and place; up to 50 hits.', units: '18, or 28 with a distance' },
+      { name: 'search_organizations', does: 'Organizations in the NDH export by name, optionally in one state; up to 20.', units: '10' },
+      { name: 'lookup_organization', does: 'FHIR endpoints attributed to an organization NPI, from the NDH or a vendor file.', units: 'none' },
+      { name: 'get_record_issues', does: 'What needs attention on an NPI\u2019s public record, and where to correct it.', units: '1' },
+    ],
+  },
+  {
+    group: 'Endpoints and payers',
+    tools: [
+      { name: 'find_clinical_endpoints', does: 'FHIR endpoints and Direct secure messaging addresses for an NPI.', units: '1' },
+      { name: 'get_endpoint_capabilities', does: 'FHIR version, software and SMART capabilities of an endpoint in AINPI\u2019s index. Live reads need a key.', units: '10 for a live read' },
+      { name: 'check_payer_directory_listing', does: 'Whether four payers\u2019 public FHIR provider directories list an individual NPI, each reported apart.', units: '10' },
+    ],
+  },
+  {
+    group: 'Medicare enrollment and exclusions',
+    tools: [
+      { name: 'check_medicare_enrollment', does: 'Six CMS public files for one NPI: order and referring, attending and rendering, opt-out, revalidation, NPPES deactivation, missing digital contact. Each with its own date.', units: '1' },
+      { name: 'check_exclusions', does: 'Up to 25 NPIs against AINPI\u2019s copies of the OIG LEIE and SAM lists, each list with its date.', units: '1 per NPI' },
+    ],
+  },
+  {
+    group: 'Roster',
+    tools: [
+      { name: 'verify_roster', does: 'A list of NPIs against the NDH, live NPPES, exclusions, endpoints and Medicare enrollment files. API key required.', units: '5 plus 2 per NPI' },
+    ],
+  },
+  {
+    group: 'Endpoint feedback sandbox',
+    tools: [
+      { name: 'report_interaction', does: 'File a report to the AINPI sandbox of the proposed NPD Endpoint Feedback API v0.2. Working-group key required.', units: 'none' },
+      { name: 'get_interaction_report', does: 'Read the receipt of a report your organization filed. Working-group key required.', units: 'none' },
+    ],
   },
 ];
 
@@ -319,6 +375,30 @@ export default function DeveloperPage() {
             and <code className="font-mono text-sm">/api/provider-search</code> are read-only against
             BigQuery + payer FHIR endpoints.
           </p>
+          <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm list-none p-0 m-0">
+            <li>
+              <Link href="/developer/api" className="font-semibold text-primary-600 hover:underline">
+                API reference
+              </Link>{' '}
+              <span className="text-gray-500">every route, its parameters, auth, units and errors</span>
+            </li>
+            <li>
+              <a href="/api/v1/openapi.json" className="font-mono text-primary-600 hover:underline">
+                openapi.json
+              </a>{' '}
+              <span className="text-gray-500">OpenAPI 3.1</span>
+            </li>
+            <li>
+              <Link href="/changelog" className="text-primary-600 hover:underline">
+                Changelog
+              </Link>
+            </li>
+            <li>
+              <a href="#mcp" className="text-primary-600 hover:underline">
+                Connect the MCP server
+              </a>
+            </li>
+          </ul>
         </header>
 
         {/* Quick start */}
@@ -428,7 +508,16 @@ export default function DeveloperPage() {
           </div>
           <p className="text-sm text-gray-600 mb-4">
             Per-request reads against BigQuery (NDH) + NPPES + 4 payer FHIR directories. Median
-            latency ~400ms; tail latency depends on which payers respond. No auth today.
+            latency ~400ms; tail latency depends on which payers respond. A key is optional and
+            raises the{' '}
+            <a href="#rate-limits" className="text-primary-600 hover:underline">
+              rate limit
+            </a>
+            . Full parameters and error codes are in the{' '}
+            <Link href="/developer/api" className="text-primary-600 hover:underline">
+              API reference
+            </Link>
+            .
           </p>
           <p className="text-sm text-gray-600 mb-4">
             <strong>2026-12-15:</strong> the response of{' '}
@@ -492,60 +581,82 @@ export default function DeveloperPage() {
             Wire AINPI into Claude / ChatGPT as a grounded provider-data tool
           </h2>
           <p className="text-sm text-gray-700 mb-4 max-w-3xl">
-            Every endpoint returns provenance-rich payloads (release date, methodology version,
-            commit SHA, source attribution per finding). That makes AINPI a low-confabulation source
-            for &quot;is this provider real / active / federally excluded?&quot; queries inside an
-            LLM tool surface.
+            Every answer names its sources and their dates (release date, methodology version,
+            commit SHA, the source of each fact), so a model can say where a fact came from and
+            when a source was not checked, for questions such as &quot;is this provider listed,
+            active, or federally excluded?&quot;
           </p>
-          <div id="mcp" className="bg-primary-50 border border-primary-200 rounded-lg p-4 mb-4 scroll-mt-20">
-            <p className="text-sm font-semibold text-gray-900 mb-1">
-              Live MCP server (streamable HTTP)
+          <div id="mcp" className="border-t border-gray-300 pt-5 mb-6 scroll-mt-20">
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">Connect the MCP server</h3>
+            <p className="text-sm text-gray-700 mb-3 max-w-3xl">
+              AINPI runs a remote MCP server at{' '}
+              <code className="font-mono text-xs">https://ainpi.dev/api/mcp</code>. It uses the
+              streamable HTTP transport and needs no sign-in. To add it to Claude Code:
             </p>
-            <pre className="text-xs bg-gray-900 text-gray-100 rounded p-3 overflow-x-auto mb-2">
+            <pre className="text-xs bg-gray-900 text-gray-100 p-3 overflow-x-auto mb-3">
               <code>claude mcp add --transport http ainpi https://ainpi.dev/api/mcp</code>
             </pre>
-            <p className="text-xs text-gray-600">
-              Seventeen tools: <code className="font-mono">list_findings</code>,{' '}
-              <code className="font-mono">get_finding</code>,{' '}
-              <code className="font-mono">get_state_audit</code>,{' '}
-              <code className="font-mono">check_npi_cohort</code>,{' '}
-              <code className="font-mono">lookup_npi</code>,{' '}
-              <code className="font-mono">lookup_organization</code>,{' '}
-              <code className="font-mono">search_organizations</code>,{' '}
-              <code className="font-mono">verify_roster</code>, two report-sandbox tools,{' '}
-              <code className="font-mono">report_interaction</code> and{' '}
-              <code className="font-mono">get_interaction_report</code>, and seven provider tools:{' '}
-              <code className="font-mono">search_practitioners</code> (people by name, specialty and
-              place), <code className="font-mono">check_exclusions</code> (up to 25 NPIs against our
-              copies of the OIG LEIE and SAM lists, each with its date),{' '}
-              <code className="font-mono">find_clinical_endpoints</code> (FHIR endpoints and Direct
-              addresses for an NPI), <code className="font-mono">get_endpoint_capabilities</code>{' '}
-              (FHIR version, software and SMART capabilities of an endpoint in our index),{' '}
-              <code className="font-mono">get_record_issues</code> (what needs attention on an
-              NPI&apos;s record and where to correct it),{' '}
-              <code className="font-mono">check_payer_directory_listing</code> (four payers&apos;
-              public provider directories, each reported separately) and{' '}
-              <code className="font-mono">check_medicare_enrollment</code> (six CMS public files for
-              one NPI: order and referring, attending and rendering, opt-out, revalidation, NPPES
-              deactivation and missing digital contact, each with its own date). The report tools need a key
-              issued to NPD MCP working group participants; <code className="font-mono">verify_roster</code>{' '}
-              needs any AINPI key (<Link href="/trial" className="text-primary-600 hover:underline">a
-              14-day trial</Link> is free), and a live endpoint read needs one too. Every source in a
-              provider tool answer is found, none or not checked, with its own date; a failed read is
-              never reported as none. Answers are independent research from public sources, not
-              produced or endorsed by CMS, HHS or any payer.
+            <p className="text-sm text-gray-700 mb-3 max-w-3xl">
+              Any other MCP client takes the same URL. To use your own quota instead of the shared
+              anonymous one, send an AINPI API key as a header (a{' '}
+              <Link href="/trial" className="text-primary-600 hover:underline">
+                14-day trial key
+              </Link>{' '}
+              is free). An unrecognised or revoked key gets <code className="font-mono text-xs">401</code>,
+              never an anonymous answer.
             </p>
-            <p className="text-xs text-gray-600 mt-2">
-              <strong>Sign in from Claude, ChatGPT or another assistant.</strong> Add{' '}
-              <code className="font-mono">https://ainpi.dev/api/account/mcp</code> as a custom
-              connector and sign in with your AINPI API key. The server supports OAuth 2.1 with
-              dynamic client registration and PKCE (metadata at{' '}
-              <code className="font-mono">/.well-known/oauth-authorization-server</code>); the
-              application gets a 1-hour access token and a 30-day refresh token that rotates on use.
-              Both stop working if your key is revoked or expires.
-              <code className="font-mono"> /api/mcp</code> stays open without sign-in and also
-              accepts a key or token.
+            <pre className="text-xs bg-gray-900 text-gray-100 p-3 overflow-x-auto mb-3">
+              <code>{'claude mcp add --transport http ainpi https://ainpi.dev/api/mcp \\\n  --header "Authorization: Bearer $AINPI_KEY"'}</code>
+            </pre>
+            <p className="text-sm text-gray-700 mb-3 max-w-3xl">
+              <strong>Signed-in endpoint.</strong> For clients that connect through OAuth, such as a
+              custom connector in Claude or ChatGPT, use{' '}
+              <code className="font-mono text-xs">https://ainpi.dev/api/account/mcp</code>. The
+              client registers itself, sends you to{' '}
+              <code className="font-mono text-xs">/oauth/authorize</code>, and you paste an AINPI API
+              key there. OAuth 2.1 with dynamic client registration and PKCE; metadata at{' '}
+              <code className="font-mono text-xs">/.well-known/oauth-authorization-server</code>. The
+              client gets a 1-hour access token and a 30-day refresh token that rotates on use. To
+              revoke access, revoke the key: every token issued for it stops working.
             </p>
+            <p className="text-sm text-gray-700 mb-4 max-w-3xl">
+              Every request costs 2 units; the tools below that read more add their own. Every
+              source in an answer is found, none or not checked, with its own date, and a failed
+              read is never reported as none. Answers are independent research from public sources,
+              not produced or endorsed by CMS, HHS or any payer. Request and response shapes are in
+              the{' '}
+              <Link href="/developer/api#mcpPost" className="text-primary-600 hover:underline">
+                API reference
+              </Link>
+              .
+            </p>
+            <div className="overflow-x-auto">
+              <table className="text-sm w-full border-collapse">
+                <thead>
+                  <tr className="border-b border-gray-300 text-left">
+                    <th scope="col" className="py-2 pr-4 font-medium text-gray-600">Tool</th>
+                    <th scope="col" className="py-2 pr-4 font-medium text-gray-600">What it returns</th>
+                    <th scope="col" className="py-2 font-medium text-gray-600">Extra units</th>
+                  </tr>
+                </thead>
+                {MCP_TOOL_GROUPS.map((g) => (
+                  <tbody key={g.group}>
+                    <tr>
+                      <th colSpan={3} scope="colgroup" className="pt-4 pb-1 text-left text-[11px] uppercase tracking-widest font-semibold text-gray-500">
+                        {g.group}
+                      </th>
+                    </tr>
+                    {g.tools.map((t) => (
+                      <tr key={t.name} className="border-t border-gray-200 align-top">
+                        <td className="py-1.5 pr-4 font-mono text-xs text-gray-900">{t.name}</td>
+                        <td className="py-1.5 pr-4 text-gray-700">{t.does}</td>
+                        <td className="py-1.5 text-gray-700 whitespace-nowrap">{t.units}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
+              </table>
+            </div>
             <p className="text-xs text-gray-600 mt-2">
               <strong>Roster verification over HTTP:</strong>{' '}
               <code className="font-mono">POST /api/v1/roster/verify</code> with{' '}
@@ -804,9 +915,9 @@ export default function DeveloperPage() {
             Today&apos;s posture
           </p>
           <p className="text-sm text-amber-900">
-            AINPI is a research project, not a production SaaS. No auth, no rate limit, no SLA.
-            Numbers are recomputed weekly + on every NDH release; the static contract files are the
-            stable surface. If you&apos;re building a paid product on top, file an issue at{' '}
+            AINPI is a research project, not a production SaaS. There is no SLA. The live routes are
+            rate limited and a key is optional; the static contract files need no key and are the
+            stable surface. Numbers are recomputed weekly and on every NDH release. If you&apos;re building a paid product on top, file an issue at{' '}
             <a
               className="underline"
               href="https://github.com/FHIR-IQ/AINPI/issues"
@@ -817,7 +928,6 @@ export default function DeveloperPage() {
           </p>
         </section>
       </main>
-      <Footer />
     </div>
   );
 }

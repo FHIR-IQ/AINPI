@@ -1,0 +1,3488 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AINPI API",
+    "version": "1.0.0",
+    "summary": "Independent measurements of the CMS National Provider Directory.",
+    "description": "Public HTTP surface of AINPI (https://ainpi.dev). AINPI is independent research on the CMS National Provider Directory; it is not produced, reviewed or endorsed by CMS.\n\n**Units.** Live routes are charged in cost units, not requests, because calls differ in size. Each operation lists its units in `x-ainpi-units`, keyed by the cost shape the server uses. Per tier, units a minute and a day: anonymous 120 and 2,000; free key 600 and 20,000; trial key 1,000 and 20,000; partner 3,000 and 100,000. A metered answer carries `x-ratelimit-tier`, `x-ratelimit-cost-units` and `x-ratelimit-limit-day`; over the allowance is 429 with `Retry-After`. Static files under /api/v1/ are free and not limited.\n\n**Keys.** Optional on most routes, as `Authorization: Bearer <key>` or `X-API-Key: <key>`. A 14-day trial key is at https://ainpi.dev/trial. A key that is not recognised, revoked or expired gets 401, never an anonymous answer.\n\n**Not documented here on purpose:** scheduled jobs, inbound webhooks, form backends and the routes that serve the site's own pages; they may change without notice.",
+    "contact": {
+      "name": "AINPI",
+      "url": "https://github.com/FHIR-IQ/AINPI/issues"
+    },
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    }
+  },
+  "externalDocs": {
+    "description": "Developer guide",
+    "url": "https://ainpi.dev/developer"
+  },
+  "servers": [
+    {
+      "url": "https://ainpi.dev"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Providers",
+      "description": "Provider profile and search. Live reads; no stability promise on shape."
+    },
+    {
+      "name": "Roster",
+      "description": "Batch verification of NPIs. API key required."
+    },
+    {
+      "name": "Directory metrics",
+      "description": "Release-level counts and data-quality breakdowns."
+    },
+    {
+      "name": "MCP",
+      "description": "Model Context Protocol servers for AI assistants."
+    },
+    {
+      "name": "OAuth",
+      "description": "Sign-in for the signed-in MCP server: OAuth 2.1 with dynamic registration and PKCE."
+    },
+    {
+      "name": "Endpoint feedback sandbox",
+      "description": "AINPI sandbox of the proposed NPD Endpoint Feedback API v0.2. Working-group key required."
+    },
+    {
+      "name": "Static contract",
+      "description": "Pre-built JSON under /api/v1/. Stable: a breaking change moves to /api/v2/, never changes a shape in place. Additive keys are expected."
+    }
+  ],
+  "paths": {
+    "/api/npd/search": {
+      "get": {
+        "tags": [
+          "Providers"
+        ],
+        "operationId": "searchProviders",
+        "summary": "Provider profile by NPI, or provider search",
+        "description": "One address with three answers.\n\n**Profile** (`?npi=` alone, or an NPI in `q`): `type: \"provider_profile\"`, the record the /provider/{npi} page shows, built from the CMS National Provider Directory FHIR API, NPPES, the OIG LEIE and SAM exclusion lists, the Medicare enrollment files and AINPI's endpoint files. Every source is found, not found or not checked; a source that could not be read is never reported as a clean result. CMS's raw FHIR records are counted, not returned (`cms.raw_records: \"omitted\"` with `*_omitted` counts), unless a keyed caller sends `include=cms`. An NPI that was removed on request and one found in no source return the same 200 body with `data: null`.\n\n**Search** (names, places, specialties): `type: \"provider_search\"` with one list of `hits`, people first, each cut at `limit`. Every search needs a state or a ZIP code. When neither the index nor the live CMS directory could be read the answer is 503, never an empty list. A search that cannot run is a 400 with a sentence and a `code`; it is refused before any charge.\n\n**Older row shape** (`org=`, `type=location`, `type=endpoint`, or `npi=` with a type): `type: \"search\"` with `data.practitioners`, `data.organizations`, `data.locations`, `data.endpoints`.\n\nUnits: profile 1, provider search 18 (28 with `near_zip`), `org=` 23 (10 with `type=organization`), `npi=` with a type 2, location or endpoint by name 25, by place 27. A profile is charged before the NPI is validated. This route carries no stability promise; read the shape from a live call.",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {
+          "provider/profile": 1,
+          "provider/profile:cms": 1,
+          "npd/search:index": 18,
+          "npd/search:near": 28,
+          "npd/search:org": 23,
+          "npd/search:org-only": 10,
+          "npd/search:npi": 2,
+          "npd/search:name": 25,
+          "npd/search:geo": 27
+        },
+        "parameters": [
+          {
+            "name": "npi",
+            "in": "query",
+            "required": false,
+            "description": "A 10-digit NPI. Alone (or with `type=all`) it returns the provider profile. With `type=practitioner`, `organization`, `location` or `endpoint` it returns the older row shape.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{10}$"
+            },
+            "example": "1234567893"
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "description": "`cms` returns CMS's raw FHIR records inside a profile. API key required (401 without one); charged 1 unit per started 256 KB of records (`provider/profile:cms`). Unknown values are ignored.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "One search box: a name, a name with a place (\"Jane Doe PA\", \"Doe, Jane\"), a ZIP code, or an NPI, which returns the profile. Same as `name`; send one of the two.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Doe, Jane"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "Alias of `q`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "family",
+            "in": "query",
+            "required": false,
+            "description": "Last name, or the start of an organization name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "given",
+            "in": "query",
+            "required": false,
+            "description": "First name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gender",
+            "in": "query",
+            "required": false,
+            "description": "`female` or `male`, as the CMS file lists it. People only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "female",
+                "male"
+              ]
+            }
+          },
+          {
+            "name": "specialty",
+            "in": "query",
+            "required": false,
+            "description": "Words matched against NUCC specialty names, or a NUCC taxonomy code.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "207Q00000X"
+          },
+          {
+            "name": "credential",
+            "in": "query",
+            "required": false,
+            "description": "A credential such as MD, NP or LCSW. People only.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "description": "City.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "US state or territory, as a name or a two-letter code. Every search needs a state or a ZIP code.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "PA"
+          },
+          {
+            "name": "zip",
+            "in": "query",
+            "required": false,
+            "description": "Five-digit ZIP code.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{5}$"
+            }
+          },
+          {
+            "name": "near_zip",
+            "in": "query",
+            "required": false,
+            "description": "Search around this ZIP code's center (charged as `npd/search:near`).",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{5}$"
+            }
+          },
+          {
+            "name": "miles",
+            "in": "query",
+            "required": false,
+            "description": "Distance from `near_zip`, 1 to 50, default 10. Needs `near_zip`.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 10
+            }
+          },
+          {
+            "name": "exact",
+            "in": "query",
+            "required": false,
+            "description": "Match names as typed: no first-name prefix match and no near-miss spellings of the last name.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "new_patients",
+            "in": "query",
+            "required": false,
+            "description": "Only providers a source says accept new patients. People only.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "`individual` (or `practitioner`), `organization` or `all` for provider search; `location` or `endpoint` for the older row shape.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "individual",
+                "practitioner",
+                "organization",
+                "location",
+                "endpoint"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Per kind: up to this many people and this many organizations, 1 to 50, default 25 (20 for the older row shape).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "description": "Older row shape: organizations whose name contains this text. Practitioners and locations are always empty for an `org=` search.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A profile, a not-found body, a provider search or an older-shape search.",
+            "headers": {
+              "x-ratelimit-tier": {
+                "$ref": "#/components/headers/RateLimitTier"
+              },
+              "x-ratelimit-cost-units": {
+                "$ref": "#/components/headers/RateLimitCost"
+              },
+              "x-ratelimit-limit-day": {
+                "$ref": "#/components/headers/RateLimitDay"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ProviderProfileResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProviderNotFound"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProviderSearchResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LegacySearchResponse"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "type"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The search cannot run as asked (`code` from the list below), the NPI is not valid (10 digits with a correct check digit), or the older shape got no parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchRefused"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`include=cms` without an API key, or a key that is not recognised, revoked or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Neither provider source could be read (search), or the daily ceiling paused anonymous or trial traffic.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s \"https://ainpi.dev/api/npd/search?npi=1234567893\"\n\ncurl -s \"https://ainpi.dev/api/npd/search?family=smith&state=VA&limit=10\""
+          }
+        ]
+      }
+    },
+    "/api/provider-search": {
+      "get": {
+        "tags": [
+          "Providers"
+        ],
+        "operationId": "listCrossSources",
+        "summary": "List the sources cross-source search can query",
+        "description": "Returns the source ids (`ndh`, `nppes`, `humana`, `uhc`, `molina`, `cigna`) with what each covers and whether it can be searched by NPI or name. Not rate limited.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "Sources.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CrossSource"
+                      }
+                    }
+                  },
+                  "required": [
+                    "sources"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/provider-search"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Providers"
+        ],
+        "operationId": "crossSourceSearch",
+        "summary": "Search one provider across the NDH, NPPES and four payer directories",
+        "description": "Queries the AINPI copy of the CMS National Provider Directory, the live NPPES registry and the public FHIR provider directories of Humana, UnitedHealthcare (Optum FLEX), Molina and Cigna, and returns each source's answer side by side so disagreements stay visible. Cigna cannot be searched by NPI and is skipped for an NPI search. 30 units (`provider-search`).",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {
+          "provider-search": 30
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrossSourceRequest"
+              },
+              "example": {
+                "npi": "1234567893"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Per-source results.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrossSourceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, an NPI that is not 10 digits, a name search with neither name, or no valid `sourceIds`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/BadKey"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Paused"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -sX POST https://ainpi.dev/api/provider-search \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"npi\":\"1234567893\"}'"
+          }
+        ]
+      }
+    },
+    "/api/npd/data-quality": {
+      "get": {
+        "tags": [
+          "Directory metrics"
+        ],
+        "operationId": "dataQuality",
+        "summary": "Pre-aggregated data-quality metrics for one release",
+        "description": "Reads metrics synced from BigQuery into Postgres; no query runs per request, so no units are charged and no rate limit applies. `release` defaults to the release the warehouse holds.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": false,
+            "description": "Which breakdown.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "summary",
+                "states",
+                "state",
+                "specialties",
+                "endpoints"
+              ],
+              "default": "summary"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "Two-letter state code, required for `view=state`.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "PA"
+          },
+          {
+            "name": "release",
+            "in": "query",
+            "required": false,
+            "description": "Release date, YYYY-MM-DD.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Rows for `view=specialties`, up to 200.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Metrics for the view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown view, or `view=state` without `state`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No data for that state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s \"https://ainpi.dev/api/npd/data-quality?view=states\""
+          }
+        ]
+      }
+    },
+    "/api/npd/validation": {
+      "get": {
+        "tags": [
+          "Directory metrics"
+        ],
+        "operationId": "validation",
+        "summary": "Warehouse counts against the source file counts",
+        "description": "Per-resource expected and loaded row counts, NPI presence and referential-integrity counts, read live from BigQuery. Several scans per request: 60 units (`npd/validation`). The expected counts and the `release_date` label in this answer are those of the 2026-05-08 release manifest and have not been updated for the release the warehouse now holds; compare with /api/v1/stats.json.",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {
+          "npd/validation": 60
+        },
+        "responses": {
+          "200": {
+            "description": "Counts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "headers": {
+              "x-ratelimit-tier": {
+                "$ref": "#/components/headers/RateLimitTier"
+              },
+              "x-ratelimit-cost-units": {
+                "$ref": "#/components/headers/RateLimitCost"
+              },
+              "x-ratelimit-limit-day": {
+                "$ref": "#/components/headers/RateLimitDay"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/BadKey"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Paused"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/npd/validation"
+          }
+        ]
+      }
+    },
+    "/api/v1/roster/verify": {
+      "post": {
+        "tags": [
+          "Roster"
+        ],
+        "operationId": "verifyRoster",
+        "summary": "Verify a list of NPIs against public federal sources",
+        "description": "Per NPI: the CMS National Provider Directory record and active roles, live NPPES status, OIG LEIE and SAM exclusions (a SAM match whose name differs from NPPES, or cannot be compared, is `sam_excluded_needs_review`), FHIR endpoint reach (vendor lists of more than 10 NPIs excluded) and six CMS public files read from AINPI's weekly copy (Order and Referring, FISS Attending and Rendering, Opt Out Affidavits, Revalidation Due Date List, NPPES Deactivated NPI Report, Missing Digital Contact Information), each with its own date. A source not consulted is `checked: false` and flags the NPI; it is never read as a clean result. API key required. Batch limit by tier: trial 25, free 25, partner 200, enterprise 500. Charged 5 units plus 2 per distinct NPI (`roster/verify`); duplicates are removed and not charged. Signals, not findings: verify every flag at the URLs in `verify_urls`.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {
+          "roster/verify": 5,
+          "per_npi": 2
+        },
+        "x-ainpi-batch-limits": {
+          "trial": 25,
+          "free": 25,
+          "partner": 200,
+          "enterprise": 500
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterRequest"
+              },
+              "example": {
+                "npis": [
+                  "1234567893"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One result per NPI and a batch summary.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body is not JSON, `npis` is not a non-empty array of 10-digit NPIs, or the batch is over the tier's limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No API key, or a key that is not recognised, revoked or expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body over 64 KB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Quota exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "retry-after": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
+          },
+          "503": {
+            "description": "Daily ceiling reached for the key's tier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -sX POST https://ainpi.dev/api/v1/roster/verify \\\n  -H \"Authorization: Bearer $AINPI_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"npis\":[\"1234567893\"]}'"
+          }
+        ]
+      }
+    },
+    "/api/v1/interaction-reports": {
+      "post": {
+        "tags": [
+          "Endpoint feedback sandbox"
+        ],
+        "operationId": "submitInteractionReport",
+        "summary": "Submit an interaction report",
+        "description": "AINPI sandbox of the NPD Endpoint Feedback API proposal v0.2 (ftrotter-gov/CMSPayerEndpointSeed, docs/npd-how-did-it-go-api.md), implemented as written. It is not an NPD or CMS service. The reporter is the NPD MCP working-group participant named by the API key; any other valid key gets 403. Keys are issued to working-group participants (https://ainpi.dev/npd-mcp). Reports are private to the reporter and deleted 90 days after receipt. 30 requests a minute and 1,000 a day per key, reads included. Errors are RFC 9457 problem details. No units are charged. Every response carries `x-ainpi-sandbox: npd-endpoint-feedback-api-v0.2`. Submitting the same `reportId` with the same content returns 200 with the stored receipt; with different content, 409. Bodies over 256 KiB get 413.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {},
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InteractionReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "headers": {
+              "location": {
+                "description": "URL of the receipt.",
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Already recorded with identical content.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON or a report that fails validation; `detail` says which field.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The `reportId` was already used for different content.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body over 256 KiB.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or a key that is not valid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key is not a working-group key.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over 30 a minute or 1,000 a day for this key.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "retry-after": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is not available, or the key could not be checked just now.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -sX POST https://ainpi.dev/api/v1/interaction-reports \\\n  -H \"Authorization: Bearer $AINPI_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d @report.json"
+          }
+        ]
+      }
+    },
+    "/api/v1/interaction-reports/{reportId}": {
+      "get": {
+        "tags": [
+          "Endpoint feedback sandbox"
+        ],
+        "operationId": "getInteractionReport",
+        "summary": "Read the receipt of your own report",
+        "description": "AINPI sandbox of the NPD Endpoint Feedback API proposal v0.2 (ftrotter-gov/CMSPayerEndpointSeed, docs/npd-how-did-it-go-api.md), implemented as written. It is not an NPD or CMS service. The reporter is the NPD MCP working-group participant named by the API key; any other valid key gets 403. Keys are issued to working-group participants (https://ainpi.dev/npd-mcp). Reports are private to the reporter and deleted 90 days after receipt. 30 requests a minute and 1,000 a day per key, reads included. Errors are RFC 9457 problem details. No units are charged. Every response carries `x-ainpi-sandbox: npd-endpoint-feedback-api-v0.2`. Another organization's `reportId` returns 404, the same as an unknown one.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {},
+        "parameters": [
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "description": "UUID version 4.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The receipt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, expired, or another organization's report.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No key, or a key that is not valid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The key is not a working-group key.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Over 30 a minute or 1,000 a day for this key.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "retry-after": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
+          },
+          "503": {
+            "description": "Storage is not available, or the key could not be checked just now.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/interaction-reports/<reportId> \\\n  -H \"Authorization: Bearer $AINPI_KEY\""
+          }
+        ]
+      }
+    },
+    "/api/mcp": {
+      "post": {
+        "tags": [
+          "MCP"
+        ],
+        "operationId": "mcpPost",
+        "summary": "Public MCP server",
+        "description": "MCP over streamable HTTP (JSON-RPC 2.0 messages in the POST body; the answer is JSON or a server-sent event stream, per the MCP specification). Stateless: no session id is issued. Every request is charged 2 units (`mcp:lookup`); some tools charge more on top: `check_exclusions` 1 per NPI (`mcp:exclusions`), `get_endpoint_capabilities` 10 for a live read (`mcp:endpoint-probe`), `check_payer_directory_listing` 10 (`mcp:payer-directory`), `check_medicare_enrollment` 1 (`mcp:enrollment`), `verify_roster` 5 plus 2 per NPI (`roster/verify`). `lookup_npi`, `find_clinical_endpoints` and `get_record_issues` (1, the profile), `search_practitioners` (18, or 28 with a distance) and `search_organizations` (10) are charged through /api/npd/search, on the caller's key when one is sent. Bodies over 1 MiB are refused with 413. No sign-in needed. An AINPI API key or OAuth access token is optional and moves the caller to its tier; an unknown or revoked key gets 401, never an anonymous answer. Seventeen tools, grouped. Findings and audits: `list_findings`, `get_finding`, `get_state_audit`, `check_npi_cohort`. Providers and organizations: `lookup_npi`, `search_practitioners`, `lookup_organization`, `search_organizations`, `get_record_issues`. Endpoints and payers: `find_clinical_endpoints`, `get_endpoint_capabilities`, `check_payer_directory_listing`. Medicare enrollment and exclusions: `check_medicare_enrollment`, `check_exclusions`. Roster: `verify_roster` (API key required). Endpoint feedback sandbox: `report_interaction`, `get_interaction_report` (NPD MCP working group key required). Tool reference: https://ainpi.dev/developer#mcp.",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {
+          "mcp:lookup": 2
+        },
+        "x-ainpi-mcp-tools": [
+          "list_findings",
+          "get_finding",
+          "get_state_audit",
+          "check_npi_cohort",
+          "lookup_npi",
+          "lookup_organization",
+          "search_organizations",
+          "verify_roster",
+          "report_interaction",
+          "get_interaction_report",
+          "search_practitioners",
+          "check_exclusions",
+          "find_clinical_endpoints",
+          "get_record_issues",
+          "get_endpoint_capabilities",
+          "check_payer_directory_listing",
+          "check_medicare_enrollment"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonRpcRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC response, as JSON or as a server-sent event stream.",
+            "headers": {
+              "x-ratelimit-tier": {
+                "$ref": "#/components/headers/RateLimitTier"
+              },
+              "x-ratelimit-cost-units": {
+                "$ref": "#/components/headers/RateLimitCost"
+              },
+              "x-ratelimit-limit-day": {
+                "$ref": "#/components/headers/RateLimitDay"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonRpcResponse"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/BadKey"
+          },
+          "413": {
+            "description": "Body larger than 1 MiB."
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Paused"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "claude mcp add --transport http ainpi https://ainpi.dev/api/mcp\n\ncurl -sX POST https://ainpi.dev/api/mcp \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Accept: application/json, text/event-stream\" \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'"
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "MCP"
+        ],
+        "operationId": "mcpGet",
+        "summary": "GET is not served",
+        "description": "This server speaks MCP over POST only (no SSE stream on GET, no session to delete). HEAD also answers 405.",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "405": {
+            "description": "Method not allowed."
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "MCP"
+        ],
+        "operationId": "mcpDelete",
+        "summary": "DELETE is not served",
+        "description": "This server speaks MCP over POST only (no SSE stream on GET, no session to delete). HEAD also answers 405.",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "405": {
+            "description": "Method not allowed."
+          }
+        }
+      }
+    },
+    "/api/account/mcp": {
+      "post": {
+        "tags": [
+          "MCP"
+        ],
+        "operationId": "accountMcpPost",
+        "summary": "Signed-in MCP server",
+        "description": "MCP over streamable HTTP (JSON-RPC 2.0 messages in the POST body; the answer is JSON or a server-sent event stream, per the MCP specification). Stateless: no session id is issued. Every request is charged 2 units (`mcp:lookup`); some tools charge more on top: `check_exclusions` 1 per NPI (`mcp:exclusions`), `get_endpoint_capabilities` 10 for a live read (`mcp:endpoint-probe`), `check_payer_directory_listing` 10 (`mcp:payer-directory`), `check_medicare_enrollment` 1 (`mcp:enrollment`), `verify_roster` 5 plus 2 per NPI (`roster/verify`). `lookup_npi`, `find_clinical_endpoints` and `get_record_issues` (1, the profile), `search_practitioners` (18, or 28 with a distance) and `search_organizations` (10) are charged through /api/npd/search, on the caller's key when one is sent. Bodies over 1 MiB are refused with 413. Sign-in required: an OAuth 2.1 access token (sign in at https://ainpi.dev/oauth/authorize with an AINPI API key) or the API key itself as a bearer token. A request without one, or with an unknown, revoked or expired one, gets 401 with an RFC 9728 `WWW-Authenticate: Bearer resource_metadata=\"https://ainpi.dev/.well-known/oauth-protected-resource/api/account/mcp\"` header, which is how a client such as a custom connector knows to start OAuth. Revoking or expiring the API key ends every token issued for it. Seventeen tools, grouped. Findings and audits: `list_findings`, `get_finding`, `get_state_audit`, `check_npi_cohort`. Providers and organizations: `lookup_npi`, `search_practitioners`, `lookup_organization`, `search_organizations`, `get_record_issues`. Endpoints and payers: `find_clinical_endpoints`, `get_endpoint_capabilities`, `check_payer_directory_listing`. Medicare enrollment and exclusions: `check_medicare_enrollment`, `check_exclusions`. Roster: `verify_roster` (API key required). Endpoint feedback sandbox: `report_interaction`, `get_interaction_report` (NPD MCP working group key required). Tool reference: https://ainpi.dev/developer#mcp.",
+        "security": [
+          {
+            "oauth2": [
+              "mcp"
+            ]
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {
+          "mcp:lookup": 2
+        },
+        "x-ainpi-mcp-tools": [
+          "list_findings",
+          "get_finding",
+          "get_state_audit",
+          "check_npi_cohort",
+          "lookup_npi",
+          "lookup_organization",
+          "search_organizations",
+          "verify_roster",
+          "report_interaction",
+          "get_interaction_report",
+          "search_practitioners",
+          "check_exclusions",
+          "find_clinical_endpoints",
+          "get_record_issues",
+          "get_endpoint_capabilities",
+          "check_payer_directory_listing",
+          "check_medicare_enrollment"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonRpcRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC response, as JSON or as a server-sent event stream.",
+            "headers": {
+              "x-ratelimit-tier": {
+                "$ref": "#/components/headers/RateLimitTier"
+              },
+              "x-ratelimit-cost-units": {
+                "$ref": "#/components/headers/RateLimitCost"
+              },
+              "x-ratelimit-limit-day": {
+                "$ref": "#/components/headers/RateLimitDay"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonRpcResponse"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or an unknown, revoked or expired one.",
+            "headers": {
+              "www-authenticate": {
+                "description": "Bearer challenge naming the RFC 9728 resource metadata URL.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body larger than 1 MiB."
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Paused"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -sX POST https://ainpi.dev/api/account/mcp \\\n  -H \"Authorization: Bearer $AINPI_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Accept: application/json, text/event-stream\" \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'"
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "MCP"
+        ],
+        "operationId": "accountMcpGet",
+        "summary": "GET is not served",
+        "description": "This server speaks MCP over POST only (no SSE stream on GET, no session to delete). HEAD also answers 405.",
+        "security": [
+          {
+            "oauth2": [
+              "mcp"
+            ]
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "405": {
+            "description": "Method not allowed."
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "MCP"
+        ],
+        "operationId": "accountMcpDelete",
+        "summary": "DELETE is not served",
+        "description": "This server speaks MCP over POST only (no SSE stream on GET, no session to delete). HEAD also answers 405.",
+        "security": [
+          {
+            "oauth2": [
+              "mcp"
+            ]
+          },
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          }
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "405": {
+            "description": "Method not allowed."
+          }
+        }
+      }
+    },
+    "/api/oauth/register": {
+      "post": {
+        "tags": [
+          "OAuth"
+        ],
+        "operationId": "oauthRegister",
+        "summary": "Register a client (RFC 7591)",
+        "description": "Dynamic client registration for public clients only: no client secret is issued and PKCE is required at authorization. 10 an hour and 50 a day per IP. A client that never completes a sign-in within a day is deleted.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "client_name": {
+                    "type": "string"
+                  },
+                  "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                },
+                "required": [
+                  "redirect_uris"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "client_id": {
+                      "type": "string"
+                    },
+                    "client_id_issued_at": {
+                      "type": "integer"
+                    },
+                    "client_name": {
+                      "type": "string"
+                    },
+                    "redirect_uris": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "grant_types": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "response_types": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "token_endpoint_auth_method": {
+                      "type": "string",
+                      "const": "none"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many registrations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Registration not available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -sX POST https://ainpi.dev/api/oauth/register \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"client_name\":\"My client\",\"redirect_uris\":[\"https://example.com/callback\"]}'"
+          }
+        ]
+      }
+    },
+    "/api/oauth/authorize": {
+      "post": {
+        "tags": [
+          "OAuth"
+        ],
+        "operationId": "oauthAuthorize",
+        "summary": "Sign-in form backend",
+        "description": "Clients send the user to the page https://ainpi.dev/oauth/authorize (the `authorization_endpoint`) with `response_type=code`, `client_id`, `redirect_uri`, `state`, `code_challenge` and `code_challenge_method=S256`; the user pastes an AINPI API key there. That page posts here. Clients do not call this route directly. It redirects (303) only to the client's registered redirect URI, with `code`, `state` and `iss`, or with an `error`. 10 attempts a minute and 50 a day per IP.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Redirect to the client with a code or an error, or back to the sign-in page."
+          },
+          "400": {
+            "description": "The authorization request is invalid and no redirect URI can be trusted."
+          }
+        }
+      }
+    },
+    "/api/oauth/token": {
+      "post": {
+        "tags": [
+          "OAuth"
+        ],
+        "operationId": "oauthToken",
+        "summary": "Exchange a code or refresh token",
+        "description": "`grant_type=authorization_code` (with `code`, `redirect_uri`, `client_id`, `code_verifier`) or `grant_type=refresh_token` (rotating). Form-encoded or JSON. Access tokens last 1 hour, refresh tokens 30 days; both end when the API key they were issued for is revoked or expires. 60 a minute per IP.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grant_type": {
+                    "type": "string",
+                    "enum": [
+                      "authorization_code",
+                      "refresh_token"
+                    ]
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "redirect_uri": {
+                    "type": "string"
+                  },
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "code_verifier": {
+                    "type": "string"
+                  },
+                  "refresh_token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "grant_type"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tokens.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "access_token": {
+                      "type": "string"
+                    },
+                    "token_type": {
+                      "type": "string",
+                      "const": "Bearer"
+                    },
+                    "expires_in": {
+                      "type": "integer"
+                    },
+                    "refresh_token": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid grant or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in not available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/oauth-authorization-server": {
+      "get": {
+        "tags": [
+          "OAuth"
+        ],
+        "operationId": "oauthServerMetadata",
+        "summary": "Authorization server metadata (RFC 8414)",
+        "description": "Issuer, endpoints, PKCE S256, scope `mcp`.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "Metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/.well-known/oauth-authorization-server"
+          }
+        ]
+      }
+    },
+    "/.well-known/oauth-protected-resource": {
+      "get": {
+        "tags": [
+          "OAuth"
+        ],
+        "operationId": "protectedResourceDefault",
+        "summary": "Protected resource metadata (RFC 9728) for default resource (/api/account/mcp)",
+        "description": "Names the resource, the authorization server and the `mcp` scope.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "Metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/.well-known/oauth-protected-resource"
+          }
+        ]
+      }
+    },
+    "/.well-known/oauth-protected-resource/api/account/mcp": {
+      "get": {
+        "tags": [
+          "OAuth"
+        ],
+        "operationId": "protectedResourceAccountmcp",
+        "summary": "Protected resource metadata (RFC 9728) for /api/account/mcp",
+        "description": "Names the resource, the authorization server and the `mcp` scope.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "Metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/.well-known/oauth-protected-resource/api/account/mcp"
+          }
+        ]
+      }
+    },
+    "/.well-known/oauth-protected-resource/api/mcp": {
+      "get": {
+        "tags": [
+          "OAuth"
+        ],
+        "operationId": "protectedResourceMcp",
+        "summary": "Protected resource metadata (RFC 9728) for /api/mcp",
+        "description": "Names the resource, the authorization server and the `mcp` scope.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "Metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/.well-known/oauth-protected-resource/api/mcp"
+          }
+        ]
+      }
+    },
+    "/api/v1/openapi.json": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getOpenApi",
+        "summary": "This document",
+        "description": "The OpenAPI 3.1 description of AINPI's public HTTP surface. Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/openapi.json"
+          }
+        ]
+      }
+    },
+    "/api/v1/manifest.json": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getManifest",
+        "summary": "Discovery manifest",
+        "description": "Every published finding, state slice and CSV, plus the API, MCP and schema URLs. The file an agent should read first. Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://ainpi.dev/api/v1/schemas/manifest.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/manifest.json"
+          }
+        ]
+      }
+    },
+    "/api/v1/stats.json": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getStats",
+        "summary": "Site counters",
+        "description": "Release date, methodology version and site-wide counters. Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://ainpi.dev/api/v1/schemas/stats.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/stats.json"
+          }
+        ]
+      }
+    },
+    "/api/v1/findings/{slug}.json": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getFinding",
+        "summary": "One finding",
+        "description": "Headline, numerator, denominator, chart and notes for one published finding. Slugs are listed in manifest.json. Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://ainpi.dev/api/v1/schemas/finding.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "example": "endpoint-org-linkage"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/findings/endpoint-org-linkage.json"
+          }
+        ]
+      }
+    },
+    "/api/v1/states/{state}.json": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getState",
+        "summary": "One state slice",
+        "description": "Denominators, state-against-national table and a verify-it-yourself sample for one state (50 states and DC). Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://ainpi.dev/api/v1/schemas/state.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "parameters": [
+          {
+            "name": "state",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2}$"
+            },
+            "example": "pa"
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/states/pa.json"
+          }
+        ]
+      }
+    },
+    "/api/v1/measures.json": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getMeasures",
+        "summary": "Measure series",
+        "description": "Each published measure across releases, with restatements and comparability marked. A missing point is a point not measured, never a zero. Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "measures"
+                  ],
+                  "properties": {
+                    "generated_at": {
+                      "type": "string"
+                    },
+                    "releases": {
+                      "type": "array"
+                    },
+                    "measures": {
+                      "type": "array"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/measures.json"
+          }
+        ]
+      }
+    },
+    "/api/v1/dq-results.json": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getDqResults",
+        "summary": "Directory Readings rows",
+        "description": "One row per release, rule and rule version; rows with `superseded_by` null are live. Rendered at /readings. Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://ainpi.dev/api/v1/schemas/dq_results.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/dq-results.json"
+          }
+        ]
+      }
+    },
+    "/api/v1/source-changes.json": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getSourceChanges",
+        "summary": "Source change log",
+        "description": "Curated log of changes in CMS's files between releases. Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://ainpi.dev/api/v1/schemas/source_changes.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/source-changes.json"
+          }
+        ]
+      }
+    },
+    "/api/v1/networks.json": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getNetworks",
+        "summary": "Health data networks",
+        "description": "Networks, routes and use cases behind /networks, each with a primary source and a check date. Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "https://ainpi.dev/api/v1/schemas/networks.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/networks.json"
+          }
+        ]
+      }
+    },
+    "/api/v1/exclusions-index.json": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getExclusionsIndex",
+        "summary": "Exclusions index dates",
+        "description": "Dates and row counts of AINPI's copies of the OIG LEIE and SAM exclusion lists (`leie_as_of`, `sam_as_of`). `generated_at` is when the index was built, not the date of either list. Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generated_at": {
+                      "type": "string"
+                    },
+                    "leie_as_of": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sam_as_of": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "leie_rows": {
+                      "type": "integer"
+                    },
+                    "sam_rows": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/exclusions-index.json"
+          }
+        ]
+      }
+    },
+    "/api/v1/ontology/ainpi-ndh.ttl": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getOntology",
+        "summary": "NDH ontology",
+        "description": "OWL ontology of the archive's tables and columns, in Turtle. Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "text/turtle": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/ontology/ainpi-ndh.ttl"
+          }
+        ]
+      }
+    },
+    "/api/v1/schemas/index.json": {
+      "get": {
+        "tags": [
+          "Static contract"
+        ],
+        "operationId": "getSchemaIndex",
+        "summary": "Schema index",
+        "description": "URLs of every JSON Schema for the static contract (draft 2020-12). Static file served from the CDN: no key, no rate limit, no units charged.",
+        "security": [
+          {}
+        ],
+        "x-ainpi-units": {},
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file."
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "Shell",
+            "label": "curl",
+            "source": "curl -s https://ainpi.dev/api/v1/schemas/index.json"
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An AINPI API key, or an OAuth access token (`ainpi_at_...`), as `Authorization: Bearer <key>`. Optional on most routes; it moves the caller from the anonymous tier to the key's tier."
+      },
+      "apiKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "The same API key in an `X-API-Key` header."
+      },
+      "oauth2": {
+        "type": "oauth2",
+        "description": "Authorization code with PKCE (S256), public clients registered dynamically at /api/oauth/register. The user signs in by pasting an AINPI API key.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://ainpi.dev/oauth/authorize",
+            "tokenUrl": "https://ainpi.dev/api/oauth/token",
+            "refreshUrl": "https://ainpi.dev/api/oauth/token",
+            "scopes": {
+              "mcp": "Use the AINPI MCP tools."
+            }
+          }
+        }
+      }
+    },
+    "headers": {
+      "RateLimitTier": {
+        "description": "The caller's tier: anonymous, free, trial, partner or enterprise.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "RateLimitCost": {
+        "description": "Units this request was charged.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimitDay": {
+        "description": "The caller's daily unit allowance.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RetryAfter": {
+        "description": "Seconds to wait.",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "RateLimited": {
+        "description": "Over the per-minute or daily unit allowance.",
+        "headers": {
+          "retry-after": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "BadKey": {
+        "description": "An API key was sent and is not recognised, revoked or expired. It is refused, not served as anonymous.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Paused": {
+        "description": "The daily ceiling across all callers was reached (anonymous, free and trial callers are paused), or today's shared trial capacity is used up. Partner and enterprise keys keep working. Static files are unaffected.",
+        "headers": {
+          "retry-after": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "retry_after_seconds": {
+            "type": "integer"
+          },
+          "docs": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "SearchRefused": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "A sentence saying what to change."
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "bad_type",
+              "two_names",
+              "bad_miles",
+              "bad_flag",
+              "unknown_zip",
+              "bad_zip",
+              "too_long",
+              "bad_state",
+              "npi",
+              "bad_gender",
+              "people_only",
+              "bad_name",
+              "empty",
+              "needs_place",
+              "needs_more",
+              "unknown_specialty",
+              "zip_state"
+            ],
+            "description": "Present when a provider search was refused. Absent for an invalid NPI or an empty older-shape search."
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "description": "RFC 9457 problem details.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "about:blank"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail"
+        ]
+      },
+      "OAuthError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "error_description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "SourceState": {
+        "type": "string",
+        "enum": [
+          "checked",
+          "not_checked",
+          "not_used"
+        ]
+      },
+      "ProviderProfileResponse": {
+        "type": "object",
+        "required": [
+          "type",
+          "data"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "provider_profile"
+          },
+          "data": {
+            "type": "object",
+            "description": "The profile. Top-level keys are listed; nested shapes follow src/lib/provider-profile.ts and may gain keys.",
+            "required": [
+              "npi",
+              "kind",
+              "record_check"
+            ],
+            "properties": {
+              "npi": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "individual",
+                  "organization"
+                ]
+              },
+              "record_source": {
+                "type": "object",
+                "description": "live (CMS FHIR API) or archived release, with the time read."
+              },
+              "cms": {
+                "type": "object",
+                "description": "CMS directory record state. Raw records are counted (`raw_records: \"omitted\"`, `*_omitted`) unless `include=cms`."
+              },
+              "nppes": {
+                "type": "object",
+                "description": "Live NPPES registry detail."
+              },
+              "exclusions": {
+                "type": "object",
+                "description": "OIG LEIE and SAM hits; `sources` gives each list its own `as_of` and `current`."
+              },
+              "digest": {
+                "type": "object",
+                "description": "Archived release rows for this NPI."
+              },
+              "enrichment": {
+                "type": "object",
+                "description": "Hospital, Medicare enrollment and area context, each found, none or not checked."
+              },
+              "history": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Releases the NPI appears in and what changed."
+              },
+              "record_check": {
+                "type": "object",
+                "description": "One row per fact (`fact`, `verdict`, `summary`, `sources`). Verdicts: ok, problem, review, not_checked, not_stated, none_found."
+              },
+              "endpoints": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "tier": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "direct_addresses": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "affiliation_endpoints": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "affiliations_withheld": {
+                "type": "boolean"
+              },
+              "addresses_unread": {
+                "type": "boolean"
+              },
+              "parity_gaps": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Fields CMS's own page shows that this profile does not, each with a reason."
+              },
+              "cms_page_url": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "ProviderNotFound": {
+        "type": "object",
+        "required": [
+          "type",
+          "data",
+          "status",
+          "message"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "provider_profile"
+          },
+          "data": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string",
+            "const": "not_found"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchHit": {
+        "type": "object",
+        "properties": {
+          "npi": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "organization"
+            ]
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "specialty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "new_patients": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "badges": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "excluded",
+                "not_in_current_cms_file"
+              ]
+            }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "cms_live",
+              "index"
+            ]
+          },
+          "profile_url": {
+            "type": "string"
+          },
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "credentials": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approx_miles": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "matched_other_name": {
+            "type": "boolean",
+            "description": "CMS returned this person for a name the record does not display."
+          },
+          "excluded_by": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "leie",
+                "sam",
+                "sam_review"
+              ]
+            }
+          }
+        },
+        "required": [
+          "npi",
+          "kind",
+          "display_name",
+          "source",
+          "profile_url"
+        ]
+      },
+      "ProviderSearchResponse": {
+        "type": "object",
+        "required": [
+          "type",
+          "query",
+          "total_results",
+          "hits",
+          "truncated",
+          "sources",
+          "notes"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "provider_search"
+          },
+          "query": {
+            "type": "object",
+            "description": "The parsed query the hits answer."
+          },
+          "total_results": {
+            "type": "integer",
+            "description": "Hits returned, not every match; see `truncated`."
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            }
+          },
+          "truncated": {
+            "type": "object",
+            "properties": {
+              "individual": {
+                "type": "boolean"
+              },
+              "organization": {
+                "type": "boolean"
+              }
+            }
+          },
+          "sources": {
+            "type": "object",
+            "properties": {
+              "cms_live": {
+                "$ref": "#/components/schemas/SourceState"
+              },
+              "index": {
+                "$ref": "#/components/schemas/SourceState"
+              },
+              "exclusions": {
+                "type": "object",
+                "description": "`leie` and `sam`, each with `status` (checked, old_copy, not_checked, not_used) and `as_of`."
+              }
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "LegacySearchResponse": {
+        "type": "object",
+        "required": [
+          "type",
+          "data"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "search"
+          },
+          "query": {
+            "type": "object"
+          },
+          "total_results": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "practitioners": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "organizations": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "locations": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "endpoints": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "source": {
+            "type": "string",
+            "const": "cms_npd"
+          },
+          "release_date": {
+            "type": "string"
+          },
+          "search_scope_notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CrossSource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "directory",
+              "authoritative",
+              "payer"
+            ]
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "npiSearchable": {
+            "type": "boolean"
+          },
+          "nameSearchable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CrossSourceRequest": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "npi",
+              "name"
+            ],
+            "default": "npi"
+          },
+          "npi": {
+            "type": "string",
+            "pattern": "^\\d{10}$",
+            "description": "Required when `type` is npi."
+          },
+          "family": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "given": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "requireNpi": {
+            "type": "string",
+            "pattern": "^\\d{10}$",
+            "description": "Name search: keep only matches carrying this NPI."
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ndh",
+                "nppes",
+                "humana",
+                "uhc",
+                "molina",
+                "cigna"
+              ]
+            },
+            "description": "Default: all sources."
+          }
+        }
+      },
+      "CrossSourceResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "query": {
+            "type": "object"
+          },
+          "queriedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "sourcesQueried": {
+                "type": "integer"
+              },
+              "matched": {
+                "type": "integer"
+              },
+              "notFound": {
+                "type": "integer"
+              },
+              "errors": {
+                "type": "integer"
+              },
+              "skipped": {
+                "type": "integer"
+              },
+              "totalMs": {
+                "type": "integer"
+              },
+              "avgMs": {
+                "type": "integer"
+              }
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sourceId": {
+                  "type": "string"
+                },
+                "sourceName": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "coverage": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "matched",
+                    "not_found",
+                    "error",
+                    "skipped"
+                  ]
+                },
+                "responseMs": {
+                  "type": "integer"
+                },
+                "matchCount": {
+                  "type": "integer"
+                },
+                "practitioners": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "errorMessage": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "RosterRequest": {
+        "type": "object",
+        "required": [
+          "npis"
+        ],
+        "properties": {
+          "npis": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "description": "10-digit NPIs. A 10-digit value with a bad check digit comes back as invalid without a lookup; any other value fails the request."
+          }
+        }
+      },
+      "RosterResponse": {
+        "type": "object",
+        "required": [
+          "checked_at",
+          "summary",
+          "sources",
+          "results",
+          "disclaimer"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "submitted": {
+                "type": "integer"
+              },
+              "verified": {
+                "type": "integer"
+              },
+              "duplicates_removed": {
+                "type": "integer"
+              },
+              "flagged": {
+                "type": "integer"
+              },
+              "incomplete": {
+                "type": "integer"
+              },
+              "complete": {
+                "type": "boolean",
+                "description": "False when the directory, NPPES, exclusion or endpoint check was not consulted for any NPI."
+              },
+              "medicare_enrollment_not_checked": {
+                "type": "integer"
+              },
+              "medicare_enrollment_complete": {
+                "type": "boolean"
+              },
+              "by_flag": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "sources": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each source with its date."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RosterResult"
+            }
+          },
+          "disclaimer": {
+            "type": "string"
+          }
+        }
+      },
+      "RosterResult": {
+        "type": "object",
+        "properties": {
+          "npi": {
+            "type": "string"
+          },
+          "valid_check_digit": {
+            "type": "boolean"
+          },
+          "directory": {
+            "type": "object",
+            "properties": {
+              "checked": {
+                "type": "boolean"
+              },
+              "found": {
+                "type": "boolean"
+              },
+              "kind": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "practitioner",
+                  "organization",
+                  null
+                ]
+              },
+              "active": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "active_roles": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "linked_organizations": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "nppes": {
+            "type": "object",
+            "description": "Live NPPES status; `checked: false` when the registry did not answer."
+          },
+          "exclusions": {
+            "type": "object",
+            "properties": {
+              "checked": {
+                "type": "boolean"
+              },
+              "oig_leie": {
+                "type": "object"
+              },
+              "sam": {
+                "type": "object",
+                "properties": {
+                  "excluded": {
+                    "type": "boolean"
+                  },
+                  "name_matches_nppes": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "needs_review": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          },
+          "endpoint": {
+            "type": "object",
+            "properties": {
+              "checked": {
+                "type": "boolean"
+              },
+              "reachable": {
+                "type": "boolean"
+              },
+              "practice_wide_only": {
+                "type": "boolean"
+              },
+              "organizations_checked": {
+                "type": "integer"
+              },
+              "endpoints": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "org_npi": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "ndh",
+                        "vendor_file"
+                      ]
+                    },
+                    "vendor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "medicare_enrollment": {
+            "type": "object",
+            "properties": {
+              "checked": {
+                "type": "boolean"
+              },
+              "note": {
+                "type": "string"
+              },
+              "files": {
+                "type": "object",
+                "description": "Six files, each found, none or not_checked with its own `as_of`."
+              }
+            }
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Action flags: invalid_check_digit, not_in_nppes, nppes_deactivated, nppes_inactive, not_in_ndh, ndh_inactive, oig_excluded, sam_excluded, sam_excluded_needs_review. Not-checked flags: directory_not_checked, nppes_not_checked, exclusions_not_checked, endpoint_not_checked, medicare_enrollment_not_checked."
+          },
+          "verify_urls": {
+            "type": "object",
+            "properties": {
+              "nppes": {
+                "type": "string"
+              },
+              "oig_leie": {
+                "type": "string"
+              },
+              "sam": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "InteractionReport": {
+        "type": "object",
+        "description": "Proposal v0.2 report body. Unknown properties are rejected.",
+        "required": [
+          "schemaVersion",
+          "reportId",
+          "reporterRole",
+          "interaction",
+          "outcome",
+          "issues"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "1.0"
+          },
+          "reportId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID version 4, canonical hyphenated form."
+          },
+          "reporterRole": {
+            "type": "string",
+            "enum": [
+              "requester",
+              "responder"
+            ]
+          },
+          "counterpartyReference": {
+            "type": "string"
+          },
+          "counterpartyFpi": {
+            "type": "string"
+          },
+          "endpointReference": {
+            "type": "string"
+          },
+          "interaction": {
+            "type": "object",
+            "required": [
+              "startedAt",
+              "endedAt"
+            ],
+            "properties": {
+              "startedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "endedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "fhirVersion": {
+                "type": "string"
+              },
+              "operation": {
+                "type": "string"
+              },
+              "resourceType": {
+                "type": "string"
+              },
+              "httpMethod": {
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "HEAD",
+                  "POST",
+                  "PUT",
+                  "PATCH",
+                  "DELETE",
+                  "OPTIONS"
+                ]
+              },
+              "httpStatus": {
+                "type": "integer"
+              }
+            }
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "success",
+              "partial-success",
+              "failure",
+              "unknown"
+            ]
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "issues": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "required": [
+                "stage",
+                "code",
+                "severity"
+              ],
+              "properties": {
+                "stage": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "error",
+                    "warning",
+                    "information"
+                  ]
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "Required when `code` is \"other\"."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Receipt": {
+        "type": "object",
+        "required": [
+          "reportId",
+          "receivedAt",
+          "status",
+          "reporterOrganizationReference",
+          "summary"
+        ],
+        "properties": {
+          "reportId": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "const": "recorded"
+          },
+          "reporterOrganizationReference": {
+            "type": "string",
+            "description": "`NpdMcpParticipant/<id>`."
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "reporterRole": {
+                "type": "string"
+              },
+              "counterpartyReference": {
+                "type": "string"
+              },
+              "counterpartyFpi": {
+                "type": "string"
+              },
+              "endpointReference": {
+                "type": "string"
+              },
+              "outcome": {
+                "type": "string"
+              },
+              "rating": {
+                "type": "integer"
+              },
+              "issueCount": {
+                "type": "integer"
+              },
+              "issueCodes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "JsonRpcRequest": {
+        "type": "object",
+        "required": [
+          "jsonrpc",
+          "method"
+        ],
+        "properties": {
+          "jsonrpc": {
+            "type": "string",
+            "const": "2.0"
+          },
+          "id": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "examples": [
+              "initialize",
+              "tools/list",
+              "tools/call"
+            ]
+          },
+          "params": {
+            "type": "object"
+          }
+        }
+      },
+      "JsonRpcResponse": {
+        "type": "object",
+        "properties": {
+          "jsonrpc": {
+            "type": "string",
+            "const": "2.0"
+          },
+          "id": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ]
+          },
+          "result": {
+            "type": "object"
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
