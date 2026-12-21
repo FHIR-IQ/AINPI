@@ -12,6 +12,7 @@ Changes to ainpi.dev pages, the API, the MCP server, the published data and the 
 ### 2026-12-20
 
 - Changed the signed-in MCP endpoint `/api/account/mcp` to leave out `report_interaction` and `get_interaction_report`, which answer only an NPD MCP working group key. Both stay on `/api/mcp`, where working-group members already connect. [MCP tools](/developer#mcp)
+- Changed the privacy policy (version 0.9.0) to cover the MCP server and its OAuth sign-in: what reaches the server, what it keeps and for how long, which tools send an NPI or a name to which public service, and what logs hold. [Privacy policy](/privacy)
 - Changed `/api/npd/validation` to report the release the warehouse holds (2026-10-07) and compare it with the row counts recorded when that release was loaded. It had kept the 2026-05-08 date and counts. The answer adds `expected_counts`, which says what `expected` is. The `ndh` source note in `/api/provider-search` also names the current release. [API reference](/developer/api)
 - Added an OpenAPI 3.1 description of the public API at `/api/v1/openapi.json`, a rendered reference at `/developer/api`, `llms.txt`, and this changelog. [API reference](/developer/api)
 - Changed `/api/npd/search?npi=` to count CMS's raw FHIR records instead of returning them (`cms.raw_records: "omitted"` with `*_omitted` counts). `include=cms` with an API key returns them, charged one unit per started 256 KB. [Pull request #278](https://github.com/FHIR-IQ/AINPI/pull/278)
