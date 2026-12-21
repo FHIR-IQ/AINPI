@@ -55,9 +55,9 @@ Yes. Three shapes of contribution:
 2. **New metric proposals**: propose H23, H24, etc. Submit a [New metric proposal](https://github.com/FHIR-IQ/AINPI/issues/new/choose) before writing code so the null and methodology are public first.
 3. **Code contributions**: PRs welcome. Read [CONTRIBUTING.md](https://github.com/FHIR-IQ/AINPI/blob/main/CONTRIBUTING.md) first.
 
-## Why are some pages marked "Coming Soon"?
+## Is /provider-search part of the audit?
 
-The `/provider-search` and `/magic-scanner` pages are exploratory prototypes, kept available for reference but not part of the AINPI v1.0.0 audit. They'll be refined or retired in future releases.
+The `/provider-search` page is an exploratory prototype, kept available for reference but not part of the audit. For one provider, use the search at `/npd` and the profile at `/provider/<npi>`.
 
 ## How do I report a security issue?
 
