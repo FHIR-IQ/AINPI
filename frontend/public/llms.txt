@@ -1,0 +1,28 @@
+# AINPI
+
+> Independent research on the CMS National Provider Directory (NPD). Not produced, reviewed or endorsed by CMS. AINPI measures the data quality of each public release, offers a provider profile and search that compare the directory with NPPES, the OIG and SAM exclusion lists and CMS Medicare files, and keeps an archive of past releases. Every answer names its source and that source's date. When AINPI could not read a source, the answer says not checked.
+
+## Docs
+
+- [Developer guide](https://ainpi.dev/developer): static JSON contract, live routes, rate limits and keys, code samples
+- [API reference](https://ainpi.dev/developer/api): every public route with parameters, auth, cost in units and error codes
+- [OpenAPI 3.1 description](https://ainpi.dev/api/v1/openapi.json): machine-readable form of the API reference
+- [MCP server](https://ainpi.dev/developer#mcp): `https://ainpi.dev/api/mcp`, streamable HTTP, no sign-in needed; `https://ainpi.dev/api/account/mcp` with OAuth
+- [Changelog](https://ainpi.dev/changelog): dated list of changes to pages, routes, MCP tools and data
+- [JSON Schemas](https://ainpi.dev/api/v1/schemas/index.json): schemas for the static contract files
+
+## Data
+
+- [Discovery manifest](https://ainpi.dev/api/v1/manifest.json): every published finding, state slice, CSV and API URL; read this first
+- [Findings](https://ainpi.dev/findings): pre-registered hypotheses and their measured results
+- [Directory Readings](https://ainpi.dev/readings): open data-quality rules run against every archived release
+- [measures.json](https://ainpi.dev/api/v1/measures.json): each published measure across releases, with restatements marked
+- [dq-results.json](https://ainpi.dev/api/v1/dq-results.json): the rows behind Directory Readings
+- [Release archive](https://ainpi.dev/databricks): past NPD releases as Delta tables over OpenSharing (formerly Delta Sharing)
+
+## Policies
+
+- [Methodology](https://ainpi.dev/methodology): how AINPI measures each number, versioned
+- [Privacy](https://ainpi.dev/privacy): what AINPI stores, and how to request removal of a provider page
+- [Terms](https://ainpi.dev/terms): terms of use
+- [Data license](https://ainpi.dev/data-license): reuse terms for published data

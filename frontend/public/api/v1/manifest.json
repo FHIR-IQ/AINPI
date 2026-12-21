@@ -10,7 +10,7 @@
   "release_date": "2026-10-07",
   "methodology_version": "0.7.3-draft",
   "commit_sha": "a288c10",
-  "generated_at": "2026-12-17T21:48:18+00:00",
+  "generated_at": "2026-12-21T03:11:11+00:00",
   "endpoints": {
     "static_contract": [
       {
@@ -32,6 +32,18 @@
       {
         "path": "/api/v1/networks.json",
         "summary": "Health data networks, routes by use case, sources"
+      },
+      {
+        "path": "/api/v1/measures.json",
+        "summary": "Each published measure across releases, restatements marked"
+      },
+      {
+        "path": "/api/v1/dq-results.json",
+        "summary": "Directory Readings rows: every rule against every archived release"
+      },
+      {
+        "path": "/api/v1/openapi.json",
+        "summary": "OpenAPI 3.1 description of the public API"
       }
     ],
     "live_api": [
@@ -130,6 +142,42 @@
       }
     }
   },
+  "api_reference": {
+    "openapi_url": "https://ainpi.dev/api/v1/openapi.json",
+    "html_url": "https://ainpi.dev/developer/api",
+    "llms_txt_url": "https://ainpi.dev/llms.txt"
+  },
+  "mcp": {
+    "url": "https://ainpi.dev/api/mcp",
+    "transport": "streamable-http",
+    "auth": "optional: an AINPI API key as Authorization: Bearer <key> or X-API-Key",
+    "signed_in_url": "https://ainpi.dev/api/account/mcp",
+    "signed_in_auth": "OAuth 2.1 with PKCE; metadata at /.well-known/oauth-authorization-server",
+    "docs_url": "https://ainpi.dev/developer#mcp",
+    "tools": [
+      "list_findings",
+      "get_finding",
+      "get_state_audit",
+      "check_npi_cohort",
+      "lookup_npi",
+      "lookup_organization",
+      "search_organizations",
+      "verify_roster",
+      "report_interaction",
+      "get_interaction_report",
+      "search_practitioners",
+      "check_exclusions",
+      "find_clinical_endpoints",
+      "get_record_issues",
+      "get_endpoint_capabilities",
+      "check_payer_directory_listing",
+      "check_medicare_enrollment"
+    ]
+  },
+  "schemas_url": "https://ainpi.dev/api/v1/schemas/index.json",
+  "measures_url": "https://ainpi.dev/api/v1/measures.json",
+  "dq_results_url": "https://ainpi.dev/api/v1/dq-results.json",
+  "changelog_url": "https://ainpi.dev/changelog",
   "ontology": {
     "turtle_url": "https://ainpi.dev/api/v1/ontology/ainpi-ndh.ttl",
     "version": "0.1.0",

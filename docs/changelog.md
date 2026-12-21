@@ -1,0 +1,154 @@
+---
+title: Changelog
+last_updated: 2026-12-20
+---
+
+# Changelog
+
+Changes to ainpi.dev pages, the API, the MCP server, the published data and the release archive, newest first. Each entry links to the page or the pull request. Live routes under `/api/npd/*` carry no stability promise; the static files under `/api/v1/` change shape only by moving to `/api/v2/`. The [API reference](/developer/api) describes the current shapes.
+
+## December 2026
+
+### 2026-12-20
+
+- Added an OpenAPI 3.1 description of the public API at `/api/v1/openapi.json`, a rendered reference at `/developer/api`, `llms.txt`, and this changelog. [API reference](/developer/api)
+- Changed `/api/npd/search?npi=` to count CMS's raw FHIR records instead of returning them (`cms.raw_records: "omitted"` with `*_omitted` counts). `include=cms` with an API key returns them, charged one unit per started 256 KB. [Pull request #278](https://github.com/FHIR-IQ/AINPI/pull/278)
+- Changed the profile's Download menu to fetch the full-record JSON when clicked, which took 2.0 MB out of a 2.5 MB page for a person linked to 63 organizations. [Pull request #277](https://github.com/FHIR-IQ/AINPI/pull/277)
+- Fixed the MCP tool `get_state_audit`, which refused every state. [Pull request #288](https://github.com/FHIR-IQ/AINPI/pull/288)
+- Changed the site to Next.js 15.5 and React 19.2. [Pull request #286](https://github.com/FHIR-IQ/AINPI/pull/286)
+- Removed the pages and routes left from the project this repository started as: `/magic-scanner`, `/login`, `/dashboard`, `/demo`, `/audit-log`, `/providers/new`, `/api/providers`, `/api/auth/*`, `/api/practitioners/me`, `/api/practitioner-roles`, `/api/demo/*` and `/api/magic-scanner`. Use `/npd` and `/provider/<npi>` instead. [Pull request #289](https://github.com/FHIR-IQ/AINPI/pull/289)
+
+### 2026-12-19
+
+- Added Directory Readings at `/readings` and `/readings/<release>`: open data-quality rules run against every archived release, one table with releases across. [Directory Readings](/readings)
+- Fixed the H27 count of social security numbers in CMS's files: 42 records in the 2026-04-09 release and 36 in 2026-05-08, corrected from 46 and 41. The earlier rule counted 5 records in each release whose only match was an international fax number, and in 2026-04-09 it missed one license value. [Finding](/findings/pii-exposure-ndh)
+- Changed the release archive to remove social security numbers from the 2026-05-08 practitioner records, and to remove them on every future load. [Release archive](/archive)
+- Added the MCP tool `check_medicare_enrollment`, and Medicare enrollment files and the NPPES deactivation report to roster verification. [MCP tools](/developer#mcp)
+- Added fields CMS's own provider page shows to the profile: Medicare specialty codes, previously listed affiliations, role start dates and endpoints per affiliated organization. [Pull request #265](https://github.com/FHIR-IQ/AINPI/pull/265)
+- Added fact chips, a source line per row and a release timeline to the profile. [Pull request #260](https://github.com/FHIR-IQ/AINPI/pull/260)
+- Added pre-registrations for H57 (NPPES record agreement), H58 (staleness check) and H59 (unresolved references). [Findings](/findings)
+- Changed the archive page to list five archived releases. [Release archive](/archive)
+- Fixed every page declaring the homepage as its canonical URL. [Pull request #266](https://github.com/FHIR-IQ/AINPI/pull/266)
+
+### 2026-12-18
+
+- Added six MCP tools: `search_practitioners`, `check_exclusions`, `find_clinical_endpoints`, `get_record_issues`, `get_endpoint_capabilities` and `check_payer_directory_listing`. [MCP tools](/developer#mcp)
+- Added Medicare enrollment facts to the profile from six CMS public files, each with its own date. [Pull request #257](https://github.com/FHIR-IQ/AINPI/pull/257)
+- Added hospitals, Medicare patients, county context and hospital facts to the profile. [Pull request #254](https://github.com/FHIR-IQ/AINPI/pull/254)
+- Changed the exclusions index to the SAM.gov extract of 2026-12-17. [Pull request #255](https://github.com/FHIR-IQ/AINPI/pull/255)
+- Added a provider search box to the homepage and cut the main navigation to six items. [Pull request #249](https://github.com/FHIR-IQ/AINPI/pull/249)
+- Added a summary, a fix card, a section nav and downloads to the profile. [Pull request #250](https://github.com/FHIR-IQ/AINPI/pull/250)
+- Fixed two moved USDA ERS links on the rural health pages. [Rural health](/rural-health)
+
+### 2026-12-17
+
+- Added an ontology of the archive's tables and columns, `ainpi-ndh.ttl`, and column comments on the shared tables. [Pull request #247](https://github.com/FHIR-IQ/AINPI/pull/247)
+
+### 2026-12-15
+
+- Added provider profiles at `/provider/<npi>`, a rebuilt search at `/npd`, and a record check with one row per fact. `/api/npd/search` changed shape for profiles and for name, place and specialty searches. [Provider search](/npd)
+
+### 2026-12-14
+
+- Changed the practitioner name columns to read the record's official name rather than the first name listed. [Pull request #240](https://github.com/FHIR-IQ/AINPI/pull/240)
+- Added a live NPPES cross-check to the profile. [Pull request #242](https://github.com/FHIR-IQ/AINPI/pull/242)
+- Added the NPPES current name to the profile heading when the record lists it. [Pull request #243](https://github.com/FHIR-IQ/AINPI/pull/243)
+- Added an article on former names presented as current in the directory. [Article](/articles/former-names-presented-as-current)
+
+### 2026-12-13
+
+- Added the 2026-12-10 release to the archive. [Release archive](/archive)
+- Fixed `HEAD` requests to the MCP endpoints, which timed out; they now answer 405. [Pull request #235](https://github.com/FHIR-IQ/AINPI/pull/235)
+
+### 2026-12-10
+
+- Added the Endpoint Feedback track to the connectathon page, with the results of an asynchronous test run. [Connectathon](/connectathon)
+- Added an agent skill for filing reports to the proposed NPD Endpoint Feedback API. [Pull request #222](https://github.com/FHIR-IQ/AINPI/pull/222)
+- Added an exploratory count of endpoint links in both directions on the 2026-12-09 release, with a dated note on H50. H50's own figures stay on the 2026-10-07 release. [Finding](/findings/endpoint-org-linkage)
+
+### 2026-12-09
+
+- Added an article on what a provider record is made of. [Article](/articles/what-a-provider-record-is-made-of)
+- Added the provider-data agent skills to the Databricks Marketplace. [Pull request #219](https://github.com/FHIR-IQ/AINPI/pull/219)
+
+### 2026-12-08
+
+- Added provider-data agent skills as a Claude Code plugin (`/plugin install provider-data-skills@ainpi`). [Agent skills](/developer#skills)
+- Added an exploratory reading of which NDH elements can carry the data CMS-4214-P asks for, on the 2026-12-02 release. [Pull request #215](https://github.com/FHIR-IQ/AINPI/pull/215)
+- Changed the NPD MCP page to say the report sandbox is not the CMS Endpoint Feedback API. [NPD MCP](/npd-mcp)
+
+### 2026-12-07
+
+- Added the pre-registration of H56, payer endpoint seed coverage. [Findings](/findings)
+
+### 2026-12-02
+
+- Fixed the Databricks page's statement about CMS regenerating ids between releases. [AINPI on Databricks](/databricks)
+
+## November 2026
+
+### 2026-11-24
+
+- Changed the newsletter to one list, on Substack. [Subscribe](/subscribe)
+
+### 2026-11-23
+
+- Added tool annotations to the MCP server and a data-handling statement. [Pull request #206](https://github.com/FHIR-IQ/AINPI/pull/206)
+
+### 2026-11-22
+
+- Added roster verification (`POST /api/v1/roster/verify` and the MCP tool `verify_roster`) and OAuth sign-in for the MCP server at `/api/account/mcp`. [API reference](/developer/api)
+- Added a self-serve 14-day API trial. [Trial](/trial)
+- Added the report sandbox (`/api/v1/interaction-reports`, `report_interaction`, `get_interaction_report`), the MCP tool `search_organizations`, and test keys for working-group participants. [NPD MCP](/npd-mcp)
+- Fixed two metric labels on the homepage landscape. [Pull request #195](https://github.com/FHIR-IQ/AINPI/pull/195)
+
+### 2026-11-19
+
+- Added the NPD MCP working group page, with the tool goals sent to CMS and a sign-up form. [NPD MCP](/npd-mcp)
+
+### 2026-11-18
+
+- Added the 2026-11-03 release to the archive, and a daily copy of each release's raw files while CMS serves it. [Release archive](/archive)
+
+### 2026-11-07
+
+- Added `/networks`, a guide to US health data exchange networks by use case. [Networks](/networks)
+
+### 2026-11-03
+
+- Added `ndh_quality`, open data-quality rules (CC0), and their first results in `dq-results.json` for the 2026-08-20 and 2026-10-07 releases. [Directory Readings](/readings)
+
+## October 2026
+
+### 2026-10-26
+
+- Changed organization state, city and address to read the physical address instead of the first address listed, which is often a billing address. Pennsylvania figures that depend on it were regenerated. [Pull request #190](https://github.com/FHIR-IQ/AINPI/pull/190)
+- Added an article on pharmacies in the National Directory. [Article](/articles/pharmacies-in-the-national-directory)
+
+### 2026-10-24
+
+- Added removal requests for an individual provider's page. [Request removal](/privacy/remove)
+
+### 2026-10-22
+
+- Fixed the CMS-4214-P comment links to point at the working regulations.gov docket. [Pull request #186](https://github.com/FHIR-IQ/AINPI/pull/186)
+
+### 2026-10-18
+
+- Fixed the § 6220 claims on the REAL Health Providers Act page against the enrolled bill text. [REAL Health Providers Act](/real-health-providers)
+
+### 2026-10-17
+
+- Fixed the 2026-10-14 update's statements on insurer directories, the test directory and Pennsylvania endpoint reach. [Report](/reports/2026-10-14-update)
+
+### 2026-10-16
+
+- Added a same-method comparison of Pennsylvania endpoint reach on the 2026-08-20 and 2026-10-07 releases. [Pull request #183](https://github.com/FHIR-IQ/AINPI/pull/183)
+- Fixed H49 to classify payer directory addresses by host as well as by path. [Pull request #182](https://github.com/FHIR-IQ/AINPI/pull/182)
+- Fixed the health-system table on the Pennsylvania connectivity ledger: endpoints are now counted at every tier, and each clinician once. [Connectivity ledger](/states/pa/connectivity)
+- Added the measure series as a table in the Databricks share. [Pull request #177](https://github.com/FHIR-IQ/AINPI/pull/177)
+
+### 2026-10-13
+
+- Changed the warehouse and the findings computed on the directory to the 2026-10-07 release, and published the 2026-10-14 update. [Report](/reports/2026-10-14-update)
+- Added `measures.json`, the measure series across releases. [Pull request #168](https://github.com/FHIR-IQ/AINPI/pull/168)
