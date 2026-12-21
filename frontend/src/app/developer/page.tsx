@@ -618,7 +618,10 @@ export default function DeveloperPage() {
               key there. OAuth 2.1 with dynamic client registration and PKCE; metadata at{' '}
               <code className="font-mono text-xs">/.well-known/oauth-authorization-server</code>. The
               client gets a 1-hour access token and a 30-day refresh token that rotates on use. To
-              revoke access, revoke the key: every token issued for it stops working.
+              revoke access, revoke the key: every token issued for it stops working. This endpoint
+              serves every tool below except <code className="font-mono text-xs">report_interaction</code>{' '}
+              and <code className="font-mono text-xs">get_interaction_report</code>, which need a
+              working-group key and are served at <code className="font-mono text-xs">/api/mcp</code>.
             </p>
             <p className="text-sm text-gray-700 mb-4 max-w-3xl">
               Every request costs 2 units; the tools below that read more add their own. Every

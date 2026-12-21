@@ -2,6 +2,7 @@
 agrees with the OpenAPI description and the committed manifest."""
 import json
 import pathlib
+import re
 
 from analysis import build_manifest as M
 
@@ -14,10 +15,21 @@ def test_mcp_tools_reads_every_registered_tool():
     assert len(tools) == len(set(tools)) == 17
 
 
+def sandbox_tools():
+    """SANDBOX_TOOLS in mcp-server.ts: the tools /api/account/mcp leaves out."""
+    m = re.search(r"export const SANDBOX_TOOLS = \[([^\]]*)\]", M.MCP_SERVER_TS.read_text(encoding="utf-8"))
+    assert m, "SANDBOX_TOOLS not found in mcp-server.ts"
+    return re.findall(r"'([a-z_]+)'", m.group(1))
+
+
 def test_openapi_lists_the_same_tools():
     spec = json.loads((API_V1 / "openapi.json").read_text())
-    for path in ("/api/mcp", "/api/account/mcp"):
-        assert sorted(spec["paths"][path]["post"]["x-ainpi-mcp-tools"]) == sorted(M.mcp_tools())
+    tools = M.mcp_tools()
+    sandbox = sandbox_tools()
+    assert sorted(sandbox) == ["get_interaction_report", "report_interaction"]
+    assert sorted(spec["paths"]["/api/mcp"]["post"]["x-ainpi-mcp-tools"]) == sorted(tools)
+    account = [t for t in tools if t not in sandbox]
+    assert sorted(spec["paths"]["/api/account/mcp"]["post"]["x-ainpi-mcp-tools"]) == sorted(account)
 
 
 def test_committed_manifest_lists_the_same_tools_and_urls():
