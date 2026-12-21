@@ -183,7 +183,10 @@ describe('parseClientDocument', () => {
       reason: 'client_id_mismatch',
     });
     const { client_id: _omit, ...without } = CLAUDE_DOC;
-    expect(parse(without)).toMatchObject({ ok: false, reason: 'client_id_mismatch' });
+    // Absent or not a string: an invalid document, not a mismatch.
+    expect(parse(without)).toMatchObject({ ok: false, reason: 'missing_client_id' });
+    expect(parse({ ...CLAUDE_DOC, client_id: null })).toMatchObject({ ok: false, reason: 'missing_client_id' });
+    expect(parse({})).toMatchObject({ ok: false, reason: 'missing_client_id' });
   });
 
   it('validates redirect_uris with validRedirectUri', () => {
@@ -616,6 +619,13 @@ describe('client_id mismatch (draft section 6.1)', () => {
     h.advance(CIMD_RETRY_AFTER_FAILURE_MS + 1);
     h.route(CLAUDE, () => new Response('gone', { status: 404 }));
     expect((await h.resolver.resolve(CLAUDE, IP)).ok).toBe(false);
+    // A 200 that is an empty object or a JSON error body names no client.
+    h.advance(CIMD_RETRY_AFTER_FAILURE_MS + 1);
+    h.route(CLAUDE, () => jsonResponse({}));
+    expect(await h.resolver.resolve(CLAUDE, IP)).toMatchObject({ ok: false, reason: 'missing_client_id' });
+    h.advance(CIMD_RETRY_AFTER_FAILURE_MS + 1);
+    h.route(CLAUDE, () => jsonResponse({ error: 'internal', message: 'try later' }));
+    expect(await h.resolver.resolve(CLAUDE, IP)).toMatchObject({ ok: false, reason: 'missing_client_id' });
     expect(onClientIdMismatch).not.toHaveBeenCalled();
   });
 

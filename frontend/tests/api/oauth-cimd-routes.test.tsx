@@ -422,6 +422,19 @@ describe('client authentication from a document client (draft section 5)', () =>
     expect((await exchange(CLAUDE, CALLBACK, code, { client_secret: '' })).status).toBe(200);
   });
 
+  it('nor is a Basic header with the client_id and an empty password, as some libraries send for a public client', async () => {
+    const code = await signIn(CLAUDE, CALLBACK);
+    const req = postForm('https://ainpi.dev/api/oauth/token', {
+      grant_type: 'authorization_code',
+      code,
+      client_id: CLAUDE,
+      redirect_uri: CALLBACK,
+      code_verifier: VERIFIER,
+    });
+    req.headers.set('authorization', basic(CLAUDE, ''));
+    expect((await tokenPost(req)).status).toBe(200);
+  });
+
   it('a registered client that sends a secret is still accepted, as before', async () => {
     const code = await signIn(UUID, 'https://app.example.com/cb');
     expect((await exchange(UUID, 'https://app.example.com/cb', code, { client_secret: 'ignored' })).status).toBe(200);
@@ -460,6 +473,18 @@ describe('a document that names another client_id (draft section 6.1)', () => {
 
     expect(await keyIdForAccessToken(other.access_token, db(), Date.now())).toBe('key-1');
     expect((await refresh(CLAUDE_CODE, other.refresh_token)).status).toBe(200);
+  });
+
+  it('a document with no client_id (an empty object or an error body) revokes nothing', async () => {
+    const pair = await (await exchange(CLAUDE, CALLBACK, await signIn(CLAUDE, CALLBACK))).json();
+    state.override.set(CLAUDE, () => Response.json({ error: 'internal' }));
+    defaultCimdResolver().clear();
+    const res = await authorizePost(
+      postForm('https://ainpi.dev/api/oauth/authorize', { ...query(CLAUDE, CALLBACK), action: 'allow', api_key: KEY }),
+    );
+    expect(res.status).toBe(400);
+    expect(await keyIdForAccessToken(pair.access_token, db(), Date.now())).toBe('key-1');
+    expect((await refresh(CLAUDE, pair.refresh_token)).status).toBe(200);
   });
 
   it('an outage revokes nothing', async () => {

@@ -229,11 +229,13 @@ describe('client authentication in a token request', () => {
     expect(presentedClientAuth({ client_secret: '' }, null)).toBeNull();
     expect(presentedClientAuth({ client_secret: 's3cret' }, null)).toBe('client_secret_post');
     expect(presentedClientAuth({}, basic('c1', 'x'))).toBe('client_secret_basic');
+    // An empty Basic password is no secret, like an empty client_secret field.
+    expect(presentedClientAuth({}, basic('https://claude.ai/oauth/mcp-oauth-client-metadata', ''))).toBeNull();
+    // An unreadable Basic header still counts.
     expect(presentedClientAuth({}, 'basic   abc=')).toBe('client_secret_basic');
+    expect(presentedClientAuth({}, 'Basic')).toBe('client_secret_basic');
     expect(presentedClientAuth({ client_assertion: 'eyJ.x.y' }, null)).toBe('client_assertion');
-    expect(presentedClientAuth({ client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' }, null)).toBe(
-      'client_assertion',
-    );
+    expect(presentedClientAuth({ client_assertion: '' }, null)).toBeNull();
     expect(presentedClientAuth({}, 'Bearer ainpi_at_x')).toBeNull();
   });
 

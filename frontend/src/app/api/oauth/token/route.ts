@@ -4,7 +4,7 @@
  * requires, and JSON. Every client is public. A client whose client_id is a
  * Client ID Metadata Document URL may only use token_endpoint_auth_method
  * none, and a request from one that carries client authentication anyway
- * (an HTTP Basic header, a client_secret or a client_assertion) is refused
+ * (a secret in an HTTP Basic header or the form, or a client_assertion) is refused
  * with invalid_client (draft-ietf-oauth-client-id-metadata-document-03,
  * section 5). A registered client's secret, if one sends it, is ignored, as
  * before.

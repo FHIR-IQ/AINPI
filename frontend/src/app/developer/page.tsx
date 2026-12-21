@@ -618,7 +618,7 @@ export default function DeveloperPage() {
               key there. OAuth 2.1 with PKCE and either dynamic client registration or a client ID metadata document (an https URL as client_id); metadata at{' '}
               <code className="font-mono text-xs">/.well-known/oauth-authorization-server</code>. A
               client that names a metadata document is a public client: a token request from it that
-              carries a client secret, a Basic header or a client assertion is refused. The
+              carries a client secret (in the form or a Basic header) or a client assertion is refused. The
               client gets a 1-hour access token and a 30-day refresh token that rotates on use. To
               revoke access, revoke the key: every token issued for it stops working. This endpoint
               serves every tool below except <code className="font-mono text-xs">report_interaction</code>{' '}
