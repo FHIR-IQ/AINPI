@@ -25,6 +25,15 @@ describe('/access page', () => {
     expect(text).not.toContain('\u2014');
   });
 
+  it('publishes the partner process, its terms and the application form', () => {
+    const text = pageText();
+    for (const s of ['within 5 business days', '100,000 units a day', '200 NPIs', 'What partners agree to', 'case by case', 'Send application']) {
+      expect(text).toContain(s);
+    }
+    const html = renderToStaticMarkup(AccessPage());
+    for (const n of ['orgType', 'volume', 'dataWanted', 'listPublicly', 'acceptTerms', 'website']) expect(html).toContain(`name="${n}"`);
+  });
+
   it('describes itself as developer access in its metadata', () => {
     expect(String(metadata.title)).toMatch(/developer/i);
     expect(String(metadata.description)).not.toMatch(/trial/i);

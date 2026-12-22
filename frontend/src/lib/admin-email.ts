@@ -20,6 +20,9 @@
  */
 import { Resend } from 'resend';
 
+import { ORG_TYPES } from '@/data/npd-mcp';
+import { DATA_WANTED, VOLUMES, labelFor } from '@/data/partner-access';
+
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'gene@fhiriq.com';
 const FROM_ADDRESS =
   process.env.RESEND_FROM_ADDRESS || 'AINPI <onboarding@resend.dev>';
@@ -646,6 +649,49 @@ export async function sendTrialAlert(a: TrialAlertArgs): Promise<void> {
     </div>`;
   const subject = `Developer key: ${a.organization.replace(/\s+/g, ' ').trim()}`;
   await sendOnce({ subject, text, html, tag: 'trial' });
+}
+
+export interface PartnerApplicationAlertArgs {
+  id: string;
+  organization: string;
+  orgType: string;
+  contactName: string;
+  email: string;
+  role: string | null;
+  useCase: string;
+  volume: string;
+  dataWanted: string[];
+  listPublicly: boolean;
+}
+
+/** A partner application (/access#partner) to review, with the commands that do it. */
+export async function sendPartnerApplicationAlert(a: PartnerApplicationAlertArgs): Promise<void> {
+  const cmd = (verb: string) => `npx tsx scripts/partner.ts ${verb} '${a.id.replace(/'/g, '')}'`;
+  const text = [
+    `New partner application (${SITE_URL}/access#partner). The page promises a reply within 5 business days.`,
+    ``,
+    `Organization: ${a.organization} (${labelFor(ORG_TYPES, a.orgType)})`,
+    `Contact:      ${a.contactName}`,
+    `Email:        ${a.email}`,
+    `Role:         ${a.role || '(not given)'}`,
+    `Volume:       ${labelFor(VOLUMES, a.volume)}`,
+    `Wants:        ${a.dataWanted.map((d) => labelFor(DATA_WANTED, d)).join(', ')}`,
+    `List on /partners if approved: ${a.listPublicly ? 'yes' : 'no'}`,
+    ``,
+    `--- Use case ---`,
+    a.useCase,
+    ``,
+    `--- To review ---`,
+    `The address is not verified. From frontend/ (dry run first, then add --confirm):`,
+    cmd('approve'),
+    `${cmd('decline')}   (add --notify to email them)`,
+  ].join('\n');
+  await sendOnce({
+    subject: `Partner application: ${a.organization.replace(/\s+/g, ' ').trim()}`,
+    text,
+    html: `<pre style="font-family:ui-monospace,Menlo,monospace;font-size:13px;white-space:pre-wrap;">${esc(text)}</pre>`,
+    tag: 'partner',
+  });
 }
 
 /** One alert a UTC day when the global ceiling of new self-serve keys is reached. */

@@ -24,12 +24,20 @@ function quiet(): DigestNewsInput {
       status: 'ok', started: 0, live: 2, trialKeysVerifying: 0,
       trialKeysRealBatch: 0, rosterCalls: 0, rosterNpis: 0,
     },
+    partners: { status: 'ok', received: 0, pending: 0, overdue: 0 },
   };
 }
 
 describe('digestNews', () => {
   it('returns no reasons for a quiet week', () => {
     expect(digestNews(quiet())).toEqual([]);
+  });
+
+  it('sends while a partner application waits, or cannot be counted', () => {
+    expect(digestNews({ ...quiet(), partners: { status: 'ok', received: 0, pending: 1, overdue: 1 } })).toEqual([
+      '1 partner applications waiting for review',
+    ]);
+    expect(digestNews({ ...quiet(), partners: { status: 'unavailable', reason: 'P2021' } })).toHaveLength(1);
   });
 
   it('treats listing views and ordinary archive reads as quiet', () => {
