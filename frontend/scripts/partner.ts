@@ -109,6 +109,9 @@ async function main() {
   if (r.kind === 'send-failed') {
     die('The email could not be sent. No key was switched on and the application is still pending; run this again.');
   }
+  if (r.kind === 'not-activated' && !r.certain) {
+    die(`The email went out, but the database stopped answering, so it is not known whether its key (id ${r.keyId}) works. Run list --all: if the application is approved, the key works; if it is pending, run approve again and tell the applicant to ignore the first key.`);
+  }
   if (r.kind === 'not-activated') {
     die(`The email went out, but the key in it (id ${r.keyId}) could not be switched on, and nothing else changed. Run this again: it emails a new key. Tell the applicant to ignore the first.`);
   }

@@ -98,7 +98,11 @@ function matches(row: Row, where: Row): boolean {
       const c = v as { in?: unknown[]; not?: unknown; equals?: string };
       if ('in' in c) return c.in!.includes(row[k]);
       if ('not' in c) return row[k] !== c.not;
-      if ('equals' in c) return String(row[k]).toLowerCase() === c.equals!.toLowerCase();
+      if ('equals' in c) {
+        // Prisma sends insensitive equals as ILIKE without escaping, so _ and % are wildcards.
+        const like = c.equals!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/_/g, '.').replace(/%/g, '.*');
+        return new RegExp(`^${like}$`, 'i').test(String(row[k]));
+      }
     }
     return row[k] === v;
   });
@@ -181,7 +185,7 @@ describe('approveApplication', () => {
     });
   it.each([1, 2, 3, 4, 5])('a database error at write %i of an issue changes nothing', async (failOn) => {
     const f = fakeDb({ signup: signup(), keys: [key({ createdAt: OLD })], failOn });
-    expect(await run(f)).toEqual({ kind: 'not-activated', keyId: 'new' });
+    expect(await run(f)).toEqual({ kind: 'not-activated', keyId: 'new', certain: true });
     expect(f.k('new').active).toBe(false);
     expect(f.k('k1').active).toBe(true);
     expect(f.t.apps[0].status).toBe('pending');
@@ -208,6 +212,33 @@ describe('approveApplication', () => {
     const apps = [{ ...APP, id: 'a0', status: 'approved', apiKeyId: 'k1' }];
     expect((await run(fakeDb({ apps, keys: [key({ tier: 'partner' })] }))).kind).toBe('kept');
     expect((await run(fakeDb({ apps, keys: [key({ tier: 'partner', active: false, revokedAt: NOW })] }))).kind).toBe('refused');
+  });
+  it.each(['pat_doe@acme.org', '%@acme.org'])('never reaches another address through a wildcard: %s', async (email) => {
+    for (const fresh of [false, true]) {
+      const f = fakeDb({ app: { email, emailNorm: email }, keys: [key({ contactEmail: 'pat.doe@acme.org' })] });
+      expect((await run(f, { fresh })).kind).toBe('issued');
+      expect(f.k('k1')).toMatchObject({ tier: 'developer', active: true, revokedAt: null });
+    }
+  });
+  it('refuses --key for a key that has lapsed, so nothing else is replaced unseen', async () => {
+    const f = fakeDb({ signup: signup({ apiKeyId: 'k2' }), keys: [key({ createdAt: OLD }), key({ id: 'k2' })] });
+    expect((await run(f, { keyId: 'k1' })).kind).toBe('refused');
+    expect(f.t.signups[0].apiKeyId).toBe('k2');
+    expect(f.t.keys).toHaveLength(2);
+  });
+  it('reports a key as issued when the commit landed but its reply was lost', async () => {
+    const f = fakeDb();
+    const tx = f.db.$transaction;
+    f.db.$transaction = async (fn) => { await tx(fn); throw new Error('connection lost'); };
+    expect(await run(f)).toMatchObject({ kind: 'issued', keyId: 'new' });
+  });
+  it('says so when it cannot tell whether the key was switched on', async () => {
+    const f = fakeDb();
+    f.db.$transaction = async () => {
+      f.db.partnerApplication.findUnique = async () => { throw new Error('down'); };
+      throw new Error('down');
+    };
+    expect(await run(f)).toEqual({ kind: 'not-activated', keyId: 'new', certain: false });
   });
   it('leaves a working-group key alone', async () => {
     const f = fakeDb({ keys: [key({ tier: 'free', label: 'npd-mcp:p1', contactEmail: 'pat+x@acme.org' })] });

@@ -283,6 +283,9 @@ export function planApproval(h: Holding, o: ApproveOptions, now: Date): Plan {
     return { kind: 'refuse', reason: 'A key for this address was revoked by hand. Check why; pass --new to issue a new key anyway.' };
   }
   const key = live[0];
+  if (!key && o.keyId) {
+    return { kind: 'refuse', reason: `Key ${o.keyId} has lapsed. Run without --key to see what this address holds, or pass --new.` };
+  }
   if (!key) return { kind: 'issue', replaces: h.keys.filter(usable) };
   return { kind: RANK.indexOf(key.tier) < RANK.indexOf(PARTNER_TIER) ? 'move' : 'keep', key };
 }
@@ -299,7 +302,10 @@ export async function loadApproval(id: string, o: ApproveOptions, now: Date, db:
       : { OR: [{ id: { in: recorded } }, { contactEmail: { equals: app.email, mode: 'insensitive' } }] },
   });
   // A working-group key names its holder in interaction reports; it is not an access key to raise or replace.
-  const keys = found.filter((k) => !k.label.startsWith(KEY_LABEL_PREFIX));
+  // The address is compared again here: an insensitive match is ILIKE, where _ and % in an address are wildcards.
+  const own = (k: PartnerKeyRow) =>
+    k.id === o.keyId || recorded.includes(k.id) || k.contactEmail?.toLowerCase() === app.email.toLowerCase();
+  const keys = found.filter((k) => own(k) && !k.label.startsWith(KEY_LABEL_PREFIX));
   const plan: Plan =
     app.status === 'pending'
       ? planApproval({ signup, keys, recorded }, o, now)
@@ -310,7 +316,7 @@ export async function loadApproval(id: string, o: ApproveOptions, now: Date, db:
 export type ApproveOutcome =
   | { kind: 'moved' | 'kept' | 'issued'; keyId: string; emailed: boolean }
   | { kind: 'send-failed' }
-  | { kind: 'not-activated'; keyId: string }
+  | { kind: 'not-activated'; keyId: string; certain: boolean }
   | { kind: 'refused'; reason: string };
 
 class Changed extends Error {}
@@ -393,7 +399,13 @@ export async function approveApplication(
       }
     });
   } catch {
-    return { kind: 'not-activated', keyId };
+    // The commit may have landed with only its reply lost, so read back before saying it failed.
+    try {
+      const after = await db.partnerApplication.findUnique({ where: { id } });
+      if (after?.status !== 'approved' || after.apiKeyId !== keyId) return { kind: 'not-activated', keyId, certain: true };
+    } catch {
+      return { kind: 'not-activated', keyId, certain: false };
+    }
   }
   return { kind: 'issued', keyId, emailed: true };
 }
