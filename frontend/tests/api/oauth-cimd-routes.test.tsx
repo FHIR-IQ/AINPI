@@ -82,8 +82,9 @@ vi.mock('@/lib/prisma', () => {
     apiKey: {
       findUnique: async ({ where }: { where: { keyHash?: string; id?: string } }) =>
         where.id === 'key-1' || where.keyHash === createHash('sha256').update(KEY).digest('hex')
-          ? { id: 'key-1', active: true, revokedAt: null, expiresAt: null }
+          ? { id: 'key-1', tier: 'free', active: true, revokedAt: null, expiresAt: null, createdAt: new Date(0), lastUsedAt: null }
           : null,
+      update: async () => ({}),
     },
     oAuthClient: {
       findUnique: async ({ where }: { where: { id: string } }) =>

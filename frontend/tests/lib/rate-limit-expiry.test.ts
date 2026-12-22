@@ -2,11 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const row = { current: null as Record<string, unknown> | null };
+const writes: Record<string, unknown>[] = [];
 vi.mock('@/lib/prisma', () => {
   const client = {
     apiKey: {
       findUnique: async () => row.current,
-      update: async () => ({}),
+      update: async (a: Record<string, unknown>) => {
+        writes.push(a);
+        return {};
+      },
     },
     // bump()/recordSpend(): report the trial pool as over its cap, all else at 1.
     $queryRaw: async (_s: TemplateStringsArray, id: unknown) => [
@@ -38,6 +42,26 @@ describe('identify: key expiry', () => {
     expect(c.keyId).toBeNull();
     expect(c.subject.startsWith('badkey:')).toBe(true);
     expect(c.dailyUnitCap).toBe(0);
+  });
+  it('refuses a developer key unused for 90 days, and does not record use for it', async () => {
+    writes.length = 0;
+    const longAgo = new Date(Date.now() - 91 * 86_400_000);
+    row.current = { ...base, tier: 'developer', expiresAt: null, createdAt: longAgo, lastUsedAt: longAgo };
+    const c = await identify(req());
+    expect(c.keyId).toBeNull();
+    expect(c.subject.startsWith('badkey:')).toBe(true);
+    expect(c.dailyUnitCap).toBe(0);
+    expect(writes).toHaveLength(0);
+  });
+  it('accepts a developer key used within 90 days and records the use', async () => {
+    writes.length = 0;
+    const recent = new Date(Date.now() - 30 * 86_400_000);
+    row.current = { ...base, tier: 'developer', expiresAt: null, createdAt: recent, lastUsedAt: recent };
+    const c = await identify(req());
+    expect(c.keyId).toBe('k1');
+    expect(c.tier.name).toBe('developer');
+    await Promise.resolve();
+    expect(writes).toContainEqual(expect.objectContaining({ where: { id: 'k1' } }));
   });
   it('treats a null expiry as no expiry', async () => {
     row.current = { ...base, tier: 'partner', expiresAt: null };

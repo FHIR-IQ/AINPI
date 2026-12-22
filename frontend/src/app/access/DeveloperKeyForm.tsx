@@ -4,14 +4,15 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 
 /**
- * Self-serve API trial form. Posts JSON to /api/v1/trial. The server answers
- * the same way whether or not the address already had a trial (the email says
- * which), so the form shows one success message for every accepted post.
+ * Developer key form. Posts JSON to /api/v1/trial (the route kept its path
+ * when the trial became a developer key). The server answers the same way
+ * whether or not the address already has a key (the email says which), so the
+ * form shows one success message for every accepted post.
  */
 const FIELD =
   'w-full px-3 py-2 bg-white border border-gray-300 rounded-sm text-ink focus:outline-none focus:ring-2 focus:ring-primary-600';
 
-export default function TrialForm() {
+export default function DeveloperKeyForm() {
   const [organization, setOrganization] = useState('');
   const [contactName, setContactName] = useState('');
   const [email, setEmail] = useState('');
@@ -94,17 +95,17 @@ export default function TrialForm() {
         <input type="checkbox" name="acceptTerms" required checked={acceptTerms}
           onChange={(e) => setAcceptTerms(e.target.checked)} className="mt-1" />
         <span>
-          I have read the <a href="#terms" className="text-primary-600 underline underline-offset-2">trial terms</a>.
+          I have read the <a href="#terms" className="text-primary-600 underline underline-offset-2">key terms</a>.
         </span>
       </label>
       <p className="text-xs text-gray-600">
-        We email you the key, one reminder before the trial ends, and one note when it ends. A second request from the same address gets one reply saying it already has a trial. See our{' '}
+        We email you the key, and later only a reminder if the key is about to lapse for lack of use and a note if it does. One key per address: while your key works, a second request gets a reply instead of a new key. See our{' '}
         <Link href="/privacy" className="text-primary-600 underline underline-offset-2">privacy policy</Link>.
       </p>
 
       <button type="submit" disabled={busy || done}
         className="rounded-sm bg-primary-600 px-4 py-2 font-medium text-white hover:bg-primary-700 disabled:opacity-60">
-        {busy ? 'Sending…' : 'Start the trial'}
+        {busy ? 'Sending…' : 'Get a developer key'}
       </button>
 
       {done && (

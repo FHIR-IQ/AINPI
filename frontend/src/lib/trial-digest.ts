@@ -43,7 +43,9 @@ export async function loadTrialCounts(db: TrialCountsDb, since7: Date, since30: 
   try {
     const [started, live, trialKeys, calls] = await Promise.all([
       db.trialSignup.count({ where: { createdAt: { gte: since7 } } }),
-      db.trialSignup.count({ where: { expiresAt: { gt: now }, revokedAt: null, convertedAt: null } }),
+      db.trialSignup.count({
+        where: { OR: [{ expiresAt: { gt: now } }, { expiresAt: null, lapsedSentAt: null }], revokedAt: null, convertedAt: null },
+      }),
       db.trialSignup.findMany({ where: { apiKeyId: { not: null } }, select: { apiKeyId: true } }),
       db.rosterVerification.findMany({ where: { createdAt: { gte: since30 } }, select: { keyId: true, npiCount: true } }),
     ]);

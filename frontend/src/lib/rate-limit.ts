@@ -49,6 +49,7 @@ import { NextResponse } from 'next/server';
 
 import prisma from '@/lib/prisma';
 import { ACCESS_PREFIX } from '@/lib/oauth';
+import { keyIsLive } from '@/lib/key-liveness';
 import { keyIdForAccessToken, type OAuthDb } from '@/lib/oauth-store';
 
 // ---------------------------------------------------------------------------
@@ -158,10 +159,15 @@ export const TIERS: Record<string, Tier> = {
   anonymous: { name: 'anonymous', perMinute: 120, perDay: 2_000, survivesBreaker: false },
   // Free issued key. Enough to build and test an integration.
   free: { name: 'free', perMinute: 600, perDay: 20_000, survivesBreaker: false },
-  // Self-serve 14-day trial (/trial). The free key's daily quota (~$2 of
+  // Self-serve 14-day trial (/trial until 2026-12-22, now /access). The free key's daily quota (~$2 of
   // scan) with more per-minute headroom. All trial keys together also share
   // TRIAL_POOL_UNITS a day (below), and the tier does not survive the breaker.
   trial: { name: 'trial', perMinute: 1_000, perDay: 20_000, survivesBreaker: false },
+  // Self-serve developer key (/access), which replaced the trial on
+  // 2026-12-22. The free key's limits; no end date, but it lapses after 90
+  // days without use (src/lib/key-liveness.ts). Shares the self-serve pool
+  // with trial keys, and does not survive the breaker.
+  developer: { name: 'developer', perMinute: 600, perDay: 20_000, survivesBreaker: false },
   // Named partner. ~$10/day of scan at the ceiling.
   partner: { name: 'partner', perMinute: 3_000, perDay: 100_000, survivesBreaker: true },
   // Contracted. Cap lives on the key row, not here.
@@ -183,6 +189,9 @@ export const TIERS: Record<string, Tier> = {
  * breaker and take anonymous search down with it. 50,000 units ~= $5.
  */
 export const TRIAL_POOL_UNITS = Number(process.env.TRIAL_POOL_UNITS ?? 50_000);
+
+/** Tiers whose keys anyone can get from a form, and so share the pool above. */
+export const SELF_SERVE_POOL_TIERS: readonly string[] = ['trial', 'developer'];
 
 export const DAILY_BREAKER_UNITS = Number(
   process.env.RATE_LIMIT_DAILY_UNITS ?? 300_000,
@@ -281,12 +290,13 @@ export async function identifyFromHeaders(h: Headers, path: string): Promise<Cal
           ? await prisma.apiKey.findUnique({ where: { id: tokenKeyId } })
           : null
         : await prisma.apiKey.findUnique({ where: { keyHash } });
-      // An expired key (trials) is refused exactly like a revoked one.
-      const live = row && row.active && !row.revokedAt && (!row.expiresAt || row.expiresAt.getTime() > Date.now());
-      if (row && live) {
+      // An expired trial key or a lapsed developer key is refused exactly
+      // like a revoked one.
+      if (keyIsLive(row, Date.now())) {
         const tier = TIERS[row.tier] ?? TIERS.free;
-        // Fire and forget: last-used is for support, and awaiting it would put
-        // a write on the hot path of every authenticated request.
+        // Fire and forget, because awaiting it would put a write on the hot
+        // path of every authenticated request. last_used_at decides when a
+        // developer key lapses; a key needs one write to land in ~90 days.
         void prisma.apiKey
           .update({ where: { id: row.id }, data: { lastUsedAt: new Date() } })
           .catch(() => {});
@@ -544,8 +554,10 @@ export async function enforceForCaller(
     };
   }
 
-  // Trial pool: every trial key together, before the global ledger.
-  if (caller.tier.name === 'trial') {
+  // Self-serve pool: every trial and developer key together, before the
+  // global ledger. The bucket keeps its old name so a deploy mid-day does
+  // not reset the count.
+  if (SELF_SERVE_POOL_TIERS.includes(caller.tier.name)) {
     const pool = await bump(`pool:trial:d:${w.utcDay}`, units, 172_800_000);
     if (pool !== null && pool > TRIAL_POOL_UNITS) {
       return {
@@ -554,7 +566,7 @@ export async function enforceForCaller(
         units,
         response: deny(
           503,
-          'Trial capacity for today is used up. It resets at 00:00 UTC. Static data under /api/v1/ is unaffected.',
+          'Self-serve key capacity for today is used up. It resets at 00:00 UTC. Static data under /api/v1/ is unaffected.',
           3600,
           caller,
         ),

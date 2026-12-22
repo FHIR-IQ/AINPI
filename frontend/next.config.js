@@ -73,6 +73,8 @@ const nextConfig = {
       // the homepage renders the same content directly; keep external bookmarks
       // and the social-share-card URL working.
       { source: '/landscape', destination: '/#landscape', permanent: true },
+      // The 14-day trial page became the developer key page on 2026-12-22.
+      { source: '/trial', destination: '/access', permanent: true },
       // The old production host still answered every path and was what a web
       // search returned for "AINPI" (2026-12-19). One host, so search engines
       // and old links settle on ainpi.dev. Only this exact host: previews and

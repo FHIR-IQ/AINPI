@@ -1,18 +1,21 @@
 /**
- * POST /api/v1/trial: start a self-serve 14-day API trial (/trial).
+ * POST /api/v1/trial: request a self-serve developer key (/access). The path
+ * keeps its old name so forms and links that post here keep working; the
+ * 14-day trial it used to start became the developer key on 2026-12-22.
  *
  * Order: per-IP limit (3/min, 5/UTC day), body cap (16 KB, 413), honeypot
  * (same 200, nothing stored), validation, global daily ceiling, then
- * startTrial() in src/lib/trial.ts, which emails the key. The response is the
- * same for a new trial and for an address that already had one, so the form
- * cannot be used to learn who has signed up. Touches no paid service.
+ * requestDeveloperKey() in src/lib/trial.ts, which emails the key. The
+ * response is the same for a new key, a converted trial key and an address
+ * that already holds a key, so the form cannot be used to learn who has
+ * signed up. Touches no paid service.
  */
 import { NextRequest, NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
 import { bump, clientIp } from '@/lib/rate-limit';
 import { sendTrialAlert, sendTrialCeilingAlert, sendTrialEmail } from '@/lib/admin-email';
-import { parseTrial, startTrial, type TrialDb } from '@/lib/trial';
+import { parseTrial, requestDeveloperKey, type TrialDb } from '@/lib/trial';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,8 +72,9 @@ export async function POST(req: NextRequest) {
       const n = await bump(`trial:mailto:${emailNorm}:d:${day}`, 1, 172_800_000);
       return n === null || n <= 1;
     },
-    // Charged only for a brand-new address (startTrial calls it after the
-    // existing-address check), so repeats cannot pause real sign-ups.
+    // Charged only when a key is about to be issued (requestDeveloperKey
+    // calls it after the existing-address check), so repeats cannot pause
+    // real sign-ups.
     reserveNew: async () => {
       const today = await bump(`trial:global:d:${day}`, 1, 172_800_000);
       if (today === null || today <= DAILY_CEILING) return true;
@@ -81,7 +85,7 @@ export async function POST(req: NextRequest) {
   };
 
   try {
-    const outcome = await startTrial(
+    const outcome = await requestDeveloperKey(
       parsed.value,
       { ip: ip === 'unknown' ? null : ip, userAgent: req.headers.get('user-agent')?.slice(0, 500) || null },
       now,
@@ -90,7 +94,7 @@ export async function POST(req: NextRequest) {
       gates,
     );
     if (outcome.kind === 'paused') {
-      return fail(503, 'New trials are paused for today. Please try again tomorrow, or email gene@fhiriq.com.');
+      return fail(503, 'New keys are paused for today. Please try again tomorrow, or email gene@fhiriq.com.');
     }
     if (outcome.kind === 'send-failed') {
       return fail(503, 'We could not send the email with your key. Please check the address and try again.');
@@ -103,12 +107,11 @@ export async function POST(req: NextRequest) {
         email: parsed.value.email,
         role: parsed.value.role,
         useCase: parsed.value.useCase,
-        expiresAt: outcome.expiresAt,
       }).catch(() => {});
     }
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('[trial] start failed:', errorCode(err));
-    return fail(503, 'Trials are not open yet. Please try again soon.');
+    return fail(503, 'New keys cannot be issued just now. Please try again soon.');
   }
 }

@@ -17,16 +17,9 @@ import {
   type TokenPair,
 } from '@/lib/oauth';
 
-export interface KeyRow {
-  id: string;
-  active: boolean;
-  revokedAt: Date | null;
-  expiresAt: Date | null;
-}
+import { keyIsLive, type KeyRow } from '@/lib/key-liveness';
 
-export function keyIsLive(k: KeyRow | null, now: number): k is KeyRow {
-  return Boolean(k && k.active && !k.revokedAt && (!k.expiresAt || k.expiresAt.getTime() > now));
-}
+export { keyIsLive, type KeyRow };
 
 interface CodeRow {
   codeHash: string;
@@ -50,6 +43,7 @@ interface TokenRow {
 export interface OAuthDb {
   apiKey: {
     findUnique(a: { where: { keyHash?: string; id?: string } }): Promise<KeyRow | null>;
+    update(a: { where: { id: string }; data: { lastUsedAt: Date } }): Promise<unknown>;
   };
   oAuthCode: {
     create(a: { data: Omit<CodeRow, 'usedAt'> }): Promise<unknown>;
@@ -156,6 +150,11 @@ export async function redeemCode(
   }
   const key = await db.apiKey.findUnique({ where: { id: row.apiKeyId } });
   if (!keyIsLive(key, now)) return invalidGrant('The API key behind this sign-in is no longer active.');
+  // A sign-in or refresh counts as use, so a connected client's developer
+  // key does not lapse for inactivity. Fire and forget, as in identify().
+  void Promise.resolve()
+    .then(() => db.apiKey.update({ where: { id: row.apiKeyId }, data: { lastUsedAt: new Date(now) } }))
+    .catch(() => {});
   return { ok: true, tokens: await issuePair(row.clientId, row.apiKeyId, row.codeHash, db, now) };
 }
 
@@ -185,6 +184,11 @@ export async function refreshTokens(
   }
   const key = await db.apiKey.findUnique({ where: { id: row.apiKeyId } });
   if (!keyIsLive(key, now)) return invalidGrant('The API key behind this sign-in is no longer active.');
+  // A sign-in or refresh counts as use, so a connected client's developer
+  // key does not lapse for inactivity. Fire and forget, as in identify().
+  void Promise.resolve()
+    .then(() => db.apiKey.update({ where: { id: row.apiKeyId }, data: { lastUsedAt: new Date(now) } }))
+    .catch(() => {});
   return { ok: true, tokens: await issuePair(row.clientId, row.apiKeyId, row.familyId, db, now) };
 }
 

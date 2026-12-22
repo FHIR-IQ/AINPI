@@ -16,4 +16,9 @@ describe('redirects', () => {
       permanent: true,
     });
   });
+
+  it('sends /trial to /access, where the developer key replaced the 14-day trial', async () => {
+    const rules = await nextConfig.redirects();
+    expect(rules).toContainEqual({ source: '/trial', destination: '/access', permanent: true });
+  });
 });
