@@ -1,6 +1,6 @@
 ---
 title: Changelog
-last_updated: 2026-12-21
+last_updated: 2026-12-22
 ---
 
 # Changelog
@@ -8,6 +8,10 @@ last_updated: 2026-12-21
 Changes to ainpi.dev pages, the API, the MCP server, the published data and the release archive, newest first. Each entry links to the page or the pull request. Live routes under `/api/npd/*` carry no stability promise; the static files under `/api/v1/` change shape only by moving to `/api/v2/`. The [API reference](/developer/api) describes the current shapes.
 
 ## December 2026
+
+### 2026-12-22
+
+- Replaced the 14-day API trial with a free developer key at [/access](/access); `/trial` redirects there. The key has no end date and lapses after 90 days without use; signing in an MCP application or refreshing its token counts as use. Limits are 600 units a minute and 20,000 a day, roster batches of 25, and the key shares the self-serve daily pool and pauses with anonymous traffic when the daily ceiling trips. A live trial key becomes a developer key in place when its holder asks again from the same address. Each MCP tool now also carries its title at the top level, where some clients read it. [Developer access](/access)
 
 ### 2026-12-21
 

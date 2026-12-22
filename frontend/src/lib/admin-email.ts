@@ -569,7 +569,7 @@ export async function sendRemovalSenderOverflowAlert(sender: string, reason: str
 }
 
 // ---------------------------------------------------------------------------
-// API trials (/trial)
+// Developer keys (/access; the 14-day trial until 2026-12-22)
 // ---------------------------------------------------------------------------
 
 /**

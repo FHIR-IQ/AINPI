@@ -61,7 +61,7 @@ in the RSS feed at [/feed.xml](https://ainpi.dev/feed.xml).
 | `/provider/<npi>` | One provider's record checked against CMS, NPPES, the exclusion lists and Medicare's public files. |
 | [`/networks`](https://ainpi.dev/networks) | Health data networks by use case and state, each with a primary source. |
 | [`/databricks`](https://ainpi.dev/databricks) | The release archive on Databricks: architecture, tables, quickstart. |
-| [`/trial`](https://ainpi.dev/trial) | Self-serve 14-day API key. |
+| [`/access`](https://ainpi.dev/access) | Free self-serve developer key; lapses after 90 days unused. |
 | [`/npd-mcp`](https://ainpi.dev/npd-mcp) | NPD MCP working group: tool goals and sign-up. |
 
 ## Public URL contract

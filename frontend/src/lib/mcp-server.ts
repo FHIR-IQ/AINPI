@@ -312,6 +312,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'List every AINPI finding: slug, title, hypothesis numbers, and publication status. ' +
           'Use get_finding with a slug for the measured numbers.',
         inputSchema: {},
+        title: annotationsFor('list_findings').title,
         annotations: annotationsFor('list_findings'),
       },
       async () => {
@@ -333,6 +334,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'Read a published AINPI finding: headline, numerator/denominator, chart data, and ' +
           'methodology notes. Slugs come from list_findings.',
         inputSchema: { slug: z.string().describe('Finding slug, e.g. "endpoint-liveness"') },
+        title: annotationsFor('get_finding').title,
         annotations: annotationsFor('get_finding'),
       },
       async ({ slug }) => {
@@ -370,6 +372,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'Read the state-scoped audit slice for a US state: denominators, state-vs-national ' +
           'finding rates, and sample NPIs with primary-source verify URLs.',
         inputSchema: { state: z.string().length(2).describe('Two-letter state code, e.g. "VA"') },
+        title: annotationsFor('get_state_audit').title,
         annotations: annotationsFor('get_state_audit'),
       },
       async ({ state }) => {
@@ -391,6 +394,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'registry cross-checks) and return its signals, dates, and report-card URL. ' +
           DISCLAIMER,
         inputSchema: { npi: z.string().regex(/^\d{10}$/).describe('10-digit NPI') },
+        title: annotationsFor('check_npi_cohort').title,
         annotations: annotationsFor('check_npi_cohort'),
       },
       async ({ npi }) => {
@@ -463,6 +467,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'found: false. A failed or rate-limited read is a tool error, never "not found". ' +
           'Wraps the public /api/npd/search route.',
         inputSchema: { npi: z.string().regex(/^\d{10}$/).describe('10-digit NPI') },
+        title: annotationsFor('lookup_npi').title,
         annotations: annotationsFor('lookup_npi'),
       },
       async ({ npi }) => {
@@ -502,6 +507,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'is not shown to serve this organization in particular. An NPI in neither source returns ' +
           'an explicit not-found result. Reads two published CSVs; no live database query.',
         inputSchema: { npi: z.string().regex(/^\d{10}$/).describe('10-digit organization NPI') },
+        title: annotationsFor('lookup_organization').title,
         annotations: annotationsFor('lookup_organization'),
       },
       async ({ npi }) => {
@@ -544,6 +550,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           name: z.string().min(3).max(100).describe('Part of the organization name, e.g. "Geisinger"'),
           state: z.string().length(2).optional().describe('Two-letter state code, e.g. "PA"'),
         },
+        title: annotationsFor('search_organizations').title,
         annotations: annotationsFor('search_organizations'),
       },
       async ({ name, state }) => {
@@ -563,8 +570,8 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'type, primary taxonomy), OIG LEIE and SAM.gov exclusions, and whether a FHIR endpoint is ' +
           'reachable through the NPI\'s organizations. Returns per-NPI results with flags, each ' +
           'source and its date, and primary-source verify URLs, plus a summary. Needs an AINPI API ' +
-          'key (a 14-day trial is free at https://ainpi.dev/trial); up to 25 NPIs per call on a ' +
-          'trial or free key, 200 on partner, 500 on enterprise. Flags are signals, not findings: a source marked ' +
+          'key (a free developer key is at https://ainpi.dev/access); up to 25 NPIs per call on a ' +
+          'developer, trial or free key, 200 on partner, 500 on enterprise. Flags are signals, not findings: a source marked ' +
           '"checked: false" was not consulted, and sam_excluded_needs_review means the SAM name ' +
           'did not match NPPES or could not be compared. Medicare enrollment: six CMS public files (order and ' +
           'referring, attending and rendering, opt-out, revalidation, NPPES deactivation, missing digital contact) from ' +
@@ -574,6 +581,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
         inputSchema: {
           npis: z.array(z.string()).min(1).max(500).describe('10-digit NPIs, practitioners or organizations'),
         },
+        title: annotationsFor('verify_roster').title,
         annotations: annotationsFor('verify_roster'),
       },
       async ({ npis }) => {
@@ -615,6 +623,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
                   'httpStatus}, outcome, optional rating 1-5, issues[].',
               ),
           },
+          title: annotationsFor('report_interaction').title,
           annotations: annotationsFor('report_interaction'),
         },
         async ({ report }) => {
@@ -635,6 +644,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
             'sandbox, by reportId. Another organization\'s report returns not found. Requires the same ' +
             'API key as report_interaction.',
           inputSchema: { reportId: z.string().describe('The UUID v4 reportId you submitted') },
+          title: annotationsFor('get_interaction_report').title,
           annotations: annotationsFor('get_interaction_report'),
         },
         async ({ reportId }) => {
@@ -672,6 +682,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           new_patients: z.boolean().optional().describe('Only providers whose record says they accept new patients'),
           limit: z.number().int().min(1).max(50).optional(),
         },
+        title: annotationsFor('search_practitioners').title,
         annotations: annotationsFor('search_practitioners'),
       },
       async (args) => {
@@ -706,6 +717,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'by name. A SAM match is needs_review unless its name matches the live NPPES record, read only for ' +
           'NPIs with a SAM match. Costs 1 unit per NPI. ' + INDEPENDENT_RESEARCH,
         inputSchema: { npis: z.array(z.string()).min(1).max(25).describe('10-digit NPIs, individuals or organizations') },
+        title: annotationsFor('check_exclusions').title,
         annotations: annotationsFor('check_exclusions'),
       },
       async ({ npis }) => {
@@ -737,6 +749,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'none or not_checked with a reason and a date. get_endpoint_capabilities reads a URL from here only when it is also in AINPI\'s endpoint index. ' +
           INDEPENDENT_RESEARCH,
         inputSchema: { npi: NPI_ARG },
+        title: annotationsFor('find_clinical_endpoints').title,
         annotations: annotationsFor('find_clinical_endpoints'),
       },
       async ({ npi }) => {
@@ -757,6 +770,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'is present, not_checked when only unread rows are, none when nothing needs attention. ' +
           INDEPENDENT_RESEARCH,
         inputSchema: { npi: NPI_ARG },
+        title: annotationsFor('get_record_issues').title,
         annotations: annotationsFor('get_record_issues'),
       },
       async ({ npi }) => {
@@ -783,6 +797,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
         inputSchema: {
           url: z.string().max(2048).describe('FHIR base URL, e.g. from lookup_organization or find_clinical_endpoints'),
         },
+        title: annotationsFor('get_endpoint_capabilities').title,
         annotations: annotationsFor('get_endpoint_capabilities'),
       },
       async ({ url }) => {
@@ -806,7 +821,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
         const kept = capabilityCache.get(base);
         if (kept) return json(mapCapabilities(kept, 'cached'));
         if (!requestCaller.getStore()?.caller.keyId) {
-          return json(capabilitiesNotChecked(base, 'not_probed', 'AINPI holds no reading of this endpoint from the last 6 hours. A live read needs an AINPI API key (a 14-day trial is free at https://ainpi.dev/trial).'));
+          return json(capabilitiesNotChecked(base, 'not_probed', 'AINPI holds no reading of this endpoint from the last 6 hours. A live read needs an AINPI API key (a free developer key is at https://ainpi.dev/access).'));
         }
         const refused = await chargeTool('mcp:endpoint-probe', 10);
         if (refused) return refused;
@@ -825,6 +840,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'directory holds a record with this NPI, nothing about plans, networks or locations. Organization ' +
           'NPIs are not searched. Costs 10 units for an individual. ' + INDEPENDENT_RESEARCH,
         inputSchema: { npi: NPI_ARG },
+        title: annotationsFor('check_payer_directory_listing').title,
         annotations: annotationsFor('check_payer_directory_listing'),
       },
       async ({ npi }) => {
@@ -853,6 +869,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
           'days by file), or a read that fails or is late, is not_checked, never none. Read by NPI only. ' +
           'Costs 1 unit. ' + INDEPENDENT_RESEARCH,
         inputSchema: { npi: NPI_ARG },
+        title: annotationsFor('check_medicare_enrollment').title,
         annotations: annotationsFor('check_medicare_enrollment'),
       },
       async ({ npi }) => {

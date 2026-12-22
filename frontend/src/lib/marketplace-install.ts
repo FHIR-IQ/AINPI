@@ -141,7 +141,7 @@ export function buildInstallWelcome(n: InstallNotice): {
     'Worked example: the notebook attached to the listing.',
     `What we have measured: ${SITE}/findings`,
     `Free API and MCP server: ${SITE}/developer`,
-    `Paid roster verification and checks on your own provider data: ${SITE}/trial`,
+    `Roster verification and checks on your own provider data, with a free developer key: ${SITE}/access`,
     '',
     'We publish an update when a release lands and when a number changes.',
     `If you want those, subscribe here: ${SITE}/subscribe`,
@@ -161,7 +161,7 @@ ${p(`Hi ${esc(name)},`)}
 ${p('You installed the CMS National Provider Directory release archive on Databricks Marketplace, so here is what it is and how not to trip on it.')}
 ${p(`CMS keeps only the newest export of the directory. The archive keeps the releases we have loaded since May, ${ARCHIVE_TABLE_COUNT} tables, partitioned by <code>release_date</code>. Filter on that column, or every query reads every release.`)}
 ${p('CMS has regenerated Endpoint and Location ids between some exports. Diff endpoints on address, not id. Practitioner ids embed the NPI.')}
-${p(`Worked example: the notebook attached to the listing.<br>What we have measured: ${a(`${SITE}/findings`, 'ainpi.dev/findings')}<br>Free API and MCP server: ${a(`${SITE}/developer`, 'ainpi.dev/developer')}<br>Paid roster verification and checks on your own provider data: ${a(`${SITE}/trial`, 'ainpi.dev/trial')}`)}
+${p(`Worked example: the notebook attached to the listing.<br>What we have measured: ${a(`${SITE}/findings`, 'ainpi.dev/findings')}<br>Free API and MCP server: ${a(`${SITE}/developer`, 'ainpi.dev/developer')}<br>Roster verification and checks on your own provider data, with a free developer key: ${a(`${SITE}/access`, 'ainpi.dev/access')}`)}
 ${p(`We publish an update when a release lands and when a number changes. If you want those, ${a(`${SITE}/subscribe`, 'subscribe here')}. We will not email you again otherwise.`)}
 ${p('Reply to this address and a person answers.')}
 ${p('Gene Vestel, FHIR IQ')}

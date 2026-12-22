@@ -26,6 +26,8 @@ import { TOOL_ANNOTATIONS } from '@/lib/mcp-server';
 
 interface ListedTool {
   name: string;
+  title?: string;
+  description?: string;
   annotations?: {
     title?: string;
     readOnlyHint?: boolean;
@@ -64,6 +66,19 @@ describe('MCP tool annotations', () => {
       expect(typeof t.annotations?.readOnlyHint, t.name).toBe('boolean');
     }
     expect(Object.keys(TOOL_ANNOTATIONS).sort()).toEqual(tools.map((t) => t.name).sort());
+  });
+
+  it('gives every tool a top-level title equal to its annotation title, which directory portals read', async () => {
+    const tools = await listTools();
+    for (const t of tools) expect(t.title, t.name).toBe(t.annotations?.title);
+  });
+
+  it('points tool descriptions at the developer key, never the retired trial', async () => {
+    const tools = await listTools();
+    for (const t of tools) {
+      expect(t.description ?? '', t.name).not.toMatch(/ainpi\.dev\/trial|14-day/);
+    }
+    expect(tools.find((t) => t.name === 'verify_roster')?.description).toContain('https://ainpi.dev/access');
   });
 
   it('marks only report_interaction as a write, and it is not destructive', async () => {

@@ -146,7 +146,7 @@ describe('buildInstallWelcome copy', () => {
       expect(body).not.toContain('every release since May');
       expect(body).not.toContain('six tables');
       expect(body).not.toContain('both releases');
-      expect(body).toContain('/trial');
+      expect(body).toContain('/access');
     }
   });
 });

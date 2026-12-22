@@ -159,7 +159,7 @@ export const TIERS: Record<string, Tier> = {
   anonymous: { name: 'anonymous', perMinute: 120, perDay: 2_000, survivesBreaker: false },
   // Free issued key. Enough to build and test an integration.
   free: { name: 'free', perMinute: 600, perDay: 20_000, survivesBreaker: false },
-  // Self-serve 14-day trial (/trial). The free key's daily quota (~$2 of
+  // Self-serve 14-day trial (/trial until 2026-12-22, now /access). The free key's daily quota (~$2 of
   // scan) with more per-minute headroom. All trial keys together also share
   // TRIAL_POOL_UNITS a day (below), and the tier does not survive the breaker.
   trial: { name: 'trial', perMinute: 1_000, perDay: 20_000, survivesBreaker: false },

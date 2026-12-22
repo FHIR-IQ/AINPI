@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import { headers } from 'next/headers';
 import { checkAuthorize } from '@/lib/oauth';
@@ -97,9 +98,9 @@ export default async function AuthorizePage(props: { searchParams: Promise<Searc
                 </p>
               )}
               <p className="text-xs text-gray-600">
-                The key is in the email you got when you started a trial or a plan. It is checked once and never shared with
+                The key is in the email you got when you requested it. It is checked once and never shared with
                 the application, which gets a separate token that stops working if the key is revoked or expires. No key
-                yet? <a href="/trial" className="text-primary-600 underline underline-offset-2">Start a 14-day trial</a>.
+                yet? <Link href="/access" className="text-primary-600 underline underline-offset-2">Get a free developer key</Link>.
               </p>
               <div className="flex gap-3">
                 <button type="submit" name="action" value="allow" className="rounded-sm bg-primary-600 px-4 py-2 font-medium text-white hover:bg-primary-700">

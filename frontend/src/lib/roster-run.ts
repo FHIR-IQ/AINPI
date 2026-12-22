@@ -139,7 +139,7 @@ export async function runRoster(caller: Caller, input: unknown, surface: 'api' |
   if (!limit) {
     return {
       status: 401,
-      body: { error: 'Roster verification needs an AINPI API key. Start a 14-day trial at https://ainpi.dev/trial.' },
+      body: { error: 'Roster verification needs an AINPI API key. Get a free developer key at https://ainpi.dev/access.' },
     };
   }
   const parsed = parseRoster(input, limit);

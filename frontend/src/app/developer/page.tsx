@@ -600,8 +600,8 @@ export default function DeveloperPage() {
             <p className="text-sm text-gray-700 mb-3 max-w-3xl">
               Any other MCP client takes the same URL. To use your own quota instead of the shared
               anonymous one, send an AINPI API key as a header (a{' '}
-              <Link href="/trial" className="text-primary-600 hover:underline">
-                14-day trial key
+              <Link href="/access" className="text-primary-600 hover:underline">
+                developer key
               </Link>{' '}
               is free). An unrecognised or revoked key gets <code className="font-mono text-xs">401</code>,
               never an anonymous answer.
@@ -829,15 +829,24 @@ export default function DeveloperPage() {
                   </td>
                 </tr>
                 <tr className="border-b border-gray-200">
+                  <td className="py-2 pr-4">Developer key</td>
+                  <td className="py-2 pr-4 text-right tabular-nums">600</td>
+                  <td className="py-2 pr-4 text-right tabular-nums">20,000</td>
+                  <td className="py-2">
+                    Self-serve and free:{' '}
+                    <Link href="/access" className="text-primary-600 hover:underline">
+                      get a developer key
+                    </Link>
+                    . Lapses after 90 days without use. Paused with anonymous traffic when the daily ceiling trips.
+                  </td>
+                </tr>
+                <tr className="border-b border-gray-200">
                   <td className="py-2 pr-4">Trial key</td>
                   <td className="py-2 pr-4 text-right tabular-nums">1,000</td>
                   <td className="py-2 pr-4 text-right tabular-nums">20,000</td>
                   <td className="py-2">
-                    Self-serve, 14 days:{' '}
-                    <Link href="/trial" className="text-primary-600 hover:underline">
-                      start a trial
-                    </Link>
-                    . Paused with anonymous traffic when the daily ceiling trips.
+                    Keys issued before 2026-12-22; new requests get a developer key. Paused with anonymous
+                    traffic when the daily ceiling trips.
                   </td>
                 </tr>
                 <tr className="border-b border-gray-200">

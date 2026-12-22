@@ -4,7 +4,7 @@
     "title": "AINPI API",
     "version": "1.0.0",
     "summary": "Independent measurements of the CMS National Provider Directory.",
-    "description": "Public HTTP surface of AINPI (https://ainpi.dev). AINPI is independent research on the CMS National Provider Directory; it is not produced, reviewed or endorsed by CMS.\n\n**Units.** Live routes are charged in cost units, not requests, because calls differ in size. Each operation lists its units in `x-ainpi-units`, keyed by the cost shape the server uses. Per tier, units a minute and a day: anonymous 120 and 2,000; free key 600 and 20,000; trial key 1,000 and 20,000; partner 3,000 and 100,000. A metered answer carries `x-ratelimit-tier`, `x-ratelimit-cost-units` and `x-ratelimit-limit-day`; over the allowance is 429 with `Retry-After`. Static files under /api/v1/ are free and not limited.\n\n**Keys.** Optional on most routes, as `Authorization: Bearer <key>` or `X-API-Key: <key>`. A 14-day trial key is at https://ainpi.dev/trial. A key that is not recognised, revoked or expired gets 401, never an anonymous answer.\n\n**Not documented here on purpose:** scheduled jobs, inbound webhooks, form backends and the routes that serve the site's own pages; they may change without notice.",
+    "description": "Public HTTP surface of AINPI (https://ainpi.dev). AINPI is independent research on the CMS National Provider Directory; it is not produced, reviewed or endorsed by CMS.\n\n**Units.** Live routes are charged in cost units, not requests, because calls differ in size. Each operation lists its units in `x-ainpi-units`, keyed by the cost shape the server uses. Per tier, units a minute and a day: anonymous 120 and 2,000; free key 600 and 20,000; developer key 600 and 20,000; trial key (issued before 2026-12-22) 1,000 and 20,000; partner 3,000 and 100,000. A metered answer carries `x-ratelimit-tier`, `x-ratelimit-cost-units` and `x-ratelimit-limit-day`; over the allowance is 429 with `Retry-After`. Static files under /api/v1/ are free and not limited.\n\n**Keys.** Optional on most routes, as `Authorization: Bearer <key>` or `X-API-Key: <key>`. A free developer key is at https://ainpi.dev/access; it lapses after 90 days without use. A key that is not recognised, revoked or expired gets 401, never an anonymous answer.\n\n**Not documented here on purpose:** scheduled jobs, inbound webhooks, form backends and the routes that serve the site's own pages; they may change without notice.",
     "contact": {
       "name": "AINPI",
       "url": "https://github.com/FHIR-IQ/AINPI/issues"
@@ -355,7 +355,7 @@
             }
           },
           "503": {
-            "description": "Neither provider source could be read (search), or the daily ceiling paused anonymous or trial traffic.",
+            "description": "Neither provider source could be read (search), or the daily ceiling paused anonymous, developer or trial traffic.",
             "content": {
               "application/json": {
                 "schema": {
@@ -681,7 +681,7 @@
         ],
         "operationId": "verifyRoster",
         "summary": "Verify a list of NPIs against public federal sources",
-        "description": "Per NPI: the CMS National Provider Directory record and active roles, live NPPES status, OIG LEIE and SAM exclusions (a SAM match whose name differs from NPPES, or cannot be compared, is `sam_excluded_needs_review`), FHIR endpoint reach (vendor lists of more than 10 NPIs excluded) and six CMS public files read from AINPI's weekly copy (Order and Referring, FISS Attending and Rendering, Opt Out Affidavits, Revalidation Due Date List, NPPES Deactivated NPI Report, Missing Digital Contact Information), each with its own date. A source not consulted is `checked: false` and flags the NPI; it is never read as a clean result. API key required. Batch limit by tier: trial 25, free 25, partner 200, enterprise 500. Charged 5 units plus 2 per distinct NPI (`roster/verify`); duplicates are removed and not charged. Signals, not findings: verify every flag at the URLs in `verify_urls`.",
+        "description": "Per NPI: the CMS National Provider Directory record and active roles, live NPPES status, OIG LEIE and SAM exclusions (a SAM match whose name differs from NPPES, or cannot be compared, is `sam_excluded_needs_review`), FHIR endpoint reach (vendor lists of more than 10 NPIs excluded) and six CMS public files read from AINPI's weekly copy (Order and Referring, FISS Attending and Rendering, Opt Out Affidavits, Revalidation Due Date List, NPPES Deactivated NPI Report, Missing Digital Contact Information), each with its own date. A source not consulted is `checked: false` and flags the NPI; it is never read as a clean result. API key required. Batch limit by tier: developer 25, trial 25, free 25, partner 200, enterprise 500. Charged 5 units plus 2 per distinct NPI (`roster/verify`); duplicates are removed and not charged. Signals, not findings: verify every flag at the URLs in `verify_urls`.",
         "security": [
           {
             "bearerAuth": []
@@ -695,6 +695,7 @@
           "per_npi": 2
         },
         "x-ainpi-batch-limits": {
+          "developer": 25,
           "trial": 25,
           "free": 25,
           "partner": 200,
@@ -2284,7 +2285,7 @@
     },
     "headers": {
       "RateLimitTier": {
-        "description": "The caller's tier: anonymous, free, trial, partner or enterprise.",
+        "description": "The caller's tier: anonymous, free, developer, trial, partner or enterprise.",
         "schema": {
           "type": "string"
         }
@@ -2335,7 +2336,7 @@
         }
       },
       "Paused": {
-        "description": "The daily ceiling across all callers was reached (anonymous, free and trial callers are paused), or today's shared trial capacity is used up. Partner and enterprise keys keep working. Static files are unaffected.",
+        "description": "The daily ceiling across all callers was reached (anonymous, free, developer and trial callers are paused), or today's shared self-serve key capacity is used up. Partner and enterprise keys keep working. Static files are unaffected.",
         "headers": {
           "retry-after": {
             "$ref": "#/components/headers/RetryAfter"
