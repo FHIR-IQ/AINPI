@@ -1,0 +1,37 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.ainpi/npd",
+  "title": "AINPI provider directory tools",
+  "description": "Independent checks of the CMS provider directory: NPIs, exclusions, Medicare files, FHIR endpoints.",
+  "version": "1.0.0",
+  "websiteUrl": "https://ainpi.dev/developer",
+  "repository": {
+    "url": "https://github.com/FHIR-IQ/AINPI",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://ainpi.dev/icons/ainpi-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://ainpi.dev/api/mcp",
+      "headers": [
+        {
+          "name": "X-API-Key",
+          "description": "Optional. A free AINPI developer key from https://ainpi.dev/access. Roster checks need one.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    },
+    {
+      "type": "streamable-http",
+      "url": "https://ainpi.dev/api/account/mcp"
+    }
+  ]
+}

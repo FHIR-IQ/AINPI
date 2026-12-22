@@ -884,7 +884,7 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
   },
   {
     // name stays 'ainpi': clients key saved connections on it.
-    serverInfo: { name: 'ainpi', version: '1.0.0' },
+    serverInfo: { name: 'ainpi', version: MCP_SERVER_VERSION },
     instructions:
       'AINPI: independent measurements of the CMS National Provider Directory. Not affiliated with or ' +
       'endorsed by CMS. Every answer names its source and that source\'s date, and reads found, none ' +
@@ -919,6 +919,9 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
  * check_payer_directory_listing, a live get_endpoint_capabilities read and
  * check_medicare_enrollment.
  */
+/** Also in server.json at the repo root: bump both, because the registry takes each version once. */
+export const MCP_SERVER_VERSION = '1.0.0';
+
 export const RESOURCE_METADATA_URL = 'https://ainpi.dev/.well-known/oauth-protected-resource/api/account/mcp';
 
 /** RFC 9728 challenge: tells an MCP client where to start OAuth. */

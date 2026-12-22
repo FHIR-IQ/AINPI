@@ -148,3 +148,6 @@ consulting/
 *.pptx
 docs/FY27_Databricks_Tech_Partner_FCD_Template.pptx
 CLAUDE.local.md
+
+# Private keys (the MCP Registry signing key lives in ~/.config/ainpi)
+*.pem
