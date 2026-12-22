@@ -496,9 +496,15 @@ model TrialSignup {
   role           String?
   useCase        String?   @map("use_case") @db.Text
   apiKeyId       String?   @map("api_key_id")
-  expiresAt      DateTime  @map("expires_at")
+  /// Set for 14-day trial rows only. A developer key's row has none: the key
+  /// lapses after 90 days unused instead (src/lib/key-liveness.ts).
+  expiresAt      DateTime? @map("expires_at")
   reminderSentAt DateTime? @map("reminder_sent_at")
   endedSentAt    DateTime? @map("ended_sent_at")
+  /// Developer keys: the notice sent before a lapse, and the one after.
+  /// Added by prisma/sql/developer_keys.sql.
+  lapseReminderSentAt DateTime? @map("lapse_reminder_sent_at")
+  lapsedSentAt        DateTime? @map("lapsed_sent_at")
   convertedAt    DateTime? @map("converted_at")
   /// Set by scripts/trial.ts revoke; the reminder cron skips revoked trials.
   revokedAt      DateTime? @map("revoked_at")
