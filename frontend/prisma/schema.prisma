@@ -486,7 +486,7 @@ model OAuthToken {
 
 // Self-serve API trials (/trial). Created by prisma/sql/trial_signups.sql,
 // never by `db push`: RLS on, no API-role grants. One row per email address,
-// ever (emailNorm unique), so a trial cannot be renewed by signing up again.
+// ever (emailNorm unique): a new request reuses the row (src/lib/trial.ts).
 model TrialSignup {
   id                  String    @id @default(uuid())
   organization        String
