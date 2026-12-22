@@ -30,6 +30,7 @@ import type { Enrollment, EnrollmentSourceKey } from '@/lib/provider-enrichment'
 export const BATCH_LIMITS: Record<string, number> = {
   trial: 25,
   free: 25,
+  developer: 25,
   partner: 200,
   enterprise: 500,
 };

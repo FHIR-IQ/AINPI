@@ -28,14 +28,37 @@ const VERIFIER = 'a'.repeat(43) + '-._~0123456789';
 const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url');
 const KEY = 'ainpi_live_' + 'k'.repeat(43);
 
-function fakeDb(keyState: { active?: boolean; revokedAt?: Date | null; expiresAt?: Date | null } = {}) {
-  const key = { id: 'key1', active: true, revokedAt: null, expiresAt: null, ...keyState };
+function fakeDb(
+  keyState: {
+    active?: boolean;
+    revokedAt?: Date | null;
+    expiresAt?: Date | null;
+    tier?: string;
+    createdAt?: Date;
+    lastUsedAt?: Date | null;
+  } = {},
+) {
+  const key = {
+    id: 'key1',
+    tier: 'free',
+    active: true,
+    revokedAt: null,
+    expiresAt: null,
+    createdAt: new Date(NOW - 365 * 86_400_000),
+    lastUsedAt: null,
+    ...keyState,
+  };
+  const keyUpdates: { id: string; lastUsedAt: Date }[] = [];
   const codes = new Map<string, any>();
   const tokens = new Map<string, any>();
   const db: OAuthDb = {
     apiKey: {
       findUnique: async ({ where }) =>
         (where.keyHash && where.keyHash === sha256Hex(KEY)) || where.id === 'key1' ? key : null,
+      update: async ({ where, data }) => {
+        keyUpdates.push({ id: where.id, lastUsedAt: data.lastUsedAt });
+        return {};
+      },
     },
     oAuthCode: {
       create: async ({ data }) => codes.set(data.codeHash, { ...data, usedAt: null }),
@@ -74,7 +97,7 @@ function fakeDb(keyState: { active?: boolean; revokedAt?: Date | null; expiresAt
       },
     },
   };
-  return { db, key, codes, tokens };
+  return { db, key, codes, tokens, keyUpdates };
 }
 
 const PARAMS = { clientId: 'c1', redirectUri: 'https://claude.ai/api/mcp/auth_callback', state: 's', codeChallenge: CHALLENGE, resource: null };
@@ -168,6 +191,35 @@ describe('grant flows', () => {
     const code = await issueCode(PARAMS, 'key1', f.db, NOW);
     expect((await redeemCode({ code, client_id: 'c2', code_verifier: VERIFIER }, f.db, NOW)).ok).toBe(false);
     expect((await redeemCode({ code, client_id: 'c1', code_verifier: VERIFIER }, f.db, NOW + 11 * 60_000)).ok).toBe(false);
+  });
+
+  it('a lapsed developer key cannot sign in', async () => {
+    const lapsed = { tier: 'developer', lastUsedAt: new Date(NOW - 91 * 86_400_000) };
+    expect(await keyForSignIn(KEY, fakeDb(lapsed).db, NOW)).toBeNull();
+    expect(await keyForSignIn(KEY, fakeDb({ tier: 'developer', lastUsedAt: new Date(NOW - 86_400_000) }).db, NOW)).toMatchObject({ id: 'key1' });
+  });
+
+  it('a refresh counts as use of the key, so a connected client keeps it from lapsing', async () => {
+    const f = fakeDb({ tier: 'developer', lastUsedAt: new Date(NOW - 80 * 86_400_000) });
+    const code = await issueCode(PARAMS, 'key1', f.db, NOW);
+    const first = await redeemCode({ code, client_id: 'c1', code_verifier: VERIFIER }, f.db, NOW);
+    if (!first.ok) throw new Error('fixture');
+    f.keyUpdates.length = 0;
+    const later = NOW + 3_600_000;
+    expect((await refreshTokens({ refresh_token: first.tokens.refresh_token, client_id: 'c1' }, f.db, later)).ok).toBe(true);
+    expect(f.keyUpdates).toEqual([{ id: 'key1', lastUsedAt: new Date(later) }]);
+  });
+
+  it('a refresh for a developer key that lapsed is refused and issues nothing', async () => {
+    const f = fakeDb({ tier: 'developer', lastUsedAt: new Date(NOW - 89 * 86_400_000) });
+    const code = await issueCode(PARAMS, 'key1', f.db, NOW);
+    const first = await redeemCode({ code, client_id: 'c1', code_verifier: VERIFIER }, f.db, NOW);
+    if (!first.ok) throw new Error('fixture');
+    f.key.lastUsedAt = new Date(NOW - 89 * 86_400_000); // no use since sign-in
+    const tokensBefore = f.tokens.size;
+    const r = await refreshTokens({ refresh_token: first.tokens.refresh_token, client_id: 'c1' }, f.db, NOW + 2 * 86_400_000);
+    expect(r).toMatchObject({ ok: false, error: 'invalid_grant' });
+    expect(f.tokens.size).toBe(tokensBefore);
   });
 
   it('refresh rotates: the old refresh token works exactly once', async () => {
