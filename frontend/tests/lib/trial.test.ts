@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { TIERS, USD_PER_UNIT } from '@/lib/rate-limit';
 import { DEVELOPER_TIER, type KeyRow } from '@/lib/key-liveness';
 import {
+  lapseAction,
+  lapseReminderEmail,
+  lapsedEmail,
   normalizeEmail,
   parseTrial,
   requestDeveloperKey,
@@ -295,6 +298,54 @@ describe('review fixes', () => {
     });
     expect(out.kind).toBe('paused');
     expect(f.keys).toHaveLength(0);
+  });
+});
+
+describe('lapse notices for developer keys', () => {
+  const live = (lastUsedDaysAgo: number): KeyRow => ({
+    id: 'k0',
+    tier: DEVELOPER_TIER,
+    active: true,
+    revokedAt: null,
+    expiresAt: null,
+    createdAt: new Date(NOW.getTime() - 300 * DAY),
+    lastUsedAt: new Date(NOW.getTime() - lastUsedDaysAgo * DAY),
+  });
+  const fresh = { lapseReminderSentAt: null, lapsedSentAt: null };
+
+  it('reminds once within 10 days of the lapse, and not before', () => {
+    expect(lapseAction(live(81), fresh, NOW)).toBe('remind');
+    expect(lapseAction(live(79), fresh, NOW)).toBeNull();
+    expect(lapseAction(live(85), { lapseReminderSentAt: NOW, lapsedSentAt: null }, NOW)).toBeNull();
+  });
+
+  it('sends the lapsed notice once, after the lapse', () => {
+    expect(lapseAction(live(90), fresh, NOW)).toBe('lapsed');
+    expect(lapseAction(live(120), { lapseReminderSentAt: NOW, lapsedSentAt: NOW }, NOW)).toBeNull();
+  });
+
+  it('re-arms the reminder when the key was used again after it', () => {
+    expect(lapseAction(live(2), { lapseReminderSentAt: new Date(NOW.getTime() - 30 * DAY), lapsedSentAt: null }, NOW)).toBe('rearm');
+  });
+
+  it('ignores keys that are not live developer keys', () => {
+    expect(lapseAction({ ...live(120), tier: 'partner' }, fresh, NOW)).toBeNull();
+    expect(lapseAction({ ...live(120), revokedAt: NOW }, fresh, NOW)).toBeNull();
+    expect(lapseAction({ ...live(120), active: false }, fresh, NOW)).toBeNull();
+    expect(lapseAction(null, fresh, NOW)).toBeNull();
+  });
+
+  it('dates the reminder and names the restore path, with no trial wording', () => {
+    const r = lapseReminderEmail('Pat Example', 'Acme Analytics', 'pat@example.com', new Date('2027-01-05T09:00:00Z'));
+    expect(r.subject).toContain('2027-01-05');
+    expect(r.text).toContain('Acme Analytics');
+    expect(r.subject + r.text).not.toMatch(/trial/i);
+    expect(r.text).not.toContain('\u2014');
+    const l = lapsedEmail('Pat Example', 'Acme Analytics', 'pat@example.com');
+    expect(l.text).toContain('https://ainpi.dev/access');
+    expect(l.text).toContain('401');
+    expect(l.subject + l.text).not.toMatch(/trial/i);
+    expect(l.text).not.toContain('\u2014');
   });
 });
 

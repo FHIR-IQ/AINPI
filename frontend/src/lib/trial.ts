@@ -21,7 +21,7 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { looksLikeEmail } from '@/lib/email-shape';
-import { DEVELOPER_IDLE_DAYS, DEVELOPER_TIER, keyIsLive, type KeyRow } from '@/lib/key-liveness';
+import { DEVELOPER_IDLE_DAYS, DEVELOPER_TIER, keyIsLive, lapseAt, type KeyRow } from '@/lib/key-liveness';
 
 export const TRIAL_DAYS = 14;
 export const REMINDER_DAYS_BEFORE = 3;
@@ -214,6 +214,65 @@ export function endedEmail(contactName: string, organization: string, to: string
       `Anonymous access and the free published data under ${SITE}/api/v1/ keep working.`,
       ``,
       `Reply to this email to talk about a plan.`,
+    ].join('\n'),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Developer keys: notices before and after a lapse for inactivity
+// ---------------------------------------------------------------------------
+
+export const LAPSE_REMINDER_DAYS_BEFORE = 10;
+
+export type LapseAction = 'remind' | 'lapsed' | 'rearm' | null;
+
+/**
+ * What the daily cron should do for one developer key's row. 'rearm' clears
+ * a reminder already sent when the key has been used since, so a later lapse
+ * is announced again. Only a developer key that is active, not revoked and
+ * has no end date gets notices; everything else is left alone.
+ */
+export function lapseAction(
+  key: KeyRow | null,
+  row: { lapseReminderSentAt: Date | null; lapsedSentAt: Date | null },
+  now: Date,
+): LapseAction {
+  if (!key || key.tier !== DEVELOPER_TIER || !key.active || key.revokedAt || key.expiresAt) return null;
+  const at = lapseAt(key).getTime();
+  if (at <= now.getTime()) return row.lapsedSentAt ? null : 'lapsed';
+  if (at <= now.getTime() + LAPSE_REMINDER_DAYS_BEFORE * 86_400_000) return row.lapseReminderSentAt ? null : 'remind';
+  return row.lapseReminderSentAt ? 'rearm' : null;
+}
+
+export function lapseReminderEmail(contactName: string, organization: string, to: string, lapseOn: Date): Email {
+  return {
+    to,
+    subject: `Your AINPI developer key lapses on ${day(lapseOn)}`,
+    text: [
+      `Hello ${contactName},`,
+      ``,
+      `The AINPI developer key for ${organization} has not been used for a while. It lapses on`,
+      `${day(lapseOn)} (UTC) unless it is used before then. Any request with the key, or a`,
+      `connected client refreshing its sign-in, counts as use and keeps it working.`,
+      ``,
+      `If you no longer need it, there is nothing to do. The published data under`,
+      `${SITE}/api/v1/ stays free with or without a key.`,
+    ].join('\n'),
+  };
+}
+
+export function lapsedEmail(contactName: string, organization: string, to: string): Email {
+  return {
+    to,
+    subject: 'Your AINPI developer key has lapsed',
+    text: [
+      `Hello ${contactName},`,
+      ``,
+      `The AINPI developer key for ${organization} lapsed after ${DEVELOPER_IDLE_DAYS} days without use.`,
+      `Requests with it now return 401.`,
+      ``,
+      `To get a new key, request one again at ${SITE}/access with this address, or reply to`,
+      `this email. Anonymous access and the free published data under ${SITE}/api/v1/ keep working.`,
     ].join('\n'),
   };
 }
