@@ -7,6 +7,10 @@ at this address. It is really five facts joined together, and each one is
 known first by a different source. No single file holds all five correctly.
 Data: CMS National Provider Directory, release 2026-10-07.
 
+*Updated 2026-12-22: four paragraphs added, using CMS's 2026-11-03,
+2026-12-02 and 2026-12-10 exports and AINPI's provider pages. The other
+figures are still from release 2026-10-07.*
+
 ---
 
 ## In plain words
@@ -50,6 +54,13 @@ The gap is not random: 77.2% of Pennsylvania advanced practice providers have
 a role, against 6.2% of nurses. Coverage follows Medicare billing, not
 clinical practice.
 
+A raw count of roles can mislead too. CMS's 2026-12-10 export holds
+23,678,156 role records, against 11,192,937 in the 2026-11-03 export. Roles
+that name an organization barely moved, from 9,717,538 to 9,751,607. Almost
+all of the added records name no organization, and 12,847,286 of the roles
+with no organization point to an insurance network instead of a place of
+work.
+
 **The organization.** A practice, group, hospital or health system. The
 directory lists them, but for pharmacies it does not say what kind they are. It
 holds a record for 108,637 of the 109,203 active pharmacies in NPPES, and 0
@@ -75,6 +86,8 @@ organization behind 61,161 of those 95,012.
 One more part sits outside this picture and outside the directory's reach:
 the health plan. The release names 997 health-plan organizations and 7,575
 plans, and none of those organizations carries an endpoint.
+This has started to change. In CMS's 2026-12-02 export, 489 of 784
+health-plan organizations and 5,925 plans carry an endpoint.
 
 ## What happens when you add sources
 
@@ -147,11 +160,24 @@ the value, the source, the date you read it, and how the link was made
    nothing is there or that the check did not look. Before reporting zero,
    confirm the query read the field it was looking in.
 
+The date matters as much as the value. On 2026-12-15, the SAM.gov copy AINPI
+was reading turned out to be an extract from the end of April. AINPI
+reloaded it from the 2026-12-17 extract three days later. A list's own date
+and the day you read it are different facts. AINPI's provider pages treat
+"no match" against an exclusion list more than 45 days old as not checked.
+A match still counts.
+
 None of this needs new data from CMS. Most of the sources above are public
 today: NPPES, the two exclusion lists, the EHR vendor files and the CMS
 enrollment files. Payer credentialing and state licensure are not one public
 file. What is missing is the habit of keeping track of which source said
 what.
+
+To see the five parts for one provider, open ainpi.dev/provider/ followed by
+the NPI, or search by name at [ainpi.dev/npd](https://ainpi.dev/npd). Each
+fact on that page names its source, and the source's date where one is
+known. A source that could not be read says "not checked" rather than "none
+found".
 
 ## Method and limits
 
@@ -169,6 +195,9 @@ what.
 - The 2.9% and 22.3% use the current ledger method. They are not
   comparable with the 15.8% in the 2026-10-14 update.
 - The SAM.gov example is from an audit of the 2026-05-08 release.
+- The role counts for 2026-11-03 and 2026-12-10 and the health-plan counts
+  for 2026-12-02 come from AINPI's own measurements of CMS's export files for
+  those dates. The other directory figures are still from 2026-10-07.
 - "Reaches an endpoint" means an endpoint is on record for the organization.
   None of these counts tests whether the endpoint responds.
 
