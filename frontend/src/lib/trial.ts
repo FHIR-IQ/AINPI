@@ -17,7 +17,8 @@
  * spend breaker and share one daily pool, so all of them together are bounded.
  *
  * A key revoked by hand (scripts/trial.ts revoke) is never re-issued here.
- * Moving a key to a partner tier is manual: scripts/trial.ts convert.
+ * Moving a key to a partner tier is manual: scripts/partner.ts approve for an
+ * application (src/lib/partner.ts), else scripts/trial.ts convert.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { looksLikeEmail } from '@/lib/email-shape';
@@ -70,7 +71,7 @@ export function normalizeEmail(email: string): string {
 
 // The key email repeats the name and organization the form was given, so a
 // value that looks like a link could turn our email into someone's phishing.
-const LINKISH = /:\/\/|www\.|<|>/i;
+export const LINKISH = /:\/\/|www\.|<|>/i;
 
 export function parseTrial(body: unknown): ParseResult {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -339,7 +340,7 @@ function isUniqueViolation(e: unknown): boolean {
   return typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 'P2002';
 }
 
-function newKey(): { plaintext: string; keyHash: string; keyPrefix: string } {
+export function newKey(): { plaintext: string; keyHash: string; keyPrefix: string } {
   const plaintext = `ainpi_live_${randomBytes(32).toString('base64url')}`;
   return {
     plaintext,

@@ -1,7 +1,8 @@
 /**
  * digest-news: decides whether the weekly admin digest has anything worth an
  * email. A week with no new subscribers, downloads, Marketplace requests or
- * installs, flagged archive readers, removal requests or trials is skipped.
+ * installs, flagged archive readers, removal requests, trials
+ * or partner applications (new or waiting) is skipped.
  *
  * A section that could not be read is always news: skipping on a failure
  * would hide a broken control, the silent-zero failure this project guards
@@ -17,6 +18,7 @@ import type { FunnelSection } from './marketplace-funnel';
 import type { ShareUsageSection } from './share-usage';
 import type { RemovalCounts } from './suppression-digest';
 import type { TrialCounts } from './trial-digest';
+import type { PartnerCounts } from './partner';
 
 export interface DigestNewsInput {
   newSubscribers: number;
@@ -25,6 +27,7 @@ export interface DigestNewsInput {
   usage: ShareUsageSection;
   removals: RemovalCounts;
   trials: TrialCounts;
+  partners: PartnerCounts;
 }
 
 /** Reasons the digest should send; empty means a quiet week. */
@@ -66,6 +69,14 @@ export function digestNews(input: DigestNewsInput): string[] {
   } else {
     if (trials.started > 0) reasons.push(`${trials.started} trials started`);
     if (trials.trialKeysRealBatch > 0) reasons.push(`${trials.trialKeysRealBatch} trial keys running real batches`);
+  }
+
+  const { partners } = input;
+  if (partners.status === 'unavailable') {
+    reasons.push('partner application counts unavailable');
+  } else {
+    if (partners.received > 0) reasons.push(`${partners.received} partner applications received`);
+    if (partners.pending > 0) reasons.push(`${partners.pending} partner applications waiting for review`);
   }
   return reasons;
 }

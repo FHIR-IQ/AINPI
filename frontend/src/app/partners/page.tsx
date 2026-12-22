@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
+import { orgTypeLabel } from '@/data/npd-mcp';
 import { COMMUNITIES, PARTNERS } from '@/data/partners';
+import { listPublicPartners } from '@/lib/partner-list';
 
-export const dynamic = 'force-static';
+// An approved partner that asked to be listed appears within 10 minutes.
+export const revalidate = 600;
 
 export const metadata: Metadata = {
   title: 'Related work',
@@ -26,7 +29,8 @@ function fmtDate(iso: string) {
   });
 }
 
-export default function PartnersPage() {
+export default async function PartnersPage() {
+  const approved = await listPublicPartners();
   return (
     <div className="min-h-screen bg-paper">
       <Navbar />
@@ -161,6 +165,25 @@ export default function PartnersPage() {
             ))}
           </div>
         </section>
+
+        {approved.length > 0 && (
+          <section id="partner-access" className="mt-14 scroll-mt-20">
+            <h2 className="mb-1 font-serif text-2xl text-ink">Organizations with partner access</h2>
+            <p className="measure mb-4 text-sm text-gray-600">
+              These organizations applied for{' '}
+              <Link href="/access#partner" className="text-primary-700 underline">partner access</Link> to the AINPI API and
+              asked to be listed. A listing is not an endorsement in either direction.
+            </p>
+            <ul className="divide-y divide-gray-200 border-y border-gray-200">
+              {approved.map((p) => (
+                <li key={p.organization} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2 text-sm">
+                  <span className="text-ink">{p.organization}</span>
+                  <span className="text-gray-500">{orgTypeLabel(p.orgType)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className="mt-10 border border-gray-300 bg-white p-6">
           <h2 className="mb-2 font-serif text-2xl text-ink">

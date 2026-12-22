@@ -3,13 +3,16 @@ import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import { DEVELOPER_IDLE_DAYS } from '@/lib/key-liveness';
 import { TIERS } from '@/lib/rate-limit';
+import { BATCH_LIMITS } from '@/lib/roster';
 import DeveloperKeyForm from './DeveloperKeyForm';
+import PartnerForm from './PartnerForm';
 
 /**
  * /access: how to get access to AINPI's API and MCP server. A free developer
  * key from the form (it replaced the 14-day trial on 2026-12-22; /trial
- * redirects here), and the partner process. Static page; the form posts to
- * /api/v1/trial, which emails the key. No prices are shown.
+ * redirects here), and the partner process and application. Static page; the
+ * forms post to /api/v1/trial, which emails the key, and to
+ * /api/v1/partners/apply. No prices are shown.
  */
 export const dynamic = 'force-static';
 
@@ -24,6 +27,7 @@ export const metadata: Metadata = {
 
 const anon = TIERS.anonymous;
 const dev = TIERS.developer;
+const partner = TIERS.partner;
 
 export default function AccessPage() {
   return (
@@ -91,14 +95,33 @@ export default function AccessPage() {
         <section id="partner" className="mt-12 scroll-mt-20 border-t border-gray-200 pt-8">
           <h2 className="m-0 font-serif text-2xl text-ink">Partner with AINPI</h2>
           <p className="measure mt-2 text-sm text-gray-600">
-            For organizations that need higher limits, larger roster batches, the release archive on Databricks, or a named
-            contact. A partner key keeps working when the daily spend ceiling pauses anonymous and self-serve traffic. We
-            agree terms case by case. Applications open here shortly; until then,{' '}
-            <a href="mailto:gene@fhiriq.com?subject=Partnering%20with%20AINPI" className="text-primary-600 underline underline-offset-2">
-              email us
-            </a>{' '}
-            with your organization and what you want to build.
+            For organizations that need higher limits, larger roster batches or a named contact. A partner key allows {partner.perDay.toLocaleString('en-US')} units a day (an NPI lookup costs 1, a
+            name search 10 to 28) and {BATCH_LIMITS.partner} NPIs per roster check, and keeps working when the daily spend ceiling pauses anonymous and self-serve traffic.
           </p>
+          <h3 className="m-0 mt-6 text-base font-medium text-ink">How it works</h3>
+          <ol className="measure mt-2 list-decimal space-y-1 pl-5 text-sm text-gray-700">
+            <li>Send the application below.</li>
+            <li>Eugene Vestel, who runs AINPI, reviews it within 5 business days and may ask for a short call.</li>
+            <li>
+              If it is approved, a working developer key on the same email address gets partner limits and stays the same key.
+              Otherwise we email you a new one. You also get a named contact.
+            </li>
+            <li>
+              Your organization appears on the{' '}
+              <Link href="/partners" className="text-primary-600 underline underline-offset-2">partners page</Link> only if you
+              ask for it.
+            </li>
+          </ol>
+          <h3 id="partner-terms" className="m-0 mt-6 scroll-mt-20 text-base font-medium text-ink">What partners agree to</h3>
+          <ul className="measure mt-2 list-disc space-y-1 pl-5 text-sm text-gray-700">
+            <li>Verify a result at the primary source before acting on it for a named provider.</li>
+            <li>Do not present AINPI results as CMS&apos;s, or a partnership as an endorsement by AINPI or CMS.</li>
+            <li>Keep the key private. All use of it counts against your quota.</li>
+            <li>We agree any paid terms with you case by case, before anything is charged.</li>
+          </ul>
+          <div className="mt-8">
+            <PartnerForm />
+          </div>
         </section>
 
         <section id="terms" className="mt-12 scroll-mt-20 border-t border-gray-200 pt-8">

@@ -853,7 +853,12 @@ export default function DeveloperPage() {
                   <td className="py-2 pr-4">Partner</td>
                   <td className="py-2 pr-4 text-right tabular-nums">3,000</td>
                   <td className="py-2 pr-4 text-right tabular-nums">100,000</td>
-                  <td className="py-2">Paid plan. Keeps working when the daily ceiling trips. Ask.</td>
+                  <td className="py-2">
+                    <Link href="/access#partner" className="text-primary-600 hover:underline">
+                      Apply for partner access
+                    </Link>
+                    . Reviewed by hand; terms agreed case by case. Keeps working when the daily ceiling trips.
+                  </td>
                 </tr>
               </tbody>
             </table>

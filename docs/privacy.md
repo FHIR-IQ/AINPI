@@ -1,6 +1,6 @@
 ---
 title: Privacy policy
-version: 0.9.2
+version: 0.9.3
 last_updated: 2026-12-22
 ---
 
@@ -11,7 +11,7 @@ AINPI is a research project. This privacy policy covers the public website at [a
 ## TL;DR
 
 - Cookieless page-view counts through Vercel Web Analytics and Speed Insights. No cookies, no tracking pixels, no fingerprinting, no advertising tags.
-- The site collects email + contact info **only** when you explicitly submit a form (Subscribe, Download report, the NPD MCP working group sign-up, a developer key request, a watch on NPIs, an NPI removal request).
+- The site collects email + contact info **only** when you explicitly submit a form (Subscribe, Download report, the NPD MCP working group sign-up, a developer key request, a partner application, a watch on NPIs, an NPI removal request).
 - Submitted emails are stored in Supabase Postgres (US region) and are used only for the stated purpose. No resale.
 - The newsletter is sent by Substack. The subscribe forms sign you up on Substack directly; Substack's privacy policy applies to the list.
 - The MCP server (for AI assistants) keeps no tool arguments, except reports sent to the working-group sandbox. It keeps short-lived rate-limit counters and, for a signed-in application, hashed tokens. Some tools send an NPI or a provider's name to public services such as NPPES and CMS's directory API. See "The MCP server" below.
@@ -29,6 +29,8 @@ AINPI is a research project. This privacy policy covers the public website at [a
 **When you join the NPD MCP working group:** your organization's name and type, your name, your email address, how you want to take part, the use case you describe (optional), whether you ticked the box to be listed, the submission timestamp, and the IP address and browser user agent the form was sent from. We keep the IP address and user agent only to spot and block abusive submissions. Only your organization's name and type are ever published, on the [/npd-mcp](/npd-mcp) page, and only if you ticked the box and we have checked the sign-up. We use the rest only to coordinate the group. Each sign-up also sends us an email notification with what you submitted.
 
 **When you request a developer key** ([/access](/access)): your organization, your name, your work email, your role and what you want to build (both optional), the submission timestamp, and the IP address and browser user agent the form was sent from (kept only to spot and block abuse). We store the API key only as a hash; the key itself is sent once, to your email, through our email provider (Resend), which keeps a copy of sent messages. We also record when the key was last used, which decides when it lapses. We email you the key, and later at most one reminder about ten days before the key lapses for lack of use and one note when it lapses. If the same address asks again while its key works, we send one reply saying it already has one. We use the rest to follow up about partnering, and each request sends us an email notification with what you submitted. We keep the record so that each address has one key at a time; ask us to delete it at gene@fhiriq.com.
+
+**When you apply to partner** ([/access](/access#partner)): your organization and its type, your name, your work email, your role (optional), what you want to build, the volume and kinds of access you ask for, whether you ticked the box to be listed, the submission timestamp, and the IP address and browser user agent the form was sent from (kept only to spot and block abuse). We keep our decision and which API key it applied to. We use this to review the application and work with you. Each application sends us an email notification with what you submitted, and sends you at most one acknowledgement a day. If we approve it we email you, with a new key if you need one; we store that key only as a hash. These emails go through Resend, which keeps a copy of sent messages. To limit those emails we count them per address under a one-way code derived from the address; the counters are deleted within about three days. Only your organization's name and type are ever published, on the [/partners](/partners) page, and only if we approved the application and you ticked the box. Email gene@fhiriq.com to be taken off the page or to have the application deleted.
 
 **When you verify a roster or sign in an application** (`/api/v1/roster/verify`, the `verify_roster` tool, or OAuth sign-in for the MCP server): for each verification we record which API key made it, how many NPIs it checked, how many were flagged, and when. We do not store the NPIs you send. To answer, we look each NPI up in the live NPPES registry, a public CMS service. When you sign an application in, we store hashes of the codes and tokens issued to it, each tied to your key, and the application's registration (its name, its return addresses and the IP address it registered from). An application that identifies itself by a web address has no registration, and we store only that address with its codes and tokens. The key you paste is checked and not stored again.
 
