@@ -96,10 +96,19 @@ export async function GET(req: NextRequest) {
     let cursor: string | undefined;
     for (let page = 0; page < MAX_PAGES && sends < MAX_SENDS; page++) {
       const rows = await prisma.trialSignup.findMany({
-        where: { expiresAt: null, revokedAt: null, convertedAt: null, lapsedSentAt: null, apiKeyId: { not: null } },
+        // Page by id rather than a Prisma cursor: a row claimed as lapsed on
+        // this run leaves the filter, and a cursor plus skip would then drop
+        // the next row.
+        where: {
+          expiresAt: null,
+          revokedAt: null,
+          convertedAt: null,
+          lapsedSentAt: null,
+          apiKeyId: { not: null },
+          ...(cursor ? { id: { gt: cursor } } : {}),
+        },
         orderBy: { id: 'asc' },
         take: PAGE,
-        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
       if (!rows.length) break;
       cursor = rows[rows.length - 1].id;

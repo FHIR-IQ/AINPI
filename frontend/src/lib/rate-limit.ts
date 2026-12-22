@@ -294,8 +294,9 @@ export async function identifyFromHeaders(h: Headers, path: string): Promise<Cal
       // like a revoked one.
       if (keyIsLive(row, Date.now())) {
         const tier = TIERS[row.tier] ?? TIERS.free;
-        // Fire and forget: last-used is for support, and awaiting it would put
-        // a write on the hot path of every authenticated request.
+        // Fire and forget, because awaiting it would put a write on the hot
+        // path of every authenticated request. last_used_at decides when a
+        // developer key lapses; a key needs one write to land in ~90 days.
         void prisma.apiKey
           .update({ where: { id: row.id }, data: { lastUsedAt: new Date() } })
           .catch(() => {});

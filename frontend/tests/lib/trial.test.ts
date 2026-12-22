@@ -26,7 +26,18 @@ const DAY = 86_400_000;
 const META = { ip: '203.0.113.9', userAgent: 'test' };
 const OPEN = { mailOnce: async () => true, reserveNew: async () => true };
 
-type Row = { id: string; contactName: string; apiKeyId: string | null; revokedAt: Date | null };
+type Row = {
+  id: string;
+  contactName: string;
+  apiKeyId: string | null;
+  revokedAt: Date | null;
+  convertedAt: Date | null;
+  expiresAt: Date | null;
+  reminderSentAt: Date | null;
+  endedSentAt: Date | null;
+  lapseReminderSentAt: Date | null;
+  lapsedSentAt: Date | null;
+};
 
 function fakeDb(
   opts: {
@@ -34,6 +45,8 @@ function fakeDb(
     row?: Partial<Row>;
     key?: Partial<KeyRow> | null;
     createError?: unknown;
+    /** The row moved to another key between the read and the claim. */
+    claimLost?: boolean;
   } = {},
 ) {
   const keys: Record<string, unknown>[] = [];
@@ -41,9 +54,22 @@ function fakeDb(
   const keyUpdates: Record<string, unknown>[] = [];
   const rowUpdates: Record<string, unknown>[] = [];
   const deleted: string[] = [];
+  const claims: { where: Record<string, unknown>; data: Record<string, unknown> }[] = [];
   const row: Row | null =
     opts.existing || opts.row
-      ? { id: 's0', contactName: 'Earlier Name', apiKeyId: 'k0', revokedAt: null, ...opts.row }
+      ? {
+          id: 's0',
+          contactName: 'Earlier Name',
+          apiKeyId: 'k0',
+          revokedAt: null,
+          convertedAt: null,
+          expiresAt: null,
+          reminderSentAt: null,
+          endedSentAt: null,
+          lapseReminderSentAt: null,
+          lapsedSentAt: null,
+          ...opts.row,
+        }
       : null;
   const existingKey: KeyRow | null =
     opts.key === null
@@ -70,6 +96,11 @@ function fakeDb(
         rowUpdates.push(data);
         return {};
       },
+      updateMany: async ({ where, data }) => {
+        claims.push({ where, data });
+        rowUpdates.push(data);
+        return { count: opts.claimLost ? 0 : 1 };
+      },
       delete: async ({ where }) => {
         deleted.push(where.id);
         return {};
@@ -87,7 +118,7 @@ function fakeDb(
       },
     },
   };
-  return { db, keys, signups, keyUpdates, rowUpdates, deleted };
+  return { db, keys, signups, keyUpdates, rowUpdates, deleted, claims };
 }
 
 function parsed() {
@@ -184,7 +215,7 @@ describe('requestDeveloperKey', () => {
     expect(f.keys).toHaveLength(0);
     expect(f.keyUpdates).toHaveLength(0);
     expect(sent[0].text).not.toContain('ainpi_live_');
-    expect(sent[0].text).toContain('already has a key');
+    expect(sent[0].text).toContain('A key was issued to this address before');
   });
 
   it('never re-issues for an address whose key was revoked by hand', async () => {
@@ -194,6 +225,47 @@ describe('requestDeveloperKey', () => {
     expect(out.kind).toBe('existing');
     expect(f.keys).toHaveLength(0);
     expect(sent[0].text).not.toContain('ainpi_live_');
+  });
+
+  it('never re-issues when only the key was revoked, or when the address became a customer', async () => {
+    for (const opts of [
+      { existing: true, key: { tier: 'trial', expiresAt: new Date(NOW.getTime() - DAY), active: false, revokedAt: new Date(NOW.getTime() - DAY) } },
+      { existing: true, key: { tier: 'developer', active: false } },
+      { row: { convertedAt: new Date(NOW.getTime() - 30 * DAY) }, key: { tier: 'partner', active: false, revokedAt: new Date(NOW.getTime() - DAY) } },
+    ]) {
+      const f = fakeDb(opts);
+      const sent: Email[] = [];
+      const out = await requestDeveloperKey(parsed(), META, NOW, f.db, async (e) => (sent.push(e), true), OPEN);
+      expect(out.kind).toBe('existing');
+      expect(f.keys).toHaveLength(0);
+      expect(f.rowUpdates).toHaveLength(0);
+      expect(sent.every((e) => !e.text.includes('ainpi_live_'))).toBe(true);
+    }
+  });
+
+  it('claims the row only if it still points at the old key, and retires the new key when another request won', async () => {
+    const f = fakeDb({ existing: true, claimLost: true, key: { tier: 'trial', expiresAt: new Date(NOW.getTime() - DAY) } });
+    const send = vi.fn(async () => true);
+    const out = await requestDeveloperKey(parsed(), META, NOW, f.db, send, OPEN);
+    expect(out.kind).toBe('existing');
+    expect(f.claims[0].where).toMatchObject({ id: 's0', apiKeyId: 'k0' });
+    expect(f.keyUpdates).toContainEqual(expect.objectContaining({ id: 'k1', active: false }));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('on a failed re-issue send, restores every notice field, and only while the row still holds the new key', async () => {
+    const lapsedSentAt = new Date(NOW.getTime() - 5 * DAY);
+    const expiresAt = new Date(NOW.getTime() - 3 * DAY);
+    const reminderSentAt = new Date(NOW.getTime() - 6 * DAY);
+    const f = fakeDb({
+      row: { expiresAt, reminderSentAt, lapsedSentAt },
+      key: { tier: 'trial', expiresAt },
+    });
+    const out = await requestDeveloperKey(parsed(), META, NOW, f.db, async () => false, OPEN);
+    expect(out.kind).toBe('send-failed');
+    const rollback = f.claims.at(-1)!;
+    expect(rollback.where).toMatchObject({ id: 's0', apiKeyId: 'k1' });
+    expect(rollback.data).toMatchObject({ apiKeyId: 'k0', expiresAt, reminderSentAt, endedSentAt: null, lapseReminderSentAt: null, lapsedSentAt });
   });
 
   it('issues a new key when the old one expired or lapsed, and points the row at it', async () => {

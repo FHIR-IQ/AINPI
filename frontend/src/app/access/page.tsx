@@ -81,7 +81,7 @@ export default function AccessPage() {
           <h2 className="m-0 font-serif text-2xl text-ink">Developer key</h2>
           <p className="measure mt-2 text-sm text-gray-600">
             The key has no end date. It keeps working while you use it and lapses after {DEVELOPER_IDLE_DAYS} days without
-            use. A connected assistant refreshing its sign-in counts as use, so a connector you have added stays connected.
+            use. A request with the key, or a connected assistant refreshing its sign-in, counts as use.
           </p>
           <div className="mt-6">
             <DeveloperKeyForm />
@@ -111,6 +111,10 @@ export default function AccessPage() {
             <li>
               If total daily use of the site passes its spend ceiling, developer keys are paused along with anonymous traffic
               until the next UTC day. Partner keys keep working.
+            </li>
+            <li>
+              All self-serve keys share a daily capacity. On a day it runs out, developer keys get 503 until the next UTC
+              day.
             </li>
             <li>One key per email address at a time.</li>
             <li>Keep the key private. All use of it counts against your quota.</li>

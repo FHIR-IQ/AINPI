@@ -99,7 +99,7 @@ export default function DeveloperKeyForm() {
         </span>
       </label>
       <p className="text-xs text-gray-600">
-        We email you the key, and later only a reminder if the key is about to lapse for lack of use and a note if it does. One key per address: a second request gets one reply saying the address already has a key. See our{' '}
+        We email you the key, and later only a reminder if the key is about to lapse for lack of use and a note if it does. One key per address: while your key works, a second request gets a reply instead of a new key. See our{' '}
         <Link href="/privacy" className="text-primary-600 underline underline-offset-2">privacy policy</Link>.
       </p>
 

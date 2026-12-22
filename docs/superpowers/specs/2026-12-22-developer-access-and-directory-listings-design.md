@@ -50,7 +50,7 @@ They are linked because the Claude directory requires that every user can get a 
 - **Sign-up:** the same form, route, guards and one-per-email rule. The page moves to `/access`, and `/trial` redirects to `/access` (outreach links keep working). The route issues tier `developer` with no `expires_at`. The email says the key stays valid while used and lapses after 90 days without use.
 - **Reminder cron:** for developer keys, one notice about 10 days before the 90-day lapse, and one after it lapses. The notices are claimed the same way the current ones are. Trial keys already issued keep their 14-day behaviour until they expire. Converting them, or emailing their holders, is Gene's decision and is not automatic.
 - **Tool and page text:** replace "a 14-day trial is free at https://ainpi.dev/trial" in the tool descriptions with "a free developer key is at https://ainpi.dev/access". Do the same on /developer, /trial copy, the OpenAPI document and the docs. Also add a top-level `title` to every tool (the earlier audit's C3).
-- **Lapsed key:** a key that lapsed for inactivity cannot be renewed by a second sign-up, because of the one-per-email rule. The lapse email says to reply, or to ask on the access page, and Gene can restore it with `scripts/trial.ts extend`. Self-serve renewal is left for later, if lapses turn out to be common.
+- **Lapsed key:** a new request from the same address issues a new key and points the row at it (settled question 6); the lapse email says so. Gene can also restore the old key with `scripts/trial.ts extend`. A key revoked by hand, or an address that became a customer, is never reissued.
 
 ### B. Partner application
 

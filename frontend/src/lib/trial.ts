@@ -90,7 +90,7 @@ export function parseTrial(body: unknown): ParseResult {
     return { ok: false, error: 'Please enter a valid email address.' };
   }
   if (b.acceptTerms !== true) {
-    return { ok: false, error: 'Please confirm you have read the trial terms.' };
+    return { ok: false, error: 'Please confirm you have read the key terms.' };
   }
   return {
     ok: true,
@@ -177,9 +177,10 @@ export function alreadyEmail(contactName: string, to: string): Email {
     text: [
       `Hello ${contactName},`,
       ``,
-      `A key was requested for this address, but it already has a key, so no new one was sent.`,
-      `Each address holds one key at a time. If you lost it, reply to this email and we will`,
-      `sort it out. If you did not request this, you can ignore it.`,
+      `A key was requested for this address. A key was issued to this address before, so no new`,
+      `one was sent. Each address holds one key at a time. If you lost it, or think this is a`,
+      `mistake, reply to this email and we will sort it out. If you did not request this, you`,
+      `can ignore it.`,
     ].join('\n'),
   };
 }
@@ -281,13 +282,29 @@ export function lapsedEmail(contactName: string, organization: string, to: strin
 // Issue
 // ---------------------------------------------------------------------------
 
+/** The columns of a trial_signups row that a request reads. */
+export interface SignupRow {
+  id: string;
+  contactName: string;
+  apiKeyId: string | null;
+  revokedAt: Date | null;
+  convertedAt: Date | null;
+  expiresAt: Date | null;
+  reminderSentAt: Date | null;
+  endedSentAt: Date | null;
+  lapseReminderSentAt: Date | null;
+  lapsedSentAt: Date | null;
+}
+
 export interface TrialDb {
   trialSignup: {
-    findUnique(args: {
-      where: { emailNorm: string };
-    }): Promise<{ id: string; contactName: string; apiKeyId: string | null; revokedAt: Date | null } | null>;
+    findUnique(args: { where: { emailNorm: string } }): Promise<SignupRow | null>;
     create(args: { data: Record<string, unknown> }): Promise<unknown>;
     update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<unknown>;
+    updateMany(args: {
+      where: { id: string; apiKeyId: string | null };
+      data: Record<string, unknown>;
+    }): Promise<{ count: number }>;
     delete(args: { where: { id: string } }): Promise<unknown>;
   };
   apiKey: {
@@ -357,7 +374,10 @@ export async function requestDeveloperKey(
   if (existing) {
     const old = existing.apiKeyId ? await db.apiKey.findUnique({ where: { id: existing.apiKeyId } }) : null;
     const live = keyIsLive(old, now.getTime());
-    if (existing.revokedAt || (live && old.tier !== TRIAL_TIER)) {
+    // Never re-issue for a row or key revoked by hand (scripts/trial.ts or
+    // scripts/api-key.ts), or for an address that became a customer.
+    const stopped = existing.revokedAt || existing.convertedAt || (old && (old.revokedAt || !old.active));
+    if (stopped || (live && old.tier !== TRIAL_TIER)) {
       if (await gates.mailOnce(emailNorm)) {
         await send(alreadyEmail(existing.contactName, t.email)).catch(() => false);
       }
@@ -377,7 +397,7 @@ export async function requestDeveloperKey(
       }
       return { kind: 'converted' };
     }
-    return reissue(t, existing.id, existing.apiKeyId, emailNorm, db, send, gates);
+    return reissue(t, existing, emailNorm, db, send, gates);
   }
   if (!(await gates.reserveNew())) return { kind: 'paused' };
   // Count the key email against the address's one email a day.
@@ -435,13 +455,14 @@ export async function requestDeveloperKey(
 /** A new key for an address whose old key expired or lapsed. */
 async function reissue(
   t: TrialInput,
-  signupId: string,
-  oldKeyId: string | null,
+  row: SignupRow,
   emailNorm: string,
   db: TrialDb,
   send: Send,
   gates: Gates,
 ): Promise<StartOutcome> {
+  const signupId = row.id;
+  const oldKeyId = row.apiKeyId;
   if (!(await gates.reserveNew())) return { kind: 'paused' };
   await gates.mailOnce(emailNorm);
   const k = newKey();
@@ -456,8 +477,12 @@ async function reissue(
       notes: 'Self-serve developer key (/access), issued after the previous key ended.',
     },
   });
-  await db.trialSignup.update({
-    where: { id: signupId },
+  const retire = () =>
+    db.apiKey.update({ where: { id: key.id }, data: { active: false, revokedAt: new Date() } }).catch(() => {});
+  // Claim the row only while it still points at the old key, so two requests
+  // at once cannot both hand out a working key.
+  const claimed = await db.trialSignup.updateMany({
+    where: { id: signupId, apiKeyId: oldKeyId },
     data: {
       apiKeyId: key.id,
       expiresAt: null,
@@ -467,11 +492,28 @@ async function reissue(
       lapsedSentAt: null,
     },
   });
+  if (claimed.count !== 1) {
+    await retire();
+    return { kind: 'existing' };
+  }
   const sent = await send(keyEmail(t, k.plaintext)).catch(() => false);
   if (!sent) {
-    // Nobody holds the new key: retire it and put the row back as it was.
-    await db.apiKey.update({ where: { id: key.id }, data: { active: false, revokedAt: new Date() } }).catch(() => {});
-    await db.trialSignup.update({ where: { id: signupId }, data: { apiKeyId: oldKeyId } }).catch(() => {});
+    // Nobody holds the new key: retire it and put the row back as it was,
+    // unless another request has moved it on since.
+    await retire();
+    await db.trialSignup
+      .updateMany({
+        where: { id: signupId, apiKeyId: key.id },
+        data: {
+          apiKeyId: oldKeyId,
+          expiresAt: row.expiresAt,
+          reminderSentAt: row.reminderSentAt,
+          endedSentAt: row.endedSentAt,
+          lapseReminderSentAt: row.lapseReminderSentAt,
+          lapsedSentAt: row.lapsedSentAt,
+        },
+      })
+      .catch(() => {});
     return { kind: 'send-failed' };
   }
   return { kind: 'issued', signupId };
