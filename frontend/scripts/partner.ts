@@ -8,12 +8,12 @@
  *   npx tsx scripts/partner.ts decline <id> [--notify] [--confirm]
  *
  * approve: a working self-serve key on the applicant's address moves to the
- * partner tier (same key). With no working key, a new partner key is issued
- * and emailed; if that email fails the key is stopped and the application
- * stays pending. --key acts on another key. --new issues a new key even when
- * there is one, for someone who lost theirs; a self-serve key it replaces
- * stops working, and so do the sign-ins made with it. decline emails only with
- * --notify. Keys are never printed.
+ * partner tier (same key). With no working key, a new partner key is emailed
+ * and switched on once the email is accepted; if anything fails before that,
+ * the application stays pending and the key never works. --key acts on another
+ * key. --new issues a new key even when there is one, for someone who lost
+ * theirs; every key it replaces stops working, and so do the sign-ins made
+ * with them. decline emails only with --notify. Keys are never printed.
  *
  * Required env (frontend/.env.local copied to .env): POSTGRES_PRISMA_URL,
  * RESEND_API_KEY. Optional: RESEND_FROM_ADDRESS, ADMIN_EMAIL (reply-to).
@@ -73,7 +73,7 @@ async function main() {
   if (cmd === 'decline') {
     if (!confirm) {
       const a = (await db.partnerApplication.findUnique({ where: { id } })) ?? die(`No application with id ${id}.`);
-      return console.log(`Dry run. ${a.organization} is ${a.status}. --confirm declines it${flag('notify') ? ` and emails ${a.email}` : ' without an email'}.`);
+      return console.log(`Dry run. ${a.organization} is ${a.status}. --confirm declines it${flag('notify') ? ` and emails ${a.email}` : ' without an email. The page promises a reply: add --notify, or write to them yourself'}.`);
     }
     const r = await declineApplication(id, flag('notify'), new Date(), db, send);
     if (r.kind === 'refused') die(r.reason);
@@ -86,12 +86,15 @@ async function main() {
   if (k !== -1 && (!o.keyId || o.keyId.startsWith('--'))) die('--key needs an API key id.', 2);
   if (o.fresh && o.keyId) die('Use --key or --new, not both.', 2);
   if (!confirm) {
-    const { app, plan } = (await loadApproval(id, o, new Date(), db)) ?? die(`No application with id ${id}.`);
+    const { app, keys, plan } = (await loadApproval(id, o, new Date(), db)) ?? die(`No application with id ${id}.`);
     console.log(`${app.organization}: ${app.contactName} <${app.email}>, ${app.status}`);
+    for (const x of keys) {
+      console.log(`Key found: ${x.keyPrefix}… tier ${x.tier}, ${x.revokedAt || !x.active ? 'stopped' : 'not stopped'}, id ${x.id}`);
+    }
     if (plan.kind === 'refuse') die(plan.reason);
     if (plan.kind === 'issue') {
-      const old = plan.replaces;
-      return console.log(`Dry run. --confirm emails a new partner key to ${app.email}${old ? ` in place of ${old.keyPrefix}… (tier ${old.tier})` : ''}.`);
+      for (const old of plan.replaces) console.log(`Replaces and stops: ${old.keyPrefix}… (tier ${old.tier}, id ${old.id})`);
+      return console.log(`Dry run. --confirm emails a new partner key to ${app.email}.`);
     }
     const { key } = plan;
     return console.log(
@@ -104,7 +107,10 @@ async function main() {
   const r = await approveApplication(id, o, new Date(), db, send);
   if (r.kind === 'refused') die(r.reason);
   if (r.kind === 'send-failed') {
-    die('The email could not be sent. The new key was stopped and the application is still pending; run this again.');
+    die('The email could not be sent. No key was switched on and the application is still pending; run this again.');
+  }
+  if (r.kind === 'not-activated') {
+    die(`The email went out, but the key in it (id ${r.keyId}) could not be switched on, and nothing else changed. Run this again: it emails a new key. Tell the applicant to ignore the first.`);
   }
   console.log(
     `Approved. ${r.kind === 'issued' ? 'A new partner key was emailed' : 'The existing key has partner access'} (key id ${r.keyId}).` +

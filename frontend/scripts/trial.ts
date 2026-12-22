@@ -24,7 +24,7 @@
 import { PrismaClient } from '@prisma/client';
 
 import { DEVELOPER_TIER, keyIsLive, lapseAt } from '../src/lib/key-liveness';
-import { moveKeyToTier, type MoveDb } from '../src/lib/partner';
+import { raisedKey } from '../src/lib/partner';
 import { TIERS } from '../src/lib/rate-limit';
 
 const prisma = new PrismaClient();
@@ -120,11 +120,8 @@ async function main() {
     }
     const { t } = await load(id);
     if (!confirm) return console.log(`Dry run. --confirm moves the key to tier ${tier} with no end date and stops self-serve emails.`);
-    await moveKeyToTier(
-      prisma as unknown as MoveDb,
-      { keyId: t.apiKeyId, signupId: t.id, tier, notes: `Converted from self-serve sign-up ${t.id}.` },
-      new Date(),
-    );
+    await prisma.apiKey.update({ where: { id: t.apiKeyId }, data: raisedKey(tier, `Converted from self-serve sign-up ${t.id}.`) });
+    await prisma.trialSignup.update({ where: { id: t.id }, data: { convertedAt: new Date() } });
     return console.log(`Converted. The same key now runs on tier ${tier}; nothing needs resending.`);
   }
   if (cmd === 'revoke') {

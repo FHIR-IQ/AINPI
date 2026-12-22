@@ -95,17 +95,16 @@ export default function AccessPage() {
         <section id="partner" className="mt-12 scroll-mt-20 border-t border-gray-200 pt-8">
           <h2 className="m-0 font-serif text-2xl text-ink">Partner with AINPI</h2>
           <p className="measure mt-2 text-sm text-gray-600">
-            For organizations that need higher limits, larger roster batches, the release archive on Databricks, or a named
-            contact. A partner key allows {partner.perDay.toLocaleString('en-US')} units a day and {BATCH_LIMITS.partner} NPIs
-            per roster check, and keeps working when the daily spend ceiling pauses anonymous and self-serve traffic.
+            For organizations that need higher limits, larger roster batches or a named contact. A partner key allows {partner.perDay.toLocaleString('en-US')} units a day (an NPI lookup costs 1, a
+            name search 10 to 28) and {BATCH_LIMITS.partner} NPIs per roster check, and keeps working when the daily spend ceiling pauses anonymous and self-serve traffic.
           </p>
           <h3 className="m-0 mt-6 text-base font-medium text-ink">How it works</h3>
           <ol className="measure mt-2 list-decimal space-y-1 pl-5 text-sm text-gray-700">
             <li>Send the application below.</li>
             <li>Eugene Vestel, who runs AINPI, reviews it within 5 business days and may ask for a short call.</li>
             <li>
-              If it is approved, your developer key gets partner limits and stays the same key. If you have no working key, we
-              email you a new one. You also get a named contact.
+              If it is approved, a working developer key on the same email address gets partner limits and stays the same key.
+              Otherwise we email you a new one. You also get a named contact.
             </li>
             <li>
               Your organization appears on the{' '}

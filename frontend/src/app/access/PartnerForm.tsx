@@ -109,6 +109,10 @@ export default function PartnerForm() {
             </label>
           ))}
         </div>
+        <p className="mt-2 text-xs text-gray-600">
+          The <Link href="/databricks" className={LINK}>Databricks archive</Link> and the published files are open without an
+          application. Choose them if you need help using them.
+        </p>
       </fieldset>
 
       <label className="block">
@@ -127,7 +131,7 @@ export default function PartnerForm() {
       <label className="flex items-start gap-2">
         <input type="checkbox" name="acceptTerms" required className="mt-1" />
         <span>
-          I have read <a href="#partner-terms" className={LINK}>what partners agree to</a>.
+          I have read and accept <a href="#partner-terms" className={LINK}>what partners agree to</a>.
         </span>
       </label>
       <p className="text-xs text-gray-600">

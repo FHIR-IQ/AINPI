@@ -55,7 +55,10 @@ export async function POST(req: NextRequest) {
   }
   let body: unknown;
   try {
-    body = await req.json();
+    // Measured too, because content-length can be absent.
+    const raw = await req.text();
+    if (raw.length > MAX_BODY_BYTES) return fail(413, 'Please shorten your answers and try again.');
+    body = JSON.parse(raw);
   } catch {
     return fail(400, 'Please fill in the form and try again.');
   }
@@ -87,7 +90,7 @@ export async function POST(req: NextRequest) {
 
   const results = await Promise.allSettled([
     sendPartnerApplicationAlert({ id, ...v }),
-    mayAcknowledge(emailNorm, day).then((ok) => (ok ? sendTrialEmail(ackEmail(v)) : true)),
+    mayAcknowledge(emailNorm, day).then((ok) => (ok ? sendTrialEmail(ackEmail(v.email)) : true)),
   ]);
   if (results.some((r) => r.status === 'rejected')) {
     console.error('[partner] an email failed after the application was stored');
