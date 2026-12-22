@@ -69,5 +69,13 @@
     "tsx": "^4.22.3",
     "typescript": "^5.3.3",
     "vitest": "^4.1.7"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.35"
+    },
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
+    }
   }
 }
