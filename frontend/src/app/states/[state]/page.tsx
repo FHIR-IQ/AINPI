@@ -410,8 +410,9 @@ export default async function StatePage(props: { params: Promise<{ state: string
             </h2>
             <p className="text-xs text-gray-500 mb-4">
               The records below are concrete NPIs that AINPI flagged on this
-              state&apos;s population. Each row links to the authoritative public
-              NPPES NPI Registry so you can independently confirm the flag.
+              state&apos;s population, with the reason for each. A provider flagged
+              from the OIG exclusion list is confirmed at the OIG site, by name; the
+              NPPES NPI Registry shows the provider&apos;s own record.
               Disagreement on any record can be filed as a{' '}
               <a
                 href="https://github.com/FHIR-IQ/AINPI/issues/new/choose"
@@ -454,6 +455,16 @@ export default async function StatePage(props: { params: Promise<{ state: string
                         >
                           NPPES →
                         </a>
+                        {s.flagged_by === 'oig-leie-exclusions' && (
+                          <a
+                            href="https://exclusions.oig.hhs.gov/"
+                            target="_blank"
+                            rel="noopener"
+                            className="ml-2 underline text-primary-600"
+                          >
+                            OIG →
+                          </a>
+                        )}
                       </td>
                     </tr>
                   ))}
