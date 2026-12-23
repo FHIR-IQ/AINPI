@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'A primer on provider and endpoint data',
     description:
-      'NPI, pseudo-EIN, PAC ID, CCN, taxonomy, and the six FHIR resources: what they mean, how they join, and where the joins break.',
+      'NPI, pseudo-EIN, PAC ID, CCN, taxonomy, and the eight FHIR resources: what they mean, how they join, and where the joins break.',
     url: 'https://ainpi.dev/primer',
     type: 'article',
   },

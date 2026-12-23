@@ -3,7 +3,7 @@
 Everyone in this field uses the same words for different things. An NPI is two
 different kinds of thing depending on who is talking. "Organization" means at
 least three things inside one federal file. "Endpoint" usually means something
-you can query, except 91.6% of the time it does not.
+you can query, except 90.2% of the time it does not (2026-10-07 release).
 
 This page is the plain explanation nobody had written down: what each
 identifier is, what each FHIR resource holds, how they join, and which joins
@@ -36,8 +36,9 @@ hundreds.
 
 ## The FHIR resources
 
-The federal directory publishes six resource types. Here is what each is for
-and what it actually contains.
+The federal directory publishes eight resource types. HealthcareService and
+InsurancePlan arrived in the 2026-08-20 release. Here is what each is for and
+what it actually contains.
 
 | Resource | Answers | Reality check |
 |---|---|---|
@@ -47,6 +48,8 @@ and what it actually contains.
 | **OrganizationAffiliation** | How do two organizations relate? | Carries no code saying what the relationship is, so it cannot be interpreted. |
 | **Location** | Where is the physical site? | Holds the only coordinates in the directory. |
 | **Endpoint** | Where can software connect? | Mostly Direct messaging addresses, not queryable APIs. |
+| **HealthcareService** | What service is offered? | Does not say. In the 2026-10-07 release no record gives a service name, type or specialty. It works as a network-membership link. |
+| **InsurancePlan** | Which health plan is this, and who owns it? | In the 2026-10-07 release all 7,575 plans name an owning organization. Plan type is free text, and most plans leave it empty. |
 
 ## How they join
 
@@ -116,7 +119,7 @@ Every break this project has hit in this data has the same shape. Something in
 the source changes. The code reading it does not crash. It returns nothing, and
 nothing looks like an answer.
 
-Three examples, all real, all from the 2026-08-20 release:
+Three examples, all real, all from CMS releases in 2026:
 
 - The provider-taxonomy code system URL changed from
   `http://nucc.org/provider-taxonomy` to
