@@ -125,3 +125,12 @@ def test_update_frequency_matches_the_doc():
         assert isinstance(freq["interval"], int) and freq["interval"] > 0, freq
         assert f"interval {freq['interval']}, unit {freq['unit']}" in doc
     assert "roughly quarterly" not in doc
+
+
+def test_mcp_listing_offers_the_developer_key_not_the_retired_trial():
+    # /trial redirects to /access since 2026-12-22, and no 14-day key is issued.
+    specs = {s["name"]: s["description"] for s in mp.LISTINGS + mp.COPY_UPDATES}
+    assert "https://ainpi.dev/access" in specs["AINPI Provider Directory Audit (MCP)"]
+    for name, text in specs.items():
+        assert "ainpi.dev/trial" not in text, name
+        assert "14-day" not in text, name

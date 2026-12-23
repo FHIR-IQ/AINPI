@@ -263,7 +263,8 @@ API), so `--publish` does not manage it. Its subtitle and description are applie
 by `python analysis/marketplace_publish.py --update-copy`, which changes only those
 two fields and reads the listing back.
 **Product category:** `AI`. **Subject categories:** `HEALTH`, `PUBLIC_SECTOR`
-**Updated copy:** 2026-12-20, for 17 tools and the Medicare enrollment check.
+**Updated copy:** 2026-12-23, for the developer key that replaced the 14-day trial. Applied to
+the live listing the same day and read back; the 2026-12-20 copy had never been applied to it.
 
 ### Name
 
@@ -278,7 +279,7 @@ By AINPI: 17 tools to look up providers, check rosters, find FHIR endpoints and 
 An MCP server that lets an agent ask what the CMS National Provider Directory (NPD) and the other public federal sources say about a provider or organization, and what the AINPI audit measured about that data. Every answer names its source and that source's date, and says "not checked" rather than "none" when a source could not be read.
 
 **Getting a key**
-Install with an AINPI API key as the bearer token. A 14-day trial key is free and self-serve at https://ainpi.dev/trial, with no call and no contract. The same server works without a key outside Databricks at https://ainpi.dev/api/mcp, and with OAuth sign-in at https://ainpi.dev/api/account/mcp.
+Install with an AINPI API key as the bearer token. A developer key is free and self-serve at https://ainpi.dev/access, with no call and no contract. It has no end date and lapses after 90 days without use. The same server works without a key outside Databricks at https://ainpi.dev/api/mcp, and with OAuth sign-in at https://ainpi.dev/api/account/mcp.
 
 **Tools**
 Providers and organizations
