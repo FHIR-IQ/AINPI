@@ -33,3 +33,11 @@ describe('the registry ownership proof', () => {
     expect(Buffer.from(m![1], 'base64')).toHaveLength(32);
   });
 });
+
+describe('the Glama ownership file', () => {
+  it('holds one public claim token and no email address', () => {
+    const claim = JSON.parse(readFileSync(path.join(ROOT, 'frontend/public/.well-known/glama.json'), 'utf8'));
+    expect(Object.keys(claim).sort()).toEqual(['$schema', 'claim']);
+    expect(claim.claim).toMatch(/^glama_claim_[A-Za-z0-9_-]{32}$/);
+  });
+});
