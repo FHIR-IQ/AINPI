@@ -2,8 +2,8 @@
 
 H6: dangling Practitioner/Organization references in PractitionerRole
 H7: dangling managingOrganization references in Location
-H8: Organization-to-HealthcareService coverage
-    (NPD does not ship HealthcareService; the finding is the gap itself)
+H8: whether the export carries HealthcareService (absent through 2026-05-08,
+    present since 2026-08-20; read from the manifest on every run)
 
 All via BigQuery anti-joins — no data leaves BQ.
 
@@ -188,7 +188,7 @@ def run() -> None:
         f"PR→Organization {h6b_coverage:.2f}%, "
         f"Location→managingOrganization {h7_coverage:.2f}%, "
         f"Endpoint→managingOrganization {h7e_coverage:.2f}%. "
-        f"The Endpoint→Organization gap pairs with H5 (98.69% of Orgs have "
+        f"The Endpoint→Organization gap pairs with H5 (98.69% of Orgs in the 2026-04-09 release have "
         f"no Endpoint referencing them) — the Endpoint↔Organization link is "
         f"sparse in both directions. "
         f"H8 requires HealthcareService. Which NDH IG resources the export "

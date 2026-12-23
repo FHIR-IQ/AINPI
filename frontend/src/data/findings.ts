@@ -970,20 +970,20 @@ export const FINDINGS: Finding[] = [
     hypotheses: ['H6', 'H7', 'H8'],
     title: 'Referential integrity',
     summary:
-      'Dangling `Practitioner` / `Organization` references in `PractitionerRole`, unresolvable `managingOrganization` in Location, and Organization-to-HealthcareService coverage.',
+      'Dangling `Practitioner` / `Organization` references in `PractitionerRole`, unresolvable `managingOrganization` in Location and Endpoint, and whether the export carries HealthcareService.',
     nullHypothesis:
       'Cross-resource references resolve at ≥99% inside the bulk export.',
     denominator:
-      'All reference fields across `PractitionerRole.practitioner`, `PractitionerRole.organization`, `Location.managingOrganization`, and `HealthcareService.providedBy`.',
+      'All reference fields across `PractitionerRole.practitioner`, `PractitionerRole.organization`, `Location.managingOrganization`, and `Endpoint.managingOrganization`.',
     dataSource:
-      'Edge tuples extracted from the NPD bulk export in a single streaming pass, queried in DuckDB.',
+      'CMS NPD bulk export, loaded into BigQuery and checked with anti-joins. Compute script: analysis/h6_h8_integrity.py.',
     status: 'published',
     ogTagline: 'Do the graph edges actually resolve?',
     implications: [
-      { audience: 'Payer data teams', takeaway: '97% of NDH Endpoints have no managingOrganization back-reference. You can\u2019t reliably traverse Endpoint → Organization. Work around via NPI-based secondary joins (NPPES, CAQH).' },
-      { audience: 'Provider data teams', takeaway: 'If your organization has Endpoints registered, audit whether they declare managingOrganization pointing back to you. The 97% coverage gap is in this exact pointer.' },
-      { audience: 'FHIR implementers', takeaway: 'Integrity of DECLARED references is 100%: zero dangling refs across 17M edges. The defect pattern is under-population, not broken pointers. Trust your resolver, but expect 4 of the 10 NDH IG resources (HealthcareService, InsurancePlan, Network, Verification) to be absent entirely.' },
-      { audience: 'Regulators', takeaway: 'The NDH bulk export omits 4 of the 10 NDH-IG resources (HealthcareService + InsurancePlan + Network + Verification). Any rule citing those resources cannot be measured from the current public-use artifact.' },
+      { audience: 'Payer data teams', takeaway: 'In the 2026-10-07 release, 90.4% of NDH Endpoints name no managing organization, so you can\u2019t reliably go from an Endpoint to the organization that runs it. The endpoint-to-organization finding (H50) publishes the FHIR endpoints that do resolve, each with its organization NPI.' },
+      { audience: 'Provider data teams', takeaway: 'If your organization has Endpoints registered, check whether they name your organization in managingOrganization. Most Endpoints in the directory leave that field empty.' },
+      { audience: 'FHIR implementers', takeaway: 'Declared references almost always resolve. In the 2026-10-07 release, 841 of 22.4 million point at a record that is not in the file, and all 841 are Endpoint references to an Organization. The common problem is an empty reference, not a broken one.' },
+      { audience: 'Regulators', takeaway: 'The export has carried eight resource types since the 2026-08-20 release, which added HealthcareService and InsurancePlan. In the 2026-10-07 release no HealthcareService record states a service name, type or specialty, so the services a provider offers cannot be measured from that resource.' },
     ],
   },
   {

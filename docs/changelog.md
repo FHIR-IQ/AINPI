@@ -11,6 +11,7 @@ Changes to ainpi.dev pages, the API, the MCP server, the published data and the 
 
 ### 2026-12-22
 
+- Fixed the referential integrity page, whose advice for each audience still described an earlier release. It said 97% of endpoints name no organization (90.4% in the 2026-10-07 release), that no reference is broken (841 are, all from endpoints), and that HealthcareService and InsurancePlan are missing (CMS added both in the 2026-08-20 release). The page's measured results were already current. [Finding](/findings/referential-integrity)
 - Fixed the status of 11 findings whose results were already published but which `/findings`, the MCP tool `list_findings` and the counts in `/api/v1/stats.json` still listed as pre-registered. The counts are now 35 published, 1 in progress and 7 pre-registered. No result changed. [Findings](/findings)
 - Fixed the MCP tool `get_finding`, which said a published finding was only pre-registered when its file could not be read. A failed read is now a tool error. [MCP tools](/developer#mcp)
 - Changed four MCP tools (`lookup_npi`, `search_practitioners`, `find_clinical_endpoints`, `get_record_issues`) to declare `openWorldHint: true`, because they read the live CMS directory API, and all but the search also read NPPES. What they return is unchanged. [MCP tools](/developer#mcp)
