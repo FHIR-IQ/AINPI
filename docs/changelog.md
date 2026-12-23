@@ -11,6 +11,7 @@ Changes to ainpi.dev pages, the API, the MCP server, the published data and the 
 
 ### 2026-12-22
 
+- Fixed the notes in all 51 state audit files (`/api/v1/states/<state>.json`). They said the five sample providers were missing from NPPES; the providers are sampled because their NPI was on the OIG exclusion list, as each row already said. The files also said about 3% of endpoints lead to an organization; they now give the published share of FHIR REST endpoints, 14.6% in the 2026-10-07 release. Each state page now links the samples to the OIG site as well as NPPES. No measured number changed. [States](/states)
 - Fixed the status of 11 findings whose results were already published but which `/findings`, the MCP tool `list_findings` and the counts in `/api/v1/stats.json` still listed as pre-registered. The counts are now 35 published, 1 in progress and 7 pre-registered. No result changed. [Findings](/findings)
 - Fixed the MCP tool `get_finding`, which said a published finding was only pre-registered when its file could not be read. A failed read is now a tool error. [MCP tools](/developer#mcp)
 - Changed four MCP tools (`lookup_npi`, `search_practitioners`, `find_clinical_endpoints`, `get_record_issues`) to declare `openWorldHint: true`, because they read the live CMS directory API, and all but the search also read NPPES. What they return is unchanged. [MCP tools](/developer#mcp)

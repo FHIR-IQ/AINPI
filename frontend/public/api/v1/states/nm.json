@@ -75,7 +75,7 @@
       "state_pct": null,
       "national_pct": 85.3732,
       "state_headline": null,
-      "not_computable_reason": "FHIR Endpoints in NDH do not carry a state field. State scoping requires joining Endpoint.managingOrganization to Organization._state. Approximately 97% of NDH Endpoints have no populated managingOrganization back-reference (see /findings/referential-integrity), so a state-scoped endpoint-liveness number would only cover the 3% with a resolvable back-reference. The national rate is the defensible reference."
+      "not_computable_reason": "FHIR Endpoints in NDH do not carry a state field. State scoping requires joining Endpoint.managingOrganization to Organization._state. In the 2026-10-07 release, 16,247 of 111,259 FHIR REST endpoints (14.6%) resolve to an organization that way (see /findings/endpoint-org-linkage). A state-scoped endpoint-liveness number would cover only those. The national rate is the defensible reference."
     },
     {
       "slug": "referential-integrity",
@@ -105,7 +105,7 @@
       "state_pct": null,
       "national_pct": 90.3497,
       "state_headline": null,
-      "not_computable_reason": "Same constraint as endpoint-liveness: FHIR Endpoints lack a state field, and the indirect join via managingOrganization covers only ~3% of Endpoints. The 85% Medicare Advantage network-adequacy implied ceiling is itself a national reference, so a state-scoped recomputation here would not be meaningful for state Medicaid PR strategy."
+      "not_computable_reason": "Same constraint as endpoint-liveness: FHIR Endpoints lack a state field, and the indirect join via managingOrganization covers only the minority that resolve to an organization (see /findings/endpoint-org-linkage). The 85% Medicare Advantage network-adequacy implied ceiling is itself a national reference, so a state-scoped recomputation here would not be meaningful for state Medicaid PR strategy."
     }
   ],
   "verify_samples": [
@@ -150,5 +150,5 @@
       "leie_lookup_url": "https://exclusions.oig.hhs.gov/"
     }
   ],
-  "notes": "State-scoped re-run of cleanly state-filterable AINPI findings against the 2026-10-07 NPD release. NPI/taxonomy correctness here measures only H10 (NPPES match); the full H11/H13 specialty-agreement re-run requires the CMS Medicare/NUCC crosswalk and is scheduled for a methodology v0.3 update. Verify samples are five NM-resident NPIs not present in NPPES \u2014 the actionable cohort the state PI team can revalidate first. Organization state is the physical address since 2026-10-26 (FHI-84); before that it was the first address, often the billing one, so the organization denominator and the H14/H15 state rate from earlier files are not comparable. Practitioner state still reads the first address."
+  "notes": "State-scoped re-run of cleanly state-filterable AINPI findings against the 2026-10-07 NPD release. NPI/taxonomy correctness here measures only H10 (NPPES match); the full H11/H13 specialty-agreement re-run requires the CMS Medicare/NUCC crosswalk and is scheduled for a methodology v0.3 update. The 5 verify samples are NM practitioners the directory lists as active and whose NPI was on the OIG exclusion list (LEIE), with no reinstatement date, when this file was generated. Check each at https://exclusions.oig.hhs.gov/ before acting. Organization state is the physical address since 2026-10-26 (FHI-84); before that it was the first address, often the billing one, so the organization denominator and the H14/H15 state rate from earlier files are not comparable. Practitioner state still reads the first address."
 }
