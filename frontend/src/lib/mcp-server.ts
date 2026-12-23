@@ -240,11 +240,13 @@ type Annotations = {
  * decide whether to ask before a call. Every tool reads, except
  * report_interaction, which stores one sandbox row keyed on reportId (a repeat
  * returns the same receipt, so it is idempotent and never destructive).
- * openWorldHint is true only where a call reaches a service outside AINPI:
- * verify_roster and check_exclusions query the live NPPES registry,
- * check_payer_directory_listing four payer directories, and
- * get_endpoint_capabilities the endpoint itself. lookup_npi and the tools
- * built on its profile read through AINPI's own search route. A tool registered without an
+ * openWorldHint is true where a call can read a service outside AINPI, whether
+ * the tool calls it or AINPI's own search route does: verify_roster and
+ * check_exclusions read the live NPPES registry; lookup_npi,
+ * find_clinical_endpoints and get_record_issues read the profile, built from
+ * the live CMS and NPPES APIs; search_practitioners reads the live CMS API;
+ * check_payer_directory_listing four payer directories; and
+ * get_endpoint_capabilities the endpoint itself. A tool registered without an
  * entry here fails at startup, so a new tool cannot ship unannotated.
  */
 export const TOOL_ANNOTATIONS: Record<string, Annotations> = {
@@ -252,7 +254,7 @@ export const TOOL_ANNOTATIONS: Record<string, Annotations> = {
   get_finding: { title: 'Read an AINPI finding', readOnlyHint: true, openWorldHint: false },
   get_state_audit: { title: 'Read a state audit slice', readOnlyHint: true, openWorldHint: false },
   check_npi_cohort: { title: 'Check the high-risk cohort for an NPI', readOnlyHint: true, openWorldHint: false },
-  lookup_npi: { title: 'Look up a provider by NPI', readOnlyHint: true, openWorldHint: false },
+  lookup_npi: { title: 'Look up a provider by NPI', readOnlyHint: true, openWorldHint: true },
   lookup_organization: { title: 'Find FHIR endpoints for an organization', readOnlyHint: true, openWorldHint: false },
   search_organizations: { title: 'Search organizations by name', readOnlyHint: true, openWorldHint: false },
   verify_roster: { title: 'Verify a roster of NPIs against federal sources', readOnlyHint: true, openWorldHint: true },
@@ -264,11 +266,11 @@ export const TOOL_ANNOTATIONS: Record<string, Annotations> = {
     openWorldHint: false,
   },
   get_interaction_report: { title: 'Read your interaction report receipt', readOnlyHint: true, openWorldHint: false },
-  search_practitioners: { title: 'Search individual providers', readOnlyHint: true, openWorldHint: false },
+  search_practitioners: { title: 'Search individual providers', readOnlyHint: true, openWorldHint: true },
   check_exclusions: { title: 'Look up NPIs in the federal exclusion lists', readOnlyHint: true, openWorldHint: true },
-  find_clinical_endpoints: { title: 'List FHIR endpoints and Direct addresses for an NPI', readOnlyHint: true, openWorldHint: false },
+  find_clinical_endpoints: { title: 'List FHIR endpoints and Direct addresses for an NPI', readOnlyHint: true, openWorldHint: true },
   get_endpoint_capabilities: { title: 'Read a FHIR endpoint\'s capabilities', readOnlyHint: true, openWorldHint: true },
-  get_record_issues: { title: 'List what needs attention on an NPI\'s record', readOnlyHint: true, openWorldHint: false },
+  get_record_issues: { title: 'List what needs attention on an NPI\'s record', readOnlyHint: true, openWorldHint: true },
   check_payer_directory_listing: { title: 'Search payer provider directories for an NPI', readOnlyHint: true, openWorldHint: true },
   check_medicare_enrollment: { title: 'Read six CMS public files on Medicare enrollment and NPPES for an NPI', readOnlyHint: true, openWorldHint: false },
 };
@@ -343,11 +345,11 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
             `Unknown slug "${slug}". Valid slugs: ${allSlugs().join(', ')}`,
           );
         }
-        try {
-          const data = await fetchJson(`${BASE}/api/v1/findings/${slug}.json`);
-          return text(JSON.stringify(data, null, 1));
-        } catch {
-          const f = FINDINGS.find((x) => x.slug === slug);
+        const f = FINDINGS.find((x) => x.slug === slug);
+        const res = await fetch(`${BASE}/api/v1/findings/${slug}.json`, { headers: { accept: 'application/json' } });
+        // Only a missing file for a finding not marked published means there is
+        // no result yet. Any other failure is a tool error, never "pre-registered".
+        if (res.status === 404 && f?.status !== 'published') {
           return text(
             JSON.stringify(
               {
@@ -362,6 +364,8 @@ export function buildMcpHandler({ sandboxTools = true }: McpHandlerOptions = {})
             ),
           );
         }
+        if (!res.ok) throw new Error(`Finding "${slug}" could not be read: the published file returned ${res.status}. Retry later.`);
+        return text(JSON.stringify(await res.json(), null, 1));
       },
     );
 

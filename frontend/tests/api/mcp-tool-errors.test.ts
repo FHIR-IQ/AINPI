@@ -54,10 +54,35 @@ describe('MCP tool read failures', () => {
     expect(msg.result.content[0].text).toMatch(/^NPI lookup failed: .* returned 500/);
   });
 
-  it('get_finding never turns a failed read of a known slug into an error-free empty answer', async () => {
+  it('get_finding reports a failed read as a tool error, never as pre-registered', async () => {
     const msg = await call('get_finding', { slug: 'endpoint-liveness' });
-    // A missing published file is documented as the pre-registration view.
-    expect(msg.result.content[0].text).toMatch(/pre-registered/);
+    expect(msg.result.isError).toBe(true);
+    expect(msg.result.content[0].text).toMatch(/endpoint-liveness.* returned 500/);
+    expect(msg.result.content[0].text).not.toMatch(/pre-registered/);
+  });
+
+  it('get_finding reports a network failure as a tool error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
+    const msg = await call('get_finding', { slug: 'endpoint-liveness' });
+    expect(msg.result.isError).toBe(true);
+    expect(msg.result.content[0].text).not.toMatch(/pre-registered/);
+  });
+
+  it('get_finding answers with the registration when an unpublished finding has no file', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('not found', { status: 404 })));
+    const msg = await call('get_finding', { slug: 'cehrt-endpoint-coverage-gap' });
+    expect(msg.result.isError).toBeFalsy();
+    expect(JSON.parse(msg.result.content[0].text)).toMatchObject({
+      slug: 'cehrt-endpoint-coverage-gap',
+      status: 'pre-registered',
+    });
+  });
+
+  it('get_finding treats a missing file for a published finding as a tool error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('not found', { status: 404 })));
+    const msg = await call('get_finding', { slug: 'endpoint-org-linkage' });
+    expect(msg.result.isError).toBe(true);
+    expect(msg.result.content[0].text).not.toMatch(/pre-registered/);
   });
 
   it('lookup_organization reports a failed index read as a tool error', async () => {
