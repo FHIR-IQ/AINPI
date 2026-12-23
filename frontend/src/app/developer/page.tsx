@@ -635,6 +635,14 @@ export default function DeveloperPage() {
               <Link href="/developer/api#mcpPost" className="text-primary-600 hover:underline">
                 API reference
               </Link>
+              . The server is also listed in the MCP Registry as{' '}
+              <code className="font-mono text-xs">dev.ainpi/npd</code> and on{' '}
+              <a
+                href="https://glama.ai/mcp/connectors/dev.ainpi/npd"
+                className="text-primary-600 hover:underline"
+              >
+                Glama
+              </a>
               .
             </p>
             <div className="overflow-x-auto">

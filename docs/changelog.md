@@ -1,6 +1,6 @@
 ---
 title: Changelog
-last_updated: 2026-12-22
+last_updated: 2026-12-23
 ---
 
 # Changelog
@@ -8,6 +8,10 @@ last_updated: 2026-12-22
 Changes to ainpi.dev pages, the API, the MCP server, the published data and the release archive, newest first. Each entry links to the page or the pull request. Live routes under `/api/npd/*` carry no stability promise; the static files under `/api/v1/` change shape only by moving to `/api/v2/`. The [API reference](/developer/api) describes the current shapes.
 
 ## December 2026
+
+### 2026-12-23
+
+- Added a link to the MCP server's Glama listing on the developer page. [MCP tools](/developer#mcp)
 
 ### 2026-12-22
 
