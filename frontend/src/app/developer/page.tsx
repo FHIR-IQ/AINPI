@@ -48,9 +48,9 @@ const STATIC_API: Endpoint[] = [
     "npis_checked": 9526462,
     "npis_flagged": 0,
     "endpoints_live_pct": 85.37,
-    "findings_published": 24,
+    "findings_published": 35,
     "findings_in_progress": 1,
-    "findings_pre_registered": 15
+    "findings_pre_registered": 7
   },
   "counters_as_of": { "endpoints_live_pct": "2026-04-09" }
 }`,
