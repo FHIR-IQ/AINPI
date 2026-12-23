@@ -278,6 +278,30 @@ def query_h18_state(client: bigquery.Client, state: str) -> dict:
     return out
 
 
+def endpoint_link_sentence() -> str:
+    """How many FHIR REST endpoints lead to an organization, read from H50.
+
+    A typed-in percentage here said 3% long after the directory had moved.
+    """
+    d = json.loads((NATIONAL_FINDINGS_DIR / "endpoint-org-linkage.json").read_text())
+    num, den = d["numerator"], d["denominator"]
+    return (
+        f"In the {d['release_date']} release, {num:,} of {den:,} FHIR REST endpoints "
+        f"({100 * num / den:.1f}%) resolve to an organization that way "
+        f"(see /findings/endpoint-org-linkage)."
+    )
+
+
+def verify_sample_note(state: str, count: int) -> str:
+    """What query_verify_samples() returned, in the payload's own words."""
+    return (
+        f"The {count} verify samples are {state} practitioners the directory lists as "
+        f"active and whose NPI was on the OIG exclusion list (LEIE), with no "
+        f"reinstatement date, when this file was generated. Check each at "
+        f"https://exclusions.oig.hhs.gov/ before acting."
+    )
+
+
 def query_verify_samples(client: bigquery.Client, state: str, limit: int = 5) -> list[dict]:
     """A few concrete NPIs a state analyst can check for themselves.
 
@@ -476,10 +500,8 @@ def run_for_state(state_code: str) -> None:
             "not_computable_reason": (
                 "FHIR Endpoints in NDH do not carry a state field. State scoping "
                 "requires joining Endpoint.managingOrganization to Organization._state. "
-                "Approximately 97% of NDH Endpoints have no populated managingOrganization "
-                "back-reference (see /findings/referential-integrity), so a state-scoped "
-                "endpoint-liveness number would only cover the 3% with a resolvable "
-                "back-reference. The national rate is the defensible reference."
+                f"{endpoint_link_sentence()} A state-scoped endpoint-liveness number "
+                "would cover only those. The national rate is the defensible reference."
             ),
         },
         {
@@ -512,8 +534,9 @@ def run_for_state(state_code: str) -> None:
             "state_headline": None,
             "not_computable_reason": (
                 "Same constraint as endpoint-liveness: FHIR Endpoints lack a state field, "
-                "and the indirect join via managingOrganization covers only ~3% of "
-                "Endpoints. The 85% Medicare Advantage network-adequacy implied ceiling "
+                "and the indirect join via managingOrganization covers only the minority "
+                "that resolve to an organization (see /findings/endpoint-org-linkage). "
+                "The 85% Medicare Advantage network-adequacy implied ceiling "
                 "is itself a national reference, so a state-scoped recomputation here "
                 "would not be meaningful for state Medicaid PR strategy."
             ),
@@ -536,8 +559,7 @@ def run_for_state(state_code: str) -> None:
             f"{RELEASE_DATE} NPD release. NPI/taxonomy correctness here measures only H10 "
             f"(NPPES match); the full H11/H13 specialty-agreement re-run requires the "
             f"CMS Medicare/NUCC crosswalk and is scheduled for a methodology v0.3 update. "
-            f"Verify samples are five {state}-resident NPIs not present in NPPES — the "
-            f"actionable cohort the state PI team can revalidate first. "
+            f"{verify_sample_note(state, len(samples))} "
             f"Organization state is the physical address since 2026-10-26 "
             f"(FHI-84); before that it was the first address, often the billing "
             f"one, so the organization denominator and the H14/H15 state rate "

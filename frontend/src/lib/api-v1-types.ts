@@ -118,7 +118,7 @@ export interface ApiV1StateSampleNPI {
   display_name: string;
   /** Slug of the finding that flagged this NPI. */
   flagged_by: string;
-  /** Plain-English flag reason ("not present in NPPES", "primary specialty disagrees with NPPES", etc.). */
+  /** Plain-English flag reason (for example, the OIG exclusion date and type). */
   flag_reason: string;
   /** Direct verification URL on nppes.cms.hhs.gov. */
   nppes_lookup_url: string;
