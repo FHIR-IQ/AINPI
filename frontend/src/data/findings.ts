@@ -308,7 +308,7 @@ export const FINDINGS: Finding[] = [
       'FHIR-REST Endpoint records in the pinned NDH bulk export (`connectionType.code = \'hl7-fhir-rest\'`, 110,973 at 2026-08-20 per H28). Direct Trust HISP addresses (the other 90.2% of the Endpoint table) are excluded: they are clinical-messaging addresses, not queryable FHIR APIs.',
     dataSource:
       'Structural layer: the published NDH STU1 Endpoint profile (hl7.org/fhir/us/ndh/STU1). Empirical layer: one capped BigQuery scan of `cms_npd.endpoint`, presence-scanning the serialized resource for each NDH extension\'s canonical URL. Compute script: `analysis/h44_endpoint_metadata.py` (capped via `bq_job_config()`). Cross-references H1-H5 (SMART `.well-known` discoverability) and H28 (FHIR-REST vs HISP split).',
-    status: 'pre-registered',
+    status: 'published',
     updated: '2026-06-25',
     ogTagline: 'Five of nine HTE endpoint fields have no home in the NDH FHIR profile yet.',
     implications: [
@@ -915,7 +915,7 @@ export const FINDINGS: Finding[] = [
       'Distinct FHIR-REST hosts after deduping `Endpoint` resources by hostname (2,974 in the 2026-04-09 release). NOT the count of `Endpoint` records, NOT practitioners: many endpoint records share a base URL.',
     dataSource:
       'CMS NPD bulk export + live HTTP probes run by the `ainpi-probe` crawler against declared `Endpoint.address` URLs.',
-    status: 'pre-registered',
+    status: 'published',
     ogTagline: 'How many NDH endpoints are actually alive?',
     implications: [
       { audience: 'Methodology readers', takeaway: 'The reachability rates (93.3% HTTP, 85.4% CapabilityStatement, 81.6% SMART, 90.3% Practitioner search) describe distinct FHIR-REST HOSTS, not practitioners. Practitioner-level reachability is dramatically lower because 98.7% of organizations in the federal directory carry zero `Endpoint` references at all; even when a host is alive, only a small share of practitioners hang off it via the practitioner → role → managing_org → endpoint chain. Read host-level rates as upper-bound technical reachability, not a patient-access proxy.' },
@@ -937,7 +937,7 @@ export const FINDINGS: Finding[] = [
       'All `Practitioner` and `Organization` resources with an NPI identifier.',
     dataSource:
       'CMS NPD bulk export joined against the NPPES monthly full dissemination file (V.2) and the current NUCC quarterly code set.',
-    status: 'pre-registered',
+    status: 'published',
     ogTagline: 'Do NDH NPIs match NPPES?',
     implications: [
       { audience: 'Payer data teams', takeaway: 'When comparing NDH specialty to NPPES, match against all 15 NPPES taxonomy slots, NOT just slot 1. 15% of NPPES records have their TRUE primary (switch=Y) in a non-slot-1 position, and 6% of NDH Practitioners legitimately match only an NPPES secondary board (dual-specialists).' },
@@ -957,7 +957,7 @@ export const FINDINGS: Finding[] = [
     denominator:
       'All resources across all six NDH resource types that carry a populated `meta.lastUpdated`.',
     dataSource: 'CMS NPD bulk export (pinned release).',
-    status: 'pre-registered',
+    status: 'published',
     ogTagline: 'How fresh is the National Provider Directory?',
     implications: [
       { audience: 'Regulators', takeaway: 'Compliance with the CMS-9115-F 30-day or REAL Health Providers Act / No Surprises Act 90-day update cadence CANNOT be measured from NDH bulk files. meta.lastUpdated is an export stamp, not a per-record signal. Upstream NPPES last_updated (or attestation logs) is the right denominator.' },
@@ -977,7 +977,7 @@ export const FINDINGS: Finding[] = [
       'All reference fields across `PractitionerRole.practitioner`, `PractitionerRole.organization`, `Location.managingOrganization`, and `HealthcareService.providedBy`.',
     dataSource:
       'Edge tuples extracted from the NPD bulk export in a single streaming pass, queried in DuckDB.',
-    status: 'pre-registered',
+    status: 'published',
     ogTagline: 'Do the graph edges actually resolve?',
     implications: [
       { audience: 'Payer data teams', takeaway: '97% of NDH Endpoints have no managingOrganization back-reference. You can\u2019t reliably traverse Endpoint → Organization. Work around via NPI-based secondary joins (NPPES, CAQH).' },
@@ -997,7 +997,7 @@ export const FINDINGS: Finding[] = [
     denominator:
       'All `Practitioner` and `Organization` resources.',
     dataSource: 'CMS NPD bulk export.',
-    status: 'pre-registered',
+    status: 'published',
     ogTagline: 'How many providers appear twice?',
     implications: [
       { audience: 'Everyone using NDH', takeaway: 'COUNT(Organization) is roughly 2× the number of unique real-world organizations. De-duplicate by _npi before treating org counts as unique entities. Practitioner dedup is clean (0 excess rows).' },
@@ -1017,7 +1017,7 @@ export const FINDINGS: Finding[] = [
       'Active LEIE rows with a populated NPI (NPI != "0000000000" and REINDATE = "00000000"). Approximately 8,977 of the 83,001 LEIE rows on 2026-04-29; the remaining 89% are predominantly pre-NPI-era exclusions and are out of scope for AINPI\'s NPI-keyed match.',
     dataSource:
       'OIG LEIE downloadable CSV (`UPDATED.csv` from oig.hhs.gov/exclusions/downloadables) joined to NDH `practitioner._npi` and `organization._npi`. Refreshed weekly via the GitHub Actions cron.',
-    status: 'pre-registered',
+    status: 'published',
     ogTagline: 'Are LEIE-excluded providers still in the federal NDH?',
     implications: [
       {
@@ -1054,7 +1054,7 @@ export const FINDINGS: Finding[] = [
       'Active SAM rows (record_status = "Active") with a populated, real-format NPI. Approximately 7,063 of the 167,262 SAM rows in the V2_26120 extract; the remaining 96% are non-healthcare exclusions (OFAC sanctions, EPA contractor debarments, etc.) and are out of scope for AINPI\'s NPI-keyed match.',
     dataSource:
       'SAM.gov Public Extract V2 (sam.gov/data-services/Exclusions/Public V2) loaded via `analysis/ingest_sam_exclusions.py`, joined to NDH `practitioner._npi`. The HHS slice overlaps substantially with H24 LEIE; the OPM slice (FEHBP debarment under 5 USC 8902a) is net-new federal-screening signal not visible from LEIE alone.',
-    status: 'pre-registered',
+    status: 'published',
     ogTagline: 'Are SAM-excluded providers still in the federal NDH?',
     implications: [
       {
@@ -1165,7 +1165,7 @@ export const FINDINGS: Finding[] = [
       'All `Practitioner` resources in the NDH bulk export with a populated NPI.',
     dataSource:
       'NDH bulk export joined to NPPES `npi_raw` for match and deactivation status; the AINPI H9 Luhn check; the AINPI H13 NPPES↔NDH specialty agreement check; and the `ainpi-probe` endpoint liveness L4+ score for any endpoints declared by the practitioner’s organization. Roadmap: OIG LEIE and SAM.gov exclusion lists per 42 CFR § 455.436.',
-    status: 'pre-registered',
+    status: 'published',
     ogTagline: 'A transparent, citable revalidation prioritization list for state PI teams.',
     implications: [
       {
@@ -1202,7 +1202,7 @@ export const FINDINGS: Finding[] = [
       'Distinct FHIR-REST hosts after deduping `Endpoint` resources by hostname (2,974 in the 2026-04-09 release). Host-level, not endpoint-record-level and not practitioner-level: see /findings/endpoint-liveness for the chain.',
     dataSource:
       '`ainpi-probe` crawler results joined to the `Endpoint` resource table.',
-    status: 'pre-registered',
+    status: 'published',
     ogTagline: 'Empirical liveness vs the 85% regulatory line.',
     implications: [
       { audience: 'Methodology readers', takeaway: 'The 90.3% L7 number is HOST-level reachability across 2,974 distinct FHIR-REST hosts, not patient-level network access. The 85% MA network-adequacy ceiling concerns active-provider share within a service area, a different denominator entirely. The comparison is illustrative of the technical reachability floor; it is NOT a regulatory-equivalent adequacy score.' },
@@ -1388,7 +1388,7 @@ export const FINDINGS: Finding[] = [
       'Federally-excluded cohort (~8,619 NPIs nationally, active LEIE or SAM, score ≥ 1.5), joined against the by-Provider-AND-Service file (H40\'s match table), filtered to NPIs whose post-exclusion HCPCS distribution puts ≥80% of services under telehealth-specific codes. Strict-post-exclusion temporal filter same as H40 (per-NPI leie_excldate / sam_active_date at (NPI, year) grain). The 80% threshold is publishable; sensitivity at 60% / 95% as sidecar.',
     dataSource:
       'CMS Medicare Physician & Other Practitioners by Provider AND Service (same as H40). Telehealth-HCPCS list applied after H40\'s join; service-share threshold gates inclusion. Implementation: `analysis/h42_excluded_telehealth_dominant.py` (to be added), depends on H40\'s compute stage. Reference for the telehealth-HCPCS list: CMS Telehealth Services List (`cms.gov/medicare/coverage/telehealth/list-services`).',
-    status: 'pre-registered',
+    status: 'published',
     ogTagline:
       'Federally excluded. Practicing entirely through telehealth. Whichever platform credentialed them did not run the check.',
     implications: [

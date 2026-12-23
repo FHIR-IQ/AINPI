@@ -93,7 +93,7 @@ export default function ReportPage() {
             </div>
             <div>
               <dt className="text-xs text-gray-500">Findings published</dt>
-              <dd className="font-semibold">{stats?.counters.findings_published ?? 6} / 6</dd>
+              <dd className="font-semibold">{FINDINGS.filter((f) => f.status === 'published').length} of {FINDINGS.length}</dd>
             </div>
           </dl>
           <p className="mt-6 text-xs text-gray-500">
