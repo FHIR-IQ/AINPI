@@ -39,10 +39,10 @@ describe('nav data', () => {
     expect(PRIMARY_NAV.map((i) => i.href)).toEqual(['/npd', '/findings', '/states', '/networks', '/developer']);
   });
 
-  it('lists the ten More links in order', () => {
+  it('lists the eleven More links in order', () => {
     expect(MORE_NAV.map((i) => i.href)).toEqual([
       '/#landscape', '/map', '/npi', '/find', '/explorer', '/rural-health',
-      '/for-state-medicaid', '/primer', '/methodology', '/readings',
+      '/for-state-medicaid', '/primer', '/methodology', '/readings', '/plan-directories',
     ]);
   });
 
@@ -53,7 +53,7 @@ describe('nav data', () => {
 });
 
 describe('Navbar More menu', () => {
-  it('opens on click, shows ten links, closes on Escape and returns focus', () => {
+  it('opens on click, shows eleven links, closes on Escape and returns focus', () => {
     render(<Navbar />);
     const more = screen.getByRole('button', { name: 'More' });
     expect(more.getAttribute('aria-expanded')).toBe('false');
@@ -63,7 +63,7 @@ describe('Navbar More menu', () => {
     expect(more.getAttribute('aria-expanded')).toBe('true');
     const menu = screen.getByTestId('more-menu');
     expect(more.getAttribute('aria-controls')).toBe(menu.id);
-    expect(within(menu).getAllByRole('link')).toHaveLength(10);
+    expect(within(menu).getAllByRole('link')).toHaveLength(11);
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('more-menu')).toBeNull();
@@ -113,7 +113,7 @@ describe('Navbar mobile sheet', () => {
     expect(lists).toHaveLength(2);
     expect(lists[1].getAttribute('aria-labelledby')).toBe(heading.id);
     expect(lists[0].querySelectorAll('li')).toHaveLength(5);
-    expect(lists[1].querySelectorAll('li')).toHaveLength(10);
+    expect(lists[1].querySelectorAll('li')).toHaveLength(11);
     // The heading sits between the fifth and sixth link.
     expect(links[4].compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(heading.compareDocumentPosition(links[5]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

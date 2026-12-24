@@ -79,6 +79,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: '/archive', priority: 0.7 },
     // Directory Readings: every rule against every archived release.
     { path: '/readings', priority: 0.8 },
+    // Health plans' public directory files beside one CMS release.
+    { path: '/plan-directories', priority: 0.8 },
     { path: '/security', priority: 0.2 },
   ];
 

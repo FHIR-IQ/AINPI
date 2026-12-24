@@ -32,4 +32,5 @@ export const MORE_NAV: NavItem[] = [
   { href: '/primer', label: 'Primer' },
   { href: '/methodology', label: 'Methodology' },
   { href: '/readings', label: 'Readings' },
+  { href: '/plan-directories', label: 'Plan directories' },
 ];

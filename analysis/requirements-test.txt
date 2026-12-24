@@ -9,6 +9,7 @@
 # rdflib: build_ontology.py writes the NDH ontology as Turtle; test_build_ontology round-trips it.
 # openpyxl: build_provider_enrichment.py reads the NPPES deactivation report (.xlsx in a zip);
 #   test_build_provider_enrichment builds a small one.
+# sqlglot: test_plan_roster_audit_notebook runs the notebook's Databricks SQL on duckdb.
 pytest>=8,<10
 pandas>=2.2,<4
 pyarrow>=15
@@ -18,3 +19,4 @@ jsonschema>=4,<5
 duckdb>=1.3,<3
 rdflib==7.6.0
 openpyxl>=3.1,<4
+sqlglot>=30,<31
