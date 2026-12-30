@@ -378,6 +378,11 @@ export default function DeveloperPage() {
           </p>
           <ul className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm list-none p-0 m-0">
             <li>
+              <Link href="/developer/guide" className="font-semibold text-primary-600 hover:underline">
+                Guide to the CMS directory
+              </Link>
+            </li>
+            <li>
               <Link href="/developer/api" className="font-semibold text-primary-600 hover:underline">
                 API reference
               </Link>{' '}
