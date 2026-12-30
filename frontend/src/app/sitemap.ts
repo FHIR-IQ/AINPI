@@ -40,6 +40,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: '/real-health-providers', priority: 0.9 },
     { path: '/map', priority: 0.8 },
     { path: '/primer', priority: 0.9 },
+    { path: '/developer/guide', priority: 0.9 },
     { path: '/networks', priority: 0.8 },
     { path: '/npd-mcp', priority: 0.6 },
     { path: '/connectathon', priority: 0.6 },

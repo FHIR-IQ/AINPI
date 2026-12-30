@@ -16,6 +16,7 @@ export default function Footer() {
             <li><Link href="/archive" className="hover:text-white">Release archive</Link></li>
             <li><Link href="/databricks" className="hover:text-white">AINPI on Databricks</Link></li>
             <li><Link href="/primer" className="hover:text-white">Primer</Link></li>
+            <li><Link href="/developer/guide" className="hover:text-white">Directory guide</Link></li>
             <li><Link href="/networks" className="hover:text-white">Health data networks</Link></li>
             <li><Link href="/partners" className="hover:text-white">Related work</Link></li>
             <li><Link href="/smd-revalidation" className="hover:text-white">SMD-response citation language</Link></li>
