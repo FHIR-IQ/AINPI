@@ -482,37 +482,37 @@ export const FINDINGS: Finding[] = [
     hypotheses: ['H49'],
     title: 'NDH payer endpoint and organization coverage',
     summary:
-      'The NDH is discussed in the CMS provider-directory community as the place where payer API endpoints and organization identifiers will live, so a consumer could discover a payer’s public Provider Directory API from one federal index instead of hunting developer portals payer by payer. H49 measures how far the shipped release is from that. Result at 2026-10-07: 997 organizations carry a "pay" type coding and own 7,575 health plans, but none of the 997 carries an endpoint or a telecom entry. At least 194 of 111,259 FHIR REST endpoints are payer provider-directory addresses (25 matched by URL path only, 144 by host only, 25 by both), and none of them is linked to a payer organization or a health plan from either side. So the file says who the payers are and, separately, lists some of their directories, without connecting the two. The Capital BlueCross control directory URL is not in the index, though the same payer’s Medicare Advantage directory is, at another address. The 2026-10-14 figure of 50 directory addresses counted only URLs that name a directory and was a floor; see the correction in the notes.',
+      'One proposed use of the NDH is as the place where a consumer can find a payer’s public Provider Directory API, instead of searching developer portals payer by payer. H49 measures how far the shipped release is from that. Result at 2026-12-10: the link now exists for part of the file. 491 of 786 payer organizations list an endpoint, and 438 of them list at least one provider directory address. 5,824 of 7,338 health plans list an endpoint, and 4,662 list a directory address. At least 610 of 122,621 FHIR REST endpoints are payer provider-directory addresses, and 609 of them are listed by a payer organization. At 2026-10-07 the file held at least 194 directory addresses and none was linked to a payer. What remains: 348 payer organizations list no address classified here as a directory, and 295 of those list no endpoint at all. No directory endpoint names a managing organization, so the link runs from payer to directory and not back.',
     nullHypothesis:
-      'The NDH carries payer organizations and their public Provider Directory API endpoints, so it can serve as a discovery index for payer directories. Rejected on both halves at 2026-05-08. At 2026-10-07 the first half holds: 997 payer organizations own 7,575 health plans. The second half still fails as an index: at least 194 payer directory addresses are in the file, but none is linked to a payer organization or plan, and no payer organization carries an endpoint.',
+      'The NDH carries payer organizations and their public Provider Directory API endpoints, so it can serve as a discovery index for payer directories. Rejected on both halves at 2026-05-08. At 2026-10-07 the first half held and the second did not: payer directory addresses were in the file, and none was linked to a payer. At 2026-12-10 the first half holds and the second holds in part: 438 of 786 payer organizations (56%) list at least one provider directory address.',
     denominator:
-      'The 111,259 Endpoint resources with connectionType.code = hl7-fhir-rest in the pinned 2026-10-07 NDH release (Direct Trust HISP addresses are messaging endpoints and are excluded per H28). The organization-type denominator is the Organization resources that carry any type coding.',
+      'The 122,621 Endpoint resources with connectionType.code = hl7-fhir-rest in the 2026-12-10 NDH release (Direct Trust HISP addresses are messaging endpoints and are excluded per H28). Links are counted over the 786 Organization resources typed as payers and the 7,338 InsurancePlan resources in the same release.',
     dataSource:
-      'The 2026-10-07 NDJSON streamed directly (analysis/h49_recheck_release.py) for the headline, classification and linkage, with directory classification in analysis/payer_directory.py: URL path or host, where the host signal comes from CMS contract IDs in the release’s own InsurancePlan resources and short hand-checked host lists. Capped BigQuery scans of cms_npd.endpoint and cms_npd.organization (analysis/h49_ndh_payer_endpoints.py) refresh the detail block. Each classified address and the control directory are probed by curl with no credentials, and the results are recorded with the probe date.',
+      'The 2026-12-10 NDJSON streamed directly (analysis/h49_recheck_release.py) for every 2026-12-10 number on this page. Directory classification is in analysis/payer_directory.py: URL path or host, where the host signal comes from CMS contract IDs in the release’s own InsurancePlan resources and short hand-checked host lists. Links are read from Organization.endpoint, InsurancePlan.endpoint and Endpoint.managingOrganization. 546 classified addresses and the control directory were contacted with curl and no credentials on 2026-12-30.',
     status: 'published',
-    updated: '2026-10-16',
+    updated: '2026-12-30',
     ogTagline:
-      '997 payer organizations, at least 194 payer directories, no link between them.',
+      '491 of 786 payer organizations now list an endpoint in the CMS directory.',
     implications: [
       {
         audience: 'CMS publishing the data',
         takeaway:
-          'Two concrete gaps, both additive rather than breaking. No payer organization carries an endpoint, and none of the payer directory addresses the file does carry names a managingOrganization or is listed by a payer organization or health plan, so a directory cannot be resolved to the payer it serves. And at least one live, mandated directory is indexed under an address other than the one the payer publishes: the Capital BlueCross control URL is absent while its Medicare Advantage directory is present elsewhere, which means coverage cannot be checked by URL alone.',
+          'The payer-to-endpoint link is in the release. Where it can be checked, it agrees: all 504 listed directory addresses that carry a CMS contract ID are listed by the organization that owns that contract’s plans. The other 105 listed addresses carry no contract ID and were not checked this way. Two gaps remain. No directory endpoint names a managingOrganization, so the link cannot be followed back from the address. And 295 of 786 payer organizations list no endpoint.',
       },
       {
         audience: 'Startups + integrators',
         takeaway:
-          'The 2026-10-07 release carries at least 194 payer provider-directory addresses (25 matched by URL path only, 144 by host only, 25 by both). By URL shape, 138 are CMS Medicare Advantage bulk files, 50 are FHIR API base addresses and 6 are unfilled templates. Probed on 2026-10-16 without credentials, 38 of the 50 API addresses returned data to a Practitioner search and 117 of the 138 bulk files returned their index; 9 sit on QA or UAT hosts. None is linked to a payer organization or a health plan from either side. You can find a directory in the file, but you cannot get from a payer or plan to its directory through the NDH.',
+          'For 438 of 786 payer organizations and 4,662 of 7,338 health plans, you can now start from the record and get a provider directory address: read Organization.endpoint or InsurancePlan.endpoint, then the Endpoint address. Expect two shapes. Of the 610 directory addresses, 537 are CMS Medicare Advantage bulk files, 71 are other addresses, mostly FHIR APIs, and 2 are unfilled templates. Contacted on 2026-12-30 without credentials, 431 of 476 bulk files returned their index and 42 of 70 other addresses returned a FHIR Bundle to a Practitioner search. 62 addresses were left out of the check on purpose.',
       },
       {
         audience: 'Researchers',
         takeaway:
-          'Classifying payers by organization name does not work here. Every Pennsylvania organization matching payer-like name patterns is a provider, such as KEYSTONE RURAL HEALTH CENTER. Host-based classification of the endpoint URL is the workable route, and the per-endpoint CSV ships alongside this finding.',
+          'Classifying payers by organization name does not work here. In an earlier release, before payers had a type code, every Pennsylvania organization matching payer-like name patterns was a provider, such as KEYSTONE RURAL HEALTH CENTER. Use the payer type code (pay) and the endpoint links instead. The per-endpoint CSV ships alongside this finding.',
       },
       {
         audience: 'Methodology readers',
         takeaway:
-          'The directory count is a floor, not a census. An address counts when its URL names a directory or its host is shown to serve a payer’s directory (a CMS contract ID from the release’s InsurancePlan resources, or a short hand-checked list); a directory that does neither is missed, and 86 addresses in the same CMS batch match neither signal. Payer-name matching is not used, because it matches provider EHR servers. The control probe still matters: it separates "payers built nothing" from "the index does not carry it".',
+          'The directory count is a floor, not a census. An address counts when its URL names a directory or its host is shown to serve a payer’s directory. 167 more endpoints listed by payer organizations match neither signal; many look like directories, and others are prior-authorization APIs or developer portals. One of the 610 is a payer’s web home page, counted because its host also serves directory files. The rules did not change between releases, so 194 and 610 can be compared, as floors.',
       },
     ],
   },
@@ -531,7 +531,7 @@ export const FINDINGS: Finding[] = [
     ],
     title: 'CMS payer endpoint seed: how much reaches the NDH, and how much answers',
     summary:
-      'CMS now curates the payer data it plans to publish through the National Provider Directory in a public seed repository: one file per payer, with its Medicare Advantage contracts and plans and, for each group of plans, the endpoints a client should call. H49 found that the bulk release names payers and lists some payer directories without connecting the two. H56 uses the seed as the stated intent and measures how much of it reaches the bulk release, whether what arrives is attached to the payer it serves, and whether the listed provider directory endpoints answer an unauthenticated request. Registered on 2026-11-03 after a first look at the data, which is disclosed here: at seed commit d3e8cdf, 784 payer files, 489 of them with at least one endpoint and 419 with a provider directory URL, 772 distinct directory URLs, and at least 45 of those present in the 2026-10-07 Endpoint file. The seed covers Medicare Advantage only at registration.',
+      'CMS now curates the payer data it plans to publish through the National Provider Directory in a public seed repository: one file per payer, with its Medicare Advantage contracts and plans and, for each group of plans, the endpoints a client should call. At registration, H49 had found that the 2026-10-07 bulk release names payers and lists some payer directories without connecting the two; the 2026-12-10 release connects many of them (see H49). H56 uses the seed as the stated intent and measures how much of it reaches the bulk release, whether what arrives is attached to the payer it serves, and whether the listed provider directory endpoints answer an unauthenticated request. Registered on 2026-11-03 after a first look at the data, which is disclosed here: at seed commit d3e8cdf, 784 payer files, 489 of them with at least one endpoint and 419 with a provider directory URL, 772 distinct directory URLs, and at least 45 of those present in the 2026-10-07 Endpoint file. The seed covers Medicare Advantage only at registration.',
     nullHypothesis:
       'The payer endpoints CMS curates in its own seed repository reach the NDH bulk release attached to the payer organization or health plan they serve, and the provider directory endpoints among them answer an unauthenticated request.',
     denominator:
@@ -544,7 +544,7 @@ export const FINDINGS: Finding[] = [
       {
         audience: 'CMS publishing the data',
         takeaway:
-          'The seed already holds the payer-to-endpoint link the bulk release lacks. The measurement here shows how much of it survives into the release and in what form, and lists the seed entries that are not usable as listed.',
+          'The seed held the payer-to-endpoint link before the bulk release did. The measurement here shows how much of it survives into the release and in what form, and lists the seed entries that are not usable as listed.',
       },
       {
         audience: 'Methodology readers',
@@ -798,7 +798,7 @@ export const FINDINGS: Finding[] = [
       {
         audience: 'Everyone using NDH',
         takeaway:
-          'Payer identity arrived in this release and payer reachability did not. 27 payer organizations now exist and none of them carries an endpoint, which is the companion result in H49.',
+          'Payer identity arrived before payer reachability. The 2026-08-20 release had 27 payer organizations and the 2026-10-07 release 997, none with an endpoint. In the 2026-12-10 release, 491 of 786 list one, which is the companion result in H49.',
       },
     ],
   },

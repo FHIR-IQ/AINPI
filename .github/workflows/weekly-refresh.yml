@@ -168,8 +168,10 @@ jobs:
         # -detail.csv. Headline, chart and notes are left alone: they come from
         # h49_recheck_release.py --write. Before this step nothing refreshed
         # detail, so it kept the 2026-05-08 codings (no `pay` row) under a
-        # 2026-08-20 headline. It refuses (exit 1) when the published finding
-        # is for a different release than CURRENT_RELEASE, or when a positive
+        # 2026-08-20 headline. It does nothing (exit 0) when the published
+        # finding is for a newer release than CURRENT_RELEASE, which is the
+        # case from the 2026-12-10 finding until the warehouse is reloaded. It
+        # refuses (exit 1) when the finding is older, or when a positive
         # control fails, so it must not cancel the rest of the chain.
         continue-on-error: true
         run: python analysis/h49_ndh_payer_endpoints.py --refresh-detail

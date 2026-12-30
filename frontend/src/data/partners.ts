@@ -78,7 +78,7 @@ export const PARTNERS: Partner[] = [
         url: 'https://defacto.health/2026/04/17/cms-0062-p-and-what-mandatory-payer-api-endpoint-reporting-means-for-provider-directories/',
         date: '2026-04-17',
         relatedTo: {
-          label: 'Payer orgs landed, payer endpoints did not',
+          label: 'Payer endpoints in the CMS directory',
           href: '/findings/ndh-payer-endpoint-coverage',
         },
       },

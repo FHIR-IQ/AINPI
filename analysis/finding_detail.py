@@ -67,3 +67,10 @@ def control_probe_usable(controls) -> bool:
     if not controls:
         return False
     return all(int(c.get("http_status") or 0) > 0 for c in controls)
+
+
+def warehouse_is_older(published_release, warehouse_release: str) -> bool:
+    """True when a finding was measured on a newer release than the warehouse
+    holds. A weekly warehouse refresh must then leave it alone, not fail and
+    not overwrite it. Releases are ISO dates, so string order is date order."""
+    return isinstance(published_release, str) and published_release > warehouse_release

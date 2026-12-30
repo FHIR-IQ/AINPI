@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T20:24:42+00:00",
+  "generated_at": "2026-12-30T15:44:39+00:00",
   "generator": "analysis/measures.py",
   "time_axis": "ndh-release",
   "releases": [
@@ -376,10 +376,10 @@
           "denominator": 111259,
           "definition_version": 1,
           "source": {
-            "file": "frontend/public/api/v1/findings/ndh-payer-endpoint-coverage.json",
+            "file": "analysis/release-snapshots/published/ndh-payer-endpoint-coverage@ae11a94.json",
             "field": "numerator / denominator",
-            "commit": "807c503",
-            "vendored": false
+            "commit": "ae11a94",
+            "vendored": true
           },
           "restatements": [
             {

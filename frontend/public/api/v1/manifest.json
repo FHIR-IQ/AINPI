@@ -10,7 +10,7 @@
   "release_date": "2026-10-07",
   "methodology_version": "0.7.3-draft",
   "commit_sha": "807c503",
-  "generated_at": "2026-12-28T20:24:42+00:00",
+  "generated_at": "2026-12-30T15:49:39+00:00",
   "endpoints": {
     "static_contract": [
       {
@@ -462,7 +462,7 @@
         "H49"
       ],
       "status": "published",
-      "release_date": "2026-10-07",
+      "release_date": "2026-12-10",
       "url": "https://ainpi.dev/api/v1/findings/ndh-payer-endpoint-coverage.json",
       "html_url": "https://ainpi.dev/findings/ndh-payer-endpoint-coverage",
       "schema_ref": "frontend/src/lib/api-v1-types.ts:ApiV1Finding"
