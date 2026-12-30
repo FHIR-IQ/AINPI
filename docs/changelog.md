@@ -1,6 +1,6 @@
 ---
 title: Changelog
-last_updated: 2026-12-23
+last_updated: 2026-12-30
 ---
 
 # Changelog
@@ -8,6 +8,10 @@ last_updated: 2026-12-23
 Changes to ainpi.dev pages, the API, the MCP server, the published data and the release archive, newest first. Each entry links to the page or the pull request. Live routes under `/api/npd/*` carry no stability promise; the static files under `/api/v1/` change shape only by moving to `/api/v2/`. The [API reference](/developer/api) describes the current shapes.
 
 ## December 2026
+
+### 2026-12-30
+
+- Updated H49 to the 2026-12-10 release. The CMS directory now links many payers to a provider directory: 491 of 786 payer organizations list an endpoint, 438 of them list at least one provider directory address, and 609 of the 610 payer directory addresses found are listed by a payer organization. In the 2026-10-07 release no payer organization listed an endpoint. The file adds link counts under `detail.payer_directory_classification.linkage` and a fifth chart bar; no field was removed. [Finding](/findings/ndh-payer-endpoint-coverage)
 
 ### 2026-12-23
 

@@ -23,10 +23,10 @@ Reads 01-Organization, 03-Endpoint and 05-InsurancePlan if present.
 Prints a comparison against the published finding. Writes nothing unless
 --write is passed: promoting a number into the published finding is a
 separate, deliberate step. --write sets the headline, numerator, denominator,
-chart, notes, corrections and detail.payer_directory_classification; the rest
-of `detail` is re-measured from BigQuery by
-`h49_ndh_payer_endpoints.py --refresh-detail`, which the weekly refresh runs
-and which reads the contract hosts this script records.
+chart, notes, corrections and all of `detail`, plus the -detail.csv, all from
+the release files. `h49_ndh_payer_endpoints.py --refresh-detail` (weekly) can
+re-measure `detail` from BigQuery, but only while the warehouse holds the same
+release as the finding; it leaves a finding for a newer release alone.
 """
 from __future__ import annotations
 
@@ -43,9 +43,12 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from h49_ndh_payer_endpoints import (  # noqa: E402
     CONTROL_DIRECTORIES,
+    METHODOLOGY_VERSION,
     PAYER_HOST_RE,
+    git_sha,
     merge_payer_pin_watch,
     probe,
+    write_detail_csv,
 )
 from payer_directory import (  # noqa: E402
     answered,
@@ -57,6 +60,13 @@ from payer_directory import (  # noqa: E402
     plan_contracts,
     signal_label,
     summarize,
+)
+from payer_linkage import (  # noqa: E402
+    is_website_home,
+    link_sentences,
+    linkage_counts,
+    local_detail,
+    redact_address,
 )
 from release_watch import is_payer_typed, payer_pin_summary  # noqa: E402
 
@@ -105,11 +115,12 @@ CORRECTIONS = [
 ]
 
 
-def probe_directories(rows, workers: int = 8, timeout: int = 30) -> dict:
+def probe_directories(rows, workers: int = 8, timeout: int = 15, skip: str | None = None) -> dict:
     """Fetch every classified non-placeholder address once, unauthenticated,
     with curl (not urllib: payer WAFs block Python's TLS fingerprint). Returns
     a dated summary plus per-address results. A failed fetch is recorded as
-    status 0, never dropped."""
+    status 0, never dropped. Addresses matching `skip` are not contacted and are
+    counted as not probed."""
     import concurrent.futures as cf
     import datetime as dt
     import tempfile
@@ -132,11 +143,14 @@ def probe_directories(rows, workers: int = 8, timeout: int = 30) -> dict:
             except Exception:
                 code = 0
             body = pathlib.Path(fh.name).read_bytes()[:2_000_000]
-        return {"address": r["address"], "probe_url": url, "shape": r["shape"],
+        return {"address": redact_address(r["address"]),
+                "probe_url": redact_address(url), "shape": r["shape"],
                 "test_host": r.get("test_host", False),
                 "http_status": code, "answered": answered(code, body, r["shape"])}
 
-    targets = [r for r in rows if r["shape"] != "placeholder"]
+    targets = [r for r in rows if r["shape"] != "placeholder"
+               and not (skip and re.search(skip, r["address"], re.IGNORECASE))]
+    not_probed = sum(r["shape"] != "placeholder" for r in rows) - len(targets)
     with cf.ThreadPoolExecutor(max_workers=workers) as ex:
         results = sorted(ex.map(one, targets), key=lambda x: x["address"].lower())
     by_shape = {}
@@ -150,6 +164,7 @@ def probe_directories(rows, workers: int = 8, timeout: int = 30) -> dict:
                    "200 with a FHIR Bundle; bulk index: 200 with JSON naming files "
                    "or a FHIR resource"),
         "by_shape": by_shape,
+        "not_probed": not_probed,
         "probed_on_qa_or_uat_host": sum(1 for x in results if x["test_host"]),
         "answered_on_qa_or_uat_host": sum(1 for x in results
                                           if x["answered"] and x["test_host"]),
@@ -161,12 +176,14 @@ def probe_sentence(probes: dict) -> str:
     api = probes["by_shape"].get("api", {})
     bulk = probes["by_shape"].get("bulk", {})
     return (f"Probed on {probes['probed_on']} with curl and no credentials: "
-            f"{api.get('answered', 0):,} of {api.get('probed', 0):,} FHIR API base "
+            f"{api.get('answered', 0):,} of {api.get('probed', 0):,} non-bulk "
             f"addresses returned a FHIR Bundle to a Practitioner search, and "
             f"{bulk.get('answered', 0):,} of {bulk.get('probed', 0):,} bulk files "
             f"returned their index. {probes['answered_on_qa_or_uat_host']:,} of the "
             f"addresses that answered sit on QA or UAT hosts "
-            f"({probes['probed_on_qa_or_uat_host']:,} probed). Per-address results "
+            f"({probes['probed_on_qa_or_uat_host']:,} probed). "
+            + (f"{probes['not_probed']:,} addresses were left out of the check on purpose. "
+               if probes.get("not_probed") else "") + "Per-address results "
             f"are in detail.payer_directory_classification.probe.")
 
 
@@ -230,7 +247,7 @@ def control_presence(controls, classified_rows) -> list[dict]:
     out = []
     for c in controls:
         base_host = host_of(c["base"])
-        same_payer = sorted({r["address"] for r in classified_rows
+        same_payer = sorted({redact_address(r["address"]) for r in classified_rows
                              if r["payer"] == c["payer"] and r["hostname"] != base_host})
         out.append({
             "payer": c["payer"],
@@ -249,6 +266,9 @@ def main():
     ap.add_argument("--no-probe", action="store_true",
                     help="with --write, skip the live probe of classified addresses "
                          "(the published probe block is then left as it was)")
+    ap.add_argument("--probe-skip", default=None, metavar="REGEX",
+                    help="do not contact addresses matching this pattern; they stay in "
+                         "the count and are reported as not probed")
     ap.add_argument("--write", action="store_true",
                     help="update the published H49 finding JSON with these numbers")
     args = ap.parse_args()
@@ -262,7 +282,8 @@ def main():
     ip = d / "05-InsurancePlan.ndjson.zst"
     if ip.exists():
         for r in stream(ip):
-            plan_resources.append({"ownedBy": r.get("ownedBy"), "alias": r.get("alias")})
+            plan_resources.append({"ownedBy": r.get("ownedBy"), "alias": r.get("alias"),
+                                   "endpoint": r.get("endpoint")})
             for key in ("ownedBy", "administeredBy"):
                 oid = _ref_id(r.get(key))
                 if oid:
@@ -289,7 +310,8 @@ def main():
             if ct != "hl7-fhir-rest":
                 continue
             rest_rows.append({"id": r.get("id"), "address": r.get("address") or "",
-                              "name": r.get("name"),
+                              "name": r.get("name"), "status": r.get("status"),
+                              "managing_ref": (r.get("managingOrganization") or {}).get("reference"),
                               "managing_org": _ref_id(r.get("managingOrganization"))})
     rest = len(rest_rows)
     hosts_with_contracts = contract_hosts((r["address"] for r in rest_rows), contracts)
@@ -319,12 +341,13 @@ def main():
     # meaning), but what it leaves unclassified shows how far this is a floor.
     fhir_api = [r for r in rest_rows if r["name"] == "FHIR API"]
     classified_ids = {r["id"] for r in classified}
-    residual = sorted(r["address"] for r in fhir_api if r["id"] not in classified_ids)
+    residual = sorted(redact_address(r["address"]) for r in fhir_api if r["id"] not in classified_ids)
     print(f"   'FHIR API'-named rows  {len(fhir_api)}, unclassified {len(residual)}")
 
     # ---- Organization: type codings, payer orgs, and linkage ----
     org = d / "01-Organization.ndjson.zst"
     type_codes = collections.Counter()
+    type_displays = collections.Counter()
     payer_typed = []
     payer_names: dict[str, str] = {}
     referencing: dict[str, list[str]] = collections.defaultdict(list)
@@ -344,6 +367,7 @@ def main():
             for t in r.get("type") or []:
                 for c in t.get("coding") or []:
                     type_codes[c.get("code")] += 1
+                    type_displays[(c.get("code"), c.get("display"))] += 1
             eps = [_ref_id(e) for e in r.get("endpoint") or []]
             for eid in eps:
                 if eid in classified_ids:
@@ -370,6 +394,7 @@ def main():
     via_plan = sorted(r["address"] for r in classified if plan_endpoint_refs.get(r["id"]))
     linked_any_org = sorted(r["address"] for r in classified
                             if r["managing_org"] or referencing.get(r["id"]))
+    counts = linkage_counts(payer_typed, plan_resources, classified, rest_ids, contracts)
     dirs_to_payer = len(set(via_managing) | set(via_payer_org) | set(via_plan))
     # Provider-typed records carrying a payer's name and an endpoint (the UPMC
     # Health Plan case). Reported, never used to classify.
@@ -380,7 +405,7 @@ def main():
             continue
         for eid in eps:
             twins.append({"organization": oid, "name": name,
-                          "address": by_id[eid]["address"],
+                          "address": redact_address(by_id[eid]["address"]),
                           "classified_directory": eid in classified_ids})
     twins.sort(key=lambda t: (t["name"] or "", t["address"]))
     linkage = {
@@ -391,7 +416,10 @@ def main():
         "directories_referenced_by_payer_org": len(via_payer_org),
         "directories_referenced_by_insurance_plan": len(via_plan),
         "directories_linked_to_any_org": len(linked_any_org),
-        "directories_linked_to_any_org_addresses": linked_any_org,
+        "directories_linked_to_any_org_addresses": [redact_address(a) for a in linked_any_org],
+        "directories_not_linked": len(classified) - len(
+            set(linked_any_org) | set(via_plan)),
+        **counts,
         "provider_typed_records_with_payer_name_and_endpoint": twins,
     }
     print(f"\nPayer-typed orgs {payer_typed_n:,}; with endpoint {payer_typed_with_ep}, "
@@ -399,6 +427,7 @@ def main():
     print(f"Directories linked to a payer: managingOrganization {len(via_managing)}, "
           f"payer Organization.endpoint {len(via_payer_org)}, "
           f"InsurancePlan.endpoint {len(via_plan)}; linked to any org {len(linked_any_org)}")
+    print(f"   {counts}")
     for t in twins:
         print(f"   twin {(t['name'] or '')[:40]:42s} {t['address']} "
               f"directory={t['classified_directory']}")
@@ -413,10 +442,14 @@ def main():
     # ---- Control: is a live, mandated payer directory in the index? ----
     print("\nControl probe:")
     presence = control_presence(CONTROL_DIRECTORIES, classified)
-    control_results = []
+    control_results, detail_controls = [], []
     for c, pr in zip(CONTROL_DIRECTORIES, presence):
         code, size = probe(c["base"] + c["probe"])
         control_results.append({**pr, "http_status": code, "bytes": size})
+        detail_controls.append({**c, "http_status": code, "bytes": size,
+                                "live_public": code == 200 and size > 0,
+                                "present_in_ndh": pr["base_present_in_ndh"],
+                                "same_payer_directories_in_ndh": pr["same_payer_directories_in_ndh"]})
         print(f"   {c['payer']:22s} live={code} bytes={size} "
               f"base_present={pr['base_present_in_ndh']} "
               f"same_payer_elsewhere={len(pr['same_payer_directories_in_ndh'])}")
@@ -441,15 +474,20 @@ def main():
             probes = old_class.get("probe") if old_class.get("release_date") == args.release else None
         else:
             print("\nProbing classified addresses ...")
-            probes = probe_directories(classified)
+            probes = probe_directories(classified, skip=args.probe_skip)
             print(f"   {probes['by_shape']}, answered on QA/UAT hosts "
                   f"{probes['answered_on_qa_or_uat_host']}")
+        listed_ids = {_ref_id(e) for o in payer_typed for e in o.get("endpoint") or []}
+        same_batch = (f"All {len(fhir_api):,} are the endpoints that payer organizations list. "
+                      if listed_ids and listed_ids == {r["id"] for r in fhir_api} else "")
+        homes = sum(1 for r in classified
+                    if r["inherited_from"] and is_website_home(r["address"]))
         split = (f"{bs['path_only'] + bs['both']:,} by URL path and "
                  f"{bs['host_only']:,} only by host")
         if dirs_to_payer == 0:
             link_clause = "none of them attached to a payer organization"
         else:
-            link_clause = f"{dirs_to_payer:,} of them attached to a payer organization"
+            link_clause = f"{dirs_to_payer:,} of them linked to a payer organization or health plan"
         control_clauses = []
         for cr in control_results:
             if cr["base_present_in_ndh"]:
@@ -466,16 +504,16 @@ def main():
         headline = (
             f"The {args.release} release names {payer_typed_n:,} payer "
             f"organizations and {plans:,} health plans, and "
-            f"{payer_typed_with_ep:,} of those organizations carry an endpoint. "
+            f"{payer_typed_with_ep:,} of those organizations list an endpoint. "
             f"At least {directories:,} of {rest:,} FHIR REST endpoints are payer "
             f"provider-directory addresses ({split}), {link_clause}; "
             + "; ".join(control_clauses) + "."
         )
         type_sentence = (
-            f"{payer_typed_n:,} organizations carry the payer type (pay); "
-            f"{payer_typed_with_ep:,} of them carry an endpoint and "
-            f"{payer_typed_with_telecom:,} a telecom entry, so no payer directory "
-            "can be found from the payer organization record itself."
+            f"{payer_typed_n:,} organizations carry the payer type (pay), and "
+            f"{payer_typed_with_telecom:,} of them carry a telecom entry. "
+            + link_sentences(counts, payer_orgs=payer_typed_n, plans=plans,
+                             directories=directories, managed=len(via_managing))
             if payer_typed_n else
             "No organization carries the payer type (pay).")
         notes_parts = [
@@ -493,7 +531,7 @@ def main():
             f"{directories:,}: {bs['path_only']:,} path only, {bs['host_only']:,} host "
             f"only, {bs['both']:,} both. By URL shape, {breakdown['bulk_mpf_index']:,} "
             f"are CMS Medicare Advantage bulk directory files (MPF index.json and "
-            f"similar), {breakdown['fhir_api_base']:,} are FHIR API base addresses, "
+            f"similar), {breakdown['fhir_api_base']:,} are other addresses, mostly FHIR APIs, "
             f"and {breakdown['placeholder_template']:,} are template addresses "
             f"submitted with the placeholder unfilled (such as ppp-cccc-nnn), "
             f"counted but in neither group. {breakdown['on_qa_or_uat_host']:,} sit on "
@@ -502,13 +540,17 @@ def main():
             f"API, and shared or multi-tenant hosts never lend it to a neighbouring "
             f"address; {breakdown['inherited_only']:,} addresses carry the contract "
             f"signal only through their host and are listed with the source "
-            f"contract IDs.",
+            f"contract IDs."
+            + (f" {homes:,} of those is a payer's web home page rather than a directory, "
+               f"counted because its host also serves directory files." if homes == 1 else
+               f" {homes:,} of those are web home pages rather than directories, counted "
+               f"because their hosts also serve directory files." if homes else ""),
             (probe_sentence(probes) if probes else
              "The classified addresses were not probed in this run."),
             f"The count is a floor. {len(fhir_api):,} FHIR REST endpoints in this "
-            f"release share the name 'FHIR API' and carry no managingOrganization, "
-            f"which marks one CMS collection batch; {len(residual):,} of them match "
-            f"neither signal, and many of those look like payer directories. Payer "
+            f"release share the name 'FHIR API', which marks one CMS collection "
+            f"batch; {len(residual):,} of them match neither signal, and many of those "
+            f"look like payer directories. {same_batch}Payer "
             f"name matching is not used to classify: it matches provider EHR "
             f"servers whose names resemble payers'.",
             ("Linkage, both sides: "
@@ -518,7 +560,8 @@ def main():
              f"InsurancePlan's. {len(linked_any_org):,} are linked to any "
              "organization at all. "
              + (f"{len(twins):,} endpoint links run from provider-typed records "
-                "that carry a payer's exact name; they are listed in "
+                "that carry the same name as a payer (ignoring case, punctuation and "
+                "suffixes such as Inc); they are listed in "
                 "detail.payer_directory_classification.linkage and are mostly "
                 "authenticated member APIs or EHR servers, not directories."
                 if twins else "")),
@@ -552,14 +595,15 @@ def main():
             "fhir_api_named_rows": len(fhir_api),
             "fhir_api_named_unclassified": residual,
             "addresses": [
-                {k: r[k] for k in ("address", "hostname", "signal", "basis", "payer",
+                {"address": redact_address(r["address"]),
+                 **{k: r[k] for k in ("hostname", "signal", "basis", "payer",
                                    "owner_org", "owner_name", "contracts", "shape",
-                                   "bulk", "placeholder", "test_host", "managing_org")}
+                                   "bulk", "placeholder", "test_host", "managing_org")}}
                 for r in sorted(classified, key=lambda r: r["address"].lower())],
             # Recheck each release: a host lends the contract signal to these,
             # and a provider base added to the same host later would join them.
             "inherited_only_addresses": [
-                {"address": r["address"], "signal": r["signal"],
+                {"address": redact_address(r["address"]), "signal": r["signal"],
                  "source_contract_ids": r["inherited_from"]}
                 for r in sorted(classified, key=lambda r: r["address"].lower())
                 if r["inherited_from"]],
@@ -569,6 +613,8 @@ def main():
         }
         pub.update({
             "release_date": args.release,
+            "methodology_version": METHODOLOGY_VERSION,
+            "commit_sha": git_sha(),
             "generated_at": dt.datetime.now(dt.timezone.utc)
                               .replace(microsecond=0).isoformat(),
             "headline": headline,
@@ -582,18 +628,25 @@ def main():
                     {"label": "Health plans (InsurancePlan)", "value": plans},
                     {"label": "Payer orgs carrying an endpoint", "value": payer_typed_with_ep},
                     {"label": "Provider-directory endpoints", "value": directories},
+                    {"label": "Directory endpoints linked to a payer or plan", "value": dirs_to_payer},
                 ],
             },
             "notes": "\n\n".join(p.strip() for p in notes_parts if p.strip()),
             "corrections": CORRECTIONS,
         })
         detail = pub.get("detail") if isinstance(pub.get("detail"), dict) else {}
+        measured, payer_rows = local_detail(
+            rest_rows, type_displays, payer_orgs=payer_typed_n, payer_host_re=PAYER_HOST_RE,
+            kinds=kinds, breakdown=breakdown, controls=detail_controls, release=args.release)
+        detail.update(measured)
         detail["payer_directory_classification"] = classification
         pub["detail"] = detail
         if pin is not None:
             pin["release_date"] = args.release
             pub = merge_payer_pin_watch(pub, pin)
         PUBLISHED.write_text(json.dumps(pub, indent=2) + "\n")
+        write_detail_csv([{"host": r["host"], "_address": r["address"], "_status": r["status"],
+                           "_managing_org_id": r["managing_org_id"]} for r in payer_rows])
         print(f"\nWrote {PUBLISHED}")
         print(f"   {headline}")
     return 0

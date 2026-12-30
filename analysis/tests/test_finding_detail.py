@@ -15,6 +15,7 @@ import pytest
 from analysis.finding_detail import (
     RefreshRefused,
     merge_detail,
+    warehouse_is_older,
     type_codings_control,
     control_probe_usable,
 )
@@ -135,3 +136,10 @@ def test_h27_remediation_limitation_has_no_literal_count():
     assert "45" not in remediation_limitation(0)
     assert "0 affected" not in remediation_limitation(0)
     assert "41 affected providers" in remediation_limitation(41)
+
+
+@pytest.mark.parametrize("published,expected", [
+    ("2026-12-10", True), ("2026-10-07", False), ("2026-08-20", False), (None, False),
+])
+def test_warehouse_is_older_only_for_a_newer_finding(published, expected):
+    assert warehouse_is_older(published, "2026-10-07") is expected

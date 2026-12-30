@@ -377,6 +377,7 @@ REGISTRY: tuple = (
             "Endpoint resources with connectionType hl7-fhir-rest"),),
         sources=(Source(f"{PUBLISHED}/ndh-payer-endpoint-coverage@c39b178.json", finding_ratio, vendored_from="c39b178"),
                  Source(f"{PUBLISHED}/ndh-payer-endpoint-coverage@6e74041.json", finding_ratio, vendored_from="6e74041"),
+                 Source(f"{PUBLISHED}/ndh-payer-endpoint-coverage@ae11a94.json", finding_ratio, vendored_from="ae11a94"),
                  Source(f"{FINDINGS}/ndh-payer-endpoint-coverage.json", finding_ratio),
                  Source(f"{PUBLISHED}/ndh-payer-endpoint-coverage@b5aa33a.json", finding_ratio,
                         vendored_from="b5aa33a", restatement_of="2026-10-07",

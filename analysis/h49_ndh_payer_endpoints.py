@@ -59,7 +59,9 @@ notes as they are:
 
     python analysis/h49_ndh_payer_endpoints.py            # same as --refresh-detail
 
-It refuses when the published finding is for another release, when the
+It does nothing when the published finding is for a newer release than the
+warehouse holds (h49_recheck_release.py measured it from the release files). It
+refuses when the published finding is for an older release, when the
 Organization.type walk finds no codings or no `prov`, or when it finds fewer
 `pay` codings than the PIN watch found payer-typed organizations. A control
 probe with no HTTP answer keeps the last answered probe instead of publishing
@@ -88,6 +90,7 @@ from finding_detail import (
     control_probe_usable,
     merge_detail,
     type_codings_control,
+    warehouse_is_older,
 )
 
 PROJECT = "thematic-fort-453901-t7"
@@ -175,6 +178,10 @@ def merge_payer_pin_watch(payload: dict, summary: dict) -> dict:
 def run_payer_pin_watch_only() -> int:
     out = OUT_DIR / f"{SLUG}.json"
     pub = json.loads(out.read_text())
+    if warehouse_is_older(pub.get("release_date"), RELEASE_DATE):
+        print(f"nothing to do: the published finding is for {pub.get('release_date')}, "
+              f"measured from the release files; the warehouse still holds {RELEASE_DATE}.")
+        return 0
     if pub.get("release_date") != RELEASE_DATE:
         print(f"refusing: published finding is for {pub.get('release_date')}, "
               f"warehouse is pinned to {RELEASE_DATE}. Re-measure the finding "
@@ -375,6 +382,10 @@ def run_refresh_detail() -> int:
     """
     out = OUT_DIR / f"{SLUG}.json"
     pub = json.loads(out.read_text())
+    if warehouse_is_older(pub.get("release_date"), RELEASE_DATE):
+        print(f"nothing to do: the published finding is for {pub.get('release_date')}, "
+              f"measured from the release files; the warehouse still holds {RELEASE_DATE}.")
+        return 0
     if pub.get("release_date") != RELEASE_DATE:
         print(f"refusing: published finding is for {pub.get('release_date')}, "
               f"warehouse is pinned to {RELEASE_DATE}. Re-measure the finding "
@@ -445,6 +456,12 @@ def main() -> int:
     if not args.rewrite_headline:
         return run_refresh_detail()
 
+    published = OUT_DIR / f"{SLUG}.json"
+    if published.exists() and warehouse_is_older(
+            json.loads(published.read_text()).get("release_date"), RELEASE_DATE):
+        print(f"refusing: the published finding is for a newer release than the "
+              f"warehouse ({RELEASE_DATE}).")
+        return 1
     client = bigquery.Client(project=PROJECT)
     pin, pin_billed = payer_pin_watch(client)
     print(f"     payer PIN watch bytes billed {pin_billed:,}")
@@ -486,8 +503,8 @@ def main() -> int:
         type_para = (
             f"Organization.type carries these codings in this release: {codes}. "
             "There is no payer type, so payer organizations cannot be selected by type. "
-            "Name matching is not a substitute: every Pennsylvania organization matching payer-like name "
-            "patterns is in fact a provider (KEYSTONE RURAL HEALTH CENTER and similar), which is why this "
+            "Name matching is not a substitute: when it was tried on Pennsylvania, every organization matching "
+            "payer-like name patterns was a provider (KEYSTONE RURAL HEALTH CENTER and similar), which is why this "
             "check classifies by endpoint host rather than organization name."
         )
     notes = (

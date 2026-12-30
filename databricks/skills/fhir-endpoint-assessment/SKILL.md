@@ -59,9 +59,12 @@ profile.
   list; it is weaker evidence that a given clinician is reachable there.
 - Endpoints sit on the brand-level parent in vendor hierarchies. Walk
   `Organization.partOf`, and resolve bundle references written as `urn:uuid:`.
-- Payer organizations in the NDH carry no endpoint, and no payer
-  provider-directory endpoint is linked to a payer organization from either side
-  (AINPI H49). Look for payer directories in the payers' own published lists.
+- To find a payer's provider directory, read `Organization.endpoint` on the payer
+  organization or `InsurancePlan.endpoint` on the plan, then the Endpoint
+  address. In the 2026-12-10 release 491 of 786 payer organizations list an
+  endpoint; at 2026-10-07 none did (AINPI H49). Those endpoints name no
+  `managingOrganization`, so do not look for the payer from the endpoint side.
+  For a payer that lists none, use its own published address.
 
 ## Sources
 
