@@ -752,7 +752,6 @@ npi,name,state,score,bucket,reasons,leie_excldate,sam_active_date,nppes_deactiva
 1174765317,"SKLYUT, DMITRIY",CA,3.0,critical,oig_excluded|sam_excluded,2012-11-20,2012-11-20,
 1174770697,"CASH, MARY",,3.0,critical,oig_excluded|sam_excluded,2012-05-20,2012-05-20,
 1174776264,"DOWNEY, KATHERINE",NY,3.0,critical,oig_excluded|sam_excluded,2017-11-20,2017-11-20,
-1174828586,"GALBRAITH, AMBER",NV,3.0,critical,oig_excluded|sam_excluded,2024-12-17,2026-07-01,
 1174833412,"BENSON, TRACI",,3.0,critical,oig_excluded|sam_excluded,2019-08-20,2019-08-20,
 1174843973,"YIABA, ELIZABETH",CA,3.0,critical,oig_excluded|sam_excluded,2014-10-20,2014-10-20,
 1174847115,"HACKWORTH, JAMI",,3.0,critical,oig_excluded|sam_excluded,2019-09-19,2019-09-19,
