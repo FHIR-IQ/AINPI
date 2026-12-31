@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T15:44:39+00:00",
+  "generated_at": "2026-12-31T00:57:50+00:00",
   "generator": "analysis/measures.py",
   "time_axis": "ndh-release",
   "releases": [
@@ -598,7 +598,7 @@
           "at": "2026-08-20",
           "from_version": 1,
           "to_version": 2,
-          "reason": "PractitionerRole.specialty moved from CMS Medicare codes to NUCC taxonomy codes, so definition 1 measured a lossy Medicare-to-NUCC crosswalk rather than disagreement. Definition 2 compares NUCC to NUCC.",
+          "reason": "Definition 1 was AINPI's error, not disagreement in the directory: it assumed role codes were CMS Medicare codes and compared them through the Medicare-to-NUCC crosswalk, but 1,978,582 of 2,276,748 coded roles already carried NUCC codes in the 2026-05-08 release, so identical codes counted as mismatches. Definition 2 compares the codes directly. Corrected 2026-12-30; this note used to say CMS changed the codes at 2026-08-20.",
           "comparable_across_break": false
         }
       ],
@@ -644,7 +644,7 @@
             }
           ],
           "comparable_to_previous": false,
-          "comparability_reason": "definition break: PractitionerRole.specialty moved from CMS Medicare codes to NUCC taxonomy codes, so definition 1 measured a lossy Medicare-to-NUCC crosswalk rather than disagreement. Definition 2 compares NUCC to NUCC."
+          "comparability_reason": "definition break: Definition 1 was AINPI's error, not disagreement in the directory: it assumed role codes were CMS Medicare codes and compared them through the Medicare-to-NUCC crosswalk, but 1,978,582 of 2,276,748 coded roles already carried NUCC codes in the 2026-05-08 release, so identical codes counted as mismatches. Definition 2 compares the codes directly. Corrected 2026-12-30; this note used to say CMS changed the codes at 2026-08-20."
         },
         {
           "release": "2026-10-07",

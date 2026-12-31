@@ -47,6 +47,8 @@ changes:
     Corrected, both fields validate above 99.8% and agree with each other on
     5,275,554 of 5,275,635 Practitioner-to-Role pairs, against 9.1% when the
     comparison had to cross code systems through the Medicare crosswalk.
+    Corrected 2026-12-30: most role codes were already NUCC at 2026-05-08
+    (1,978,582 of 2,276,748), so 9.1% was an AINPI error, not a CMS change.
   - H14/H15 decomposed by record type. 72.6% of the organization NPI
     multiplicity is one provider record paired with one ein tax record under
     the same NPI. Thirteen of 2,202,028 org NPIs are duplicated with no ein
