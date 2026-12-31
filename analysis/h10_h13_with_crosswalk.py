@@ -72,6 +72,7 @@ def tax_sys(col: str) -> str:
     return f"{col} IN ({joined})"
 CROSSWALK_CSV = "/tmp/crosswalk.csv"
 CROSSWALK_RELEASE = "2025-10"
+from claims_sources._cohorts import bq_job_config  # noqa: E402
 from release import CURRENT_RELEASE as RELEASE_DATE  # noqa: E402
 
 
@@ -126,11 +127,11 @@ def load_crosswalk(client: bigquery.Client) -> int:
 
 
 def scalar(client, sql):
-    return dict(next(iter(client.query(sql).result())).items())
+    return dict(next(iter(client.query(sql, job_config=bq_job_config()).result())).items())
 
 
 def q(client, sql):
-    return list(client.query(sql).result())
+    return list(client.query(sql, job_config=bq_job_config()).result())
 
 
 def n(x): return int(x) if x is not None else 0
