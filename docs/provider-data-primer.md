@@ -132,7 +132,9 @@ Three examples, all real, all from CMS releases in 2026:
   `http://terminology.hl7.org/NamingSystem/npi`. Same result: zero NPIs, no
   error.
 - `PractitionerRole.specialty` switched from CMS Medicare specialty codes to
-  NUCC taxonomy codes. Validating against the old code set gives 0% valid.
+  NUCC taxonomy codes, mostly in the May release and fully by August.
+  Validating against the old code set gives 0% valid at August, and translating
+  May codes that were already NUCC made our own check report false mismatches.
 
 None of these raise an exception. If you match on a system URL, match on every
 URL the field has ever carried, and alert when a count you expect to be large

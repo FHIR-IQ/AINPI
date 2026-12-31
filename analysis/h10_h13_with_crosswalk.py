@@ -218,9 +218,9 @@ def main() -> None:
 
     # NDH PractitionerRole._specialty_code: strip '14-' prefix if present, then match crosswalk
     print("\nH12b — Medicare Specialty codes on PractitionerRole.specialty")
-    # PractitionerRole.specialty carried CMS Medicare specialty codes ('14-50')
-    # through the 2026-05-08 release and NUCC taxonomy codes ('207R00000X')
-    # from 2026-08-20. Both code sets are checked so the switch is visible as a
+    # At 2026-05-08 PractitionerRole.specialty was mostly NUCC taxonomy codes
+    # ('207R00000X') with some CMS Medicare specialty codes ('14-50'); from
+    # 2026-08-20 it is NUCC only. Both code sets are checked so the switch is visible as a
     # number rather than as a silent collapse to zero.
     h12_cms = scalar(c, f"""
     -- Every specialty entry, not the first of each role. _specialty_code
@@ -607,7 +607,7 @@ def main() -> None:
         f"{h11o_jw85_pct:.1f}% Jaro-Winkler ≥0.85. "
         f"Both taxonomy fields now speak NUCC: Practitioner.qualification is "
         f"{h12_nucc_valid:.2f}% valid against NUCC v17.0, and PractitionerRole.specialty, "
-        f"which carried CMS Medicare specialty codes through 2026-05-08, is "
+        f"which was mostly NUCC with some CMS Medicare specialty codes at 2026-05-08, is "
         f"{h12_role_nucc_valid:.2f}% valid NUCC and {h12_cms_valid:.2f}% valid Medicare. "
         f"They agree with each other on {h13_int_pct:.1f}% of "
         f"{n(h13_internal['total_pairs'])/1_000_000:.1f}M Practitioner↔Role pairs. "
@@ -715,8 +715,8 @@ def main() -> None:
         f"'http://hl7.org/fhir/us/ndh/ValueSet/HealthcareIndividualTaxonomyVS' "
         f"({n(h12_nucc['sys_ndh_valueset']):,} qualification codings under the new URL, "
         f"{n(h12_nucc['sys_nucc_codesystem']):,} under the old one), and "
-        f"PractitionerRole.specialty moved from CMS Medicare specialty codes to NUCC "
-        f"taxonomy codes. The new URL is a ValueSet canonical in a field FHIR defines "
+        f"the last CMS Medicare specialty codes left PractitionerRole.specialty (most role "
+        f"codes were already NUCC taxonomy codes at 2026-05-08). The new URL is a ValueSet canonical in a field FHIR defines "
         f"as a CodeSystem canonical. A parser matching the old literal returns zero "
         f"rows and does not error, which is how the first run of this script against "
         f"the August release reported 0% specialty validity. "

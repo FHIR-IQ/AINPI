@@ -96,8 +96,9 @@ metric view.
    specialty of a role. Use `_specialty_codes` (pipe-joined) and split with
    `split(_specialty_codes, '[|]')`; a bare `'|'` is a regex alternation and
    splits every character. Since 2026-08-20 role specialties are NUCC taxonomy
-   codes (`207R00000X`); in 2026-05-08 they are CMS Medicare specialty codes
-   (`14-50`), so a cross-release specialty comparison needs a crosswalk.
+   codes (`207R00000X`). In 2026-05-08 most already are, but 155,685 of
+   2,276,748 coded roles carry CMS Medicare specialty codes (`14-50`) and
+   142,481 fit neither form. Compare NUCC codes directly; do not translate them.
 5. **Endpoint type matters.** `_connection_type = 'hl7-fhir-rest'` is a FHIR API
    a system can call. `'direct-project'` is a Direct secure-messaging address.
    About 90% of endpoint rows are Direct addresses, so "endpoints" without that

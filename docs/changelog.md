@@ -11,6 +11,7 @@ Changes to ainpi.dev pages, the API, the MCP server, the published data and the 
 
 ### 2026-12-30
 
+- Corrected why Practitioner-to-Role specialty agreement read 9.1% in the 2026-05-08 release and 99.998% in 2026-08-20. We said CMS changed the role codes at 2026-08-20. Most of that change came at 2026-05-08, when 1,978,582 of 2,276,748 coded roles already carried NUCC taxonomy codes. Our check still translated them as Medicare codes, so identical codes counted as mismatches. The 9.1% stays in the file as published, marked not comparable. No measured number changed. [Finding](/findings/npi-taxonomy-correctness), [measures](/api/v1/measures.json), [source changes](/api/v1/source-changes.json)
 - Updated H49 to the 2026-12-10 release. The CMS directory now links many payers to a provider directory: 491 of 786 payer organizations list an endpoint, 438 of them list at least one provider directory address, and 609 of the 610 payer directory addresses found are listed by a payer organization. In the 2026-10-07 release no payer organization listed an endpoint. The file adds link counts under `detail.payer_directory_classification.linkage` and a fifth chart bar; no field was removed. [Finding](/findings/ndh-payer-endpoint-coverage)
 - Added a guide to working with the CMS provider directory: what each record means, queries to copy (Direct addresses included), current data checks, suggested improvements, other data sets to combine, AI agent setup and project ideas. [Guide](/developer/guide)
 

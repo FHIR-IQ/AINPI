@@ -482,9 +482,11 @@ REGISTRY: tuple = (
         ordinary_move={"kind": "absolute", "max": 0.05,
                        "why": "Agreement between two fields of the same record should be stable."},
         breaks=(Break("2026-08-20", 1, 2,
-                      "PractitionerRole.specialty moved from CMS Medicare codes to NUCC taxonomy codes, so "
-                      "definition 1 measured a lossy Medicare-to-NUCC crosswalk rather than disagreement. "
-                      "Definition 2 compares NUCC to NUCC.",
+                      "Definition 1 was AINPI's error, not disagreement in the directory: it assumed role codes "
+                      "were CMS Medicare codes and compared them through the Medicare-to-NUCC crosswalk, but "
+                      "1,978,582 of 2,276,748 coded roles already carried NUCC codes in the 2026-05-08 release, "
+                      "so identical codes counted as mismatches. Definition 2 compares the codes directly. "
+                      "Corrected 2026-12-30; this note used to say CMS changed the codes at 2026-08-20.",
                       comparable_across_break=False),),
     ),
     Measure(

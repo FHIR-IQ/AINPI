@@ -44,6 +44,20 @@
       "status": "active"
     },
     {
+      "id": "sc-2026-05-08-role-specialty-mostly-nucc",
+      "first_release": "2026-05-08",
+      "resource": "PractitionerRole",
+      "element": "specialty.coding.code",
+      "kind": "vocabulary",
+      "before": "CMS Medicare specialty codes, such as 14-50",
+      "after": "Mostly NUCC taxonomy codes, such as 207R00000X: 1,978,582 of 2,276,748 coded roles, with 155,685 still in Medicare form and 142,481 in neither",
+      "detected": "May 2026, and reported in the 2026-05-08 update. The mix was counted on 2026-12-17 from the release archive.",
+      "impact": "A check that translates role codes from Medicare to NUCC treats codes that are already NUCC as mismatches. AINPI's own check did this and published 9.1% Practitioner-to-Role agreement for this release. Compared directly, the pairs where both sides carry NUCC codes agree on 2,137,153 of 2,137,157.",
+      "handled_by": "analysis/h10_h13_with_crosswalk.py",
+      "evidence": "docs/methodology/runs/2026-12-17-ndh-ontology-probe.md",
+      "status": "resolved"
+    },
+    {
       "id": "sc-2026-08-20-endpoint-location-id-reminted",
       "first_release": "2026-08-20",
       "resource": "Endpoint, Location",
@@ -91,9 +105,9 @@
       "resource": "PractitionerRole",
       "element": "specialty.coding.code",
       "kind": "vocabulary",
-      "before": "CMS Medicare specialty codes, such as 14-50, through the 2026-05-08 release",
-      "after": "NUCC taxonomy codes, such as 207R00000X",
-      "detected": "2026-08-21, re-running the findings on the new release.",
+      "before": "Mostly NUCC, with some CMS Medicare specialty codes: at 2026-05-08, 1,978,582 of 2,276,748 coded roles carried NUCC codes, 155,685 carried Medicare-form codes such as 14-50, and 142,481 fit neither form",
+      "after": "NUCC taxonomy codes only, such as 207R00000X",
+      "detected": "2026-08-21, re-running the findings on the new release. Corrected 2026-12-30: this entry used to say every role code was a Medicare code until this release; most of the change came at 2026-05-08.",
       "impact": "Role specialty no longer validates against the Medicare crosswalk. Practitioner qualification and role specialty now both use NUCC codes and can be compared directly.",
       "handled_by": "analysis/h10_h13_with_crosswalk.py:tax_sys",
       "evidence": "frontend/public/api/v1/findings/npi-taxonomy-correctness.json",
